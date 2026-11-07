@@ -8,7 +8,7 @@
   - https://gitcode.com/openlibing/vulnerability-hunting-action/issues/6 (CVE-2026-102282)
   - https://gitcode.com/openlibing/vulnerability-hunting-action/issues/7 (CVE-2026-39244)
 - 业务 PR: https://gitcode.com/openlibing/vulnerability-hunting-action/merge_requests/11
-- docs PR: （本归档所随 PR）
+- docs PR: https://gitcode.com/openlibing/openlibing-docs/merge_requests/1311
 
 ## 交付历程
 
