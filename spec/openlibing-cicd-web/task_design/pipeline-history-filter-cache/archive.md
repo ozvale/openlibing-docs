@@ -4,6 +4,7 @@
 
 - 业务 Issue: https://gitcode.com/openlibing/openlibing-cicd-web/issues/168
 - 业务 PR: https://gitcode.com/openlibing/openlibing-cicd-web/merge_requests/205
+- 设计 PR（Phase 1.5）: https://gitcode.com/openlibing/openlibing-docs/merge_requests/1312
 - docs PR: https://gitcode.com/openlibing/openlibing-docs/merge_requests/1360
 
 ## 交付历程
@@ -13,7 +14,7 @@
 - commit `eb759de`: fix(pipeline-detail): 加固恢复边界（userId 未就绪延迟恢复、getItem 纳入 try/catch、日期区间校验、表头排序指示同步）
 - commit `c4652f0`: fix(pipeline-detail): 缓存页码越界时按 total 回落最大页码并重新查询
 - commit `53f6c11d`: docs(spec/openlibing-cicd-web): 归档执行历史筛选缓存 spec（proposal + tasks）
-- 本次提交: docs(spec/openlibing-cicd-web): 补齐 design.md 与 archive.md
+- 本次提交: docs(spec/openlibing-cicd-web): 补齐 archive.md 并勾选 proposal 验收标准
 
 ## 用户自测反馈
 
@@ -35,7 +36,8 @@
 
 ## 设计偏差与取舍
 
-- design.md 未按流程在 Phase 1.5 先行归档，于归档阶段依据最终实现回填；文中已包含实现后补强的校验与越界处理，与实际代码一致。
+- 设计已于 Phase 1.5 通过 PR #1312 归档到 master，本次归档不再重复提交 design.md，保持与 master 设计基线一致。
+- 排序恢复方式与设计稿不同：设计定为"恢复排序但不绑定 el-table default-sort"，最终实现新增 `tableDefaultSort` 计算属性绑定 `default-sort`，让表头箭头与恢复的排序一致；`default-sort` 仅在挂载时读取一次，不会触发二次请求，故风险可控。
 - 写入时机选择挂在查询唯一入口 `getPipelineRunHistory()`，而非逐个 `watch` 字段：好处是覆盖翻页、排序、页大小切换等全部状态，代价是"只改条件但未触发查询"的状态不会写入缓存。取舍理由是该状态并未生效，缓存语义定义为"上次实际生效的查询条件"。
 - 缓存读写在组件内完成，未抽取公共工具：当前仅一处使用，抽象收益不足，与 `pipeline.vue` 保持同一量级的实现方式。
 
