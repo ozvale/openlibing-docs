@@ -14,7 +14,7 @@
    - Merge ID 筛选（searchMergeIdValue）
    - 页码与每页条数（pagination.pageNum / pageSize）
    - 排序字段与方向（sortField / sortType）
-2. 缓存按 pipelineId 键控，不同流水线互不干扰
+2. 缓存按 pipelineId + 当前登录用户共同键控/校验：不同流水线互不干扰；恢复时校验缓存归属（owner），owner 与当前登录用户不一致即删除缓存并放弃恢复（登出切换账号后不恢复上一用户的条件）
 3. 缓存为临时缓存：sessionStorage 生命周期，标签页关闭即失效
 4. 外链跳转（URL 带 status 参数）行为保持不变：以 URL 参数为准，不恢复缓存
 
