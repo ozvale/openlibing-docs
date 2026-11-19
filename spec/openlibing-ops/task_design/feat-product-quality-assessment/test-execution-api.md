@@ -1,6 +1,6 @@
 # 质量评估测试执行完成接口文档（前端联调）
 
-> 适用范围：`QaTestExecutionController` 中“测试执行完成”模块的指标、用例 **新增、修改、删除、查询** 能力，以及原子项整体结论查询/人工修改，共 12 个接口。
+> 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力（`QaTestExecutionController`），以及原子项整体结论查询/人工修改（`QaAssessmentSummaryController`），共 7 个接口。
 >
 > 该模块对应固定评估项编码 `TEST_EXECUTION`，结论汇总写入 `qa_assessment_summary`。
 
@@ -8,20 +8,17 @@
 
 统一基础路径：`/projects/quality-assessment/test-executions`
 
-| 功能                     | 请求方式 | 相对路径            | 成功时 `data` 类型                     |
-| ------------------------ | -------- | ------------------- | -------------------------------------- |
-| 新增指标                 | POST     | `/metrics/add`      | `QaTestExecutionMetricResp`            |
-| 分页查询指标             | GET      | `/metrics/getPage`  | `PageResult<QaTestExecutionMetricResp>` |
-| 查询指标详情             | GET      | `/metrics/detail`   | `QaTestExecutionMetricResp`            |
-| 修改指标                 | POST     | `/metrics/update`   | `QaTestExecutionMetricResp`            |
-| 删除指标                 | GET      | `/metrics/delete`   | `null`                                 |
-| 新增用例                 | POST     | `/cases/add`        | `QaTestExecutionCaseResp`              |
-| 分页查询用例             | GET      | `/cases/getPage`    | `PageResult<QaTestExecutionCaseResp>`  |
-| 查询用例详情             | GET      | `/cases/detail`     | `QaTestExecutionCaseResp`              |
-| 修改用例                 | POST     | `/cases/update`     | `QaTestExecutionCaseResp`              |
-| 删除用例                 | GET      | `/cases/delete`     | `null`                                 |
-| 查询整体结论和描述       | GET      | `/summary/detail`   | `QaAssessmentSummaryResp`              |
-| 人工修改整体结论和描述   | POST     | `/summary/update`   | `QaAssessmentSummaryResp`              |
+| 功能                     | 请求方式 | 相对路径            | 所在 Controller              | 成功时 `data` 类型                     |
+| ------------------------ | -------- | ------------------- | ---------------------------- | -------------------------------------- |
+| 新增指标                 | POST     | `/metrics/add`      | `QaTestExecutionController`  | `QaTestExecutionMetricResp`            |
+| 分页查询指标             | GET      | `/metrics/getPage`  | `QaTestExecutionController`  | `PageResult<QaTestExecutionMetricResp>` |
+| 查询指标详情             | GET      | `/metrics/detail`   | `QaTestExecutionController`  | `QaTestExecutionMetricResp`            |
+| 修改指标                 | POST     | `/metrics/update`   | `QaTestExecutionController`  | `QaTestExecutionMetricResp`            |
+| 删除指标                 | GET      | `/metrics/delete`   | `QaTestExecutionController`  | `null`                                 |
+| 查询整体结论和描述       | GET      | `/summary/detail`   | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
+| 人工修改整体结论和描述   | POST     | `/summary/update`   | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
+
+> `/summary/detail` 与 `/summary/update` 已拆分到独立 Controller `QaAssessmentSummaryController`，对外访问路径保持不变，前端无需调整。
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -75,24 +72,7 @@
 | `updateBy`             | String  | 是              | 最后修改人用户 ID                                 |
 | `updateTime`           | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`          |
 
-### 2.5 用例对象 `QaTestExecutionCaseResp`
-
-| 字段              | 类型   | 是否可能为 null | 说明                            |
-| ----------------- | ------ | --------------- | ------------------------------- |
-| `id`              | Long   | 否              | 用例 ID                         |
-| `reportId`        | String | 否              | 质量评估报告编号                |
-| `caseNo`          | String | 否              | 用例编号                        |
-| `caseName`        | String | 是              | 用例名称                        |
-| `caseType`        | String | 是              | 用例类型                        |
-| `caseLevel`       | String | 是              | 用例级别                        |
-| `executionResult` | String | 是              | 用例执行结果                    |
-| `remark`          | String | 是              | 备注                            |
-| `createBy`        | String | 否              | 创建人用户 ID                   |
-| `createTime`      | String | 否              | 创建时间                        |
-| `updateBy`        | String | 是              | 最后修改人用户 ID               |
-| `updateTime`      | String | 是              | 最后修改时间                    |
-
-### 2.6 整体结论对象 `QaAssessmentSummaryResp`
+### 2.5 整体结论对象 `QaAssessmentSummaryResp`
 
 | 字段                    | 类型    | 是否可能为 null | 说明                                                |
 | ----------------------- | ------- | --------------- | --------------------------------------------------- |
@@ -106,7 +86,7 @@
 | `updateBy`              | String  | 是              | 最后修改人用户 ID                                   |
 | `updateTime`            | String  | 是              | 最后修改时间                                        |
 
-### 2.7 点灯卷积规则
+### 2.6 点灯卷积规则
 
 每次指标新增、修改、删除后，服务端自动执行一次公共点灯卷积：
 
@@ -117,25 +97,21 @@
 | 无红灯，存在 `GO_WITH_RISK`（黄灯）    | `YELLOW` |
 | 只有 `GO`（绿灯）                      | `GREEN`  |
 
-- 用例的新增/修改/删除不参与卷积。
 - 卷积结果写入 `qa_assessment_summary`，记录不存在时自动插入。
 - 若整体结论已被人工修改（`conclusionModifyFlag=1`），卷积不再覆盖，保持人工结果。
 - 卷积产生的结论变更会写入 `qa_operation_log`。
 
-### 2.8 通用错误响应
+### 2.7 通用错误响应
 
 | `code`  | `messageCn`                              | 触发场景                                 |
 | ------- | ---------------------------------------- | ---------------------------------------- |
 | `40001` | `质量评估报告不存在或已被删除`           | `reportId` 对应报告不存在                 |
 | `40001` | `测试执行指标不存在或已被删除`           | 指标详情/修改/删除时记录不存在            |
-| `40001` | `测试执行用例不存在或已被删除`           | 用例详情/修改/删除时记录不存在            |
 | `40001` | `新增测试执行指标失败`                   | 写入指标失败                             |
 | `40001` | `修改测试执行指标失败，记录不存在或已被删除` | 修改时记录已被其他请求删除            |
 | `40001` | `删除测试执行指标失败，记录不存在或已被删除` | 删除时记录已被其他请求删除            |
-| `40001` | `新增测试执行用例失败`                   | 写入用例失败                             |
-| `40001` | `修改测试执行用例失败，记录不存在或已被删除` | 修改时记录已被其他请求删除            |
-| `40001` | `删除测试执行用例失败，记录不存在或已被删除` | 删除时记录已被其他请求删除            |
 | `40001` | `记录测试执行操作日志失败`               | 修改/删除时写操作日志失败，事务整体回滚  |
+| `40001` | `资源类型不能为空`                       | 人工修改整体结论和描述时未传 `resourceType` |
 | `40001` | `评估结论只能为RED、YELLOW、GREEN或GRAY` | 人工修改整体结论时取值非法               |
 | `40001` | 具体校验提示                             | 请求参数未通过校验                       |
 | `403`   | `用户身份无效，无权限访问测试执行完成`   | 查询接口 token 缺失或无效                |
@@ -272,78 +248,11 @@ GET /projects/quality-assessment/test-executions/metrics/delete?reportId=QA20261
 
 逻辑删除。删除会记录 `qa_test_execution_log`（`resourceType=METRIC`、`operationType=DELETE`，包含删除前完整快照），并重新卷积。
 
-## 4. 用例接口
+## 4. 整体结论与描述接口
 
-### 4.1 新增用例
+> 以下接口由独立 Controller `QaAssessmentSummaryController` 提供，URL 与请求/响应结构保持不变。
 
-```http
-POST /projects/quality-assessment/test-executions/cases/add?reportId=QA20261119000001
-Content-Type: application/json
-
-{
-  "caseNo": "TC-001",
-  "caseName": "登录异常分支",
-  "caseType": "功能",
-  "caseLevel": "P1",
-  "executionResult": "未通过",
-  "remark": "待修复后回归"
-}
-```
-
-请求体：
-
-| 字段              | 类型   | 必填 | 说明                       |
-| ----------------- | ------ | ---- | -------------------------- |
-| `caseNo`          | String | 是   | 用例编号，最大 128 字符    |
-| `caseName`        | String | 否   | 用例名称，最大 255 字符    |
-| `caseType`        | String | 否   | 用例类型，最大 64 字符     |
-| `caseLevel`       | String | 否   | 用例级别，最大 64 字符     |
-| `executionResult` | String | 否   | 用例执行结果，最大 64 字符 |
-| `remark`          | String | 否   | 备注，最大 65535 字符      |
-
-### 4.2 分页查询用例
-
-```http
-GET /projects/quality-assessment/test-executions/cases/getPage?reportId=QA20261119000001&page=1&pageSize=20
-```
-
-参数与返回结构同 3.2。
-
-### 4.3 查询用例详情
-
-```http
-GET /projects/quality-assessment/test-executions/cases/detail?reportId=QA20261119000001&id=201
-```
-
-### 4.4 修改用例
-
-```http
-POST /projects/quality-assessment/test-executions/cases/update?reportId=QA20261119000001&id=201
-Content-Type: application/json
-
-{
-  "caseNo": "TC-001",
-  "caseName": "登录异常分支",
-  "caseType": "功能",
-  "caseLevel": "P1",
-  "executionResult": "通过",
-  "remark": "已回归通过"
-}
-```
-
-请求体字段同“新增用例”，为全量覆盖。修改会记录 `qa_test_execution_log`（`resourceType=CASE`、`operationType=UPDATE`）。
-
-### 4.5 删除用例
-
-```http
-GET /projects/quality-assessment/test-executions/cases/delete?reportId=QA20261119000001&id=201
-```
-
-逻辑删除。删除会记录 `qa_test_execution_log`（`resourceType=CASE`、`operationType=DELETE`）。
-
-## 5. 整体结论与描述接口
-
-### 5.1 查询整体结论和描述
+### 4.1 查询整体结论和描述
 
 ```http
 GET /projects/quality-assessment/test-executions/summary/detail?reportId=QA20261119000001
@@ -370,13 +279,14 @@ GET /projects/quality-assessment/test-executions/summary/detail?reportId=QA20261
 }
 ```
 
-### 5.2 人工修改整体结论和描述
+### 4.2 人工修改整体结论和描述
 
 ```http
 POST /projects/quality-assessment/test-executions/summary/update?reportId=QA20261119000001
 Content-Type: application/json
 
 {
+  "resourceType": "TEST_EXECUTION",
   "conclusion": "YELLOW",
   "descriptionHtml": "<p>整体可放行，需跟踪剩余 2 个未通过用例</p>"
 }
@@ -384,22 +294,24 @@ Content-Type: application/json
 
 请求体：
 
-| 字段              | 类型   | 必填 | 说明                                                        |
-| ----------------- | ------ | ---- | ----------------------------------------------------------- |
-| `conclusion`      | String | 否   | `RED` / `YELLOW` / `GREEN` / `GRAY`；不传表示不修改结论     |
-| `descriptionHtml` | String | 否   | 评估描述富文本，最大 65535 字符；不传表示不修改描述          |
+| 字段              | 类型   | 必填 | 说明                                                                                          |
+| ----------------- | ------ | ---- | --------------------------------------------------------------------------------------------- |
+| `resourceType`    | String | 是   | 资源类型，取“查询质量评估里程碑原子项目录”接口返回的 `catalog_en_name`，最大 128 字符，不能为空 |
+| `conclusion`      | String | 否   | `RED` / `YELLOW` / `GREEN` / `GRAY`；不传表示不修改结论                                       |
+| `descriptionHtml` | String | 否   | 评估描述富文本，最大 65535 字符；不传表示不修改描述                                            |
 
 服务端处理规则：
 
+- `resourceType` 必填，用于写入统一操作日志 `qa_operation_log.resource_type`；建议前端直接透传原子项目录接口的 `catalog_en_name`，本模块示例值为 `TEST_EXECUTION`。
 - 传入 `conclusion` 即视为人工修改，写入后 `conclusionModifyFlag=1`，后续卷积不再覆盖该结论。
 - 传入 `descriptionHtml` 即视为人工修改，写入后 `descriptionModifyFlag=1`。
-- 两个字段都传时同时更新；都为空字符串时按不修改处理。
-- 人工修改会写入 `qa_operation_log`（`resourceType=QA_ASSESSMENT_SUMMARY`，包含修改前/后完整快照）。
+- 两个字段都传时同时更新；都不传时仅按 `resourceType` 记录一次操作日志。
+- 人工修改会写入 `qa_operation_log`（`resourceType` 取请求传入值，包含修改前/后完整快照）。
 - 汇总记录不存在时自动创建。
 
-## 6. 操作日志说明
+## 5. 操作日志说明
 
 | 日志表               | 记录范围                                                     |
 | -------------------- | ------------------------------------------------------------ |
-| `qa_test_execution_log` | 指标/用例的修改、删除操作，`resourceType` 区分 `METRIC` / `CASE`，保存修改前完整快照与修改后快照（删除时 `newData` 为空） |
-| `qa_operation_log`   | 各原子项的评估结论、评价描述操作，本模块用于 `qa_assessment_summary` 的卷积更新与人工修改 |
+| `qa_test_execution_log` | 指标的修改、删除操作，`resourceType` 固定为 `METRIC`，保存修改前完整快照与修改后快照（删除时 `newData` 为空） |
+| `qa_operation_log`   | 各原子项的评估结论、评价描述操作，本模块用于 `qa_assessment_summary` 的卷积更新与人工修改；`resource_type` 由前端传入的 `catalog_en_name` 决定 |
