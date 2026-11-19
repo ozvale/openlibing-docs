@@ -1,8 +1,8 @@
 # 质量评估测试执行完成接口文档（前端联调）
 
-> 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力（`QaTestExecutionController`），以及原子项整体结论查询/人工修改（`QaAssessmentSummaryController`），共 7 个接口。
+> 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力（`QaTestExecutionController`），以及整体评估结论和评价描述的查询/人工修改（`QaAssessmentSummaryController`），共 7 个接口。
 >
-> 该模块对应固定评估项编码 `TEST_EXECUTION`，结论汇总写入 `qa_assessment_summary`。
+> 该模块默认评估项编码为 `TEST_EXECUTION`，结论汇总写入 `qa_assessment_summary`；人工修改时 `itemCode` 与 `resourceType` 均由前端传入，取原子项目录的 `catalog_en_name`。
 
 ## 1. 接口清单
 
@@ -15,8 +15,8 @@
 | 查询指标详情             | GET      | `/metrics/detail`   | `QaTestExecutionController`  | `QaTestExecutionMetricResp`            |
 | 修改指标                 | POST     | `/metrics/update`   | `QaTestExecutionController`  | `QaTestExecutionMetricResp`            |
 | 删除指标                 | GET      | `/metrics/delete`   | `QaTestExecutionController`  | `null`                                 |
-| 查询整体结论和描述       | GET      | `/summary/detail`   | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
-| 人工修改整体结论和描述   | POST     | `/summary/update`   | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
+| 查询整体评估结论和评价描述 | GET   | `/summary/detail`   | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
+| 人工修改整体评估结论和评价描述 | POST | `/summary/update`  | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
 
 > `/summary/detail` 与 `/summary/update` 已拆分到独立 Controller `QaAssessmentSummaryController`，对外访问路径保持不变，前端无需调整。
 
@@ -78,7 +78,7 @@
 | ----------------------- | ------- | --------------- | --------------------------------------------------- |
 | `id`                    | Long    | 是              | 汇总记录 ID；汇总尚未落库时为空                     |
 | `reportId`              | String  | 否              | 质量评估报告编号                                    |
-| `itemCode`              | String  | 否              | 固定评估项编码，本模块固定为 `TEST_EXECUTION`       |
+| `itemCode`              | String  | 否              | 评估项编码，取原子项目录 `catalog_en_name`，如 `TEST_EXECUTION` |
 | `conclusion`            | String  | 否              | 整体结论：`RED` / `YELLOW` / `GREEN` / `GRAY`       |
 | `conclusionModifyFlag`  | Integer | 否              | 结论是否人工修改：`0` 否，`1` 是                    |
 | `descriptionHtml`       | String  | 是              | 评估描述富文本                                      |
@@ -112,6 +112,7 @@
 | `40001` | `删除测试执行指标失败，记录不存在或已被删除` | 删除时记录已被其他请求删除            |
 | `40001` | `记录测试执行操作日志失败`               | 修改/删除时写操作日志失败，事务整体回滚  |
 | `40001` | `资源类型不能为空`                       | 人工修改整体结论和描述时未传 `resourceType` |
+| `40001` | `评估项编码不能为空`                     | 人工修改整体结论和描述时未传 `itemCode`  |
 | `40001` | `评估结论只能为RED、YELLOW、GREEN或GRAY` | 人工修改整体结论时取值非法               |
 | `40001` | 具体校验提示                             | 请求参数未通过校验                       |
 | `403`   | `用户身份无效，无权限访问测试执行完成`   | 查询接口 token 缺失或无效                |
@@ -248,11 +249,11 @@ GET /projects/quality-assessment/test-executions/metrics/delete?reportId=QA20261
 
 逻辑删除。删除会记录 `qa_test_execution_log`（`resourceType=METRIC`、`operationType=DELETE`，包含删除前完整快照），并重新卷积。
 
-## 4. 整体结论与描述接口
+## 4. 整体评估结论和评价描述接口
 
 > 以下接口由独立 Controller `QaAssessmentSummaryController` 提供，URL 与请求/响应结构保持不变。
 
-### 4.1 查询整体结论和描述
+### 4.1 查询整体评估结论和评价描述
 
 ```http
 GET /projects/quality-assessment/test-executions/summary/detail?reportId=QA20261119000001
@@ -279,13 +280,14 @@ GET /projects/quality-assessment/test-executions/summary/detail?reportId=QA20261
 }
 ```
 
-### 4.2 人工修改整体结论和描述
+### 4.2 人工修改整体评估结论和评价描述
 
 ```http
 POST /projects/quality-assessment/test-executions/summary/update?reportId=QA20261119000001
 Content-Type: application/json
 
 {
+  "itemCode": "TEST_EXECUTION",
   "resourceType": "TEST_EXECUTION",
   "conclusion": "YELLOW",
   "descriptionHtml": "<p>整体可放行，需跟踪剩余 2 个未通过用例</p>"
@@ -296,16 +298,18 @@ Content-Type: application/json
 
 | 字段              | 类型   | 必填 | 说明                                                                                          |
 | ----------------- | ------ | ---- | --------------------------------------------------------------------------------------------- |
+| `itemCode`        | String | 是   | 评估项编码，取“查询质量评估里程碑原子项目录”接口返回的 `catalog_en_name`，最大 128 字符，不能为空 |
 | `resourceType`    | String | 是   | 资源类型，取“查询质量评估里程碑原子项目录”接口返回的 `catalog_en_name`，最大 128 字符，不能为空 |
 | `conclusion`      | String | 否   | `RED` / `YELLOW` / `GREEN` / `GRAY`；不传表示不修改结论                                       |
 | `descriptionHtml` | String | 否   | 评估描述富文本，最大 65535 字符；不传表示不修改描述                                            |
 
 服务端处理规则：
 
-- `resourceType` 必填，用于写入统一操作日志 `qa_operation_log.resource_type`；建议前端直接透传原子项目录接口的 `catalog_en_name`，本模块示例值为 `TEST_EXECUTION`。
+- `itemCode` 必填，用于定位 `qa_assessment_summary.item_code`，不再由后端固定；建议前端直接透传原子项目录接口的 `catalog_en_name`。
+- `resourceType` 必填，用于写入统一操作日志 `qa_operation_log.resource_type`，取值同样来自原子项目录接口的 `catalog_en_name`。
 - 传入 `conclusion` 即视为人工修改，写入后 `conclusionModifyFlag=1`，后续卷积不再覆盖该结论。
 - 传入 `descriptionHtml` 即视为人工修改，写入后 `descriptionModifyFlag=1`。
-- 两个字段都传时同时更新；都不传时仅按 `resourceType` 记录一次操作日志。
+- 两个字段都传时同时更新；都不传时仅记录一次操作日志。
 - 人工修改会写入 `qa_operation_log`（`resourceType` 取请求传入值，包含修改前/后完整快照）。
 - 汇总记录不存在时自动创建。
 
@@ -314,4 +318,4 @@ Content-Type: application/json
 | 日志表               | 记录范围                                                     |
 | -------------------- | ------------------------------------------------------------ |
 | `qa_test_execution_log` | 指标的修改、删除操作，`resourceType` 固定为 `METRIC`，保存修改前完整快照与修改后快照（删除时 `newData` 为空） |
-| `qa_operation_log`   | 各原子项的评估结论、评价描述操作，本模块用于 `qa_assessment_summary` 的卷积更新与人工修改；`resource_type` 由前端传入的 `catalog_en_name` 决定 |
+| `qa_operation_log`   | 各原子项的评估结论、评价描述操作，本模块用于 `qa_assessment_summary` 的卷积更新与人工修改；`resource_type` 由前端传入的 `catalog_en_name` 决定，人工修改的 `item_code` 同样取该值 |
