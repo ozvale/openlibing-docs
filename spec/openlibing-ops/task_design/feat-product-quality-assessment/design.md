@@ -197,7 +197,7 @@ DDL 仅保留主键，不创建 `UNIQUE KEY`。以下约束由应用事务保证
 
 `qa_operation_log` 保存 `project_id/report_id/milestone_id/resource_type/resource_id/operation_type/old_data/new_data/update_by/update_time`，同步操作类型为 `SYNC`。业务写入与日志写入同一事务，日志不记录 token、Cookie、完整 HTTP 报文或数据库凭证。
 
-1. Controller 使用强类型 DTO 和固定 `item_code` 映射，不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
+1. Controller 使用强类型 DTO，评估项编码 `itemCode` 由前端传入（取原子项目录 `catalog_en_name`），不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
 2. App Service 负责 token 用户、权限、报告归属和事务；Domain Service 负责卷积、同步、CRUD 和统一日志。
 3. 定时任务复用同一 Domain 同步服务，不能绕过归属校验、报告锁和日志。
 4. 后续 TDD 覆盖报告 ID 格式、无业务唯一键下的并发初始化/同步、结论与描述标识的独立防覆盖和恢复、同步表有效结论、报告里程碑不可变、子表归属校验、跨项目 IDOR 和同步事务。

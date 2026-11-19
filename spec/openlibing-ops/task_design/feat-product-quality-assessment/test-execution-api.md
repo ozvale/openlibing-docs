@@ -2,7 +2,7 @@
 
 > 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力（`QaTestExecutionController`），以及整体评估结论和评价描述的查询/人工修改（`QaAssessmentSummaryController`），共 7 个接口。
 >
-> 该模块默认评估项编码为 `TEST_EXECUTION`，结论汇总写入 `qa_assessment_summary`；人工修改时 `itemCode` 由前端传入，取原子项目录的 `catalog_en_name`。
+> 该模块的评估项编码 `itemCode` 由前端传入（取原子项目录的 `catalog_en_name`，如 `TEST_EXECUTION`），结论汇总写入 `qa_assessment_summary`；指标变更后的卷积与整体结论查询/修改均按该编码处理，后端不再固定评估项编码。
 
 ## 1. 接口清单
 
@@ -22,7 +22,7 @@
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
-所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号，服务端会校验报告存在且未删除。
+所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号，服务端会校验报告存在且未删除。指标新增/修改的 `itemCode` 放在请求体中，删除指标及汇总查询/修改的 `itemCode` 通过 Query 参数传入，取原子项目录的 `catalog_en_name`（如 `TEST_EXECUTION`）；指标分页查询和详情查询不涉及汇总，无需传 `itemCode`。
 
 ## 2. 通用约定
 
@@ -88,7 +88,7 @@
 
 ### 2.6 点灯卷积规则
 
-每次指标新增、修改、删除后，服务端自动执行一次公共点灯卷积：
+每次指标新增、修改、删除后，服务端按前端传入的 `itemCode` 自动执行一次公共点灯卷积：
 
 | 条件                                   | 整体结论 |
 | -------------------------------------- | -------- |
@@ -111,7 +111,7 @@
 | `40001` | `修改测试执行指标失败，记录不存在或已被删除` | 修改时记录已被其他请求删除            |
 | `40001` | `删除测试执行指标失败，记录不存在或已被删除` | 删除时记录已被其他请求删除            |
 | `40001` | `记录测试执行操作日志失败`               | 修改/删除时写操作日志失败，事务整体回滚  |
-| `40001` | `评估项编码不能为空`                     | 人工修改整体结论和描述时未传 `itemCode`  |
+| `40001` | `评估项编码不能为空`                     | 指标新增/修改请求体未传 `itemCode`，或删除指标/汇总查询/修改时未传 Query 参数 `itemCode` |
 | `40001` | `评估结论只能为RED、YELLOW、GREEN或GRAY` | 人工修改整体结论时取值非法               |
 | `40001` | 具体校验提示                             | 请求参数未通过校验                       |
 | `403`   | `用户身份无效，无权限访问测试执行完成`   | 查询接口 token 缺失或无效                |
@@ -138,6 +138,7 @@ POST /projects/quality-assessment/test-executions/metrics/add?reportId=QA2026111
 Content-Type: application/json
 
 {
+  "itemCode": "TEST_EXECUTION",
   "metricName": "用例通过率",
   "targetValue": "100%",
   "actualValue": "98%",
@@ -156,6 +157,7 @@ Query 参数：
 
 | 字段           | 类型   | 必填 | 说明                                                          |
 | -------------- | ------ | ---- | ------------------------------------------------------------- |
+| `itemCode`     | String | 是   | 评估项编码，取原子项目录 `catalog_en_name`，如 `TEST_EXECUTION`，最大 128 字符 |
 | `metricName`   | String | 是   | 指标/数据名称，最大 255 字符                                  |
 | `targetValue`  | String | 否   | 目标值，最大 255 字符                                         |
 | `actualValue`  | String | 否   | 实际值，最大 255 字符                                         |
@@ -165,7 +167,7 @@ Query 参数：
 服务端处理规则：
 
 - `conclusion` 传入空白字符串时按未评估（`null`）保存。
-- 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中 `TEST_EXECUTION` 的整体结论。
+- 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中该 `itemCode` 对应的整体结论。
 
 响应示例：
 
@@ -225,6 +227,7 @@ POST /projects/quality-assessment/test-executions/metrics/update?reportId=QA2026
 Content-Type: application/json
 
 {
+  "itemCode": "TEST_EXECUTION",
   "metricName": "用例通过率",
   "targetValue": "100%",
   "actualValue": "100%",
@@ -233,30 +236,43 @@ Content-Type: application/json
 }
 ```
 
-| 参数       | 位置  | 类型   | 必填 | 说明             |
-| ---------- | ----- | ------ | ---- | ---------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号 |
-| `id`       | Query | Long   | 是   | 指标 ID，须为正整数 |
+| 参数       | 位置  | 类型   | 必填 | 说明                                                     |
+| ---------- | ----- | ------ | ---- | -------------------------------------------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号                                         |
+| `id`       | Query | Long   | 是   | 指标 ID，须为正整数                                      |
 
-请求体字段同“新增指标”，为全量覆盖。修改会记录 `qa_test_execution_log`（`resourceType=METRIC`、`operationType=UPDATE`，包含修改前/后完整快照），并重新卷积。
+请求体字段同“新增指标”（含必填的 `itemCode`），为全量覆盖。修改会记录 `qa_test_execution_log`（`resourceType=METRIC`、`operationType=UPDATE`，包含修改前/后完整快照），并重新卷积。
 
 ### 3.5 删除指标
 
 ```http
-GET /projects/quality-assessment/test-executions/metrics/delete?reportId=QA20261119000001&id=101
+GET /projects/quality-assessment/test-executions/metrics/delete?reportId=QA20261119000001&itemCode=TEST_EXECUTION&id=101
 ```
 
-逻辑删除。删除会记录 `qa_test_execution_log`（`resourceType=METRIC`、`operationType=DELETE`，包含删除前完整快照），并重新卷积。
+| 参数       | 位置  | 类型   | 必填 | 说明                                                     |
+| ---------- | ----- | ------ | ---- | -------------------------------------------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号                                         |
+| `itemCode` | Query | String | 是   | 评估项编码，取原子项目录 `catalog_en_name`，如 `TEST_EXECUTION` |
+| `id`       | Query | Long   | 是   | 指标 ID，须为正整数                                      |
+
+逻辑删除。删除会记录 `qa_test_execution_log`（`resourceType=METRIC`、`operationType=DELETE`，包含删除前完整快照），并按传入的 `itemCode` 重新卷积。
 
 ## 4. 整体评估结论和评价描述接口
 
-> 以下接口由独立 Controller `QaAssessmentSummaryController` 提供，URL 与请求/响应结构保持不变。
+> 以下接口由独立 Controller `QaAssessmentSummaryController` 提供，路径保持不变；`itemCode` 通过 Query 参数定位对应评估项。
 
 ### 4.1 查询整体评估结论和评价描述
 
 ```http
-GET /projects/quality-assessment/test-executions/summary/detail?reportId=QA20261119000001
+GET /projects/quality-assessment/test-executions/summary/detail?reportId=QA20261119000001&itemCode=TEST_EXECUTION
 ```
+
+Query 参数：
+
+| 参数       | 位置  | 类型   | 必填 | 说明                                                     |
+| ---------- | ----- | ------ | ---- | -------------------------------------------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号                                         |
+| `itemCode` | Query | String | 是   | 评估项编码，取原子项目录 `catalog_en_name`，如 `TEST_EXECUTION` |
 
 响应示例（汇总尚未落库时，`id` 为 `null`，`conclusion` 默认 `GRAY`）：
 
