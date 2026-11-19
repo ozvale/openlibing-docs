@@ -2,7 +2,7 @@
 
 > 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力（`QaTestExecutionController`），以及整体评估结论和评价描述的查询/人工修改（`QaAssessmentSummaryController`），共 7 个接口。
 >
-> 该模块默认评估项编码为 `TEST_EXECUTION`，结论汇总写入 `qa_assessment_summary`；人工修改时 `itemCode` 与 `resourceType` 均由前端传入，取原子项目录的 `catalog_en_name`。
+> 该模块默认评估项编码为 `TEST_EXECUTION`，结论汇总写入 `qa_assessment_summary`；人工修改时 `itemCode` 由前端传入，取原子项目录的 `catalog_en_name`。
 
 ## 1. 接口清单
 
@@ -111,7 +111,6 @@
 | `40001` | `修改测试执行指标失败，记录不存在或已被删除` | 修改时记录已被其他请求删除            |
 | `40001` | `删除测试执行指标失败，记录不存在或已被删除` | 删除时记录已被其他请求删除            |
 | `40001` | `记录测试执行操作日志失败`               | 修改/删除时写操作日志失败，事务整体回滚  |
-| `40001` | `资源类型不能为空`                       | 人工修改整体结论和描述时未传 `resourceType` |
 | `40001` | `评估项编码不能为空`                     | 人工修改整体结论和描述时未传 `itemCode`  |
 | `40001` | `评估结论只能为RED、YELLOW、GREEN或GRAY` | 人工修改整体结论时取值非法               |
 | `40001` | 具体校验提示                             | 请求参数未通过校验                       |
@@ -288,7 +287,6 @@ Content-Type: application/json
 
 {
   "itemCode": "TEST_EXECUTION",
-  "resourceType": "TEST_EXECUTION",
   "conclusion": "YELLOW",
   "descriptionHtml": "<p>整体可放行，需跟踪剩余 2 个未通过用例</p>"
 }
@@ -299,18 +297,17 @@ Content-Type: application/json
 | 字段              | 类型   | 必填 | 说明                                                                                          |
 | ----------------- | ------ | ---- | --------------------------------------------------------------------------------------------- |
 | `itemCode`        | String | 是   | 评估项编码，取“查询质量评估里程碑原子项目录”接口返回的 `catalog_en_name`，最大 128 字符，不能为空 |
-| `resourceType`    | String | 是   | 资源类型，取“查询质量评估里程碑原子项目录”接口返回的 `catalog_en_name`，最大 128 字符，不能为空 |
 | `conclusion`      | String | 否   | `RED` / `YELLOW` / `GREEN` / `GRAY`；不传表示不修改结论                                       |
 | `descriptionHtml` | String | 否   | 评估描述富文本，最大 65535 字符；不传表示不修改描述                                            |
 
 服务端处理规则：
 
 - `itemCode` 必填，用于定位 `qa_assessment_summary.item_code`，不再由后端固定；建议前端直接透传原子项目录接口的 `catalog_en_name`。
-- `resourceType` 必填，用于写入统一操作日志 `qa_operation_log.resource_type`，取值同样来自原子项目录接口的 `catalog_en_name`。
+- 操作日志 `qa_operation_log.resource_type` 直接取传入的 `itemCode`，无需额外传参。
 - 传入 `conclusion` 即视为人工修改，写入后 `conclusionModifyFlag=1`，后续卷积不再覆盖该结论。
 - 传入 `descriptionHtml` 即视为人工修改，写入后 `descriptionModifyFlag=1`。
 - 两个字段都传时同时更新；都不传时仅记录一次操作日志。
-- 人工修改会写入 `qa_operation_log`（`resourceType` 取请求传入值，包含修改前/后完整快照）。
+- 人工修改会写入 `qa_operation_log`（包含修改前/后完整快照）。
 - 汇总记录不存在时自动创建。
 
 ## 5. 操作日志说明
@@ -318,4 +315,4 @@ Content-Type: application/json
 | 日志表               | 记录范围                                                     |
 | -------------------- | ------------------------------------------------------------ |
 | `qa_test_execution_log` | 指标的修改、删除操作，`resourceType` 固定为 `METRIC`，保存修改前完整快照与修改后快照（删除时 `newData` 为空） |
-| `qa_operation_log`   | 各原子项的评估结论、评价描述操作，本模块用于 `qa_assessment_summary` 的卷积更新与人工修改；`resource_type` 由前端传入的 `catalog_en_name` 决定，人工修改的 `item_code` 同样取该值 |
+| `qa_operation_log`   | 各原子项的评估结论、评价描述操作，本模块用于 `qa_assessment_summary` 的卷积更新与人工修改；`resource_type` 与 `item_code` 均取前端传入的 `catalog_en_name` |
