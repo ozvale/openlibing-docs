@@ -1,0 +1,204 @@
+# 质量管理-质量评估模块技术设计
+
+## 0. 本轮结构调整（2026-11-18）
+
+按最新确认意见，在 Issue #378 基础上执行以下结构调整：
+
+1. 评估结论和描述汇总表定名为 `qa_assessment_summary`，仅保留结论、描述、两个独立人工修改标识和必要归属/审计字段。
+2. 报告主键及所有报告外键统一为 `VARCHAR(16)`，格式为 `QA + yyyyMMdd + 编号`，例如 `QA20261118000001`。
+3. `qa_report.milestone_id` 作为报告关联质量策划里程碑的唯一权威来源，23 张报告子表不再冗余保存该字段；里程碑原子项目录、共享遗留问题和操作日志按独立归属及审计需要保留。业务表不创建唯一键，仅保留主键和普通索引。
+4. 四张策划数据表去掉 `_snapshot` 命名和“快照”语义，改为定时任务与手动同步共用的数据同步模型，`sync_time` 记录最近同步时间。
+5. 评估结论与评价描述分别使用 `conclusion_modify_flag`、`description_modify_flag` 记录人工修改状态。四张同步表保留 `auto_conclusion`，有效结论统一保存到 `conclusion`。
+6. 本轮仍只修改设计和 SQL，不实现 Java/MyBatis 代码，不提交。
+
+## 1. 设计依据与现状约束
+
+- 需求：Issue [#378](https://gitcode.com/openlibing/openlibing-ops/issues/378)及本轮用户确认的结构调整。
+- 技术基线：Java 21、Spring Boot、MyBatis、MySQL 8.0，复用 `Result<T>`、`PageResult<T>` 和质量管理既有 token-only 身份与权限链路。
+- 持久化沿用质量策划风格：`project_id INT`、`milestone_id BIGINT UNSIGNED`、审计时间 `VARCHAR(20)`、InnoDB、utf8mb4、逻辑删除，不新增外键。
+- 后续代码严格落在既有四层的 `qualityassessment` 子包，与 `productquality` 平级。
+- Mapper 显式使用 `openlibing_quality` 库名前缀和参数绑定；报告子表按 `report_id + id + deleted=0` 定位记录，并通过有效 `qa_report` 确认项目、里程碑归属和未删除状态。
+
+## 2. 总体模型
+
+采用“评估目录 + 报告主表 + 评估结论和描述汇总 + 独立强类型明细 + 策划同步数据 + 项目级遗留问题 + 统一操作日志”。28 张表不使用共享明细表或 JSON 承载 Issue 已明确的结构化字段，不设置业务唯一键。
+
+### 2.1 评估目录与汇总表
+
+评估目录参考质量策划的 `pq_basic_catalog`/`pq_milestone_catalog` 建模：
+
+- `qa_basic_catalog` 保存质量评估基础目录，`catalog_en_name` 与固定评估项编码 `item_code` 一致，`catalog_level=0` 为左侧大类目录，`1～3` 为右侧评估项目录。
+- `qa_milestone_catalog` 保存质量策划里程碑对应的原子项目录，冗余 `catalog_id`、`parent_id`、中英文名称、层级和排序，`catalog_level` 从 1 开始，0 级左侧目录不落库。
+- 两张目录表不创建唯一键，目录唯一性和初始化幂等由应用事务在里程碑行锁内保证。
+
+报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_milestone_catalog.catalog_en_name`，汇总表不重复保存目录名称、层级和顺序。
+
+| 顺序 | item_code | 大类 | 评估项 |
+| --- | --- | --- | --- |
+| 10 | OVERVIEW | 评估全景 | 评估全景 |
+| 20 | TEST_EXECUTION | 关键质量目标 | 测试执行完成 |
+| 30 | RESIDUAL_ISSUE | 关键质量目标 | 遗留ISSUE问题 |
+| 40 | KEY_REQUIREMENT | 产品包结果质量 | 关键需求评估 |
+| 50 | RELIABILITY | 产品包结果质量 | DFX-可靠性 |
+| 60 | PERFORMANCE | 产品包结果质量 | DFX-性能 |
+| 70 | SECURITY | 产品包结果质量 | DFX-网络安全 |
+| 80 | COMPATIBILITY | 产品包结果质量 | DFX-兼容性 |
+| 90 | DOCUMENTATION | 产品包结果质量 | 资料 |
+| 100 | VERSION_ISSUE_ANALYSIS | 关键过程控制 | 版本ISSUE分析 |
+| 110 | QUALITY_OBJECTIVE | 策划任务闭环 | 质量目标达成情况 |
+| 120 | QUALITY_REQUIREMENT | 策划任务闭环 | 质量要求通过情况 |
+| 130 | DELIVERABLE | 策划任务闭环 | 交付件完成情况 |
+| 140 | METRIC | 策划任务闭环 | 度量指标达成情况 |
+| 150 | ACTION_CLOSURE | 策划任务闭环 | 措施闭环情况 |
+| 160 | STAKEHOLDER_OPINION | 周边评估意见 | 周边评估意见 |
+
+“上阶段遗留问题”是项目共享数据的查询视图，不初始化为汇总项。里程碑展示的灯取当前报告 `OVERVIEW.conclusion`。
+
+### 2.2 表清单
+
+| 分类 | 表 | 用途 |
+| --- | --- | --- |
+| 目录 | qa_basic_catalog | 质量评估基础目录（左大类、右评估项） |
+| 目录 | qa_milestone_catalog | 里程碑对应的原子项目录 |
+| 核心 | qa_report | 报告归属、名称和逻辑删除 |
+| 核心 | qa_assessment_summary | 各评估项及全景的结论、描述和人工修改标识 |
+| 核心 | qa_residual_issue | 项目内共享遗留问题 |
+| 核心 | qa_operation_log | 所有业务资源的统一变更日志 |
+| 测试 | qa_test_execution_metric / qa_test_execution_case | 指标及未执行/未通过用例 |
+| 遗留 ISSUE | qa_residual_issue_metric / qa_residual_issue_impact | 指标及影响评估 |
+| 关键需求 | qa_key_requirement_assessment | 关键需求质量评估 |
+| 可靠性 | qa_reliability_assessment / qa_reliability_issue_impact | 评估项及 ISSUE 影响 |
+| 性能 | qa_performance_assessment / qa_performance_issue_impact | 评估项及 ISSUE 影响 |
+| 安全 | qa_security_assessment / qa_security_issue_impact | 评估项及 ISSUE 影响 |
+| 兼容性 | qa_compatibility_assessment / qa_compatibility_issue_impact | 评估项及 ISSUE 影响 |
+| 资料 | qa_documentation_assessment / qa_documentation_issue_impact | 评估项及 ISSUE 影响 |
+| 版本分析 | qa_version_issue_analysis | 富文本分析详情 |
+| 策划同步 | qa_quality_objective | 质量目标逐行数据 |
+| 策划同步 | qa_quality_requirement | 质量要求汇总数据 |
+| 策划同步 | qa_deliverable | 交付件汇总数据 |
+| 策划同步 | qa_metric | 度量指标逐行数据 |
+| 措施 | qa_action_closure | 措施闭环列表 |
+| 意见 | qa_stakeholder_opinion | 周边评估意见列表 |
+
+## 3. 通用主键、归属和索引
+
+### 3.1 报告 ID
+
+- `qa_report.report_id` 为字符串主键，所有子表的 `report_id`、`qa_residual_issue.source_report_id` 和日志 `report_id` 均为 `VARCHAR(16)`。
+- 格式为 `QA` + 8 位日期 + 1～6 位编号，完整示例 `QA20261118000001`。应用层按 `^QA[0-9]{8}[0-9]{1,6}$` 校验，客户端不能自行指定。
+- 编号生成必须保证并发安全，主键冲突时重新生成，不能通过格式化日期猜测访问权限。
+- `qa_operation_log.resource_id` 使用 `VARCHAR(64)`，兼容字符串报告 ID 和数值原子项 ID。
+
+### 3.2 里程碑与逻辑删除
+
+- `qa_report.milestone_id` 是报告与质量策划里程碑对应关系的唯一权威来源，创建后不可修改；客户端不能通过子表请求改变该归属。
+- 23 张报告子表只保存 `report_id`，不重复保存 `milestone_id`。读写时通过报告主键取得项目、里程碑和有效状态，避免子表与报告的里程碑不一致。
+- 共享遗留问题同时保存关联 `milestone_id` 与不可变的 `proposed_milestone_id`；前者用于独立业务关联，后者用于上阶段查询。操作日志保留操作发生时的 `milestone_id` 作为审计上下文。
+- 除日志外，业务表统一使用 `deleted` 逻辑删除。报告删除只删除主表，子表保留但不可访问。
+- 报告子表普通索引以 `(report_id, deleted, id)` 为主；同步逐行表另建 `(report_id, source_id, deleted)` 普通索引。按里程碑查询子表时先确定报告集合或关联报告主表。
+
+### 3.3 不创建业务唯一键
+
+DDL 仅保留主键，不创建 `UNIQUE KEY`。以下约束由应用事务保证：
+
+1. 报告名称在里程碑内对有效报告唯一：创建/改名时锁定里程碑，再检查同名有效报告。
+2. 每个报告初始化 16 个固定 `item_code`：锁定报告后初始化和校验，防止重复初始化。
+3. 逐行同步数据按 `report_id + source_id` 匹配，汇总数据每个报告一条有效记录：同步时锁定报告，避免定时任务和手动同步并发插入。
+4. 版本分析每报告一条有效记录，由应用在同一报告锁内维护。
+
+普通索引只用于查询，不被描述为数据库唯一性保证。
+
+## 4. 报告与评估汇总
+
+### 4.1 报告生命周期
+
+1. 创建前校验里程碑存在；无里程碑时提示先前往质量策划维护。
+2. 默认报告名为 `项目名称-里程碑名称-质量评估报告-yyyyMMddHHmmss`，也支持只填名称；服务端从里程碑绑定项目、里程碑和审计字段。
+3. 创建报告与初始化 16 条 `qa_assessment_summary` 在同一事务；报告删除后子表保留，但所有查询先校验有效报告归属。
+4. 列表返回报告名称、创建人、创建时间，按创建时间和 `report_id` 稳定排序分页。
+
+### 4.2 汇总字段与独立人工修改标识
+
+`qa_assessment_summary` 仅保存：`id/report_id/item_code/conclusion/conclusion_modify_flag/description_html/description_modify_flag`、创建/更新审计字段和 `deleted`。
+
+- `conclusion` 为 `RED/YELLOW/GREEN/GRAY`，`description_html` 为评估项整体描述，同时供评估全景展示，不再保存独立全景覆盖字段。
+- `conclusion_modify_flag=0` 时，系统可根据明细卷积或同步结果更新结论；为 `1` 时，自动计算和同步不得覆盖结论。
+- `description_modify_flag=0` 时，系统可按业务模板维护描述；为 `1` 时，自动计算和同步不得覆盖描述。
+- 人工修改哪个字段就只将对应标识置为 `1`，另一个字段及其标识保持不变，不能因结论人工修改而停止描述同步，反之亦然。
+- 恢复结论时仅将 `conclusion_modify_flag` 置为 `0` 并在同一事务内重新计算结论；恢复描述时仅将 `description_modify_flag` 置为 `0` 并恢复系统默认描述或空值。两种恢复互不影响，均不恢复已删除的人工文本。
+- 版本 ISSUE 分析和措施闭环的结论默认灰，只能由人工修改；恢复结论后回到灰。
+- `OVERVIEW` 在其他汇总项上卷积。`OVERVIEW.conclusion_modify_flag=1` 时不自动卷积结论，恢复为 0 后重新计算；描述是否自动维护由 `description_modify_flag` 独立决定。
+
+### 4.3 卷积规则
+
+| 输入 | 自动结论 |
+| --- | --- |
+| 任一有效明细为 Redirect / 任一汇总项为红 | RED |
+| 无红，任一 Go with risk / 黄 | YELLOW |
+| 无红黄，至少一个 Go / 绿 | GREEN（允许同时有灰） |
+| 无数据、全部 NA、全部未评估或全部灰 | GRAY |
+
+普通明细的可空结论表示未评估；`NA` 只在质量目标和度量指标中允许，不参与卷积。
+
+## 5. 原子项明细
+
+- 测试执行和遗留 ISSUE 均包含指标表，字段为指标/数据名称、目标值、实际值、评估结论、原因说明及备案信息；指标名称必填。
+- 测试执行用例表字段为用例编号、名称、类型、级别、执行结果、备注，用例编号必填。
+- 遗留 ISSUE 影响表字段为 ISSUE、问题描述、优先级、状态、是否遗留、CCB 意见、影响评估、措施及计划，ISSUE 必填。
+- 关键需求表对应类别、需求描述、质量评估、规划指标、达成指标、落地情况、评估结论、评价描述。
+- 五类 DFX/资料评估表均包含评估项、评估内容、评估结论、评价描述；可靠性额外包含应用场景。对应 ISSUE 影响表包含 ISSUE、问题描述、优先级、状态、结果影响、原因分析。
+- 措施闭环包含措施描述、状态、问题/风险描述、影响、措施及计划、责任人，措施描述必填，不参与自动卷积。
+- 周边评估意见包含社区角色、内部对应角色、代表、评估结论、评估意见，社区角色必填。
+
+上述 9 张包含 `conclusion` 的普通明细表均增加 `conclusion_modify_flag`。关键需求及五类 DFX/资料评估表还包含 `evaluation_description`，同时增加 `description_modify_flag`；测试/遗留 ISSUE 指标的 `reason_record` 和周边评估意见的 `evaluation_opinion` 不属于评价描述字段，不增加描述标识。人工修改结论或评价描述时，仅设置对应标识。
+
+所有列表使用独立表和 Mapper，新增、修改、删除均按 `report_id + id + deleted=0` 定位记录，并校验有效报告的项目和里程碑归属；分页最大 200，固定 `id DESC`。子表写入不接收客户端提交的 `milestone_id`。
+
+## 6. 策划数据同步
+
+### 6.1 同步来源
+
+| 目标表 | 来源 | 主要数据 |
+| --- | --- | --- |
+| qa_quality_objective | `pq_quality_objective`，同项目同里程碑且未删除 | 质量目标、验收标准、关联指标、目标值、实际值、目标达成情况 |
+| qa_quality_requirement | `pq_quality_requirement`，同项目同里程碑且未删除 | 总数及各完成状态数量、完成率 |
+| qa_deliverable | `pq_deliverable_plan`，同项目同里程碑且未删除 | 总数、已完成、未完成、完成率 |
+| qa_metric | `pq_metric_plan`，同项目同里程碑且未删除 | 指标、目标值、底线值、实际值、状态 |
+
+完成率按百分比保存 `DECIMAL(5,2)`，四舍五入保留两位；总数为 0 时完成率为 `NULL`，自动结论为灰。
+
+### 6.2 定时与手动同步
+
+1. 后续设计并实现定时任务和用户手动同步入口，两者调用同一个 Domain 同步服务。当前轮次不实现任务代码。
+2. 同步事务先锁定有效报告，再读取同项目同里程碑来源，防止定时与手动同步并发重复插入。
+3. 逐行数据以 `source_id` 匹配：更新来源字段、来源更新时间、`sync_time` 和 `auto_conclusion`。`conclusion_modify_flag=0` 时同步更新有效 `conclusion=auto_conclusion`，为 `1` 时保留人工结论；`description_modify_flag=1` 时保留人工 `evaluation_description`，为 `0` 时允许系统模板维护。创建审计字段不变。
+4. 来源新增则插入；来源已物理移除或逻辑删除则将目标记录逻辑删除。来源重新出现时，在报告锁内恢复已有记录或插入新记录。
+5. 汇总数据更新统计值和 `auto_conclusion`，再按 `conclusion_modify_flag` 决定是否更新有效 `conclusion`，按 `description_modify_flag` 决定是否维护评价描述。四张同步表的有效结论统一读取 `conclusion`。
+6. 同步完成后，分别处理汇总行的两个标识：仅重算 `conclusion_modify_flag=0` 的结论，仅维护 `description_modify_flag=0` 的描述，不能因其中一个字段为人工修改而跳过另一个字段。
+7. 来源读取、目标写入或日志写入任一步失败，整次同步回滚。定时任务使用服务端系统身份记录日志，手动同步使用当前 token 用户。
+
+### 6.3 自动结论
+
+- 质量目标：正常→Go，中风险→Go with risk，高风险→Redirect，其他→NA。
+- 质量要求：总数为 0→灰。完成率 100% 时，存在不通过→Redirect，否则存在风险通过→Go with risk，否则→Go；完成率 `[80%,100%)` 时，存在不通过→Redirect，否则→Go with risk；低于 80%→Redirect。
+- 交付件：总数为 0→灰；100%→Go；`[90%,100%)`→Go with risk；低于 90%→Redirect。
+- 度量指标：绿灯→Go，黄灯→Go with risk，红灯→Redirect，灰灯或其他→NA。
+
+## 7. 遗留问题共享模型
+
+`qa_residual_issue` 以 `project_id` 为共享边界，不直接依附单一报告。`source_report_id` 为可空字符串报告 ID；`milestone_id` 为质量策划关联里程碑，`proposed_milestone_id` 和来源字段创建后不可修改。
+
+- 全局入口新增时，除进展说明外的 Issue 必填字段均校验。
+- 评估项内新增时，服务端自动绑定当前项目、里程碑、报告和 `item_code`，提出人为当前用户，状态默认打开。
+- 上阶段查询当前项目内提出阶段早于当前报告里程碑的所有未删除记录。里程碑顺序按 `(planned_time, id)`，无法比较时返回明确错误。
+- 报告删除不删除共享遗留问题，但普通列表不暴露已删除报告内容。
+
+## 8. 操作日志与后续实现约束
+
+`qa_operation_log` 保存 `project_id/report_id/milestone_id/resource_type/resource_id/operation_type/old_data/new_data/update_by/update_time`，同步操作类型为 `SYNC`。业务写入与日志写入同一事务，日志不记录 token、Cookie、完整 HTTP 报文或数据库凭证。
+
+1. Controller 使用强类型 DTO 和固定 `item_code` 映射，不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
+2. App Service 负责 token 用户、权限、报告归属和事务；Domain Service 负责卷积、同步、CRUD 和统一日志。
+3. 定时任务复用同一 Domain 同步服务，不能绕过归属校验、报告锁和日志。
+4. 后续 TDD 覆盖报告 ID 格式、无业务唯一键下的并发初始化/同步、结论与描述标识的独立防覆盖和恢复、同步表有效结论、报告里程碑不可变、子表归属校验、跨项目 IDOR 和同步事务。
+5. 本轮不创建上述类或 XML；详细任务见 `tasks.md`。
