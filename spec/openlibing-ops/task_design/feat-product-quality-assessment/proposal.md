@@ -5,7 +5,7 @@
 - 业务仓库：`openlibing/openlibing-ops`
 - 业务 Issue：[#378 【蓝区】开源社区质量管理IT建设-质量评估](https://gitcode.com/openlibing/openlibing-ops/issues/378)
 - 流程模式：Full
-- 需求名称：`feat-product-quality-evaluation`
+- 需求名称：`feat-product-quality-assessment`
 - 当前开发分支：`yanhongbing_fork_01`
 
 ## 2. 本轮交付边界
