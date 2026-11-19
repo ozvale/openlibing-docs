@@ -56,7 +56,7 @@ GET /projects/quality-assessment/catalogs/tree?milestoneId=7
 
 | 字段            | 类型              | 是否可能为 null | 说明                                                               |
 | --------------- | ----------------- | --------------- | ------------------------------------------------------------------ |
-| `id`            | Long              | 否              | 里程碑目录记录主键，对应 `qa_milestone_catalog.id`                 |
+| `id`            | Long              | 否              | 报告目录记录主键，对应 `qa_report_catalog.id`                 |
 | `milestoneId`   | Long              | 否              | 当前节点所属里程碑 ID                                              |
 | `catalogId`     | Long              | 否              | 目录 ID；初始化时复制自基础目录 `qa_basic_catalog.id`              |
 | `parentId`      | Long/null         | 是              | 父目录 ID，指向父节点的 `catalogId`，不是父节点的记录主键 `id`     |
@@ -108,7 +108,7 @@ GET /projects/quality-assessment/catalogs/tree?milestoneId=7
 
 - 请求参数：仅公共 Query 参数 `milestoneId`。
 - 无请求体。
-- 查询 `qa_milestone_catalog` 中指定里程碑的全部记录，并组装为完整的多级左侧目录树。
+- 查询 `qa_report_catalog` 中指定里程碑的全部记录，并组装为完整的多级左侧目录树。
 - 里程碑目录尚未初始化时，成功返回空数组 `data: []`；前端可先调用初始化接口。
 - 初始化接口为幂等操作，可在进入页面前直接调用。
 
@@ -167,7 +167,7 @@ POST /projects/quality-assessment/catalogs/init?milestoneId=7
 
 - 请求参数：仅公共 Query 参数 `milestoneId`。
 - 无请求体。
-- 将 `qa_basic_catalog` 的全部记录复制到 `qa_milestone_catalog`，`catalogId` 记录基础目录 ID，`parentId` 指向父节点的 `catalogId`。
+- 将 `qa_basic_catalog` 的全部记录复制到 `qa_report_catalog`，`catalogId` 记录基础目录 ID，`parentId` 指向父节点的 `catalogId`。
 - 幂等：该里程碑已有目录时不会重复写入，直接返回 `0`。
 - 创建质量评估报告时，服务端会自动调用本初始化逻辑，因此正常流程下前端无需单独调用；仅在进入目录页面或需要提前准备目录时调用。
 

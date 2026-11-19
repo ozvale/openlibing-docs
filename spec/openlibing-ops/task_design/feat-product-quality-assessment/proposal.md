@@ -28,7 +28,7 @@ resources/mapper/qualityassessment
 ## 3. 目标
 
 1. 支持同一里程碑创建多份报告，报告 ID 使用 `QA + yyyyMMdd + 编号` 的 `VARCHAR(16)` 格式，报告名称可修改、可逻辑删除。
-2. 使用 `qa_basic_catalog`、`qa_milestone_catalog` 保存质量评估基础目录和里程碑原子项目录，使用 `qa_assessment_summary` 统一保存各评估项和全景的结论、描述及两个独立人工修改标识。
+2. 使用 `qa_basic_catalog`、`qa_report_catalog` 保存质量评估基础目录和报告原子项目录，使用 `qa_assessment_summary` 统一保存各评估项和全景的结论、描述及两个独立人工修改标识。
 3. `qa_report.milestone_id` 作为报告里程碑归属的唯一权威来源，报告子表只保存 `report_id` 并使用普通索引支持查询，不创建业务唯一键。
 4. 支持明细结论自动卷积、人工修改及恢复；`conclusion_modify_flag` 和 `description_modify_flag` 分别防止人工结论、人工描述被自动计算或同步覆盖。
 5. 通过定时任务和手动同步，从质量策划获取质量目标、质量要求、交付件和度量指标数据，保留人工结论与评价描述。
@@ -41,7 +41,7 @@ resources/mapper/qualityassessment
 ### 4.1 本轮包含
 
 - `proposal.md`、`design.md`、`tasks.md`、威胁模型和安全设计。
-- `V20261118__quality_evaluation.sql`：28 张 `qa_` 表及三项 `pq_` 表结构调整。
+- `V20261118__quality_assessment.sql`：28 张 `qa_` 表及三项 `pq_` 表结构调整。
 - 汇总表精简、字符串报告 ID、里程碑字段、普通索引和同步表命名调整。
 - SQL 静态检查、文档一致性和工作区范围检查。
 

@@ -29,7 +29,7 @@
 ### Task 3：静态验证与交付
 
 - [x] 校验 28 张表、必需字段、字符串报告 ID、里程碑、无业务唯一键和三项 ALTER。
-- [x] 参考质量策划新增 `qa_basic_catalog`、`qa_milestone_catalog` 两张目录表。
+- [x] 参考质量策划新增 `qa_basic_catalog`、`qa_report_catalog` 两张目录表。
 - [x] 校验 14 张表的结论标识、11 张表的描述标识，以及四张同步表的 `auto_conclusion + conclusion` 字段组合。
 - [x] 检查旧表名、旧字段和旧同步命名无残留，执行格式与工作区范围检查。
 - [x] 汇总未实现代码和未执行真实 MySQL 的验证边界；不 commit、不 push。
@@ -43,7 +43,7 @@
 - [ ] RED：覆盖报告 ID 格式和并发生成、默认名称、同里程碑应用层唯一、16 项初始化、逻辑删除和跨项目归属。
 - [ ] GREEN：实现报告模型、Mapper、Domain/App Service 和 Controller。
 - [ ] 验证里程碑行锁下的报告创建/改名，以及报告锁下的防重复初始化。
-- [ ] 验证 `qa_basic_catalog` 初始化到 `qa_milestone_catalog` 的幂等复制，目录唯一性由应用层保证。
+- [ ] 验证 `qa_basic_catalog` 初始化到 `qa_report_catalog` 的幂等复制，目录唯一性由应用层保证。
 
 ### Task 5：评估汇总与统一日志
 

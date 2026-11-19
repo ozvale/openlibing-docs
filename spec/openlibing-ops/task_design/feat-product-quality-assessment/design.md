@@ -28,10 +28,10 @@
 评估目录参考质量策划的 `pq_basic_catalog`/`pq_milestone_catalog` 建模：
 
 - `qa_basic_catalog` 保存质量评估基础目录，`catalog_en_name` 与固定评估项编码 `item_code` 一致，`catalog_level=0` 为左侧大类目录，`1～3` 为右侧评估项目录。
-- `qa_milestone_catalog` 保存质量策划里程碑对应的原子项目录，冗余 `catalog_id`、`parent_id`、中英文名称、层级和排序，`catalog_level` 从 1 开始，0 级左侧目录不落库。
+- `qa_report_catalog` 保存质量评估报告对应的原子项目录，冗余 `catalog_id`、`parent_id`、中英文名称、层级和排序，`catalog_level` 从 1 开始，0 级左侧目录不落库。
 - 两张目录表不创建唯一键，目录唯一性和初始化幂等由应用事务在里程碑行锁内保证。
 
-报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_milestone_catalog.catalog_en_name`，汇总表不重复保存目录名称、层级和顺序。
+报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_report_catalog.catalog_en_name`，汇总表不重复保存目录名称、层级和顺序。
 
 | 顺序 | item_code | 大类 | 评估项 |
 | --- | --- | --- | --- |
@@ -59,7 +59,7 @@
 | 分类 | 表 | 用途 |
 | --- | --- | --- |
 | 目录 | qa_basic_catalog | 质量评估基础目录（左大类、右评估项） |
-| 目录 | qa_milestone_catalog | 里程碑对应的原子项目录 |
+| 目录 | qa_report_catalog | 报告对应的原子项目录 |
 | 核心 | qa_report | 报告归属、名称和逻辑删除 |
 | 核心 | qa_assessment_summary | 各评估项及全景的结论、描述和人工修改标识 |
 | 核心 | qa_residual_issue | 项目内共享遗留问题 |
