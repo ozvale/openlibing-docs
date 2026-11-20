@@ -13,7 +13,7 @@
 | 创建质量评估报告   | POST     | `/add`     | `QaReportResp`            |
 | 分页查询报告列表   | GET      | `/getPage` | `PageResult<QaReportResp>` |
 | 修改报告名称       | POST     | `/rename`  | `QaReportResp`            |
-| 删除报告（逻辑）   | GET      | `/delete`  | `null`                    |
+| 批量删除报告（逻辑） | GET    | `/delete`  | `null`                    |
 
 目录接口基础路径：`/projects/quality-assessment/catalogs`
 
@@ -272,19 +272,19 @@ Content-Type: application/json
 }
 ```
 
-## 6. 删除报告
+## 6. 批量删除报告
 
 ### 6.1 请求
 
 ```http
-GET /projects/quality-assessment/reports/delete?reportId=QA20261119000001
+GET /projects/quality-assessment/reports/delete?reportIds=QA20261119000001,QA20261119000002
 ```
 
-| 参数       | 位置  | 类型   | 必填 | 说明    |
-| ---------- | ----- | ------ | ---- | ------- |
-| `reportId` | Query | String | 是   | 报告 ID |
+| 参数        | 位置  | 类型      | 必填 | 说明                                                         |
+| ----------- | ----- | --------- | ---- | ------------------------------------------------------------ |
+| `reportIds` | Query | List<String> | 是 | 报告 ID 列表，逗号分隔或重复传参；不能为空，元素不能为空白      |
 
-服务端仅对报告主表做逻辑删除（`deleted=1`），报告目录及子表数据保留但不可再访问。
+服务端对报告主表逐条做逻辑删除（`deleted=1`），并逐条记录删除前完整快照到 `qa_report_log`（`operation_type=DELETE`）。批量删除在同一事务内执行：任一条报告不存在、删除或日志写入失败，整批回滚。报告目录及子表数据保留但不可再访问。
 
 ### 6.2 成功响应
 

@@ -14,7 +14,7 @@
 | 分页查询指标             | GET      | `/metrics/getPage`  | `QaTestExecutionController`  | `PageResult<QaTestExecutionMetricResp>` |
 | 查询指标详情             | GET      | `/metrics/detail`   | `QaTestExecutionController`  | `QaTestExecutionMetricResp`            |
 | 修改指标                 | POST     | `/metrics/update`   | `QaTestExecutionController`  | `QaTestExecutionMetricResp`            |
-| 删除指标                 | GET      | `/metrics/delete`   | `QaTestExecutionController`  | `null`                                 |
+| 批量删除指标             | GET      | `/metrics/delete`   | `QaTestExecutionController`  | `null`                                 |
 | 查询整体评估结论和评价描述 | GET   | `/summary/detail`   | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
 | 人工修改整体评估结论和评价描述 | POST | `/summary/update`  | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
 
@@ -243,19 +243,19 @@ Content-Type: application/json
 
 请求体字段同“新增指标”（含必填的 `itemCode`），为全量覆盖。修改会记录 `qa_test_execution_log`（`resourceType=METRIC`、`operationType=UPDATE`，包含修改前/后完整快照），并重新卷积。
 
-### 3.5 删除指标
+### 3.5 批量删除指标
 
 ```http
-GET /projects/quality-assessment/test-executions/metrics/delete?reportId=QA20261119000001&itemCode=TEST_EXECUTION&id=101
+GET /projects/quality-assessment/test-executions/metrics/delete?reportId=QA20261119000001&itemCode=TEST_EXECUTION&ids=101,102
 ```
 
-| 参数       | 位置  | 类型   | 必填 | 说明                                                     |
-| ---------- | ----- | ------ | ---- | -------------------------------------------------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号                                         |
-| `itemCode` | Query | String | 是   | 评估项编码，取原子项目录 `catalog_en_name`，如 `TEST_EXECUTION` |
-| `id`       | Query | Long   | 是   | 指标 ID，须为正整数                                      |
+| 参数       | 位置  | 类型      | 必填 | 说明                                                     |
+| ---------- | ----- | --------- | ---- | -------------------------------------------------------- |
+| `reportId` | Query | String    | 是   | 质量评估报告编号                                         |
+| `itemCode` | Query | String    | 是   | 评估项编码，取原子项目录 `catalog_en_name`，如 `TEST_EXECUTION` |
+| `ids`      | Query | List<Long> | 是  | 指标 ID 列表，逗号分隔或重复传参；不能为空，元素须为正整数 |
 
-逻辑删除。删除会记录 `qa_test_execution_log`（`resourceType=METRIC`、`operationType=DELETE`，包含删除前完整快照），并按传入的 `itemCode` 重新卷积。
+对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条指标不存在、删除或日志写入失败，整批回滚。删除会为每条指标记录 `qa_test_execution_log`（`resourceType=METRIC`、`operationType=DELETE`，包含删除前完整快照），整批删除完成后按传入的 `itemCode` 重新卷积一次。
 
 ## 4. 整体评估结论和评价描述接口
 

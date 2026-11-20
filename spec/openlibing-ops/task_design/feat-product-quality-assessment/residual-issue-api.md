@@ -14,7 +14,7 @@
 | 分页查询遗留问题 | GET      | `/getPage`  | `PageResult<QaResidualIssueResp>` |
 | 查询遗留问题详情 | GET      | `/detail`   | `QaResidualIssueResp`           |
 | 修改遗留问题     | POST     | `/update`   | `QaResidualIssueResp`           |
-| 删除遗留问题     | GET      | `/delete`   | `null`                          |
+| 批量删除遗留问题 | GET      | `/delete`   | `null`                          |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -83,7 +83,7 @@
 | `40001` | `遗留问题不存在或已被删除`                 | 目标记录不存在、已删除或不属于该里程碑     |
 | `40001` | `新增遗留问题失败`                         | 写入遗留问题失败                           |
 | `40001` | `修改遗留问题失败，记录不存在或已被删除`   | 修改时记录已被其他请求删除                 |
-| `40001` | `删除遗留问题失败，记录不存在或已被删除`   | 删除时记录已被其他请求删除                 |
+| `40001` | `删除遗留问题失败，记录不存在或已被删除`   | 批量删除时任一记录已被其他请求删除，整批回滚 |
 | `40001` | `记录遗留问题操作日志失败`                 | 修改/删除时写操作日志失败，事务整体回滚    |
 | `40001` | `项目 ID 格式不正确，必须为数字`           | 里程碑绑定的项目 ID 无法转换为整数         |
 | `40001` | 具体校验提示                               | 请求参数未通过校验                         |
@@ -297,27 +297,28 @@ Query 参数：
 
 `data` 为修改后的 `QaResidualIssueResp`，结构同 2.4。
 
-## 7. 删除遗留问题
+## 7. 批量删除遗留问题
 
 ### 7.1 请求
 
 ```http
-GET /projects/quality-assessment/residual-issues/delete?milestoneId=7&id=15
+GET /projects/quality-assessment/residual-issues/delete?milestoneId=7&ids=15,16,17
 ```
 
 Query 参数：
 
-| 参数          | 位置  | 类型 | 必填 | 说明        |
-| ------------- | ----- | ---- | ---- | ----------- |
-| `milestoneId` | Query | Long | 是   | 里程碑 ID   |
-| `id`          | Query | Long | 是   | 遗留问题 ID |
+| 参数          | 位置  | 类型      | 必填 | 说明                                                         |
+| ------------- | ----- | --------- | ---- | ------------------------------------------------------------ |
+| `milestoneId` | Query | Long      | 是   | 里程碑 ID                                                    |
+| `ids`         | Query | List<Long> | 是   | 遗留问题 ID 列表，逗号分隔或重复传参；不能为空，元素须为正整数 |
 
 服务端处理规则：
 
 1. 校验 token 身份，要求具备写权限。
-2. 查询指定里程碑内的有效记录，不存在返回 `40001`。
-3. 逻辑删除（`deleted=1`），刷新 `updateBy` / `updateTime`。
-4. 将删除前完整数据写入 `qa_residual_issue_log`（`operation_type=DELETE`，`new_data` 为空），日志写入失败时事务回滚。
+2. 对 `ids` 去重后逐条查询指定里程碑内的有效记录；任一条不存在返回 `40001`。
+3. 逐条逻辑删除（`deleted=1`），刷新 `updateBy` / `updateTime`。
+4. 每条删除前完整数据写入 `qa_residual_issue_log`（`operation_type=DELETE`，`new_data` 为空）。
+5. 批量删除在同一事务内执行：任一条查询、删除或日志写入失败，整批回滚。
 
 ### 7.2 成功响应
 
