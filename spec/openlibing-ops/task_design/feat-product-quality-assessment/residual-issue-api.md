@@ -14,7 +14,7 @@
 | 分页查询遗留问题 | GET      | `/getPage`  | `PageResult<QaResidualIssueResp>` |
 | 查询遗留问题详情 | GET      | `/detail`   | `QaResidualIssueResp`           |
 | 修改遗留问题     | POST     | `/update`   | `QaResidualIssueResp`           |
-| 批量删除遗留问题 | GET      | `/delete`   | `null`                          |
+| 批量删除遗留问题 | POST     | `/delete`   | `null`                          |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -302,15 +302,16 @@ Query 参数：
 ### 7.1 请求
 
 ```http
-GET /projects/quality-assessment/residual-issues/delete?milestoneId=7&ids=15,16,17
+POST /projects/quality-assessment/residual-issues/delete?milestoneId=7
+Content-Type: application/json
+
+[15, 16, 17]
 ```
 
-Query 参数：
-
-| 参数          | 位置  | 类型      | 必填 | 说明                                                         |
-| ------------- | ----- | --------- | ---- | ------------------------------------------------------------ |
-| `milestoneId` | Query | Long      | 是   | 里程碑 ID                                                    |
-| `ids`         | Query | List<Long> | 是   | 遗留问题 ID 列表，逗号分隔或重复传参；不能为空，元素须为正整数 |
+| 参数          | 位置  | 类型      | 必填 | 说明                                               |
+| ------------- | ----- | --------- | ---- | -------------------------------------------------- |
+| `milestoneId` | Query | Long      | 是   | 里程碑 ID                                          |
+| `ids`         | Body  | List<Long> | 是   | 遗留问题 ID 数组；不能为空，元素须为正整数          |
 
 服务端处理规则：
 
