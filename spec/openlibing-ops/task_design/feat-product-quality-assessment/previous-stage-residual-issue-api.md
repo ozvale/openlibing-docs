@@ -49,14 +49,13 @@
 | ----------------------- | ------- | --------------- | ------------------------------------------ |
 | `id`                    | Long    | 否              | 遗留问题 ID                                |
 | `projectId`             | Integer | 否              | 项目 ID                                    |
-| `milestoneId`           | Long    | 否              | 关联里程碑 ID                              |
 | `issueDescription`      | String  | 否              | 遗留问题描述                               |
 | `sourceType`            | String  | 否              | 来源类型：`MANUAL` / `QUALITY_EVALUATION`   |
 | `sourceName`            | String  | 是              | 来源名称                                   |
 | `sourceReportId`        | String  | 是              | 来源质量评估报告编号                       |
 | `sourceItemCode`        | String  | 是              | 来源固定评估项编码                         |
-| `proposerId`            | String  | 否              | 提出人用户 ID                              |
-| `proposerName`          | String  | 否              | 提出人姓名                                 |
+| `proposerId`            | String  | 是              | 提出人用户 ID                              |
+| `proposerName`          | String  | 是              | 提出人姓名                                 |
 | `proposedMilestoneId`   | Long    | 否              | 提出阶段里程碑 ID                          |
 | `proposedMilestoneName` | String  | 否              | 提出阶段里程碑名称                         |
 | `closureRequired`       | Integer | 否              | 提出阶段是否要求闭环：`0` 否，`1` 是       |
@@ -118,7 +117,6 @@ Query 参数：
       {
         "id": 8,
         "projectId": 1001,
-        "milestoneId": 5,
         "issueDescription": "回归测试范围不足",
         "sourceType": "QUALITY_EVALUATION",
         "sourceName": "质量评估报告",
