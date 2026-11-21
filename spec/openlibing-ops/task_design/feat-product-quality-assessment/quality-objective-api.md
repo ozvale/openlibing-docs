@@ -1,0 +1,290 @@
+# 质量目标达成情况 — API 文档
+
+## 1. 概述
+
+质量目标达成情况数据由质量评估报告所属里程碑从质量策划表 `pq_quality_objective` 同步而来。评估结论与评价描述允许人工维护，其余字段只读。
+
+- 同步：支持手动同步（前端按钮）和自动同步（服务端每天 02:00 定时任务），两者共用同一业务逻辑。
+- 查询：分页查询与详情查询。
+- 修改：仅允许修改评估结论和评价描述。
+- 同步与修改均记录操作日志到 `qa_quality_objective_log`，并刷新「质量目标达成情况」评估项灯色。
+
+## 2. 接口总览
+
+| 功能 | 方法 | 路径 |
+| --- | --- | --- |
+| 手动同步 | POST | `/projects/quality-assessment/quality-objectives/sync` |
+| 分页查询 | GET | `/projects/quality-assessment/quality-objectives/getPage` |
+| 详情查询 | GET | `/projects/quality-assessment/quality-objectives/detail` |
+| 修改 | POST | `/projects/quality-assessment/quality-objectives/update` |
+
+## 3. 同步接口
+
+### 3.1 接口定义
+
+| 项 | 内容 |
+| --- | --- |
+| 请求路径 | `/projects/quality-assessment/quality-objectives/sync` |
+| 请求方法 | `POST` |
+| Content-Type | `application/x-www-form-urlencoded`（参数在 Query 或表单中） |
+
+### 3.2 请求参数
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| reportId | Query | string | 是 | 质量评估报告 ID |
+
+### 3.3 响应参数
+
+统一响应结构 `Result<Integer>`：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| code | int | 状态码，成功为 200 |
+| message | string | 提示信息 |
+| data | int | 本次同步的来源记录数量 |
+
+### 3.4 请求示例
+
+```http
+POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000001
+```
+
+### 3.5 响应示例
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": 6
+}
+```
+
+### 3.6 自动结论规则
+
+| 目标达成情况 `achievementResult` | 自动评估结论 `autoConclusion` |
+| --- | --- |
+| 正常 | GO |
+| 中风险 | GO_WITH_RISK |
+| 高风险 | REDIRECT |
+| 其他（含无实际值/目标值） | NA |
+
+### 3.7 同步规则
+
+1. 以报告 `qa_report.milestone_id` 为条件查询 `pq_quality_objective` 中未删除的记录。
+2. 来源记录在 `qa_quality_objective` 中不存在：新增记录。
+   - `auto_conclusion` 按上表推导；
+   - `conclusion` 默认等于 `auto_conclusion`，`conclusion_modify_flag = 0`；
+   - `evaluation_description` 默认空，`description_modify_flag = 0`。
+3. 来源记录已存在：更新质量目标、验收标准、度量指标、目标值、实际值、目标达成情况、自动结论、来源更新时间、同步时间。
+   - `conclusion_modify_flag = 1` 时保留原 `conclusion`；
+   - `description_modify_flag = 1` 时保留原 `evaluation_description`；
+   - 否则 `conclusion` 取自动结论，`evaluation_description` 置空。
+4. 目标记录在来源中已不存在：逻辑删除（`deleted = 1`）。
+5. 同步完成后按报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
+
+### 3.8 定时任务
+
+- 执行时间：每天 02:00（`@Scheduled(cron = "0 0 2 * * ?")`）。
+- 手动同步与定时同步共用同一个业务方法 `QaQualityObjectiveService.sync(reportId, operator)`，仅操作人不同：手动为当前登录用户，定时为系统身份 `SYSTEM`。
+- 遍历所有未删除的质量评估报告，逐个报告同步；单个报告失败记录错误日志，不阻断其他报告。
+- 定时任务通过 `QualityAssessmentSyncTask` 扩展点聚合各模块同步任务，后续新增模块（度量指标、遗留问题等）实现该接口并注册为 Bean 即可自动接入。
+- 同步事务内对报告行加锁（`select ... for update`），与手动同步串行执行，避免重复写入。
+
+## 4. 查询接口
+
+### 4.1 分页查询
+
+| 项 | 内容 |
+| --- | --- |
+| 请求路径 | `/projects/quality-assessment/quality-objectives/getPage` |
+| 请求方法 | `GET` |
+
+请求参数：
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| reportId | Query | string | 是 | 质量评估报告 ID |
+| page | Query | int | 否 | 页码，从 1 开始，默认 1 |
+| pageSize | Query | int | 否 | 每页条数，默认 20，最大 200 |
+
+响应参数 `Result<PageResult<QaQualityObjectiveResp>>`：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| records | array | 当前页质量目标列表，按 id 倒序 |
+| total | int | 总记录数 |
+| page | int | 当前页码 |
+| pageSize | int | 每页条数 |
+
+请求示例：
+
+```http
+GET /projects/quality-assessment/quality-objectives/getPage?reportId=QA20261120000001&page=1&pageSize=20
+```
+
+响应示例：
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "records": [
+      {
+        "id": 101,
+        "reportId": "QA20261120000001",
+        "sourceId": 11,
+        "qualityObjective": "版本需求交付及时率",
+        "acceptanceCriteria": "需求按时交付率不低于 95%",
+        "metricName": "需求交付及时率",
+        "targetValue": "95%",
+        "actualValue": "96%",
+        "achievementResult": "正常",
+        "autoConclusion": "GO",
+        "conclusion": "GO",
+        "conclusionModifyFlag": 0,
+        "evaluationDescription": null,
+        "descriptionModifyFlag": 0,
+        "sourceUpdateTime": "2026-11-19 18:00:00",
+        "syncTime": "2026-11-20 02:00:03",
+        "createBy": "SYSTEM",
+        "createTime": "2026-11-20 02:00:03",
+        "updateBy": "SYSTEM",
+        "updateTime": "2026-11-20 02:00:03"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "pageSize": 20
+  }
+}
+```
+
+### 4.2 详情查询
+
+| 项 | 内容 |
+| --- | --- |
+| 请求路径 | `/projects/quality-assessment/quality-objectives/detail` |
+| 请求方法 | `GET` |
+
+请求参数：
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| reportId | Query | string | 是 | 质量评估报告 ID |
+| id | Query | long | 是 | 质量目标达成情况 ID |
+
+响应参数 `Result<QaQualityObjectiveResp>`，字段与分页记录一致。
+
+请求示例：
+
+```http
+GET /projects/quality-assessment/quality-objectives/detail?reportId=QA20261120000001&id=101
+```
+
+## 5. 修改接口
+
+### 5.1 接口定义
+
+| 项 | 内容 |
+| --- | --- |
+| 请求路径 | `/projects/quality-assessment/quality-objectives/update` |
+| 请求方法 | `POST` |
+| Content-Type | `application/json` |
+
+### 5.2 请求参数
+
+Query：
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| reportId | string | 是 | 质量评估报告 ID |
+| id | long | 是 | 质量目标达成情况 ID |
+
+Body：
+
+| 字段 | 类型 | 必填 | 校验 | 说明 |
+| --- | --- | --- | --- | --- |
+| conclusion | string | 否 | 只能是 `REDIRECT`、`GO_WITH_RISK`、`GO`、`NA` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复自动结论 |
+| evaluationDescription | string | 否 | 长度 ≤ 65535 | 评价描述。不传表示不修改；传空字符串表示恢复默认（清空） |
+
+> `conclusion` 与 `evaluationDescription` 不能同时不传，否则返回 400。
+
+### 5.3 请求示例
+
+```http
+POST /projects/quality-assessment/quality-objectives/update?reportId=QA20261120000001&id=101
+Content-Type: application/json
+
+{
+  "conclusion": "GO_WITH_RISK",
+  "evaluationDescription": "交付及时率虽然达标，但存在一个中风险问题待跟踪"
+}
+```
+
+### 5.4 响应参数
+
+`Result<QaQualityObjectiveResp>`，返回修改后的完整记录，字段含义见第 6 节。
+
+### 5.5 响应示例
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "id": 101,
+    "reportId": "QA20261120000001",
+    "conclusion": "GO_WITH_RISK",
+    "conclusionModifyFlag": 1,
+    "evaluationDescription": "交付及时率虽然达标，但存在一个中风险问题待跟踪",
+    "descriptionModifyFlag": 1,
+    "autoConclusion": "GO",
+    "updateBy": "user-1",
+    "updateTime": "2026-11-20 10:30:00"
+  }
+}
+```
+
+### 5.6 修改规则
+
+| 场景 | 处理 |
+| --- | --- |
+| 传 conclusion | 更新 conclusion，`conclusion_modify_flag = 1` |
+| conclusion 传空字符串 | `conclusion = auto_conclusion`，`conclusion_modify_flag = 0` |
+| 传 evaluationDescription | 更新 evaluation_description，`description_modify_flag = 1` |
+| evaluationDescription 传空字符串 | `evaluation_description = null`，`description_modify_flag = 0` |
+| 两个字段都不传 | 返回 400，不做任何修改 |
+
+修改完成后会刷新「质量目标达成情况」评估项灯色，并写入操作日志（修改前后完整数据）。
+
+## 6. 字段说明
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | long | 质量目标达成情况 ID |
+| reportId | string | 质量评估报告 ID |
+| sourceId | long | 质量策划来源记录 ID |
+| qualityObjective | string | 质量目标 |
+| acceptanceCriteria | string | 验收标准 |
+| metricName | string | 关联度量指标 |
+| targetValue | string | 目标值 |
+| actualValue | string | 实际值 |
+| achievementResult | string | 目标达成情况：正常/中风险/高风险/无实际值/目标值 |
+| autoConclusion | string | 自动评估结论：REDIRECT/GO_WITH_RISK/GO/NA |
+| conclusion | string | 有效评估结论：人工修改过取人工值，否则等于自动结论 |
+| conclusionModifyFlag | int | 评估结论是否人工修改：0 否，1 是 |
+| evaluationDescription | string | 评价描述 |
+| descriptionModifyFlag | int | 评价描述是否人工修改：0 否，1 是 |
+| sourceUpdateTime | string | 来源记录更新时间 |
+| syncTime | string | 最近一次同步时间 |
+| createBy / createTime | string | 创建人 / 创建时间 |
+| updateBy / updateTime | string | 最后修改人 / 最后修改时间 |
+
+## 7. 错误码
+
+| code | 场景 |
+| --- | --- |
+| 400 | `reportId` 为空；`id` 非法；质量评估报告不存在或已被删除；质量目标达成情况不存在或已被删除；结论取值非法；结论与描述均未传 |
+| 403 | 用户身份无效，无访问/维护质量目标达成情况的权限 |
