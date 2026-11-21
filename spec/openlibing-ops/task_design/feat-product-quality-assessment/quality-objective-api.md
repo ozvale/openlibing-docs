@@ -103,8 +103,8 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | long | 主键 |
-| itemCode | string | 模块编码，固定为 `quality_target_achieved_status`，取自 `QaItemCodeConstants.ItemCode.QUALITY_TARGET_ACHIEVED_STATUS` |
-| moduleName | string | 模块名称，固定为「质量目标达成情况」，与 `itemCode` 同源取自 `QaItemCodeConstants.ItemCode` 枚举 |
+| itemCode | string | 模块编码，固定为 `quality_target_achieved_status`，取自 `QaItemCodeConstants.QUALITY_TARGET_ACHIEVED_STATUS.getItemCode()` |
+| moduleName | string | 模块名称，固定为「质量目标达成情况」，取自同一枚举项的 `getModuleName()` |
 | reportId | string | 质量评估报告 ID |
 | syncStartTime | string | 同步开始时间（`yyyy-MM-dd HH:mm:ss`） |
 | syncEndTime | string | 同步结束时间，同步中为空 |

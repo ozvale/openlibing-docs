@@ -27,11 +27,11 @@
 
 评估目录参考质量策划的 `pq_basic_catalog`/`pq_milestone_catalog` 建模：
 
-- `qa_basic_catalog` 保存质量评估基础目录，`catalog_en_name` 与固定评估项编码 `item_code` 一致，`catalog_level=0` 为左侧大类目录，`1～3` 为右侧评估项目录。固定编码统一由后端常量类 `QaItemCodeConstants` 声明；同时提供 `QaItemCodeConstants.ItemCode` 枚举，将评估项编码与模块名称成对维护，同步日志等需要模块名称的场景直接引用该枚举，前端不再传入。
+- `qa_basic_catalog` 保存质量评估基础目录，`catalog_en_name` 与固定评估项编码 `item_code` 一致，`catalog_level=0` 为左侧大类目录，`1～3` 为右侧评估项目录。固定编码统一由后端枚举 `QaItemCodeConstants` 维护：每个枚举项同时包含 ITEM_CODE（`getItemCode()`）和 MODULE_NAME（`getModuleName()`），编码与模块名称成对查阅，前端不再传入。
 - `qa_report_catalog` 保存质量评估报告对应的原子项目录，冗余 `catalog_id`、`parent_id`、中英文名称、层级和排序，`catalog_level` 从 1 开始，0 级左侧目录不落库。
 - 两张目录表不创建唯一键，目录唯一性和初始化幂等由应用事务在里程碑行锁内保证。
 
-报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_report_catalog.catalog_en_name`，汇总表不重复保存目录名称、层级和顺序。各业务模块读写汇总时统一引用 `QaItemCodeConstants` 中的固定编码，不从请求参数获取。
+报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_report_catalog.catalog_en_name`，汇总表不重复保存目录名称、层级和顺序。各业务模块读写汇总时统一引用 `QaItemCodeConstants` 枚举项的 `getItemCode()`，不从请求参数获取。
 
 | 顺序 | item_code | 大类 | 评估项 |
 | --- | --- | --- | --- |
@@ -176,7 +176,7 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 4. 全部来源数据一次性批量 upsert（`insert ... on duplicate key update`）：来源不存在则新增，已存在则更新；duplicate 分支直接写入 Java 已计算好的 `conclusion`、`evaluation_description`，不再使用 `if` 条件判断，且不覆盖两个修改标识。同步与人工修改都先锁定同一报告行，串行执行，避免人工修改被同步覆盖。质量策划中已删除的来源，先在 Java 端比对已有记录与本次来源，得到需要删除的记录 ID，再按 `report_id + id in (...)` 一次物理删除，不使用 `not in` 子查询；没有需要删除的记录时不执行删除 SQL。同步不记录逐条新旧数据日志，避免定时任务产生大量日志。
 5. 四张同步表只保留 `conclusion` 一个结论字段，默认值由应用按来源推导；`qa_assessment_summary` 按 `conclusion_modify_flag` 决定是否更新有效 `conclusion`，按 `description_modify_flag` 决定是否维护评价描述。
 6. 同步完成后，分别处理汇总行的两个标识：仅重算 `conclusion_modify_flag=0` 的结论，仅维护 `description_modify_flag=0` 的描述，不能因其中一个字段为人工修改而跳过另一个字段。
-7. 来源读取或目标写入任一步失败，整次同步回滚。每次同步写入一条 `qa_sync_log`（状态 0-同步中 / 1-同步完成 / 2-失败），同步日志使用独立事务，业务回滚时失败状态仍可落库；`item_code`、`module_name` 统一取自 `QaItemCodeConstants.ItemCode` 枚举。定时任务使用服务端系统身份，手动同步使用当前 token 用户。
+7. 来源读取或目标写入任一步失败，整次同步回滚。每次同步写入一条 `qa_sync_log`（状态 0-同步中 / 1-同步完成 / 2-失败），同步日志使用独立事务，业务回滚时失败状态仍可落库；`item_code`、`module_name` 统一取自 `QaItemCodeConstants` 枚举项的 `getItemCode()`、`getModuleName()`。定时任务使用服务端系统身份，手动同步使用当前 token 用户。
 8. 每次同步固定执行 1 条批量查询 + 1 条批量 upsert，仅当存在来源已删除的记录时再执行 1 条按 ID 批量物理删除 SQL，数据库交互次数与来源数量无关。
 
 ### 6.3 默认结论规则
@@ -201,7 +201,7 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 `qa_operation_log` 保存 `project_id/report_id/milestone_id/resource_type/resource_id/operation_type/old_data/new_data/update_by/update_time`。人工修改仍写入模块日志表（如质量目标的 `qa_quality_objective_log`）；同步不逐条记录新旧数据，统一记录到 `qa_sync_log`（`item_code`、`module_name`、`report_id`、`sync_start_time`、`sync_end_time`、`duration_seconds`、`sync_status`、`sync_by`）。业务写入与其日志写入同一事务；`qa_sync_log` 使用独立事务，保证失败状态可落库。日志不记录 token、Cookie、完整 HTTP 报文或数据库凭证。
 
-1. Controller 使用强类型 DTO，评估项编码 `itemCode` 由后端常量类 `QaItemCodeConstants` 统一维护，前端不再传入，不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
+1. Controller 使用强类型 DTO，评估项编码 `itemCode` 由后端枚举 `QaItemCodeConstants` 统一维护（`getItemCode()`），前端不再传入，不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
 2. App Service 负责 token 用户、权限、报告归属和事务；Domain Service 负责卷积、同步、CRUD 和统一日志。
 3. 定时任务复用同一 Domain 同步服务，不能绕过归属校验、报告锁和同步日志。
 4. 后续 TDD 覆盖报告 ID 格式、唯一键下的批量幂等同步、结论与描述标识的独立防覆盖和恢复、同步表有效结论、报告里程碑不可变、子表归属校验、跨项目 IDOR 和同步事务。

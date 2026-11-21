@@ -2,7 +2,7 @@
 
 > 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力（`QaTestExecutionController`），以及整体评估结论和评价描述的查询/人工修改（`QaAssessmentSummaryController`），共 7 个接口。
 >
-> 该模块的评估项编码由后端固定为 `test_execution_completed`（对应 `QaItemCodeConstants.TEST_EXECUTION_COMPLETED`），前端不再传入 `itemCode`；结论汇总写入 `qa_assessment_summary`，指标变更后的卷积与整体结论查询/修改均使用该固定编码。
+> 该模块的评估项编码由后端固定为 `test_execution_completed`（对应 `QaItemCodeConstants.TEST_EXECUTION_COMPLETED.getItemCode()` 与 `getModuleName()`），前端不再传入 `itemCode`；结论汇总写入 `qa_assessment_summary`，指标变更后的卷积与整体结论查询/修改均使用该固定编码。
 
 ## 1. 接口清单
 
