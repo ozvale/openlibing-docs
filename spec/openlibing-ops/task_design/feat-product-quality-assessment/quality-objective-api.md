@@ -5,6 +5,7 @@
 质量目标达成情况数据由质量评估报告所属里程碑从质量策划表 `pq_quality_objective` 同步而来。评估结论与评价描述允许人工维护，其余字段只读。
 
 - 同步：支持手动同步（前端按钮）和自动同步（服务端每天 02:00 定时任务），两者共用同一业务逻辑。
+- 创建报告：创建质量评估报告（`POST /projects/quality-assessment/reports/add`）时自动同步本模块数据并刷新评估项灯色，前端无需再额外调用同步接口。
 - 查询：分页查询与详情查询。
 - 修改：仅允许修改评估结论和评价描述。
 - 人工修改记录操作日志到 `qa_quality_objective_log`；同步执行过程记录同步日志到 `qa_sync_log`，不记录逐条新旧数据日志。
@@ -95,6 +96,7 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
 - 定时任务通过 `QualityAssessmentSyncTask` 扩展点聚合各模块同步任务，后续新增模块（度量指标、遗留问题等）实现该接口并注册为 Bean 即可自动接入。
 - 同步事务内对报告行加锁（`select ... for update`），与手动同步串行执行，避免重复写入。
 - 每次同步（手动或定时）写入一条 `qa_sync_log` 同步日志：开始时状态为「同步中」，结束后回填结束时间、耗时（秒）和最终状态。
+- 创建报告时同样复用上述同步逻辑：`QaReportDomainService.create` 在报告入库后调用 `QaPlanningSyncDomainService.syncAll`，依次同步质量目标、质量要求、交付件、度量指标四张策划表并刷新各自评估项灯色，保证报告创建完成即可查询到本模块数据。
 
 ### 3.9 同步日志
 
