@@ -64,6 +64,7 @@
 | 核心 | qa_assessment_summary | 各评估项及全景的结论、描述和人工修改标识 |
 | 核心 | qa_residual_issue | 项目内共享遗留问题 |
 | 核心 | qa_operation_log | 所有业务资源的统一变更日志 |
+| 核心 | qa_sync_log | 各模块同步执行日志（模块、报告、起止时间、耗时、状态、同步人） |
 | 测试 | qa_test_execution_metric / qa_test_execution_case | 指标及未执行/未通过用例 |
 | 遗留 ISSUE | qa_residual_issue_metric / qa_residual_issue_impact | 指标及影响评估 |
 | 关键需求 | qa_key_requirement_assessment | 关键需求质量评估 |
@@ -172,10 +173,10 @@ DDL 仅保留主键，不创建 `UNIQUE KEY`。以下约束由应用事务保证
 1. 后续设计并实现定时任务和用户手动同步入口，两者调用同一个 Domain 同步服务。当前轮次不实现任务代码。
 2. 同步事务先锁定有效报告，再读取同项目同里程碑来源，防止定时与手动同步并发重复插入。
 3. 逐行数据以 `source_id` 匹配：更新来源字段、来源更新时间、`sync_time` 和 `auto_conclusion`。`conclusion_modify_flag=0` 时同步更新有效 `conclusion=auto_conclusion`，为 `1` 时保留人工结论；`description_modify_flag=1` 时保留人工 `evaluation_description`，为 `0` 时允许系统模板维护。创建审计字段不变。
-4. 来源新增则插入；来源已物理移除或逻辑删除则将目标记录逻辑删除。来源重新出现时，在报告锁内恢复已有记录或插入新记录。
+4. 来源新增则插入；来源已存在则直接更新。同步只新增和更新，不删除目标记录，也不记录逐条新旧数据日志，避免定时任务产生大量日志。
 5. 汇总数据更新统计值和 `auto_conclusion`，再按 `conclusion_modify_flag` 决定是否更新有效 `conclusion`，按 `description_modify_flag` 决定是否维护评价描述。四张同步表的有效结论统一读取 `conclusion`。
 6. 同步完成后，分别处理汇总行的两个标识：仅重算 `conclusion_modify_flag=0` 的结论，仅维护 `description_modify_flag=0` 的描述，不能因其中一个字段为人工修改而跳过另一个字段。
-7. 来源读取、目标写入或日志写入任一步失败，整次同步回滚。定时任务使用服务端系统身份记录日志，手动同步使用当前 token 用户。
+7. 来源读取或目标写入任一步失败，整次同步回滚。每次同步写入一条 `qa_sync_log`（状态 0-同步中 / 1-同步完成 / 2-失败），同步日志使用独立事务，业务回滚时失败状态仍可落库。定时任务使用服务端系统身份，手动同步使用当前 token 用户。
 
 ### 6.3 自动结论
 
@@ -195,10 +196,10 @@ DDL 仅保留主键，不创建 `UNIQUE KEY`。以下约束由应用事务保证
 
 ## 8. 操作日志与后续实现约束
 
-`qa_operation_log` 保存 `project_id/report_id/milestone_id/resource_type/resource_id/operation_type/old_data/new_data/update_by/update_time`，同步操作类型为 `SYNC`。业务写入与日志写入同一事务，日志不记录 token、Cookie、完整 HTTP 报文或数据库凭证。
+`qa_operation_log` 保存 `project_id/report_id/milestone_id/resource_type/resource_id/operation_type/old_data/new_data/update_by/update_time`。人工修改仍写入模块日志表（如质量目标的 `qa_quality_objective_log`）；同步不逐条记录新旧数据，统一记录到 `qa_sync_log`（`item_code`、`module_name`、`report_id`、`sync_start_time`、`sync_end_time`、`duration_seconds`、`sync_status`、`sync_by`）。业务写入与其日志写入同一事务；`qa_sync_log` 使用独立事务，保证失败状态可落库。日志不记录 token、Cookie、完整 HTTP 报文或数据库凭证。
 
 1. Controller 使用强类型 DTO，评估项编码 `itemCode` 由后端常量类 `QaItemCodeConstants` 统一维护，前端不再传入，不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
 2. App Service 负责 token 用户、权限、报告归属和事务；Domain Service 负责卷积、同步、CRUD 和统一日志。
-3. 定时任务复用同一 Domain 同步服务，不能绕过归属校验、报告锁和日志。
+3. 定时任务复用同一 Domain 同步服务，不能绕过归属校验、报告锁和同步日志。
 4. 后续 TDD 覆盖报告 ID 格式、无业务唯一键下的并发初始化/同步、结论与描述标识的独立防覆盖和恢复、同步表有效结论、报告里程碑不可变、子表归属校验、跨项目 IDOR 和同步事务。
 5. 本轮不创建上述类或 XML；详细任务见 `tasks.md`。

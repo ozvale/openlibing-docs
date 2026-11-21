@@ -7,7 +7,8 @@
 - 同步：支持手动同步（前端按钮）和自动同步（服务端每天 02:00 定时任务），两者共用同一业务逻辑。
 - 查询：分页查询与详情查询。
 - 修改：仅允许修改评估结论和评价描述。
-- 同步与修改均记录操作日志到 `qa_quality_objective_log`，并刷新「质量目标达成情况」评估项灯色（评估项编码由后端固定为 `quality_target_achieved_status`，前端不传）。
+- 人工修改记录操作日志到 `qa_quality_objective_log`；同步执行过程记录同步日志到 `qa_sync_log`，不记录逐条新旧数据日志。
+- 同步与修改后刷新「质量目标达成情况」评估项灯色（评估项编码由后端固定为 `quality_target_achieved_status`，前端不传）。
 
 ## 2. 接口总览
 
@@ -80,7 +81,7 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
    - `conclusion_modify_flag = 1` 时保留原 `conclusion`；
    - `description_modify_flag = 1` 时保留原 `evaluation_description`；
    - 否则 `conclusion` 取自动结论，`evaluation_description` 置空。
-4. 目标记录在来源中已不存在：逻辑删除（`deleted = 1`）。
+4. 同步只新增和更新数据：目标记录在来源中已不存在时保持原数据，不删除记录，也不写入新旧数据日志。
 5. 同步完成后按固定评估项编码 `quality_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
 
 ### 3.8 定时任务
@@ -90,6 +91,25 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
 - 遍历所有未删除的质量评估报告，逐个报告同步；单个报告失败记录错误日志，不阻断其他报告。
 - 定时任务通过 `QualityAssessmentSyncTask` 扩展点聚合各模块同步任务，后续新增模块（度量指标、遗留问题等）实现该接口并注册为 Bean 即可自动接入。
 - 同步事务内对报告行加锁（`select ... for update`），与手动同步串行执行，避免重复写入。
+- 每次同步（手动或定时）写入一条 `qa_sync_log` 同步日志：开始时状态为「同步中」，结束后回填结束时间、耗时（秒）和最终状态。
+
+### 3.9 同步日志
+
+同步执行日志保存到 `qa_sync_log`，每次同步一条记录（不记录逐条新旧数据，避免定时任务产生大量日志）：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | long | 主键 |
+| itemCode | string | 模块编码，固定为 `quality_target_achieved_status` |
+| moduleName | string | 模块名称，固定为「质量目标达成情况」 |
+| reportId | string | 质量评估报告 ID |
+| syncStartTime | string | 同步开始时间（`yyyy-MM-dd HH:mm:ss`） |
+| syncEndTime | string | 同步结束时间，同步中为空 |
+| durationSeconds | long | 同步耗时，单位秒 |
+| syncStatus | int | 同步状态：0-同步中，1-同步完成，2-失败 |
+| syncBy | string | 同步人，手动同步为当前登录用户，定时同步为 `SYSTEM` |
+
+同步日志使用独立事务：业务数据回滚时，同步日志仍会保留并置为失败状态。
 
 ## 4. 查询接口
 
@@ -257,7 +277,7 @@ Content-Type: application/json
 | evaluationDescription 传空字符串 | `evaluation_description = null`，`description_modify_flag = 0` |
 | 两个字段都不传 | 返回 400，不做任何修改 |
 
-修改完成后会按固定评估项编码 `quality_target_achieved_status` 刷新「质量目标达成情况」评估项灯色，并写入操作日志（修改前后完整数据）。
+修改完成后会按固定评估项编码 `quality_target_achieved_status` 刷新「质量目标达成情况」评估项灯色，并写入人工修改日志到 `qa_quality_objective_log`（`operation_type = UPDATE`，包含修改前后完整数据）。同步操作不写该表，只写 `qa_sync_log`。
 
 ## 6. 字段说明
 
