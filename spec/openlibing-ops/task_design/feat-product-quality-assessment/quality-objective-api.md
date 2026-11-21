@@ -61,9 +61,11 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
 }
 ```
 
-### 3.6 自动结论规则
+### 3.6 默认结论规则
 
-| 目标达成情况 `achievementResult` | 自动评估结论 `autoConclusion` |
+未人工修改评估结论时，按目标达成情况推导默认评估结论并写入 `conclusion`：
+
+| 目标达成情况 `achievementResult` | 默认评估结论 `conclusion` |
 | --- | --- |
 | 正常 | GO |
 | 中风险 | GO_WITH_RISK |
@@ -73,13 +75,16 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
 ### 3.7 同步规则
 
 1. 以报告 `qa_report.milestone_id` 为条件查询 `pq_quality_objective` 中未删除的记录。
-2. 全部来源记录按 `(report_id, source_id)` 唯一键一次性批量写入（`insert ... on duplicate key update`），不再逐条 insert/update：
-   - 来源不存在：新增记录。`auto_conclusion` 按上表推导；`conclusion` 默认等于 `auto_conclusion`，`conclusion_modify_flag = 0`；`evaluation_description` 默认空，`description_modify_flag = 0`。
-   - 来源已存在：更新质量目标、验收标准、度量指标、目标值、实际值、目标达成情况、自动结论、来源更新时间、同步时间；`conclusion_modify_flag = 1` 时保留原 `conclusion`，`description_modify_flag = 1` 时保留原 `evaluation_description`，否则 `conclusion` 取自动结论、`evaluation_description` 置空。
-   - 之前被逻辑删除的记录，来源重新出现时一并恢复（`deleted = 0`）。
-3. 质量策划中已删除的来源：同一次同步批量逻辑删除对应目标记录（`deleted = 1`），不写入新旧数据日志。
+2. 一次性查询本报告已有目标记录并按 `source_id` 建立索引，全部来源记录按 `(report_id, source_id)` 唯一键一次性批量写入（`insert ... on duplicate key update`），不再逐条 insert/update：
+   - 来源不存在：新增记录。`conclusion` 按上表推导默认值，`conclusion_modify_flag = 0`；`evaluation_description` 默认空，`description_modify_flag = 0`。
+   - 来源已存在且 `conclusion_modify_flag = 1`：保留原 `conclusion` 与人工标识，不受来源变化影响。
+   - 来源已存在且 `conclusion_modify_flag = 0`：按最新目标达成情况重新推导 `conclusion` 默认值。
+   - 来源已存在且 `description_modify_flag = 1`：保留原 `evaluation_description` 与人工标识。
+   - 来源已存在且 `description_modify_flag = 0`：`evaluation_description` 置空恢复默认。
+   - 其余来源字段（质量目标、验收标准、度量指标、目标值、实际值、目标达成情况、来源更新时间）和 `sync_time` 每次同步按来源最新值覆盖；`create_by`、`create_time`、`*_modify_flag` 不被覆盖。
+3. 质量策划中已删除的来源：同一次同步中直接物理删除对应目标记录（无 `deleted` 软删除字段），不写入新旧数据日志。
 4. 同步完成后按固定评估项编码 `quality_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
-5. 性能：每次同步固定 1 条批量 upsert + 1 条逻辑删除 SQL，与来源记录数量无关，避免逐行循环带来的多次数据库交互。
+5. 性能：每次同步固定 1 条批量查询 + 1 条批量 upsert + 1 条删除 SQL，与来源记录数量无关，避免逐行循环带来的多次数据库交互。
 
 ### 3.8 定时任务
 
@@ -158,7 +163,6 @@ GET /projects/quality-assessment/quality-objectives/getPage?reportId=QA202611200
         "targetValue": "95%",
         "actualValue": "96%",
         "achievementResult": "正常",
-        "autoConclusion": "GO",
         "conclusion": "GO",
         "conclusionModifyFlag": 0,
         "evaluationDescription": null,
@@ -223,7 +227,7 @@ Body：
 
 | 字段 | 类型 | 必填 | 校验 | 说明 |
 | --- | --- | --- | --- | --- |
-| conclusion | string | 否 | 只能是 `REDIRECT`、`GO_WITH_RISK`、`GO`、`NA` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复自动结论 |
+| conclusion | string | 否 | 只能是 `REDIRECT`、`GO_WITH_RISK`、`GO`、`NA` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复默认结论 |
 | evaluationDescription | string | 否 | 长度 ≤ 65535 | 评价描述。不传表示不修改；传空字符串表示恢复默认（清空） |
 
 > `conclusion` 与 `evaluationDescription` 不能同时不传，否则返回 400。
@@ -257,7 +261,6 @@ Content-Type: application/json
     "conclusionModifyFlag": 1,
     "evaluationDescription": "交付及时率虽然达标，但存在一个中风险问题待跟踪",
     "descriptionModifyFlag": 1,
-    "autoConclusion": "GO",
     "updateBy": "user-1",
     "updateTime": "2026-11-20 10:30:00"
   }
@@ -269,7 +272,7 @@ Content-Type: application/json
 | 场景 | 处理 |
 | --- | --- |
 | 传 conclusion | 更新 conclusion，`conclusion_modify_flag = 1` |
-| conclusion 传空字符串 | `conclusion = auto_conclusion`，`conclusion_modify_flag = 0` |
+| conclusion 传空字符串 | 按 `achievementResult` 重新推导默认结论写入 `conclusion`，`conclusion_modify_flag = 0` |
 | 传 evaluationDescription | 更新 evaluation_description，`description_modify_flag = 1` |
 | evaluationDescription 传空字符串 | `evaluation_description = null`，`description_modify_flag = 0` |
 | 两个字段都不传 | 返回 400，不做任何修改 |
@@ -289,8 +292,7 @@ Content-Type: application/json
 | targetValue | string | 目标值 |
 | actualValue | string | 实际值 |
 | achievementResult | string | 目标达成情况：正常/中风险/高风险/无实际值/目标值 |
-| autoConclusion | string | 自动评估结论：REDIRECT/GO_WITH_RISK/GO/NA |
-| conclusion | string | 有效评估结论：人工修改过取人工值，否则等于自动结论 |
+| conclusion | string | 有效评估结论：人工修改过取人工值，否则为按目标达成情况推导的默认值 |
 | conclusionModifyFlag | int | 评估结论是否人工修改：0 否，1 是 |
 | evaluationDescription | string | 评价描述 |
 | descriptionModifyFlag | int | 评价描述是否人工修改：0 否，1 是 |

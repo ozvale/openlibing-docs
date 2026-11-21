@@ -8,16 +8,16 @@
 2. 报告主键及所有报告外键统一为 `VARCHAR(16)`，格式为 `QA + yyyyMMdd + 编号`，例如 `QA20261118000001`。
 3. `qa_report.milestone_id` 作为报告关联质量策划里程碑的唯一权威来源，23 张报告子表不再冗余保存该字段；里程碑原子项目录、共享遗留问题和操作日志按独立归属及审计需要保留。除同步逐行表 `qa_quality_objective`、`qa_metric` 的 `(report_id, source_id)` 唯一键外，业务表不创建其他唯一键，仅保留主键和普通索引。
 4. 四张策划数据表去掉 `_snapshot` 命名和“快照”语义，改为定时任务与手动同步共用的数据同步模型，`sync_time` 记录最近同步时间。
-5. 评估结论与评价描述分别使用 `conclusion_modify_flag`、`description_modify_flag` 记录人工修改状态。四张同步表保留 `auto_conclusion`，有效结论统一保存到 `conclusion`。
+5. 评估结论与评价描述分别使用 `conclusion_modify_flag`、`description_modify_flag` 记录人工修改状态。四张同步表只保留 `conclusion` 一个结论字段：未人工修改时按来源推导默认值，人工修改后保留人工值；四张同步表不使用 `deleted` 逻辑删除，来源已删除时直接物理删除目标记录。
 6. 本轮仍只修改设计和 SQL，不实现 Java/MyBatis 代码，不提交。
 
 ## 1. 设计依据与现状约束
 
 - 需求：Issue [#378](https://gitcode.com/openlibing/openlibing-ops/issues/378)及本轮用户确认的结构调整。
 - 技术基线：Java 21、Spring Boot、MyBatis、MySQL 8.0，复用 `Result<T>`、`PageResult<T>` 和质量管理既有 token-only 身份与权限链路。
-- 持久化沿用质量策划风格：`project_id INT`、`milestone_id BIGINT UNSIGNED`、审计时间 `VARCHAR(20)`、InnoDB、utf8mb4、逻辑删除，不新增外键。
+- 持久化沿用质量策划风格：`project_id INT`、`milestone_id BIGINT UNSIGNED`、审计时间 `VARCHAR(20)`、InnoDB、utf8mb4、逻辑删除（四张策划同步表除外），不新增外键。
 - 后续代码严格落在既有四层的 `qualityassessment` 子包，与 `productquality` 平级。
-- Mapper 显式使用 `openlibing_quality` 库名前缀和参数绑定；报告子表按 `report_id + id + deleted=0` 定位记录，并通过有效 `qa_report` 确认项目、里程碑归属和未删除状态。
+- Mapper 显式使用 `openlibing_quality` 库名前缀和参数绑定；报告子表按 `report_id + id` 定位记录（含 `deleted` 字段的表附加 `deleted=0`），并通过有效 `qa_report` 确认项目、里程碑归属和未删除状态。
 
 ## 2. 总体模型
 
@@ -95,8 +95,8 @@
 - `qa_report.milestone_id` 是报告与质量策划里程碑对应关系的唯一权威来源，创建后不可修改；客户端不能通过子表请求改变该归属。
 - 23 张报告子表只保存 `report_id`，不重复保存 `milestone_id`。读写时通过报告主键取得项目、里程碑和有效状态，避免子表与报告的里程碑不一致。
 - 共享遗留问题同时保存关联 `milestone_id` 与不可变的 `proposed_milestone_id`；前者用于独立业务关联，后者用于上阶段查询。操作日志保留操作发生时的 `milestone_id` 作为审计上下文。
-- 除日志外，业务表统一使用 `deleted` 逻辑删除。报告删除只删除主表，子表保留但不可访问。
-- 报告子表普通索引以 `(report_id, deleted, id)` 为主；同步逐行表 `qa_quality_objective`、`qa_metric` 在 `(report_id, source_id)` 上建立唯一键，用于批量 upsert 去重。按里程碑查询子表时先确定报告集合或关联报告主表。
+- 除日志和四张策划同步表外，业务表统一使用 `deleted` 逻辑删除。报告删除只删除主表，子表保留但不可访问。四张策划同步表数据完全由质量策划同步维护，来源消失时直接物理删除，不保留软删除记录。
+- 报告子表普通索引以 `(report_id, deleted, id)` 为主，四张策划同步表为 `(report_id, id)`；同步逐行表 `qa_quality_objective`、`qa_metric` 在 `(report_id, source_id)` 上建立唯一键，用于批量 upsert 去重。按里程碑查询子表时先确定报告集合或关联报告主表。
 
 ### 3.3 唯一键与并发约束
 
@@ -153,7 +153,7 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 上述 9 张包含 `conclusion` 的普通明细表均增加 `conclusion_modify_flag`。关键需求及五类 DFX/资料评估表还包含 `evaluation_description`，同时增加 `description_modify_flag`；测试/遗留 ISSUE 指标的 `reason_record` 和周边评估意见的 `evaluation_opinion` 不属于评价描述字段，不增加描述标识。人工修改结论或评价描述时，仅设置对应标识。
 
-所有列表使用独立表和 Mapper，新增、修改、删除均按 `report_id + id + deleted=0` 定位记录，并校验有效报告的项目和里程碑归属；分页最大 200，固定 `id DESC`。子表写入不接收客户端提交的 `milestone_id`。
+所有列表使用独立表和 Mapper，新增、修改、删除均按 `report_id + id` 定位记录（含 `deleted` 字段的表附加 `deleted=0`），并校验有效报告的项目和里程碑归属；分页最大 200，固定 `id DESC`。子表写入不接收客户端提交的 `milestone_id`。
 
 ## 6. 策划数据同步
 
@@ -166,20 +166,22 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 | qa_deliverable | `pq_deliverable_plan`，同项目同里程碑且未删除 | 总数、已完成、未完成、完成率 |
 | qa_metric | `pq_metric_plan`，同项目同里程碑且未删除 | 指标、目标值、底线值、实际值、状态 |
 
-完成率按百分比保存 `DECIMAL(5,2)`，四舍五入保留两位；总数为 0 时完成率为 `NULL`，自动结论为灰。
+完成率按百分比保存 `DECIMAL(5,2)`，四舍五入保留两位；总数为 0 时完成率为 `NULL`，默认结论为灰。
 
 ### 6.2 定时与手动同步
 
 1. 后续设计并实现定时任务和用户手动同步入口，两者调用同一个 Domain 同步服务。当前轮次不实现任务代码。
 2. 同步事务先锁定有效报告，再读取同项目同里程碑来源，防止定时与手动同步并发重复插入。
-3. 逐行数据以 `(report_id, source_id)` 唯一键匹配：更新来源字段、来源更新时间、`sync_time` 和 `auto_conclusion`。`conclusion_modify_flag=0` 时同步更新有效 `conclusion=auto_conclusion`，为 `1` 时保留人工结论；`description_modify_flag=1` 时保留人工 `evaluation_description`，为 `0` 时允许系统模板维护。创建审计字段不变。
-4. 全部来源数据一次性批量 upsert（`insert ... on duplicate key update`），不再逐条 insert/update：来源不存在则新增，已存在则更新，人工标识为 1 的结论与描述在 SQL 中保留；质量策划中已删除的来源，同步时批量逻辑删除对应目标记录。同步不记录逐条新旧数据日志，避免定时任务产生大量日志。
-5. 汇总数据更新统计值和 `auto_conclusion`，再按 `conclusion_modify_flag` 决定是否更新有效 `conclusion`，按 `description_modify_flag` 决定是否维护评价描述。四张同步表的有效结论统一读取 `conclusion`。
+3. 逐行数据以 `(report_id, source_id)` 唯一键匹配：同步前先批量查询本报告已有记录，在 Java 中按 `conclusion_modify_flag`、`description_modify_flag` 判断：标识为 `1`（人工修改）时保留原 `conclusion` / `evaluation_description` 与标识；标识为 `0` 时 `conclusion` 按最新来源重新推导默认值、`evaluation_description` 置空。来源字段、来源更新时间和 `sync_time` 每次覆盖，创建审计字段不变。
+4. 全部来源数据一次性批量 upsert（`insert ... on duplicate key update`）：来源不存在则新增，已存在则更新；duplicate 分支用 `if(conclusion_modify_flag = 1, conclusion, values(conclusion))`、`if(description_modify_flag = 1, evaluation_description, values(evaluation_description))` 作为并发兜底，且不覆盖两个修改标识。质量策划中已删除的来源，同步时按 `report_id + source_id not in (...)` 一次物理删除。同步不记录逐条新旧数据日志，避免定时任务产生大量日志。
+5. 四张同步表只保留 `conclusion` 一个结论字段，默认值由应用按来源推导；`qa_assessment_summary` 按 `conclusion_modify_flag` 决定是否更新有效 `conclusion`，按 `description_modify_flag` 决定是否维护评价描述。
 6. 同步完成后，分别处理汇总行的两个标识：仅重算 `conclusion_modify_flag=0` 的结论，仅维护 `description_modify_flag=0` 的描述，不能因其中一个字段为人工修改而跳过另一个字段。
 7. 来源读取或目标写入任一步失败，整次同步回滚。每次同步写入一条 `qa_sync_log`（状态 0-同步中 / 1-同步完成 / 2-失败），同步日志使用独立事务，业务回滚时失败状态仍可落库。定时任务使用服务端系统身份，手动同步使用当前 token 用户。
-8. 每次同步固定执行 1 条批量 upsert + 1 条逻辑删除 SQL，数据库交互次数与来源数量无关。
+8. 每次同步固定执行 1 条批量查询 + 1 条批量 upsert + 1 条物理删除 SQL，数据库交互次数与来源数量无关。
 
-### 6.3 自动结论
+### 6.3 默认结论规则
+
+未人工修改评估结论时，按来源推导默认结论：
 
 - 质量目标：正常→Go，中风险→Go with risk，高风险→Redirect，其他→NA。
 - 质量要求：总数为 0→灰。完成率 100% 时，存在不通过→Redirect，否则存在风险通过→Go with risk，否则→Go；完成率 `[80%,100%)` 时，存在不通过→Redirect，否则→Go with risk；低于 80%→Redirect。

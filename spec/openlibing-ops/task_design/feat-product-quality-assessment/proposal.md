@@ -62,7 +62,7 @@ resources/mapper/qualityassessment
 5. 明细结论使用 `REDIRECT / GO_WITH_RISK / GO / NA`，汇总结论使用 `RED / YELLOW / GREEN / GRAY`。
 6. 自动卷积优先级为红、黄、绿、灰；空列表和全 `NA` 为灰，绿色与灰色并存为绿色。
 7. 所有包含评估结论的业务表记录 `conclusion_modify_flag`，包含评价描述的业务表记录 `description_modify_flag`。修改和恢复均按字段独立处理；版本 ISSUE 分析和措施闭环结论默认灰。
-8. 四张策划同步表保留 `auto_conclusion`，将有效结论统一保存到 `conclusion`；结论标识为 0 时随自动结论更新，为 1 时保存人工结论。
+8. 四张策划同步表只保留 `conclusion` 一个结论字段：未人工修改时按来源推导默认值，人工修改（标识为 1）时保留人工结论；来源消失时直接物理删除，不使用 `deleted` 软删除。
 9. 四张策划数据表命名为 `qa_quality_objective/qa_quality_requirement/qa_deliverable/qa_metric`，使用 `sync_time`，支持定时和手动同步。
 10. 遗留问题在项目内共享，记录关联里程碑、提出里程碑及来源报告/评估项。
 11. 默认报告名为 `项目名称-里程碑名称-质量评估报告-yyyyMMddHHmmss`；目录展示统一为“周边评估意见”。
@@ -70,9 +70,9 @@ resources/mapper/qualityassessment
 ## 6. 本轮验收标准
 
 - [x] 设计覆盖 Issue #378 及后续确认的结构调整。
-- [x] DDL 恰好新增 28 张 `qa_` 表（含基础目录和里程碑原子项目录），无业务唯一键，包含必要主键、普通索引、逻辑删除和中文注释；仅报告主表、目录表、共享遗留问题和操作日志保留 `milestone_id`。
+- [x] DDL 恰好新增 28 张 `qa_` 表（含基础目录和里程碑原子项目录），无业务唯一键，包含必要主键、普通索引、逻辑删除（四张策划同步表除外）和中文注释；仅报告主表、目录表、共享遗留问题和操作日志保留 `milestone_id`。
 - [x] `qa_assessment_summary` 字段精简并包含结论、描述两个独立人工修改标识，所有报告引用为 `VARCHAR(16)`。
-- [x] 14 张涉及评估结论或评价描述的表均配置对应标识；四张同步表保留 `auto_conclusion` 并统一有效 `conclusion`。
+- [x] 14 张涉及评估结论或评价描述的表均配置对应标识；四张同步表只保留 `conclusion`，不保留 `auto_conclusion`，且不使用 `deleted` 软删除。
 - [x] 四张策划数据表无 `_snapshot` 命名，使用 `sync_time`，设计包含定时和手动同步。
 - [x] DDL 包含三项质量策划字段调整，未新增或修改 Java/MyBatis 代码。
 - [x] 静态检查通过，未声称已在真实 MySQL 执行；所有修改未 commit、push 或创建 PR。
