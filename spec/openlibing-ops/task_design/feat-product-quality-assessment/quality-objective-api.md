@@ -73,16 +73,13 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
 ### 3.7 同步规则
 
 1. 以报告 `qa_report.milestone_id` 为条件查询 `pq_quality_objective` 中未删除的记录。
-2. 来源记录在 `qa_quality_objective` 中不存在：新增记录。
-   - `auto_conclusion` 按上表推导；
-   - `conclusion` 默认等于 `auto_conclusion`，`conclusion_modify_flag = 0`；
-   - `evaluation_description` 默认空，`description_modify_flag = 0`。
-3. 来源记录已存在：更新质量目标、验收标准、度量指标、目标值、实际值、目标达成情况、自动结论、来源更新时间、同步时间。
-   - `conclusion_modify_flag = 1` 时保留原 `conclusion`；
-   - `description_modify_flag = 1` 时保留原 `evaluation_description`；
-   - 否则 `conclusion` 取自动结论，`evaluation_description` 置空。
-4. 同步只新增和更新数据：目标记录在来源中已不存在时保持原数据，不删除记录，也不写入新旧数据日志。
-5. 同步完成后按固定评估项编码 `quality_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
+2. 全部来源记录按 `(report_id, source_id)` 唯一键一次性批量写入（`insert ... on duplicate key update`），不再逐条 insert/update：
+   - 来源不存在：新增记录。`auto_conclusion` 按上表推导；`conclusion` 默认等于 `auto_conclusion`，`conclusion_modify_flag = 0`；`evaluation_description` 默认空，`description_modify_flag = 0`。
+   - 来源已存在：更新质量目标、验收标准、度量指标、目标值、实际值、目标达成情况、自动结论、来源更新时间、同步时间；`conclusion_modify_flag = 1` 时保留原 `conclusion`，`description_modify_flag = 1` 时保留原 `evaluation_description`，否则 `conclusion` 取自动结论、`evaluation_description` 置空。
+   - 之前被逻辑删除的记录，来源重新出现时一并恢复（`deleted = 0`）。
+3. 质量策划中已删除的来源：同一次同步批量逻辑删除对应目标记录（`deleted = 1`），不写入新旧数据日志。
+4. 同步完成后按固定评估项编码 `quality_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
+5. 性能：每次同步固定 1 条批量 upsert + 1 条逻辑删除 SQL，与来源记录数量无关，避免逐行循环带来的多次数据库交互。
 
 ### 3.8 定时任务
 
