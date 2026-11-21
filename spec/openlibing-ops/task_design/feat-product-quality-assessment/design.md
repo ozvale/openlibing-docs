@@ -27,16 +27,16 @@
 
 评估目录参考质量策划的 `pq_basic_catalog`/`pq_milestone_catalog` 建模：
 
-- `qa_basic_catalog` 保存质量评估基础目录，`catalog_en_name` 与固定评估项编码 `item_code` 一致，`catalog_level=0` 为左侧大类目录，`1～3` 为右侧评估项目录。
+- `qa_basic_catalog` 保存质量评估基础目录，`catalog_en_name` 与固定评估项编码 `item_code` 一致，`catalog_level=0` 为左侧大类目录，`1～3` 为右侧评估项目录。固定编码统一由后端常量类 `QaItemCodeConstants` 声明，前端不再传入。
 - `qa_report_catalog` 保存质量评估报告对应的原子项目录，冗余 `catalog_id`、`parent_id`、中英文名称、层级和排序，`catalog_level` 从 1 开始，0 级左侧目录不落库。
 - 两张目录表不创建唯一键，目录唯一性和初始化幂等由应用事务在里程碑行锁内保证。
 
-报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_report_catalog.catalog_en_name`，汇总表不重复保存目录名称、层级和顺序。
+报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_report_catalog.catalog_en_name`，汇总表不重复保存目录名称、层级和顺序。各业务模块读写汇总时统一引用 `QaItemCodeConstants` 中的固定编码，不从请求参数获取。
 
 | 顺序 | item_code | 大类 | 评估项 |
 | --- | --- | --- | --- |
 | 10 | OVERVIEW | 评估全景 | 评估全景 |
-| 20 | TEST_EXECUTION | 关键质量目标 | 测试执行完成 |
+| 20 | test_execution_completed | 关键质量目标 | 测试执行完成 |
 | 30 | RESIDUAL_ISSUE | 关键质量目标 | 遗留ISSUE问题 |
 | 40 | KEY_REQUIREMENT | 产品包结果质量 | 关键需求评估 |
 | 50 | RELIABILITY | 产品包结果质量 | DFX-可靠性 |
@@ -45,7 +45,7 @@
 | 80 | COMPATIBILITY | 产品包结果质量 | DFX-兼容性 |
 | 90 | DOCUMENTATION | 产品包结果质量 | 资料 |
 | 100 | VERSION_ISSUE_ANALYSIS | 关键过程控制 | 版本ISSUE分析 |
-| 110 | QUALITY_OBJECTIVE | 策划任务闭环 | 质量目标达成情况 |
+| 110 | quality_target_achieved_status | 策划任务闭环 | 质量目标达成情况 |
 | 120 | QUALITY_REQUIREMENT | 策划任务闭环 | 质量要求通过情况 |
 | 130 | DELIVERABLE | 策划任务闭环 | 交付件完成情况 |
 | 140 | METRIC | 策划任务闭环 | 度量指标达成情况 |
@@ -197,7 +197,7 @@ DDL 仅保留主键，不创建 `UNIQUE KEY`。以下约束由应用事务保证
 
 `qa_operation_log` 保存 `project_id/report_id/milestone_id/resource_type/resource_id/operation_type/old_data/new_data/update_by/update_time`，同步操作类型为 `SYNC`。业务写入与日志写入同一事务，日志不记录 token、Cookie、完整 HTTP 报文或数据库凭证。
 
-1. Controller 使用强类型 DTO，评估项编码 `itemCode` 由前端传入（取原子项目录 `catalog_en_name`），不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
+1. Controller 使用强类型 DTO，评估项编码 `itemCode` 由后端常量类 `QaItemCodeConstants` 统一维护，前端不再传入，不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
 2. App Service 负责 token 用户、权限、报告归属和事务；Domain Service 负责卷积、同步、CRUD 和统一日志。
 3. 定时任务复用同一 Domain 同步服务，不能绕过归属校验、报告锁和日志。
 4. 后续 TDD 覆盖报告 ID 格式、无业务唯一键下的并发初始化/同步、结论与描述标识的独立防覆盖和恢复、同步表有效结论、报告里程碑不可变、子表归属校验、跨项目 IDOR 和同步事务。

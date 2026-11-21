@@ -7,7 +7,7 @@
 - 同步：支持手动同步（前端按钮）和自动同步（服务端每天 02:00 定时任务），两者共用同一业务逻辑。
 - 查询：分页查询与详情查询。
 - 修改：仅允许修改评估结论和评价描述。
-- 同步与修改均记录操作日志到 `qa_quality_objective_log`，并刷新「质量目标达成情况」评估项灯色。
+- 同步与修改均记录操作日志到 `qa_quality_objective_log`，并刷新「质量目标达成情况」评估项灯色（评估项编码由后端固定为 `quality_target_achieved_status`，前端不传）。
 
 ## 2. 接口总览
 
@@ -81,7 +81,7 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
    - `description_modify_flag = 1` 时保留原 `evaluation_description`；
    - 否则 `conclusion` 取自动结论，`evaluation_description` 置空。
 4. 目标记录在来源中已不存在：逻辑删除（`deleted = 1`）。
-5. 同步完成后按报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
+5. 同步完成后按固定评估项编码 `quality_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
 
 ### 3.8 定时任务
 
@@ -257,7 +257,7 @@ Content-Type: application/json
 | evaluationDescription 传空字符串 | `evaluation_description = null`，`description_modify_flag = 0` |
 | 两个字段都不传 | 返回 400，不做任何修改 |
 
-修改完成后会刷新「质量目标达成情况」评估项灯色，并写入操作日志（修改前后完整数据）。
+修改完成后会按固定评估项编码 `quality_target_achieved_status` 刷新「质量目标达成情况」评估项灯色，并写入操作日志（修改前后完整数据）。
 
 ## 6. 字段说明
 
@@ -286,5 +286,5 @@ Content-Type: application/json
 
 | code | 场景 |
 | --- | --- |
-| 400 | `reportId` 为空；`id` 非法；质量评估报告不存在或已被删除；质量目标达成情况不存在或已被删除；结论取值非法；结论与描述均未传 |
+| 400 | `reportId` 为空；`id` 非法；同步时质量评估报告不存在或已被删除；质量目标达成情况不存在或已被删除；结论取值非法；结论与描述均未传 |
 | 403 | 用户身份无效，无访问/维护质量目标达成情况的权限 |
