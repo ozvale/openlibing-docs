@@ -83,9 +83,9 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
    - 来源已存在且 `description_modify_flag = 0`：`evaluation_description` 置空恢复默认。
    - 其余来源字段（质量目标、验收标准、度量指标、目标值、实际值、目标达成情况、来源更新时间）和 `sync_time` 每次同步按来源最新值覆盖；`create_by`、`create_time`、`*_modify_flag` 不被覆盖。
    - 人工修改与同步都先锁定报告行，串行执行，避免人工修改被同步覆盖；写库直接使用 Java 计算后的结论和描述。
-3. 质量策划中已删除的来源：同一次同步中直接物理删除对应目标记录（无 `deleted` 软删除字段），不写入新旧数据日志。
+3. 质量策划中已删除的来源：先在 Java 端比对本报告已有记录与本次来源，得到需要删除的记录 ID，再按 `report_id + id in (...)` 批量物理删除（无 `deleted` 软删除字段），不使用 `not in`；没有需要删除的记录时不执行删除 SQL，也不写入新旧数据日志。
 4. 同步完成后按固定评估项编码 `quality_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
-5. 性能：每次同步固定 1 条批量查询 + 1 条批量 upsert + 1 条删除 SQL，与来源记录数量无关，避免逐行循环带来的多次数据库交互。
+5. 性能：每次同步固定 1 条批量查询 + 1 条批量 upsert，仅当存在来源已删除的记录时再执行 1 条按 ID 批量删除 SQL，与来源记录数量无关，避免逐行循环带来的多次数据库交互。
 
 ### 3.8 定时任务
 
@@ -103,8 +103,8 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | long | 主键 |
-| itemCode | string | 模块编码，固定为 `quality_target_achieved_status` |
-| moduleName | string | 模块名称，固定为「质量目标达成情况」 |
+| itemCode | string | 模块编码，固定为 `quality_target_achieved_status`，取自 `QaItemCodeConstants.ItemCode.QUALITY_TARGET_ACHIEVED_STATUS` |
+| moduleName | string | 模块名称，固定为「质量目标达成情况」，与 `itemCode` 同源取自 `QaItemCodeConstants.ItemCode` 枚举 |
 | reportId | string | 质量评估报告 ID |
 | syncStartTime | string | 同步开始时间（`yyyy-MM-dd HH:mm:ss`） |
 | syncEndTime | string | 同步结束时间，同步中为空 |
