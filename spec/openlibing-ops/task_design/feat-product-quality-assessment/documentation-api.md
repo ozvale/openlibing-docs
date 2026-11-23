@@ -1,6 +1,6 @@
 # 质量评估资料评估接口文档（前端联调）
 
-> 适用范围：质量评估“资料评估”模块（`QaDocumentationController`）的《资料评估》与《资料遗留ISSUE影响分析》两个子模块的**新增、分页查询、详情查询、修改、批量删除**能力，共 10 个接口。
+> 适用范围：质量评估“资料评估”模块（`QaDocumentationController`）的《资料评估》子模块的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口。《资料遗留ISSUE影响分析》已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
 >
 > 评估记录子模块的评估项编码由后端固定为 `material`（对应 `QaItemCodeConstants.MATERIAL.getItemCode()` 与 `getModuleName()`），前端无需传入 `itemCode`。影响分析子模块不参与点灯卷积。整体评估结论和评价描述接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [test-execution-api.md](./test-execution-api.md) 第 5 节。
 
@@ -15,11 +15,8 @@
 | 查询评估详情         | GET      | `/assessments/detail`   | `QaDocumentationAssessmentResp`           |
 | 修改评估             | POST     | `/assessments/update`   | `QaDocumentationAssessmentResp`           |
 | 批量删除评估         | POST     | `/assessments/delete`   | `null`                                    |
-| 新增影响分析         | POST     | `/issue-impacts/add`    | `QaDocumentationImpactResp`               |
-| 分页查询影响分析     | GET      | `/issue-impacts/getPage`| `PageResult<QaDocumentationImpactResp>`   |
-| 查询影响分析详情     | GET      | `/issue-impacts/detail` | `QaDocumentationImpactResp`               |
-| 修改影响分析         | POST     | `/issue-impacts/update` | `QaDocumentationImpactResp`               |
-| 批量删除影响分析     | POST     | `/issue-impacts/delete` | `null`                                    |
+
+> 影响分析接口（`/issue-impacts/*`）已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -73,22 +70,9 @@
 | `updateBy`               | String  | 是              | 最后修改人用户 ID                                 |
 | `updateTime`             | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`          |
 
-### 2.5 影响分析对象 `QaDocumentationImpactResp`
+### 2.5 影响分析统一响应对象
 
-| 字段               | 类型   | 是否可能为 null | 说明                                 |
-| ------------------ | ------ | --------------- | ------------------------------------ |
-| `id`               | Long   | 否              | 影响分析 ID                          |
-| `reportId`         | String | 否              | 质量评估报告编号                     |
-| `issueNo`          | String | 否              | ISSUE 编号                           |
-| `issueDescription` | String | 是              | 问题描述                             |
-| `priority`         | String | 是              | 优先级                               |
-| `status`           | String | 是              | 状态：`OPEN` / `CLOSED` / `DELAYED`  |
-| `resultImpact`     | String | 是              | 结果影响                             |
-| `causeAnalysis`    | String | 是              | 原因分析                             |
-| `createBy`         | String | 否              | 创建人用户 ID                        |
-| `createTime`       | String | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss` |
-| `updateBy`         | String | 是              | 最后修改人用户 ID                    |
-| `updateTime`       | String | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss` |
+影响分析已合并至统一接口，响应对象统一为 `QaIssueImpactResp`，字段与合并前的 `QaDocumentationImpactResp` 完全一致，详见 [issue-impact-api.md](./issue-impact-api.md) 第 3.4 节。
 
 ### 2.6 点灯卷积规则
 
@@ -260,136 +244,17 @@ Content-Type: application/json
 
 对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条评估不存在、删除或日志写入失败，整批回滚。删除会为每条评估记录 `qa_documentation_log`（`resourceType=ASSESSMENT`、`operationType=DELETE`，包含删除前完整快照，`newData` 为空），整批删除完成后按固定编码 `material` 重新卷积一次。
 
-## 4. 资料遗留ISSUE影响分析接口
+## 4. 资料遗留ISSUE影响分析接口（已合并）
 
-> 影响分析子模块用于维护《资料遗留ISSUE影响分析》，仅记录 ISSUE 信息，不参与点灯卷积；修改与删除会写入共享日志表 `qa_documentation_log`（`resourceType=IMPACT`）。
+原 `/projects/quality-assessment/documentation/issue-impacts/*` 下的 5 个接口已下线，统一由 `QaIssueImpactController` 提供，调用时传入 `itemCode=material`：
 
-### 4.1 新增影响分析
+- 新增：`POST /projects/quality-assessment/issue-impacts/add?itemCode=material&reportId=...`
+- 分页查询：`GET /projects/quality-assessment/issue-impacts/getPage?itemCode=material&reportId=...&page=1&pageSize=20`
+- 详情查询：`GET /projects/quality-assessment/issue-impacts/detail?itemCode=material&reportId=...&id=...`
+- 修改：`POST /projects/quality-assessment/issue-impacts/update?itemCode=material&reportId=...&id=...`
+- 批量删除：`POST /projects/quality-assessment/issue-impacts/delete?itemCode=material&reportId=...`
 
-```http
-POST /projects/quality-assessment/documentation/issue-impacts/add?reportId=QA20261119000001
-Content-Type: application/json
-
-{
-  "issueNo": "ISSUE-2026-201",
-  "issueDescription": "安装手册缺少离线安装步骤",
-  "priority": "P1",
-  "status": "OPEN",
-  "resultImpact": "影响离线部署场景的指导",
-  "causeAnalysis": "离线安装能力新引入，文档未同步"
-}
-```
-
-Query 参数：
-
-| 参数       | 位置  | 类型   | 必填 | 说明             |
-| ---------- | ----- | ------ | ---- | ---------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号 |
-
-请求体：
-
-| 字段               | 类型   | 必填 | 说明                                        |
-| ------------------ | ------ | ---- | ------------------------------------------- |
-| `issueNo`          | String | 是   | ISSUE 编号，最大 128 字符                   |
-| `issueDescription` | String | 否   | 问题描述，最大 65535 字符                   |
-| `priority`         | String | 否   | 优先级，最大 32 字符                        |
-| `status`           | String | 否   | `OPEN` / `CLOSED` / `DELAYED`；空表示未填写 |
-| `resultImpact`     | String | 否   | 结果影响，最大 65535 字符                   |
-| `causeAnalysis`    | String | 否   | 原因分析，最大 65535 字符                   |
-
-服务端处理规则：
-
-- 新增前校验报告存在且未删除。
-- `issueNo` 统一去除首尾空白；`status` 传入空白字符串时按未填写（`null`）保存。
-- 新增不写操作日志，不触发点灯卷积。
-
-响应示例：
-
-```json
-{
-  "code": 200,
-  "messageCn": "成功",
-  "messageEn": "success",
-  "data": {
-    "id": 801,
-    "reportId": "QA20261119000001",
-    "issueNo": "ISSUE-2026-201",
-    "issueDescription": "安装手册缺少离线安装步骤",
-    "priority": "P1",
-    "status": "OPEN",
-    "resultImpact": "影响离线部署场景的指导",
-    "causeAnalysis": "离线安装能力新引入，文档未同步",
-    "createBy": "user-1",
-    "createTime": "2026-11-23 18:00:00",
-    "updateBy": "user-1",
-    "updateTime": "2026-11-23 18:00:00"
-  }
-}
-```
-
-### 4.2 分页查询影响分析
-
-```http
-GET /projects/quality-assessment/documentation/issue-impacts/getPage?reportId=QA20261119000001&page=1&pageSize=20
-```
-
-| 参数       | 位置  | 类型    | 必填 | 说明                               |
-| ---------- | ----- | ------- | ---- | ---------------------------------- |
-| `reportId` | Query | String  | 是   | 质量评估报告编号                   |
-| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数         |
-| `pageSize` | Query | Integer | 否   | 每页条数，默认 `20`，范围 `1`–`200` |
-
-列表按 `id` 倒序返回，仅返回未删除数据。
-
-### 4.3 查询影响分析详情
-
-```http
-GET /projects/quality-assessment/documentation/issue-impacts/detail?reportId=QA20261119000001&id=801
-```
-
-| 参数       | 位置  | 类型   | 必填 | 说明                    |
-| ---------- | ----- | ------ | ---- | ----------------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号        |
-| `id`       | Query | Long   | 是   | 影响分析 ID，须为正整数 |
-
-### 4.4 修改影响分析
-
-```http
-POST /projects/quality-assessment/documentation/issue-impacts/update?reportId=QA20261119000001&id=801
-Content-Type: application/json
-
-{
-  "issueNo": "ISSUE-2026-201",
-  "issueDescription": "安装手册缺少离线安装步骤",
-  "priority": "P1",
-  "status": "CLOSED",
-  "resultImpact": "已补充离线安装章节，无影响",
-  "causeAnalysis": "文档已同步更新"
-}
-```
-
-| 参数       | 位置  | 类型   | 必填 | 说明                    |
-| ---------- | ----- | ------ | ---- | ----------------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号        |
-| `id`       | Query | Long   | 是   | 影响分析 ID，须为正整数 |
-
-请求体字段同“新增影响分析”，为全量覆盖，并保留 `createBy` / `createTime`。修改会记录 `qa_documentation_log`（`resourceType=IMPACT`、`operationType=UPDATE`，包含修改前/后完整快照），不触发点灯卷积。
-
-### 4.5 批量删除影响分析
-
-```http
-POST /projects/quality-assessment/documentation/issue-impacts/delete?reportId=QA20261119000001
-Content-Type: application/json
-
-[801, 802]
-```
-
-| 参数       | 位置  | 类型       | 必填 | 说明                                     |
-| ---------- | ----- | ---------- | ---- | ---------------------------------------- |
-| `reportId` | Query | String     | 是   | 质量评估报告编号                         |
-| `ids`      | Body  | List<Long> | 是   | 影响分析 ID 数组；不能为空，元素须为正整数 |
-
-对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条不存在、删除或日志写入失败，整批回滚。删除会为每条记录写 `qa_documentation_log`（`resourceType=IMPACT`、`operationType=DELETE`，包含删除前完整快照），不触发点灯卷积。
+请求体、响应体、校验规则、错误提示以及影响分析日志表 `qa_documentation_log`（`resourceType=IMPACT`）均保持不变。完整接口说明见 [issue-impact-api.md](./issue-impact-api.md)。
 
 ## 5. 操作日志说明
 
