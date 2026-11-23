@@ -201,7 +201,7 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 `qa_operation_log` 保存 `project_id/report_id/milestone_id/resource_type/resource_id/operation_type/old_data/new_data/update_by/update_time`。人工修改仍写入模块日志表（如质量目标的 `qa_quality_objective_log`）；同步不逐条记录新旧数据，统一记录到 `qa_sync_log`（`item_code`、`module_name`、`report_id`、`sync_start_time`、`sync_end_time`、`duration_seconds`、`sync_status`、`sync_by`）。业务写入与其日志写入同一事务；`qa_sync_log` 使用独立事务，保证失败状态可落库。日志不记录 token、Cookie、完整 HTTP 报文或数据库凭证。
 
-1. Controller 使用强类型 DTO，评估项编码 `itemCode` 由后端枚举 `QaItemCodeConstants` 统一维护（`getItemCode()`），前端不再传入，不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
+1. Controller 使用强类型 DTO，评估项编码 `itemCode` 由后端枚举 `QaItemCodeConstants` 统一维护（`getItemCode()`）。模块内专有接口（如测试执行完成指标接口）由后端固定编码，前端不传入；面向所有原子项共用的整体评估结论和评价描述接口（`QaAssessmentSummaryController`）例外，必须由前端传入 `itemCode` 区分原子项，后端校验其属于 `QaItemCodeConstants` 后才使用。不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
 2. App Service 负责 token 用户、权限、报告归属和事务；Domain Service 负责卷积、同步、CRUD 和统一日志。
 3. 定时任务复用同一 Domain 同步服务，不能绕过归属校验、报告锁和同步日志。
 4. 后续 TDD 覆盖报告 ID 格式、唯一键下的批量幂等同步、结论与描述标识的独立防覆盖和恢复、同步表有效结论、报告里程碑不可变、子表归属校验、跨项目 IDOR 和同步事务。

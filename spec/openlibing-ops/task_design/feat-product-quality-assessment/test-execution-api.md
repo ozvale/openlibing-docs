@@ -1,12 +1,14 @@
 # 质量评估测试执行完成接口文档（前端联调）
 
-> 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力（`QaTestExecutionController`），以及整体评估结论和评价描述的查询/人工修改（`QaAssessmentSummaryController`），共 7 个接口。
+> 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力（`QaTestExecutionController`），以及**所有原子项共用**的整体评估结论和评价描述查询/人工修改接口（`QaAssessmentSummaryController`），共 7 个接口。
 >
-> 该模块的评估项编码由后端固定为 `test_execution_completed`（对应 `QaItemCodeConstants.TEST_EXECUTION_COMPLETED.getItemCode()` 与 `getModuleName()`），前端不再传入 `itemCode`；结论汇总写入 `qa_assessment_summary`，指标变更后的卷积与整体结论查询/修改均使用该固定编码。
+> 指标相关接口的评估项编码由后端固定为 `test_execution_completed`（对应 `QaItemCodeConstants.TEST_EXECUTION_COMPLETED.getItemCode()` 与 `getModuleName()`），前端无需传入 `itemCode`。整体评估结论和评价描述接口由全部原子项共用，前端**必须传入 `itemCode`** 以区分具体原子项，后端据此定位对应汇总记录，不会影响其他原子项。
 
 ## 1. 接口清单
 
-统一基础路径：`/projects/quality-assessment/test-executions`
+测试执行完成指标接口基础路径：`/projects/quality-assessment/test-executions`
+
+整体评估结论和评价描述接口基础路径：`/projects/quality-assessment/summaries`
 
 | 功能                     | 请求方式 | 相对路径            | 所在 Controller              | 成功时 `data` 类型                     |
 | ------------------------ | -------- | ------------------- | ---------------------------- | -------------------------------------- |
@@ -15,14 +17,14 @@
 | 查询指标详情             | GET      | `/metrics/detail`   | `QaTestExecutionController`  | `QaTestExecutionMetricResp`            |
 | 修改指标                 | POST     | `/metrics/update`   | `QaTestExecutionController`  | `QaTestExecutionMetricResp`            |
 | 批量删除指标             | POST     | `/metrics/delete`   | `QaTestExecutionController`  | `null`                                 |
-| 查询整体评估结论和评价描述 | GET   | `/summary/detail`   | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
-| 人工修改整体评估结论和评价描述 | POST | `/summary/update`  | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
+| 查询整体评估结论和评价描述 | GET   | `/summaries/detail`   | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
+| 人工修改整体评估结论和评价描述 | POST | `/summaries/update`  | `QaAssessmentSummaryController` | `QaAssessmentSummaryResp`           |
 
-> `/summary/detail` 与 `/summary/update` 已拆分到独立 Controller `QaAssessmentSummaryController`，对外访问路径保持不变，前端无需调整。
+> `/summaries/detail` 与 `/summaries/update` 由独立 Controller `QaAssessmentSummaryController` 提供，面向全部原子项，前端必须通过 Query 参数 `itemCode` 指定要查询/修改的原子项。
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
-所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号；评估项编码由后端固定为 `test_execution_completed`，前端无需也不应再传 `itemCode`。指标新增会校验报告存在且未删除，分页/详情查询按 `reportId` 过滤。
+所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号。指标相关接口的评估项编码由后端固定为 `test_execution_completed`，前端无需传 `itemCode`；整体评估结论和评价描述接口必须额外传入 Query 参数 `itemCode`，取值需属于 `QaItemCodeConstants` 中的合法编码，否则返回参数错误。指标新增会校验报告存在且未删除，分页/详情查询按 `reportId` 过滤。
 
 ## 2. 通用约定
 
@@ -78,7 +80,7 @@
 | ----------------------- | ------- | --------------- | --------------------------------------------------- |
 | `id`                    | Long    | 是              | 汇总记录 ID；汇总尚未落库时为空                     |
 | `reportId`              | String  | 否              | 质量评估报告编号                                    |
-| `itemCode`              | String  | 否              | 评估项编码，后端固定为 `test_execution_completed` |
+| `itemCode`              | String  | 否              | 前端传入的评估项编码，用于区分原子项                |
 | `conclusion`            | String  | 否              | 整体结论：`Go` / `Go With Risk` / `Redirect` / `Reset` |
 | `conclusionModifyFlag`  | Integer | 否              | 结论是否人工修改：`0` 否，`1` 是                    |
 | `descriptionHtml`       | String  | 是              | 评估描述富文本                                      |
@@ -257,12 +259,12 @@ Content-Type: application/json
 
 ## 4. 整体评估结论和评价描述接口
 
-> 以下接口由独立 Controller `QaAssessmentSummaryController` 提供，路径保持不变；评估项编码由后端固定为 `test_execution_completed`，前端无需传 `itemCode`。
+> 以下接口由独立 Controller `QaAssessmentSummaryController` 提供，面向**全部原子项共用**，请求必须通过 Query 参数 `itemCode` 指定具体原子项，后端据此定位 `qa_assessment_summary.item_code`，不会影响其他原子项。
 
 ### 4.1 查询整体评估结论和评价描述
 
 ```http
-GET /projects/quality-assessment/test-executions/summary/detail?reportId=QA20261119000001
+GET /projects/quality-assessment/summaries/detail?reportId=QA20261119000001&itemCode=deliverable_completed_status
 ```
 
 Query 参数：
@@ -270,6 +272,7 @@ Query 参数：
 | 参数       | 位置  | 类型   | 必填 | 说明                                                     |
 | ---------- | ----- | ------ | ---- | -------------------------------------------------------- |
 | `reportId` | Query | String | 是   | 质量评估报告编号                                         |
+| `itemCode` | Query | String | 是   | 评估项编码，用于区分原子项；须为 `QaItemCodeConstants` 中的合法编码，非法时返回参数错误 |
 
 响应示例（汇总尚未落库时，`id` 为 `null`，`conclusion` 默认 `Reset`）：
 
@@ -281,7 +284,7 @@ Query 参数：
   "data": {
     "id": 88,
     "reportId": "QA20261119000001",
-    "itemCode": "test_execution_completed",
+    "itemCode": "deliverable_completed_status",
     "conclusion": "Go With Risk",
     "conclusionModifyFlag": 0,
     "descriptionHtml": null,
@@ -295,7 +298,7 @@ Query 参数：
 ### 4.2 人工修改整体评估结论和评价描述
 
 ```http
-POST /projects/quality-assessment/test-executions/summary/update?reportId=QA20261119000001
+POST /projects/quality-assessment/summaries/update?reportId=QA20261119000001&itemCode=deliverable_completed_status
 Content-Type: application/json
 
 {
@@ -303,6 +306,13 @@ Content-Type: application/json
   "descriptionHtml": "<p>整体可放行，需跟踪剩余 2 个未通过用例</p>"
 }
 ```
+
+Query 参数：
+
+| 参数       | 位置  | 类型   | 必填 | 说明                                                     |
+| ---------- | ----- | ------ | ---- | -------------------------------------------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号                                         |
+| `itemCode` | Query | String | 是   | 评估项编码，用于区分原子项；须为 `QaItemCodeConstants` 中的合法编码，非法时返回参数错误 |
 
 请求体：
 
@@ -313,8 +323,8 @@ Content-Type: application/json
 
 服务端处理规则：
 
-- 评估项编码由后端固定为 `test_execution_completed`，用于定位 `qa_assessment_summary.item_code`，前端无需传入。
-- 操作日志 `qa_operation_log.resource_type` 同样使用固定编码 `test_execution_completed`。
+- 前端传入的 `itemCode` 用于定位 `qa_assessment_summary.item_code`，决定本次查询/修改作用于哪个原子项，且仅影响该原子项。
+- 操作日志 `qa_operation_log.resource_type` 与 `item_code` 均使用前端传入的 `itemCode`。
 - 传入 `conclusion` 即视为人工修改，写入后 `conclusionModifyFlag=1`，后续卷积不再覆盖该结论。
 - 传入 `descriptionHtml` 即视为人工修改，写入后 `descriptionModifyFlag=1`。
 - 两个字段都传时同时更新；都不传时仅记录一次操作日志。
@@ -326,4 +336,4 @@ Content-Type: application/json
 | 日志表               | 记录范围                                                     |
 | -------------------- | ------------------------------------------------------------ |
 | `qa_test_execution_log` | 指标的修改、删除操作，`resourceType` 固定为 `METRIC`，保存修改前完整快照与修改后快照（删除时 `newData` 为空） |
-| `qa_operation_log`   | 各原子项的评估结论、评价描述操作，本模块用于 `qa_assessment_summary` 的卷积更新与人工修改；`resource_type` 与 `item_code` 均使用固定编码 `test_execution_completed` |
+| `qa_operation_log`   | 各原子项的评估结论、评价描述操作，本模块用于 `qa_assessment_summary` 的卷积更新与人工修改；测试执行完成模块自动卷积时 `resource_type` 与 `item_code` 使用固定编码 `test_execution_completed`，整体评估结论接口的人工修改则使用前端传入的 `itemCode` |
