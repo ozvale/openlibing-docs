@@ -1,0 +1,236 @@
+# 质量评估措施闭环情况接口文档（前端联调）
+
+> 适用范围：质量评估“措施闭环情况”模块（`QaActionClosureController`）的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口。
+>
+> 本模块为单表维护，记录措施描述、状态、问题/风险、影响、措施计划与责任人，**不包含评估结论，不参与点灯卷积**。
+
+数据表：`qa_action_closure`（操作日志表 `qa_action_closure_log`）。
+
+## 1. 接口清单
+
+接口基础路径：`/projects/quality-assessment/action-closures`
+
+| 功能         | 请求方式 | 相对路径   | 成功时 `data` 类型                    |
+| ------------ | -------- | ---------- | ------------------------------------- |
+| 新增措施记录 | POST     | `/add`     | `QaActionClosureResp`                 |
+| 分页查询     | GET      | `/getPage` | `PageResult<QaActionClosureResp>`     |
+| 查询详情     | GET      | `/detail`  | `QaActionClosureResp`                 |
+| 修改措施记录 | POST     | `/update`  | `QaActionClosureResp`                 |
+| 批量删除     | POST     | `/delete`  | `null`                                |
+
+本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
+
+所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号。新增会校验报告存在且未删除；分页/详情查询按 `reportId` 过滤，仅返回未删除数据。
+
+## 2. 通用约定
+
+### 2.1 身份认证
+
+接口要求请求携带有效的 `token` Cookie，服务端从 JWT 中读取用户身份。
+
+- 不接收通过 Query 参数或请求体传递的用户身份。
+- token 缺失、无效或无法解析出用户 ID 时，返回业务状态码 `403`。
+
+### 2.2 统一响应结构
+
+所有业务响应使用产品质量模块专用 `Result<T>`：
+
+| 字段        | 类型    | 说明                            |
+| ----------- | ------- | ------------------------------- |
+| `code`      | Integer | 业务状态码，成功固定为 `200`    |
+| `messageCn` | String  | 中文消息，成功为 `成功`         |
+| `messageEn` | String  | 英文消息，成功为 `success`      |
+| `data`      | T/null  | 业务数据；异常响应通常为 `null` |
+
+前端应根据响应体中的 `code` 判断业务是否成功，不要只依赖 HTTP 状态码。
+
+### 2.3 分页结构 `PageResult<T>`
+
+| 字段       | 类型    | 说明                 |
+| ---------- | ------- | -------------------- |
+| `records`  | Array   | 当前页数据           |
+| `total`    | Integer | 满足条件的记录总数   |
+| `page`     | Integer | 当前页码，从 `1` 开始 |
+| `pageSize` | Integer | 每页条数             |
+
+### 2.4 措施闭环对象 `QaActionClosureResp`
+
+| 字段                   | 类型   | 是否可能为 null | 说明                                     |
+| ---------------------- | ------ | --------------- | ---------------------------------------- |
+| `id`                   | Long   | 否              | 记录 ID                                  |
+| `reportId`             | String | 否              | 质量评估报告编号                         |
+| `actionDescription`    | String | 否              | 措施描述，最大 65535 字符                |
+| `status`               | String | 是              | 状态：`OPEN` / `CLOSED` / `DELAYED`      |
+| `issueRiskDescription` | String | 是              | 问题/风险描述，最大 65535 字符           |
+| `impact`               | String | 是              | 影响，最大 65535 字符                    |
+| `actionPlan`           | String | 是              | 措施计划，最大 65535 字符                |
+| `ownerName`            | String | 是              | 责任人，最大 128 字符                    |
+| `createBy`             | String | 否              | 创建人用户 ID                            |
+| `createTime`           | String | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
+| `updateBy`             | String | 是              | 最后修改人用户 ID                        |
+| `updateTime`           | String | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss` |
+
+### 2.5 点灯卷积规则
+
+本模块**不参与点灯卷积**，新增、修改、删除均不会触发 `qa_assessment_summary` 的自动结论计算，也不会写入卷积操作日志。
+
+### 2.6 通用错误响应
+
+| `code`  | `messageCn`                                  | 触发场景                           |
+| ------- | -------------------------------------------- | ---------------------------------- |
+| `40001` | `质量评估报告不存在或已被删除`               | `reportId` 对应报告不存在           |
+| `40001` | `措施闭环情况记录不存在或已被删除`           | 详情/修改/删除时记录不存在          |
+| `40001` | `新增措施闭环情况失败`                       | 写入记录失败                       |
+| `40001` | `修改措施闭环情况失败，记录不存在或已被删除` | 修改时记录已被其他请求删除          |
+| `40001` | `删除措施闭环情况失败，记录不存在或已被删除` | 删除时记录已被其他请求删除          |
+| `40001` | `记录措施闭环情况操作日志失败`               | 修改/删除时写操作日志失败          |
+| `40001` | 具体校验提示                                 | 请求参数未通过校验                 |
+| `403`   | `用户身份无效，无权限访问措施闭环情况`       | 查询接口 token 缺失或无效           |
+| `403`   | `用户身份无效，无权限维护措施闭环情况`       | 新增/修改/删除接口 token 缺失或无效 |
+| `500`   | `系统异常`                                   | 未被其他处理器捕获的系统异常        |
+
+错误响应示例：
+
+```json
+{
+  "code": 40001,
+  "messageCn": "措施闭环情况记录不存在或已被删除",
+  "messageEn": "params invalid",
+  "data": null
+}
+```
+
+## 3. 措施闭环情况接口
+
+### 3.1 新增措施记录
+
+```http
+POST /projects/quality-assessment/action-closures/add?reportId=QA20261119000001
+Content-Type: application/json
+
+{
+  "actionDescription": "关键性能指标不达标问题闭环",
+  "status": "OPEN",
+  "issueRiskDescription": "高并发场景下响应时间超过目标值",
+  "impact": "影响核心业务体验，存在客户投诉风险",
+  "actionPlan": "11 月底前完成性能优化并回归验证",
+  "ownerName": "张三"
+}
+```
+
+Query 参数：
+
+| 参数       | 位置  | 类型   | 必填 | 说明             |
+| ---------- | ----- | ------ | ---- | ---------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号 |
+
+请求体：
+
+| 字段                   | 类型   | 必填 | 说明                                       |
+| ---------------------- | ------ | ---- | ------------------------------------------ |
+| `actionDescription`    | String | 是   | 措施描述，最大 65535 字符                  |
+| `status`               | String | 否   | `OPEN` / `CLOSED` / `DELAYED`；空表示未填写 |
+| `issueRiskDescription` | String | 否   | 问题/风险描述，最大 65535 字符             |
+| `impact`               | String | 否   | 影响，最大 65535 字符                      |
+| `actionPlan`           | String | 否   | 措施计划，最大 65535 字符                  |
+| `ownerName`            | String | 否   | 责任人，最大 128 字符                      |
+
+服务端处理规则：
+
+- 新增前校验报告存在且未删除。
+- `actionDescription` 统一去除首尾空白；`status` 传入空白字符串时按未填写（`null`）保存。
+- 新增不写操作日志，不触发点灯卷积。
+
+响应示例：
+
+```json
+{
+  "code": 200,
+  "messageCn": "成功",
+  "messageEn": "success",
+  "data": {
+    "id": 601,
+    "reportId": "QA20261119000001",
+    "actionDescription": "关键性能指标不达标问题闭环",
+    "status": "OPEN",
+    "issueRiskDescription": "高并发场景下响应时间超过目标值",
+    "impact": "影响核心业务体验，存在客户投诉风险",
+    "actionPlan": "11 月底前完成性能优化并回归验证",
+    "ownerName": "张三",
+    "createBy": "user-1",
+    "createTime": "2026-11-23 16:00:00",
+    "updateBy": "user-1",
+    "updateTime": "2026-11-23 16:00:00"
+  }
+}
+```
+
+### 3.2 分页查询措施记录
+
+```http
+GET /projects/quality-assessment/action-closures/getPage?reportId=QA20261119000001&page=1&pageSize=20
+```
+
+| 参数       | 位置  | 类型    | 必填 | 说明                               |
+| ---------- | ----- | ------- | ---- | ---------------------------------- |
+| `reportId` | Query | String  | 是   | 质量评估报告编号                   |
+| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数         |
+| `pageSize` | Query | Integer | 否   | 每页条数，默认 `20`，范围 `1`–`200` |
+
+列表按 `id` 倒序返回，仅返回未删除数据。
+
+### 3.3 查询措施记录详情
+
+```http
+GET /projects/quality-assessment/action-closures/detail?reportId=QA20261119000001&id=601
+```
+
+| 参数       | 位置  | 类型   | 必填 | 说明                |
+| ---------- | ----- | ------ | ---- | ------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号    |
+| `id`       | Query | Long   | 是   | 记录 ID，须为正整数 |
+
+### 3.4 修改措施记录
+
+```http
+POST /projects/quality-assessment/action-closures/update?reportId=QA20261119000001&id=601
+Content-Type: application/json
+
+{
+  "actionDescription": "关键性能指标不达标问题闭环",
+  "status": "CLOSED",
+  "issueRiskDescription": "高并发场景下响应时间超过目标值",
+  "impact": "无",
+  "actionPlan": "已完成性能优化并回归验证",
+  "ownerName": "张三"
+}
+```
+
+| 参数       | 位置  | 类型   | 必填 | 说明                |
+| ---------- | ----- | ------ | ---- | ------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号    |
+| `id`       | Query | Long   | 是   | 记录 ID，须为正整数 |
+
+请求体字段同“新增措施记录”，为全量覆盖。修改会记录 `qa_action_closure_log`（`resourceType=ACTION`、`operationType=UPDATE`，包含修改前/后完整快照），不触发点灯卷积。
+
+### 3.5 批量删除措施记录
+
+```http
+POST /projects/quality-assessment/action-closures/delete?reportId=QA20261119000001
+Content-Type: application/json
+
+[601, 602]
+```
+
+| 参数       | 位置  | 类型       | 必填 | 说明                                   |
+| ---------- | ----- | ---------- | ---- | -------------------------------------- |
+| `reportId` | Query | String     | 是   | 质量评估报告编号                       |
+| `ids`      | Body  | List<Long> | 是   | 记录 ID 数组；不能为空，元素须为正整数  |
+
+对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条记录不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入 `qa_action_closure_log`（`resourceType=ACTION`、`operationType=DELETE`，包含删除前完整快照），不触发点灯卷积。
+
+## 4. 操作日志说明
+
+| 日志表                 | 记录范围                                                                 |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `qa_action_closure_log` | 措施闭环记录的修改、删除操作，`resourceType` 固定为 `ACTION`；保存修改前完整快照与修改后快照（删除时 `newData` 为空） |
