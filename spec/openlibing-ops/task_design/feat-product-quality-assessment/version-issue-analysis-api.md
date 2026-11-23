@@ -1,8 +1,8 @@
 # 质量评估版本ISSUE分析接口文档（前端联调）
 
-> 适用范围：质量评估“版本ISSUE分析”模块（`QaVersionIssueAnalysisController`）的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口。
+> 适用范围：质量评估“版本ISSUE分析”模块（`QaVersionIssueAnalysisController`）的**新增、查询、详情查询、修改、批量删除**能力，共 5 个接口。
 >
-> 本模块为单表维护，仅保存 ISSUE 分析详情富文本，**不包含评估结论，不参与点灯卷积**。
+> 本模块为单表维护，仅保存 ISSUE 分析详情富文本，**不包含评估结论，不参与点灯卷积**。一个质量评估报告只会对应 1 条分析记录，因此查询接口不分页。
 
 数据表：`qa_version_issue_analysis`（操作日志表 `qa_version_issue_analysis_log`）。
 
@@ -13,14 +13,14 @@
 | 功能         | 请求方式 | 相对路径   | 成功时 `data` 类型                          |
 | ------------ | -------- | ---------- | ------------------------------------------- |
 | 新增分析记录 | POST     | `/add`     | `QaVersionIssueAnalysisResp`                |
-| 分页查询     | GET      | `/getPage` | `PageResult<QaVersionIssueAnalysisResp>`    |
+| 查询分析记录 | GET      | `/getPage` | `QaVersionIssueAnalysisResp`（无数据为 `null`） |
 | 查询详情     | GET      | `/detail`  | `QaVersionIssueAnalysisResp`                |
 | 修改分析记录 | POST     | `/update`  | `QaVersionIssueAnalysisResp`                |
 | 批量删除     | POST     | `/delete`  | `null`                                      |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
-所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号。新增会校验报告存在且未删除；分页/详情查询按 `reportId` 过滤，仅返回未删除数据。
+所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号。新增会校验报告存在且未删除；查询/详情按 `reportId` 过滤，仅返回未删除数据。
 
 ## 2. 通用约定
 
@@ -44,16 +44,7 @@
 
 前端应根据响应体中的 `code` 判断业务是否成功，不要只依赖 HTTP 状态码。
 
-### 2.3 分页结构 `PageResult<T>`
-
-| 字段       | 类型    | 说明                 |
-| ---------- | ------- | -------------------- |
-| `records`  | Array   | 当前页数据           |
-| `total`    | Integer | 满足条件的记录总数   |
-| `page`     | Integer | 当前页码，从 `1` 开始 |
-| `pageSize` | Integer | 每页条数             |
-
-### 2.4 分析对象 `QaVersionIssueAnalysisResp`
+### 2.3 分析对象 `QaVersionIssueAnalysisResp`
 
 | 字段           | 类型   | 是否可能为 null | 说明                                      |
 | -------------- | ------ | --------------- | ----------------------------------------- |
@@ -65,11 +56,11 @@
 | `updateBy`     | String | 是              | 最后修改人用户 ID                         |
 | `updateTime`   | String | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`  |
 
-### 2.5 点灯卷积规则
+### 2.4 点灯卷积规则
 
 本模块**不参与点灯卷积**，新增、修改、删除均不会触发 `qa_assessment_summary` 的自动结论计算，也不会写入卷积操作日志。
 
-### 2.6 通用错误响应
+### 2.5 通用错误响应
 
 | `code`  | `messageCn`                                      | 触发场景                       |
 | ------- | ------------------------------------------------ | ------------------------------ |
@@ -145,19 +136,28 @@ Query 参数：
 }
 ```
 
-### 3.2 分页查询分析记录
+### 3.2 查询分析记录（不分页）
 
 ```http
-GET /projects/quality-assessment/version-issue-analysis/getPage?reportId=QA20261119000001&page=1&pageSize=20
+GET /projects/quality-assessment/version-issue-analysis/getPage?reportId=QA20261119000001
 ```
 
-| 参数       | 位置  | 类型    | 必填 | 说明                               |
-| ---------- | ----- | ------- | ---- | ---------------------------------- |
-| `reportId` | Query | String  | 是   | 质量评估报告编号                   |
-| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数         |
-| `pageSize` | Query | Integer | 否   | 每页条数，默认 `20`，范围 `1`–`200` |
+| 参数       | 位置  | 类型   | 必填 | 说明             |
+| ---------- | ----- | ------ | ---- | ---------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号 |
 
-列表按 `id` 倒序返回，仅返回未删除数据。
+一个质量评估报告只会对应 1 条分析记录，因此该接口不分页，`data` 直接返回该报告的分析记录；报告尚未新增分析记录时 `data` 为 `null`。仅返回未删除数据。
+
+响应示例（无数据）：
+
+```json
+{
+  "code": 200,
+  "messageCn": "成功",
+  "messageEn": "success",
+  "data": null
+}
+```
 
 ### 3.3 查询分析记录详情
 

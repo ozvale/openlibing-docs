@@ -2,7 +2,7 @@
 
 > 适用范围：质量评估“周边评估意见”模块（`QaStakeholderOpinionController`）的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口。
 >
-> 本模块为单表维护，记录周边/内部角色、代表、评估结论与评估意见；评估项编码由后端固定为 `surrounding_assessment_opinion`（对应 `QaItemCodeConstants.SURROUNDING_ASSESSMENT_OPINION.getItemCode()`），前端无需传入 `itemCode`。
+> 本模块为单表维护，记录周边/内部角色、代表、评估结论与评估意见；评估项编码由后端固定为 `surrounding_assessment_opinion_item`（对应 `QaItemCodeConstants.SURROUNDING_ASSESSMENT_OPINION_ITEM.getItemCode()`），前端无需传入 `itemCode`。
 
 数据表：`qa_stakeholder_opinion`（操作日志表 `qa_stakeholder_opinion_log`）。
 
@@ -72,7 +72,7 @@
 
 ### 2.5 点灯卷积规则
 
-每次意见新增、修改、删除后，服务端按固定评估项编码 `surrounding_assessment_opinion` 自动执行一次公共点灯卷积：
+每次意见新增、修改、删除后，服务端按固定评估项编码 `surrounding_assessment_opinion_item` 自动执行一次公共点灯卷积：
 
 | 条件                                     | 整体结论       |
 | ---------------------------------------- | -------------- |
@@ -149,7 +149,7 @@ Query 参数：
 - 新增前校验报告存在且未删除。
 - `communityRole` 统一去除首尾空白；`conclusion` 传入空白字符串时按未评估（`null`）保存。
 - 新增时 `conclusionModifyFlag` 固定为 `0`。
-- 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中 `surrounding_assessment_opinion` 对应的整体结论。
+- 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中 `surrounding_assessment_opinion_item` 对应的整体结论。
 - 新增不写操作日志。
 
 响应示例：
@@ -237,11 +237,11 @@ Content-Type: application/json
 | `reportId` | Query | String     | 是   | 质量评估报告编号                       |
 | `ids`      | Body  | List<Long> | 是   | 意见 ID 数组；不能为空，元素须为正整数  |
 
-对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入 `qa_stakeholder_opinion_log`（`resourceType=OPINION`、`operationType=DELETE`，包含删除前完整快照），整批删除完成后按固定编码 `surrounding_assessment_opinion` 重新卷积一次。
+对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入 `qa_stakeholder_opinion_log`（`resourceType=OPINION`、`operationType=DELETE`，包含删除前完整快照），整批删除完成后按固定编码 `surrounding_assessment_opinion_item` 重新卷积一次。
 
 ## 4. 操作日志说明
 
 | 日志表                      | 记录范围                                                                 |
 | --------------------------- | ------------------------------------------------------------------------ |
 | `qa_stakeholder_opinion_log` | 周边评估意见的修改、删除操作，`resourceType` 固定为 `OPINION`；保存修改前完整快照与修改后快照（删除时 `newData` 为空） |
-| `qa_operation_log`          | 本模块自动卷积 `qa_assessment_summary` 时的整体结论操作，`item_code` 使用固定编码 `surrounding_assessment_opinion` |
+| `qa_operation_log`          | 本模块自动卷积 `qa_assessment_summary` 时的整体结论操作，`item_code` 使用固定编码 `surrounding_assessment_opinion_item` |
