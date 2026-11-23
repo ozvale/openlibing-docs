@@ -59,9 +59,9 @@ resources/mapper/qualityassessment
 2. `qa_report_item` 改为 `qa_assessment_summary`，仅保留 `item_code/conclusion/conclusion_modify_flag/description_html/description_modify_flag` 及必要归属、审计和删除字段。
 3. 报告主键与报告外键统一为 `VARCHAR(16)`；23 张报告子表不冗余保存 `milestone_id`，通过有效报告取得项目和里程碑归属。共享遗留问题及操作日志按业务与审计需要保留该字段。
 4. 所有业务表不创建唯一键。报告名称、固定汇总项、同步来源和单记录资源的唯一性由应用事务及行锁保证。
-5. 明细结论使用 `REDIRECT / GO_WITH_RISK / GO / NA`，汇总结论使用 `RED / YELLOW / GREEN / GRAY`。
-6. 自动卷积优先级为红、黄、绿、灰；空列表和全 `NA` 为灰，绿色与灰色并存为绿色。
-7. 所有包含评估结论的业务表记录 `conclusion_modify_flag`，包含评价描述的业务表记录 `description_modify_flag`。修改和恢复均按字段独立处理；版本 ISSUE 分析和措施闭环结论默认灰。
+5. 明细结论使用 `Go / Go With Risk / Redirect / Reset`，汇总结论同样使用 `Go / Go With Risk / Redirect / Reset`。
+6. 自动卷积优先级为 Redirect、Go With Risk、Go、Reset；空列表和全 `Reset` 为 Reset，Go 与 Reset 并存为 Go。
+7. 所有包含评估结论的业务表记录 `conclusion_modify_flag`，包含评价描述的业务表记录 `description_modify_flag`。修改和恢复均按字段独立处理；版本 ISSUE 分析和措施闭环结论默认 Reset。
 8. 四张策划同步表只保留 `conclusion` 一个结论字段：未人工修改时按来源推导默认值，人工修改（标识为 1）时保留人工结论；来源消失时直接物理删除，不使用 `deleted` 软删除。
 9. 四张策划数据表命名为 `qa_quality_objective/qa_quality_requirement/qa_deliverable/qa_metric`，使用 `sync_time`，支持定时和手动同步。
 10. 遗留问题在项目内共享，记录关联里程碑、提出里程碑及来源报告/评估项。

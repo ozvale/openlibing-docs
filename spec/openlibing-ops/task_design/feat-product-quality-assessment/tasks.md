@@ -47,9 +47,9 @@
 
 ### Task 5：评估汇总与统一日志
 
-- [ ] RED：覆盖红黄绿灰卷积、空/全 NA、绿灰，以及结论和描述标识的独立人工修改、防覆盖和恢复。
+- [ ] RED：覆盖 Go/Go With Risk/Redirect/Reset 卷积、空/全 Reset、Go 与 Reset 并存，以及结论和描述标识的独立人工修改、防覆盖和恢复。
 - [ ] GREEN：实现 `qa_assessment_summary` 的结论/描述保存和卷积领域服务，分别依据 `conclusion_modify_flag`、`description_modify_flag` 处理。
-- [ ] 验证修改或恢复其中一个字段不影响另一个字段；版本分析/措施结论恢复后为灰，里程碑灯与全景一致。
+- [ ] 验证修改或恢复其中一个字段不影响另一个字段；版本分析/措施结论恢复后为 Reset，里程碑灯与全景一致。
 
 ### Task 6：原子项明细
 

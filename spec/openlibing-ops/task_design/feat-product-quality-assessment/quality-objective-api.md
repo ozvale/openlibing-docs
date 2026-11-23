@@ -68,10 +68,10 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
 
 | 目标达成情况 `achievementResult` | 默认评估结论 `conclusion` |
 | --- | --- |
-| 正常 | GO |
-| 中风险 | GO_WITH_RISK |
-| 高风险 | REDIRECT |
-| 其他（含无实际值/目标值） | NA |
+| 正常 | Go |
+| 中风险 | Go With Risk |
+| 高风险 | Redirect |
+| 其他（含无实际值/目标值） | Reset |
 
 ### 3.7 同步规则
 
@@ -85,7 +85,7 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
    - 其余来源字段（质量目标、验收标准、度量指标、目标值、实际值、目标达成情况、来源更新时间）和 `sync_time` 每次同步按来源最新值覆盖；`create_by`、`create_time`、`*_modify_flag` 不被覆盖。
    - 人工修改与同步都先锁定报告行，串行执行，避免人工修改被同步覆盖；写库直接使用 Java 计算后的结论和描述。
 3. 质量策划中已删除的来源：先在 Java 端比对本报告已有记录与本次来源，得到需要删除的记录 ID，再按 `report_id + id in (...)` 批量物理删除（无 `deleted` 软删除字段），不使用 `not in`；没有需要删除的记录时不执行删除 SQL，也不写入新旧数据日志。
-4. 同步完成后按固定评估项编码 `quality_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
+4. 同步完成后按固定评估项编码 `quality_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 Reset 时为灰灯；任一无 Reset 结论按 Redirect > Go With Risk > Go 取最高风险。
 5. 性能：每次同步固定 1 条批量查询 + 1 条批量 upsert，仅当存在来源已删除的记录时再执行 1 条按 ID 批量删除 SQL，与来源记录数量无关，避免逐行循环带来的多次数据库交互。
 
 ### 3.8 定时任务
@@ -230,7 +230,7 @@ Body：
 
 | 字段 | 类型 | 必填 | 校验 | 说明 |
 | --- | --- | --- | --- | --- |
-| conclusion | string | 否 | 只能是 `REDIRECT`、`GO_WITH_RISK`、`GO`、`NA` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复默认结论 |
+| conclusion | string | 否 | 只能是 `Redirect`、`Go With Risk`、`Go`、`Reset` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复默认结论 |
 | evaluationDescription | string | 否 | 长度 ≤ 65535 | 评价描述。不传表示不修改；传空字符串表示恢复默认（清空） |
 
 > `conclusion` 与 `evaluationDescription` 不能同时不传，否则返回 400。
@@ -242,7 +242,7 @@ POST /projects/quality-assessment/quality-objectives/update?reportId=QA202611200
 Content-Type: application/json
 
 {
-  "conclusion": "GO_WITH_RISK",
+  "conclusion": "Go With Risk",
   "evaluationDescription": "交付及时率虽然达标，但存在一个中风险问题待跟踪"
 }
 ```
@@ -260,7 +260,7 @@ Content-Type: application/json
   "data": {
     "id": 101,
     "reportId": "QA20261120000001",
-    "conclusion": "GO_WITH_RISK",
+    "conclusion": "Go With Risk",
     "conclusionModifyFlag": 1,
     "evaluationDescription": "交付及时率虽然达标，但存在一个中风险问题待跟踪",
     "descriptionModifyFlag": 1,

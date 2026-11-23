@@ -64,7 +64,7 @@
 | `metricName`           | String  | 否              | 指标/数据名称                                     |
 | `targetValue`          | String  | 是              | 目标值                                            |
 | `actualValue`          | String  | 是              | 实际值                                            |
-| `conclusion`           | String  | 是              | 评估结论：`REDIRECT` / `GO_WITH_RISK` / `GO`，空表示未评估 |
+| `conclusion`           | String  | 否              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
 | `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
 | `reasonRecord`         | String  | 是              | 原因说明及备案信息                                |
 | `createBy`             | String  | 否              | 创建人用户 ID                                     |
@@ -79,7 +79,7 @@
 | `id`                    | Long    | 是              | 汇总记录 ID；汇总尚未落库时为空                     |
 | `reportId`              | String  | 否              | 质量评估报告编号                                    |
 | `itemCode`              | String  | 否              | 评估项编码，后端固定为 `test_execution_completed` |
-| `conclusion`            | String  | 否              | 整体结论：`RED` / `YELLOW` / `GREEN` / `GRAY`       |
+| `conclusion`            | String  | 否              | 整体结论：`Go` / `Go With Risk` / `Redirect` / `Reset` |
 | `conclusionModifyFlag`  | Integer | 否              | 结论是否人工修改：`0` 否，`1` 是                    |
 | `descriptionHtml`       | String  | 是              | 评估描述富文本                                      |
 | `descriptionModifyFlag` | Integer | 否              | 描述是否人工修改：`0` 否，`1` 是                    |
@@ -92,10 +92,10 @@
 
 | 条件                                   | 整体结论 |
 | -------------------------------------- | -------- |
-| 指标列表为空，或所有指标均未评估       | `GRAY`   |
-| 存在 `REDIRECT`（红灯）                | `RED`    |
-| 无红灯，存在 `GO_WITH_RISK`（黄灯）    | `YELLOW` |
-| 只有 `GO`（绿灯）                      | `GREEN`  |
+| 指标列表为空，或所有指标均未评估       | `Reset`      |
+| 存在 `Redirect`（红灯）                | `Redirect`   |
+| 无 Redirect，存在 `Go With Risk`（黄灯） | `Go With Risk` |
+| 只有 `Go`（绿灯）                      | `Go`         |
 
 - 卷积结果写入 `qa_assessment_summary`，记录不存在时自动插入。
 - 若整体结论已被人工修改（`conclusionModifyFlag=1`），卷积不再覆盖，保持人工结果。
@@ -111,7 +111,7 @@
 | `40001` | `修改测试执行指标失败，记录不存在或已被删除` | 修改时记录已被其他请求删除            |
 | `40001` | `删除测试执行指标失败，记录不存在或已被删除` | 删除时记录已被其他请求删除            |
 | `40001` | `记录测试执行操作日志失败`               | 修改/删除时写操作日志失败，事务整体回滚  |
-| `40001` | `评估结论只能为RED、YELLOW、GREEN或GRAY` | 人工修改整体结论时取值非法               |
+| `40001` | `评估结论只能为Go、Go With Risk、Redirect或Reset` | 人工修改整体结论时取值非法               |
 | `40001` | 具体校验提示                             | 请求参数未通过校验                       |
 | `403`   | `用户身份无效，无权限访问测试执行完成`   | 查询接口 token 缺失或无效                |
 | `403`   | `用户身份无效，无权限维护测试执行完成`   | 新增/修改/删除接口 token 缺失或无效      |
@@ -140,7 +140,7 @@ Content-Type: application/json
   "metricName": "用例通过率",
   "targetValue": "100%",
   "actualValue": "98%",
-  "conclusion": "GO_WITH_RISK",
+  "conclusion": "Go With Risk",
   "reasonRecord": "剩余 2 个用例未通过，已备案"
 }
 ```
@@ -158,7 +158,7 @@ Query 参数：
 | `metricName`   | String | 是   | 指标/数据名称，最大 255 字符                                  |
 | `targetValue`  | String | 否   | 目标值，最大 255 字符                                         |
 | `actualValue`  | String | 否   | 实际值，最大 255 字符                                         |
-| `conclusion`   | String | 否   | `REDIRECT` / `GO_WITH_RISK` / `GO`；空表示未评估              |
+| `conclusion`   | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；空表示未评估              |
 | `reasonRecord` | String | 否   | 原因说明及备案信息，最大 65535 字符                           |
 
 服务端处理规则：
@@ -179,7 +179,7 @@ Query 参数：
     "metricName": "用例通过率",
     "targetValue": "100%",
     "actualValue": "98%",
-    "conclusion": "GO_WITH_RISK",
+    "conclusion": "Go With Risk",
     "conclusionModifyFlag": 0,
     "reasonRecord": "剩余 2 个用例未通过，已备案",
     "createBy": "user-1",
@@ -271,7 +271,7 @@ Query 参数：
 | ---------- | ----- | ------ | ---- | -------------------------------------------------------- |
 | `reportId` | Query | String | 是   | 质量评估报告编号                                         |
 
-响应示例（汇总尚未落库时，`id` 为 `null`，`conclusion` 默认 `GRAY`）：
+响应示例（汇总尚未落库时，`id` 为 `null`，`conclusion` 默认 `Reset`）：
 
 ```json
 {
@@ -282,7 +282,7 @@ Query 参数：
     "id": 88,
     "reportId": "QA20261119000001",
     "itemCode": "test_execution_completed",
-    "conclusion": "YELLOW",
+    "conclusion": "Go With Risk",
     "conclusionModifyFlag": 0,
     "descriptionHtml": null,
     "descriptionModifyFlag": 0,
@@ -299,7 +299,7 @@ POST /projects/quality-assessment/test-executions/summary/update?reportId=QA2026
 Content-Type: application/json
 
 {
-  "conclusion": "YELLOW",
+  "conclusion": "Go With Risk",
   "descriptionHtml": "<p>整体可放行，需跟踪剩余 2 个未通过用例</p>"
 }
 ```
@@ -308,7 +308,7 @@ Content-Type: application/json
 
 | 字段              | 类型   | 必填 | 说明                                                                                          |
 | ----------------- | ------ | ---- | --------------------------------------------------------------------------------------------- |
-| `conclusion`      | String | 否   | `RED` / `YELLOW` / `GREEN` / `GRAY`；不传表示不修改结论                                       |
+| `conclusion`      | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；不传表示不修改结论                               |
 | `descriptionHtml` | String | 否   | 评估描述富文本，最大 65535 字符；不传表示不修改描述                                            |
 
 服务端处理规则：

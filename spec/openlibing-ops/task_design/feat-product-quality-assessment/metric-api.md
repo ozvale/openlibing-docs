@@ -80,10 +80,10 @@ POST /projects/quality-assessment/metrics/sync?reportId=QA20261121000003
 
 | 来源状态 `sourceStatus` | 默认评估结论 `conclusion` |
 | --- | --- |
-| 绿灯 | GO |
-| 黄灯 | GO_WITH_RISK |
-| 红灯 | REDIRECT |
-| 灰灯 / 空值 / 其他 | NA |
+| 绿灯 | Go |
+| 黄灯 | Go With Risk |
+| 红灯 | Redirect |
+| 灰灯 / 空值 / 其他 | Reset |
 
 ### 3.8 同步规则
 
@@ -97,7 +97,7 @@ POST /projects/quality-assessment/metrics/sync?reportId=QA20261121000003
    - 其余来源字段（指标名称、目标值、底线值、实际值、来源状态、来源更新时间）和 `sync_time` 每次同步按来源最新值覆盖；`create_by`、`create_time`、`*_modify_flag` 不被覆盖。
    - 人工修改与同步都先锁定报告行，串行执行，避免人工修改被同步覆盖。
 3. 质量策划中已删除的来源：先在 Java 端比对本报告已有记录与本次来源，得到需要删除的记录 ID，再按 `report_id + id in (...)` 批量物理删除（无 `deleted` 软删除字段），不使用 `not in`；没有需要删除的记录时不执行删除 SQL。
-4. 同步完成后按固定评估项编码 `metric_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
+4. 同步完成后按固定评估项编码 `metric_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 Reset 时为灰灯；任一无 Reset 结论按 Redirect > Go With Risk > Go 取最高风险。
 5. 性能：每次同步固定 1 条批量查询 + 1 条批量 upsert，仅当存在来源已删除的记录时再执行 1 条按 ID 批量删除 SQL，与来源记录数量无关。
 
 ### 3.9 定时任务
@@ -158,7 +158,7 @@ GET /projects/quality-assessment/metrics/getPage?reportId=QA20261121000003&page=
         "baselineValue": null,
         "actualValue": "96%",
         "sourceStatus": "绿灯",
-        "conclusion": "GO",
+        "conclusion": "Go",
         "conclusionModifyFlag": 0,
         "evaluationDescription": null,
         "descriptionModifyFlag": 0,
@@ -222,7 +222,7 @@ Body：
 
 | 字段 | 类型 | 必填 | 校验 | 说明 |
 | --- | --- | --- | --- | --- |
-| conclusion | string | 否 | 只能是 `REDIRECT`、`GO_WITH_RISK`、`GO`、`NA` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复默认结论 |
+| conclusion | string | 否 | 只能是 `Redirect`、`Go With Risk`、`Go`、`Reset` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复默认结论 |
 | evaluationDescription | string | 否 | 长度 ≤ 65535 | 评价描述。不传表示不修改；传空字符串表示恢复默认（清空） |
 
 > `conclusion` 与 `evaluationDescription` 不能同时不传，否则返回 400。
@@ -234,7 +234,7 @@ POST /projects/quality-assessment/metrics/update?reportId=QA20261121000003&id=40
 Content-Type: application/json
 
 {
-  "conclusion": "GO_WITH_RISK",
+  "conclusion": "Go With Risk",
   "evaluationDescription": "指标达标，但数据来源存在统计口径风险"
 }
 ```
@@ -252,7 +252,7 @@ Content-Type: application/json
   "data": {
     "id": 401,
     "reportId": "QA20261121000003",
-    "conclusion": "GO_WITH_RISK",
+    "conclusion": "Go With Risk",
     "conclusionModifyFlag": 1,
     "evaluationDescription": "指标达标，但数据来源存在统计口径风险",
     "descriptionModifyFlag": 1,

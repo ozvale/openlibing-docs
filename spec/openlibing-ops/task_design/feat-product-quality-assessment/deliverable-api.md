@@ -81,10 +81,10 @@ POST /projects/quality-assessment/deliverables/sync?reportId=QA20261121000002
 
 | 条件 | 默认评估结论 `conclusion` |
 | --- | --- |
-| `totalCount = 0` | GRAY |
-| 完成率 100% | GO |
-| 完成率 ≥ 90% 且 < 100% | GO_WITH_RISK |
-| 完成率 < 90% | REDIRECT |
+| `totalCount = 0` | Reset |
+| 完成率 100% | Go |
+| 完成率 ≥ 90% 且 < 100% | Go With Risk |
+| 完成率 < 90% | Redirect |
 
 ### 3.8 同步规则
 
@@ -98,7 +98,7 @@ POST /projects/quality-assessment/deliverables/sync?reportId=QA20261121000002
    - 已存在且 `description_modify_flag = 0`：`evaluation_description` 置空恢复默认。
    - `create_by`、`create_time`、`*_modify_flag` 不被覆盖。
 3. 同步前先锁定报告行（`select ... for update`），串行执行，避免人工修改被同步覆盖；同步过程写入 `qa_sync_log`。
-4. 同步完成后按固定评估项编码 `deliverable_completed_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 NA 时为灰色；任一无 NA 结论按 REDIRECT > GO_WITH_RISK > GO 取最高风险。
+4. 同步完成后按固定评估项编码 `deliverable_completed_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 Reset 时为灰灯；任一无 Reset 结论按 Redirect > Go With Risk > Go 取最高风险。
 
 ### 3.9 定时任务
 
@@ -156,7 +156,7 @@ GET /projects/quality-assessment/deliverables/getPage?reportId=QA20261121000002&
         "completedCount": 11,
         "incompleteCount": 1,
         "completionRate": 91.67,
-        "conclusion": "GO_WITH_RISK",
+        "conclusion": "Go With Risk",
         "conclusionModifyFlag": 0,
         "evaluationDescription": null,
         "descriptionModifyFlag": 0,
@@ -219,7 +219,7 @@ Body：
 
 | 字段 | 类型 | 必填 | 校验 | 说明 |
 | --- | --- | --- | --- | --- |
-| conclusion | string | 否 | 只能是 `REDIRECT`、`GO_WITH_RISK`、`GO`、`GRAY` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复默认结论 |
+| conclusion | string | 否 | 只能是 `Redirect`、`Go With Risk`、`Go`、`Reset` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复默认结论 |
 | evaluationDescription | string | 否 | 长度 ≤ 65535 | 评价描述。不传表示不修改；传空字符串表示恢复默认（清空） |
 
 > `conclusion` 与 `evaluationDescription` 不能同时不传，否则返回 400。
@@ -231,7 +231,7 @@ POST /projects/quality-assessment/deliverables/update?reportId=QA20261121000002&
 Content-Type: application/json
 
 {
-  "conclusion": "GO_WITH_RISK",
+  "conclusion": "Go With Risk",
   "evaluationDescription": "剩余 1 个交付件计划本周内完成"
 }
 ```
@@ -249,7 +249,7 @@ Content-Type: application/json
   "data": {
     "id": 301,
     "reportId": "QA20261121000002",
-    "conclusion": "GO_WITH_RISK",
+    "conclusion": "Go With Risk",
     "conclusionModifyFlag": 1,
     "evaluationDescription": "剩余 1 个交付件计划本周内完成",
     "descriptionModifyFlag": 1,

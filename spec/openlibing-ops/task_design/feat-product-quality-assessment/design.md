@@ -122,24 +122,24 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 `qa_assessment_summary` 仅保存：`id/report_id/item_code/conclusion/conclusion_modify_flag/description_html/description_modify_flag`、创建/更新审计字段和 `deleted`。
 
-- `conclusion` 为 `RED/YELLOW/GREEN/GRAY`，`description_html` 为评估项整体描述，同时供评估全景展示，不再保存独立全景覆盖字段。
+- `conclusion` 为 `Go/Go With Risk/Redirect/Reset`，`description_html` 为评估项整体描述，同时供评估全景展示，不再保存独立全景覆盖字段。
 - `conclusion_modify_flag=0` 时，系统可根据明细卷积或同步结果更新结论；为 `1` 时，自动计算和同步不得覆盖结论。
 - `description_modify_flag=0` 时，系统可按业务模板维护描述；为 `1` 时，自动计算和同步不得覆盖描述。
 - 人工修改哪个字段就只将对应标识置为 `1`，另一个字段及其标识保持不变，不能因结论人工修改而停止描述同步，反之亦然。
 - 恢复结论时仅将 `conclusion_modify_flag` 置为 `0` 并在同一事务内重新计算结论；恢复描述时仅将 `description_modify_flag` 置为 `0` 并恢复系统默认描述或空值。两种恢复互不影响，均不恢复已删除的人工文本。
-- 版本 ISSUE 分析和措施闭环的结论默认灰，只能由人工修改；恢复结论后回到灰。
+- 版本 ISSUE 分析和措施闭环的结论默认 Reset，只能由人工修改；恢复结论后回到 Reset。
 - `OVERVIEW` 在其他汇总项上卷积。`OVERVIEW.conclusion_modify_flag=1` 时不自动卷积结论，恢复为 0 后重新计算；描述是否自动维护由 `description_modify_flag` 独立决定。
 
 ### 4.3 卷积规则
 
 | 输入 | 自动结论 |
 | --- | --- |
-| 任一有效明细为 Redirect / 任一汇总项为红 | RED |
-| 无红，任一 Go with risk / 黄 | YELLOW |
-| 无红黄，至少一个 Go / 绿 | GREEN（允许同时有灰） |
-| 无数据、全部 NA、全部未评估或全部灰 | GRAY |
+| 任一有效明细为 Redirect | Redirect |
+| 无 Redirect，任一 Go With Risk | Go With Risk |
+| 无 Redirect/Go With Risk，至少一个 Go | Go（允许同时有 Reset） |
+| 无数据、全部 Reset、全部未评估或全部灰 | Reset |
 
-普通明细的可空结论表示未评估；`NA` 只在质量目标和度量指标中允许，不参与卷积。
+普通明细的可空结论表示未评估；`Reset` 表示未评估或无需评估，不参与风险卷积。
 
 ## 5. 原子项明细
 
@@ -183,17 +183,17 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 未人工修改评估结论时，按来源推导默认结论：
 
-- 质量目标：正常→Go，中风险→Go with risk，高风险→Redirect，其他→NA。
-- 质量要求：总数为 0→灰。完成率 100% 时，存在不通过→Redirect，否则存在风险通过→Go with risk，否则→Go；完成率 `[80%,100%)` 时，存在不通过→Redirect，否则→Go with risk；低于 80%→Redirect。
-- 交付件：总数为 0→灰；100%→Go；`[90%,100%)`→Go with risk；低于 90%→Redirect。
-- 度量指标：绿灯→Go，黄灯→Go with risk，红灯→Redirect，灰灯或其他→NA。
+- 质量目标：正常→Go，中风险→Go With Risk，高风险→Redirect，其他→Reset。
+- 质量要求：总数为 0→Reset。完成率 100% 时，存在不通过→Redirect，否则存在风险通过→Go With Risk，否则→Go；完成率 `[80%,100%)` 时，存在不通过→Redirect，否则→Go With Risk；低于 80%→Redirect。
+- 交付件：总数为 0→Reset；100%→Go；`[90%,100%)`→Go With Risk；低于 90%→Redirect。
+- 度量指标：绿灯→Go，黄灯→Go With Risk，红灯→Redirect，灰灯或其他→Reset。
 
 ## 7. 遗留问题共享模型
 
 `qa_residual_issue` 以 `project_id` 为共享边界，不直接依附单一报告。`source_report_id` 为可空字符串报告 ID；`milestone_id` 为质量策划关联里程碑，`proposed_milestone_id` 和来源字段创建后不可修改。
 
 - 全局入口新增时，除进展说明外的 Issue 必填字段均校验。
-- 评估项内新增时，服务端自动绑定当前项目、里程碑、报告和 `item_code`，提出人为当前用户，状态默认打开。
+- 评估项内新增时，服务端自动绑定当前项目、里程碑、报告和 `item_code`，提出人由前端传入，状态默认打开。
 - 上阶段查询当前项目内提出阶段早于当前报告里程碑的所有未删除记录。里程碑顺序按 `(planned_time, id)`，无法比较时返回明确错误。
 - 报告删除不删除共享遗留问题，但普通列表不暴露已删除报告内容。
 
