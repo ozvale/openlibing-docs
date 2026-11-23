@@ -1,6 +1,6 @@
 # 质量评估DFX性能评估接口文档（前端联调）
 
-> 适用范围：质量评估“DFX性能评估”模块（统一由 `QaAssessmentController` 提供）的《DFX性能评估》子模块的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口，调用时传入 `itemCode=dfx_performance`。《DFX性能遗留ISSUE影响分析》已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
+> 适用范围：质量评估“DFX性能评估”模块（统一由 `QaDfxAssessmentController` 提供）的《DFX性能评估》子模块的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口，调用时传入 `itemCode=dfx_performance`。《DFX性能遗留ISSUE影响分析》已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
 >
 > 评估记录子模块使用统一评估接口，评估项编码由后端固定为 `dfx_performance`（对应 `QaItemCodeConstants.DFX_PERFORMANCE.getItemCode()` 与 `getModuleName()`），前端调用时必须传入 `itemCode=dfx_performance`。影响分析子模块不参与点灯卷积。整体评估结论和评价说明接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [test-execution-api.md](./test-execution-api.md) 第 5 节。
 
@@ -16,7 +16,7 @@ DFX性能评估接口基础路径：`/projects/quality-assessment/assessments`�
 | 修改评估记录         | POST     | `/update`               | `QaAssessmentResp`                          |
 | 批量删除评估记录     | POST     | `/delete`               | `null`                                      |
 
-> 评估接口已合并至统一接口 `QaAssessmentController`，详见 [assessment-api.md](./assessment-api.md)；影响分析接口（`/issue-impacts/*`）已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
+> 评估接口已合并至统一接口 `QaDfxAssessmentController`，详见 [assessment-api.md](./assessment-api.md)；影响分析接口（`/issue-impacts/*`）已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -253,7 +253,7 @@ Content-Type: application/json
 
 ## 4. DFX性能遗留ISSUE影响分析接口（已合并）
 
-原 `/projects/quality-assessment/dfx-performance/issue-impacts/*` 下的 5 个接口已下线，统一由 `QaIssueImpactController` 提供，调用时传入 `itemCode=dfx_performance`：
+原 `/projects/quality-assessment/dfx-performance/issue-impacts/*` 下的 5 个接口已下线，统一由 `QaDfxIssueImpactController` 提供，调用时传入 `itemCode=dfx_performance`：
 
 - 新增：`POST /projects/quality-assessment/issue-impacts/add?itemCode=dfx_performance&reportId=...`
 - 分页查询：`GET /projects/quality-assessment/issue-impacts/getPage?itemCode=dfx_performance&reportId=...&page=1&pageSize=20`
