@@ -19,6 +19,7 @@
 | 分页查询 | GET | `/projects/quality-assessment/deliverables/getPage` |
 | 详情查询 | GET | `/projects/quality-assessment/deliverables/detail` |
 | 修改 | POST | `/projects/quality-assessment/deliverables/update` |
+| 恢复默认点灯 | POST | `/projects/quality-assessment/deliverables/reset-conclusion` |
 
 ## 3. 同步接口
 
@@ -270,6 +271,36 @@ Content-Type: application/json
 | 两个字段都不传 | 返回 400，不做任何修改 |
 
 修改完成后会按固定评估项编码 `deliverable_completed_status` 刷新「交付件完成情况」评估项灯色，并写入人工修改日志到 `qa_deliverable_log`（`operation_type = UPDATE`，包含修改前后完整数据）。同步操作不写该表，只写 `qa_sync_log`。
+
+### 5.7 恢复默认点灯
+
+| 项 | 内容 |
+| --- | --- |
+| 请求路径 | `/projects/quality-assessment/deliverables/reset-conclusion` |
+| 请求方法 | `POST` |
+| Content-Type | `application/x-www-form-urlencoded`（参数在 Query 或表单中） |
+
+请求参数：
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| reportId | Query | string | 是 | 质量评估报告 ID |
+
+响应参数：统一响应结构 `Result<Integer>`，`data` 为本次恢复的记录数（该模块每个报告仅一条汇总记录，因此为 0 或 1）。
+
+```http
+POST /projects/quality-assessment/deliverables/reset-conclusion?reportId=QA20261120000002
+```
+
+处理规则：
+
+| 场景 | 处理 |
+| --- | --- |
+| 记录存在且 `conclusion_modify_flag = 1` | 按 `totalCount` 与 `completedCount` 重新推导自动结论写回 `conclusion`，并把 `conclusion_modify_flag` 置 0 |
+| 记录不存在或 `conclusion_modify_flag = 0` | 不做处理，返回 0 |
+| 评价描述 | 不修改 `evaluation_description` 与 `description_modify_flag` |
+
+恢复完成后会按固定评估项编码 `deliverable_completed_status` 重新刷新评估项灯色，并写入 `qa_deliverable_log`（`operation_type = UPDATE`，包含修改前后完整数据）。
 
 ## 6. 字段说明
 

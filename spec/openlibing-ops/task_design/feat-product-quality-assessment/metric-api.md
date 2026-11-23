@@ -19,6 +19,7 @@
 | 分页查询 | GET | `/projects/quality-assessment/metrics/getPage` |
 | 详情查询 | GET | `/projects/quality-assessment/metrics/detail` |
 | 修改 | POST | `/projects/quality-assessment/metrics/update` |
+| 恢复默认点灯 | POST | `/projects/quality-assessment/metrics/reset-conclusion` |
 
 ## 3. 同步接口
 
@@ -273,6 +274,36 @@ Content-Type: application/json
 | 两个字段都不传 | 返回 400，不做任何修改 |
 
 修改完成后会按固定评估项编码 `metric_target_achieved_status` 刷新「度量指标达成情况」评估项灯色，并写入人工修改日志到 `qa_metric_log`（`operation_type = UPDATE`，包含修改前后完整数据）。同步操作不写该表，只写 `qa_sync_log`。
+
+### 5.7 恢复默认点灯
+
+| 项 | 内容 |
+| --- | --- |
+| 请求路径 | `/projects/quality-assessment/metrics/reset-conclusion` |
+| 请求方法 | `POST` |
+| Content-Type | `application/x-www-form-urlencoded`（参数在 Query 或表单中） |
+
+请求参数：
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| reportId | Query | string | 是 | 质量评估报告 ID |
+
+响应参数：统一响应结构 `Result<Integer>`，`data` 为本次恢复的记录数。
+
+```http
+POST /projects/quality-assessment/metrics/reset-conclusion?reportId=QA20261121000003
+```
+
+处理规则：
+
+| 场景 | 处理 |
+| --- | --- |
+| `conclusion_modify_flag = 1` | 按来源灯色 `sourceStatus` 重新推导自动结论写回 `conclusion`，并把 `conclusion_modify_flag` 置 0 |
+| `conclusion_modify_flag = 0` | 不做处理，不计入返回记录数 |
+| 评价描述 | 不修改 `evaluation_description` 与 `description_modify_flag` |
+
+恢复完成后会按固定评估项编码 `metric_target_achieved_status` 重新刷新评估项灯色，并为每条被恢复的记录写入 `qa_metric_log`（`operation_type = UPDATE`，包含修改前后完整数据）。报告内无人工修改记录时返回 0。
 
 ## 6. 字段说明
 
