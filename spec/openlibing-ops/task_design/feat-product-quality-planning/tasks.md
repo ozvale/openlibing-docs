@@ -286,7 +286,7 @@
 - [ ] RED：覆盖项目名称、里程碑名称、计划时间必填，长度、正整数 ID、页码和页大小边界；无效请求不调用 Service。
 - [ ] RED：反射确认 POST/PUT/DELETE 带公共 `@LogApi`，GET 不带写操作日志。
 - [ ] 运行 `mvn "-Dtest=ProductQualityMilestoneControllerTest" test`，确认失败。
-- [ ] GREEN：实现 `/projects/product-quality/milestones` 下 POST、GET 分页、GET `/detail`、PUT `/update`、DELETE `/delete`，`projectId` 和 `id` 均使用 `@RequestParam`。
+- [ ] GREEN：实现 `/projects/product-quality/milestones` 下 POST 新增、GET 分页、GET `/detail`、POST `/update`、POST `/delete`，`projectId` 和 `id` 均使用 `@RequestParam`。
 - [ ] 重跑 Controller 测试并确认通过。
 
 ### Task 5：回归验证与交付

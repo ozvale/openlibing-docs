@@ -14,7 +14,7 @@
 | 分页查询     | GET      | `/getPage`      | `PageResult<QualityRequirementResp>` |
 | 单条详情     | GET      | `/detail`       | `QualityRequirementResp`             |
 | 修改         | POST     | `/update`       | `QualityRequirementResp`             |
-| 单条逻辑删除 | GET      | `/delete`       | `null`                               |
+| 单条逻辑删除 | POST      | `/delete`       | `null`                               |
 | 批量逻辑删除 | POST     | `/batch-delete` | `null`                               |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
@@ -221,7 +221,7 @@ Query 参数 `id` 为正整数，请求体见 `QualityRequirementSaveReq`。修�
 ## 7. 单条逻辑删除
 
 ```http
-GET /projects/product-quality/quality-requirements/delete?milestoneId=7&id=1
+POST /projects/product-quality/quality-requirements/delete?milestoneId=7&id=1
 ```
 
 将目标记录 `deleted` 置为 `1`，并在同一事务写入操作日志：保存删除前完整 JSON，`new_data=null`。成功响应：
