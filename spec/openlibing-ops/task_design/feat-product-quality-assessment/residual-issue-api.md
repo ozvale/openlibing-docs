@@ -60,7 +60,7 @@
 | `sourceName`            | String  | 是              | 来源名称，手工录入固定为 `手工录入`                        |
 | `sourceReportId`        | String  | 是              | 来源质量评估报告编号                                       |
 | `sourceItemCode`        | String  | 是              | 来源固定评估项编码                                         |
-| `proposerId`            | String  | 是              | 提出人用户 ID，由前端传入                                  |
+| `proposerId`            | String  | 是              | 提出人用户 ID，由前端传入，不做入参校验                    |
 | `proposerName`          | String  | 是              | 提出人姓名，由前端传入                                     |
 | `proposedMilestoneId`   | Long    | 否              | 提出阶段里程碑 ID，由前端传入                              |
 | `proposedMilestoneName` | String  | 否              | 提出阶段里程碑名称，由前端传入                             |
@@ -133,7 +133,7 @@ Query 参数：
 | ----------------------- | ------- | ---- | --------------------------------------------- |
 | `issueDescription`      | String  | 是   | 遗留问题描述，最大 65535 字符                 |
 | `ownerName`             | String  | 是   | 责任人，最大 128 字符                         |
-| `proposerId`            | String  | 是   | 提出人用户 ID，最大 128 字符，由前端传入      |
+| `proposerId`            | String  | 否   | 提出人用户 ID，由前端传入，不做入参校验        |
 | `proposerName`          | String  | 是   | 提出人姓名，最大 128 字符，由前端传入         |
 | `plannedFinishTime`     | String  | 是   | 计划完成日期，最大 20 字符，建议 `yyyy-MM-dd` |
 | `status`                | String  | 否   | `OPEN` / `CLOSED`，为空默认 `OPEN`            |
