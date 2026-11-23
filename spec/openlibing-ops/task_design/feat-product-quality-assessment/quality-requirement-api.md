@@ -296,22 +296,23 @@ Content-Type: application/json
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
 | reportId | Query | string | 是 | 质量评估报告 ID |
+| id | Query | long | 是 | 要恢复默认点灯的质量要求记录 ID，必须为正整数 |
 
-响应参数：统一响应结构 `Result<Integer>`，`data` 为本次恢复的记录数（该模块每个报告仅一条汇总记录，因此为 0 或 1）。
+响应参数：统一响应结构 `Result<Integer>`，`data` 为本次恢复的记录数（指定记录不存在或未被人工修改时为 0，恢复成功为 1）。
 
 ```http
-POST /projects/quality-assessment/quality-requirements/reset-conclusion?reportId=QA20261120000004
+POST /projects/quality-assessment/quality-requirements/reset-conclusion?reportId=QA20261120000004&id=8
 ```
 
 处理规则：
 
 | 场景 | 处理 |
 | --- | --- |
-| 记录存在且 `conclusion_modify_flag = 1` | 按 `totalCount`、`completedCount`、`failedCount`、`riskPassedCount` 重新推导自动结论写回 `conclusion`，并把 `conclusion_modify_flag` 置 0 |
-| 记录不存在或 `conclusion_modify_flag = 0` | 不做处理，返回 0 |
+| 指定 `id` 记录存在且 `conclusion_modify_flag = 1` | 按 `totalCount`、`completedCount`、`failedCount`、`riskPassedCount` 重新推导自动结论写回 `conclusion`，并把 `conclusion_modify_flag` 置 0 |
+| 指定 `id` 记录不存在或 `conclusion_modify_flag = 0` | 不做处理，返回 0 |
 | 评价描述 | 不修改 `evaluation_description` 与 `description_modify_flag` |
 
-恢复完成后会按固定评估项编码 `quality_req_pass_status` 重新刷新评估项灯色，并写入 `qa_quality_requirement_log`（`operation_type = UPDATE`，包含修改前后完整数据）。
+恢复完成后会按固定评估项编码 `quality_req_pass_status` 重新刷新评估项灯色，并为该条被恢复的记录写入 `qa_quality_requirement_log`（`operation_type = UPDATE`，包含修改前后完整数据）。
 
 ## 6. 字段说明
 

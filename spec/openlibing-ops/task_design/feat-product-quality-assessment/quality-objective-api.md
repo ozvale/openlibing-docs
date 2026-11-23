@@ -296,22 +296,24 @@ Content-Type: application/json
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
 | reportId | Query | string | 是 | 质量评估报告 ID |
+| id | Query | long | 是 | 要恢复默认点灯的质量目标达成情况记录 ID，必须为正整数 |
 
-响应参数：统一响应结构 `Result<Integer>`，`data` 为本次恢复的记录数。
+响应参数：统一响应结构 `Result<Integer>`，`data` 为本次恢复的记录数（指定记录不存在或未被人工修改时为 0，恢复成功为 1）。
 
 ```http
-POST /projects/quality-assessment/quality-objectives/reset-conclusion?reportId=QA20261120000001
+POST /projects/quality-assessment/quality-objectives/reset-conclusion?reportId=QA20261120000001&id=12
 ```
 
 处理规则：
 
 | 场景 | 处理 |
 | --- | --- |
-| `conclusion_modify_flag = 1` | 按 `achievementResult` 重新推导自动结论写回 `conclusion`，并把 `conclusion_modify_flag` 置 0 |
-| `conclusion_modify_flag = 0` | 不做处理，不计入返回记录数 |
+| 指定 `id` 记录存在且 `conclusion_modify_flag = 1` | 按 `achievementResult` 重新推导自动结论写回 `conclusion`，并把 `conclusion_modify_flag` 置 0 |
+| 指定 `id` 记录不存在或 `conclusion_modify_flag = 0` | 不做处理，返回 0 |
+| 其他记录 | 不处理，仅恢复 `reportId + id` 定位的单条记录 |
 | 评价描述 | 不修改 `evaluation_description` 与 `description_modify_flag` |
 
-恢复完成后会按固定评估项编码 `quality_target_achieved_status` 重新刷新评估项灯色，并为每条被恢复的记录写入 `qa_quality_objective_log`（`operation_type = UPDATE`，包含修改前后完整数据）。报告内无人工修改记录时返回 0。
+恢复完成后会按固定评估项编码 `quality_target_achieved_status` 重新刷新评估项灯色，并为该条被恢复的记录写入 `qa_quality_objective_log`（`operation_type = UPDATE`，包含修改前后完整数据）。
 
 ## 6. 字段说明
 
