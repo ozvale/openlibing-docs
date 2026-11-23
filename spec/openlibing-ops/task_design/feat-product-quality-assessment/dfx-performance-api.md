@@ -1,22 +1,22 @@
 # 质量评估DFX性能评估接口文档（前端联调）
 
-> 适用范围：质量评估“DFX性能评估”模块（`QaDfxPerformanceController`）的《DFX性能评估》子模块的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口。《DFX性能遗留ISSUE影响分析》已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
+> 适用范围：质量评估“DFX性能评估”模块（统一由 `QaAssessmentController` 提供）的《DFX性能评估》子模块的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口，调用时传入 `itemCode=dfx_performance`。《DFX性能遗留ISSUE影响分析》已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
 >
-> 评估记录子模块的评估项编码由后端固定为 `dfx_performance`（对应 `QaItemCodeConstants.DFX_PERFORMANCE.getItemCode()` 与 `getModuleName()`），前端无需传入 `itemCode`。影响分析子模块不参与点灯卷积。整体评估结论和评价说明接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [test-execution-api.md](./test-execution-api.md) 第 5 节。
+> 评估记录子模块使用统一评估接口，评估项编码由后端固定为 `dfx_performance`（对应 `QaItemCodeConstants.DFX_PERFORMANCE.getItemCode()` 与 `getModuleName()`），前端调用时必须传入 `itemCode=dfx_performance`。影响分析子模块不参与点灯卷积。整体评估结论和评价说明接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [test-execution-api.md](./test-execution-api.md) 第 5 节。
 
 ## 1. 接口清单
 
-DFX性能评估接口基础路径：`/projects/quality-assessment/dfx-performance`
+DFX性能评估接口基础路径：`/projects/quality-assessment/assessments`，5 个模块共用，通过 Query 参数 `itemCode=dfx_performance` 区分本模块。
 
 | 功能                 | 请求方式 | 相对路径                | 成功时 `data` 类型                          |
 | -------------------- | -------- | ----------------------- | ------------------------------------------- |
-| 新增评估记录         | POST     | `/assessments/add`      | `QaDfxPerformanceAssessmentResp`            |
-| 分页查询评估记录     | GET      | `/assessments/getPage`  | `PageResult<QaDfxPerformanceAssessmentResp>` |
-| 查询评估记录详情     | GET      | `/assessments/detail`   | `QaDfxPerformanceAssessmentResp`            |
-| 修改评估记录         | POST     | `/assessments/update`   | `QaDfxPerformanceAssessmentResp`            |
-| 批量删除评估记录     | POST     | `/assessments/delete`   | `null`                                      |
+| 新增评估记录         | POST     | `/add`                  | `QaAssessmentResp`                          |
+| 分页查询评估记录     | GET      | `/getPage`              | `PageResult<QaAssessmentResp>`              |
+| 查询评估记录详情     | GET      | `/detail`               | `QaAssessmentResp`                          |
+| 修改评估记录         | POST     | `/update`               | `QaAssessmentResp`                          |
+| 批量删除评估记录     | POST     | `/delete`               | `null`                                      |
 
-> 影响分析接口（`/issue-impacts/*`）已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
+> 评估接口已合并至统一接口 `QaAssessmentController`，详见 [assessment-api.md](./assessment-api.md)；影响分析接口（`/issue-impacts/*`）已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -120,12 +120,12 @@ DFX性能评估接口基础路径：`/projects/quality-assessment/dfx-performanc
 }
 ```
 
-## 3. DFX性能评估记录接口
+## 3. DFX性能评估记录接口（`itemCode=dfx_performance`）
 
 ### 3.1 新增评估记录
 
 ```http
-POST /projects/quality-assessment/dfx-performance/assessments/add?reportId=QA20261119000001
+POST /projects/quality-assessment/assessments/add?itemCode=dfx_performance&reportId=QA20261119000001
 Content-Type: application/json
 
 {
@@ -140,6 +140,7 @@ Query 参数：
 
 | 参数       | 位置  | 类型   | 必填 | 说明             |
 | ---------- | ----- | ------ | ---- | ---------------- |
+| `itemCode` | Query | String | 是   | 评估项编码，固定传 `dfx_performance` |
 | `reportId` | Query | String | 是   | 质量评估报告编号 |
 
 请求体：
@@ -175,6 +176,7 @@ Query 参数：
     "conclusionModifyFlag": 0,
     "evaluationDescription": "性能指标满足版本目标",
     "descriptionModifyFlag": 0,
+    "applicationScenario": null,
     "createBy": "user-1",
     "createTime": "2026-11-23 17:00:00",
     "updateBy": "user-1",
@@ -186,11 +188,12 @@ Query 参数：
 ### 3.2 分页查询评估记录
 
 ```http
-GET /projects/quality-assessment/dfx-performance/assessments/getPage?reportId=QA20261119000001&page=1&pageSize=20
+GET /projects/quality-assessment/assessments/getPage?itemCode=dfx_performance&reportId=QA20261119000001&page=1&pageSize=20
 ```
 
 | 参数       | 位置  | 类型    | 必填 | 说明                               |
 | ---------- | ----- | ------- | ---- | ---------------------------------- |
+| `itemCode` | Query | String  | 是   | 评估项编码，固定传 `dfx_performance` |
 | `reportId` | Query | String  | 是   | 质量评估报告编号                   |
 | `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数         |
 | `pageSize` | Query | Integer | 否   | 每页条数，默认 `20`，范围 `1`–`200` |
@@ -200,18 +203,19 @@ GET /projects/quality-assessment/dfx-performance/assessments/getPage?reportId=QA
 ### 3.3 查询评估记录详情
 
 ```http
-GET /projects/quality-assessment/dfx-performance/assessments/detail?reportId=QA20261119000001&id=701
+GET /projects/quality-assessment/assessments/detail?itemCode=dfx_performance&reportId=QA20261119000001&id=701
 ```
 
 | 参数       | 位置  | 类型   | 必填 | 说明                  |
 | ---------- | ----- | ------ | ---- | --------------------- |
+| `itemCode` | Query | String | 是   | 评估项编码，固定传 `dfx_performance` |
 | `reportId` | Query | String | 是   | 质量评估报告编号      |
 | `id`       | Query | Long   | 是   | 评估记录 ID，须为正整数 |
 
 ### 3.4 修改评估记录
 
 ```http
-POST /projects/quality-assessment/dfx-performance/assessments/update?reportId=QA20261119000001&id=701
+POST /projects/quality-assessment/assessments/update?itemCode=dfx_performance&reportId=QA20261119000001&id=701
 Content-Type: application/json
 
 {
@@ -224,6 +228,7 @@ Content-Type: application/json
 
 | 参数       | 位置  | 类型   | 必填 | 说明                  |
 | ---------- | ----- | ------ | ---- | --------------------- |
+| `itemCode` | Query | String | 是   | 评估项编码，固定传 `dfx_performance` |
 | `reportId` | Query | String | 是   | 质量评估报告编号      |
 | `id`       | Query | Long   | 是   | 评估记录 ID，须为正整数 |
 
@@ -232,7 +237,7 @@ Content-Type: application/json
 ### 3.5 批量删除评估记录
 
 ```http
-POST /projects/quality-assessment/dfx-performance/assessments/delete?reportId=QA20261119000001
+POST /projects/quality-assessment/assessments/delete?itemCode=dfx_performance&reportId=QA20261119000001
 Content-Type: application/json
 
 [701, 702]
@@ -240,6 +245,7 @@ Content-Type: application/json
 
 | 参数       | 位置  | 类型       | 必填 | 说明                                    |
 | ---------- | ----- | ---------- | ---- | --------------------------------------- |
+| `itemCode` | Query | String     | 是   | 评估项编码，固定传 `dfx_performance`    |
 | `reportId` | Query | String     | 是   | 质量评估报告编号                        |
 | `ids`      | Body  | List<Long> | 是   | 评估记录 ID 数组；不能为空，元素须为正整数 |
 
