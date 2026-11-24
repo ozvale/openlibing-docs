@@ -2,7 +2,7 @@
 
 > 适用范围：质量评估“DFX网络安全评估”模块（统一由 `QaDfxAssessmentController` 提供）的《DFX网络安全评估》子模块的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口，调用时传入 `itemCode=dfx_network_security`。《DFX网络安全遗留ISSUE影响分析》已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
 >
-> 评估记录子模块使用统一评估接口，评估项编码由后端固定为 `dfx_network_security`（对应 `QaItemCodeConstants.DFX_NETWORK_SECURITY.getItemCode()` 与 `getModuleName()`），前端调用时必须传入 `itemCode=dfx_network_security`。影响分析子模块不参与点灯卷积。整体评估结论和评价说明接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [test-execution-api.md](./test-execution-api.md) 第 5 节。
+> 评估记录子模块使用统一评估接口，评估项编码由后端固定为 `dfx_network_security`（对应 `QaItemCodeConstants.DFX_NETWORK_SECURITY.getItemCode()` 与 `getModuleName()`），前端调用时必须传入 `itemCode=dfx_network_security`。影响分析子模块不参与点灯卷积。整体评估结论和评价说明接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [assessment-summary-api.md](./assessment-summary-api.md)。
 
 ## 1. 接口清单
 

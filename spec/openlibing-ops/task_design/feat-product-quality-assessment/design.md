@@ -11,6 +11,11 @@
 5. 评估结论与评价描述分别使用 `conclusion_modify_flag`、`description_modify_flag` 记录人工修改状态。四张同步表只保留 `conclusion` 一个结论字段：未人工修改时按来源推导默认值，人工修改后保留人工值；四张同步表不使用 `deleted` 逻辑删除，来源已删除时直接物理删除目标记录。
 6. 本轮仍只修改设计和 SQL，不实现 Java/MyBatis 代码，不提交。
 
+### 0.1 2026-11-24 增量调整
+
+1. `qa_assessment_summary` 新增排序字段 `sort_no`，查询统一按 `report_id + sort_no + id` 升序，保证同一报告内评估项展示顺序稳定。
+2. 排序号由 `QaItemCodeConstants.SORT_NO` 维护并随汇总写入落库，15 个原子评估项依次为 1～15，目录级编码默认 0；存量环境需由 DBA 执行增量 DDL 新增列并按 `item_code` 回填。
+
 ## 1. 设计依据与现状约束
 
 - 需求：Issue [#378](https://gitcode.com/openlibing/openlibing-ops/issues/378)及本轮用户确认的结构调整。
@@ -27,32 +32,32 @@
 
 评估目录参考质量策划的 `pq_basic_catalog`/`pq_milestone_catalog` 建模：
 
-- `qa_basic_catalog` 保存质量评估基础目录，`catalog_en_name` 与固定评估项编码 `item_code` 一致，`catalog_level=0` 为左侧大类目录，`1～3` 为右侧评估项目录。固定编码统一由后端枚举 `QaItemCodeConstants` 维护：每个枚举项同时包含 ITEM_CODE（`getItemCode()`）和 MODULE_NAME（`getModuleName()`），编码与模块名称成对查阅，前端不再传入。
+- `qa_basic_catalog` 保存质量评估基础目录，`catalog_en_name` 与固定评估项编码 `item_code` 一致，`catalog_level=0` 为左侧大类目录，`1～3` 为右侧评估项目录。固定编码统一由后端枚举 `QaItemCodeConstants` 维护：每个枚举项同时包含 ITEM_CODE（`getItemCode()`）、MODULE_NAME（`getModuleName()`）和排序号 SORT_NO（`getSortNo()`），编码、名称与排序成对查阅，前端不再传入。
 - `qa_report_catalog` 保存质量评估报告对应的原子项目录，冗余 `catalog_id`、`parent_id`、中英文名称、层级和排序，`catalog_level` 从 1 开始，0 级左侧目录不落库。
 - 两张目录表不创建唯一键，目录唯一性和初始化幂等由应用事务在里程碑行锁内保证。
 
-报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_report_catalog.catalog_en_name`；汇总表冗余保存 `item_name`（固定评估项名称）和所属大类 `category_code`/`category_name`，供“评估结论和描述汇总表-质量评估全景”直接按大类展示，不再重复保存层级和顺序。大类与评估项对应关系由 `QaItemCodeConstants` 维护：测试执行完成、遗留ISSUE问题归属关键质量目标；关键需求评估、DFX-可靠性/性能/网络安全/兼容性、资料归属产品包结果质量；版本ISSUE分析归属关键过程控制；质量目标达成情况、质量要求通过情况、交付件完成情况、度量指标达成情况、措施闭环情况归属策划任务闭环；周边评估意见归属周边评估意见。各业务模块读写汇总时统一引用 `QaItemCodeConstants` 枚举项，不从请求参数获取。
+报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_report_catalog.catalog_en_name`；汇总表冗余保存 `item_name`（固定评估项名称）、所属大类 `category_code`/`category_name` 和排序号 `sort_no`，供“评估结论和描述汇总表-质量评估全景”直接按大类展示，不再重复保存层级。`sort_no` 由 `QaItemCodeConstants.getSortNo()` 在写入汇总时落库，查询统一按 `report_id + sort_no + id` 升序，保证同一报告内评估项展示顺序稳定。大类与评估项对应关系由 `QaItemCodeConstants` 维护：测试执行完成、遗留ISSUE问题归属关键质量目标；关键需求评估、DFX-可靠性/性能/网络安全/兼容性、资料归属产品包结果质量；版本ISSUE分析归属关键过程控制；质量目标达成情况、质量要求通过情况、交付件完成情况、度量指标达成情况、措施闭环情况归属策划任务闭环；周边评估意见归属周边评估意见。各业务模块读写汇总时统一引用 `QaItemCodeConstants` 枚举项，不从请求参数获取。
 
-| 顺序 | item_code | 大类 | 评估项 |
+| sort_no | item_code | 大类 | 评估项 |
 | --- | --- | --- | --- |
-| 10 | OVERVIEW | 评估全景 | 评估全景 |
-| 20 | test_execution_completed | 关键质量目标 | 测试执行完成 |
-| 30 | RESIDUAL_ISSUE | 关键质量目标 | 遗留ISSUE问题 |
-| 40 | KEY_REQUIREMENT | 产品包结果质量 | 关键需求评估 |
-| 50 | RELIABILITY | 产品包结果质量 | DFX-可靠性 |
-| 60 | PERFORMANCE | 产品包结果质量 | DFX-性能 |
-| 70 | SECURITY | 产品包结果质量 | DFX-网络安全 |
-| 80 | COMPATIBILITY | 产品包结果质量 | DFX-兼容性 |
-| 90 | DOCUMENTATION | 产品包结果质量 | 资料 |
-| 100 | VERSION_ISSUE_ANALYSIS | 关键过程控制 | 版本ISSUE分析 |
-| 110 | quality_target_achieved_status | 策划任务闭环 | 质量目标达成情况 |
-| 120 | QUALITY_REQUIREMENT | 策划任务闭环 | 质量要求通过情况 |
-| 130 | DELIVERABLE | 策划任务闭环 | 交付件完成情况 |
-| 140 | METRIC | 策划任务闭环 | 度量指标达成情况 |
-| 150 | ACTION_CLOSURE | 策划任务闭环 | 措施闭环情况 |
-| 160 | STAKEHOLDER_OPINION | 周边评估意见 | 周边评估意见 |
+| 0 | assessment_panorama | 评估全景 | 评估全景（不纳入固定排序） |
+| 1 | test_execution_completed | 关键质量目标 | 测试执行完成 |
+| 2 | outstanding_issue_problem | 关键质量目标 | 遗留ISSUE问题 |
+| 3 | key_req_assessment | 产品包结果质量 | 关键需求评估 |
+| 4 | dfx_reliability | 产品包结果质量 | DFX-可靠性 |
+| 5 | dfx_performance | 产品包结果质量 | DFX-性能 |
+| 6 | dfx_network_security | 产品包结果质量 | DFX-网络安全 |
+| 7 | dfx_compatibility | 产品包结果质量 | DFX-兼容性 |
+| 8 | material | 产品包结果质量 | 资料 |
+| 9 | version_issue_analysis | 关键过程控制 | 版本ISSUE分析 |
+| 10 | quality_target_achieved_status | 策划任务闭环 | 质量目标达成情况 |
+| 11 | quality_req_pass_status | 策划任务闭环 | 质量要求通过情况 |
+| 12 | deliverable_completed_status | 策划任务闭环 | 交付件完成情况 |
+| 13 | metric_target_achieved_status | 策划任务闭环 | 度量指标达成情况 |
+| 14 | measure_close_status | 策划任务闭环 | 措施闭环情况 |
+| 15 | surrounding_assessment_opinion_item | 周边评估意见 | 周边评估意见 |
 
-“上阶段遗留问题”是项目共享数据的查询视图，不初始化为汇总项。里程碑展示的灯取当前报告 `OVERVIEW.conclusion`。
+“上阶段遗留问题”是项目共享数据的查询视图，不初始化为汇总项。里程碑展示的灯取当前报告评估全景（`assessment_panorama`）的 `conclusion`。
 
 ### 2.2 表清单
 
@@ -120,8 +125,9 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 ### 4.2 汇总字段与独立人工修改标识
 
-`qa_assessment_summary` 保存：`id/report_id/item_code/item_name/category_code/category_name/conclusion/conclusion_modify_flag/description_html/description_modify_flag`、创建/更新审计字段和 `deleted`。
+`qa_assessment_summary` 保存：`id/report_id/item_code/item_name/category_code/category_name/sort_no/conclusion/conclusion_modify_flag/description_html/description_modify_flag`、创建/更新审计字段和 `deleted`。
 
+- `sort_no` 为评估项排序号，取值 1～15（见 2.1 映射表），目录级编码默认 0；汇总查询按 `report_id + sort_no + id` 升序。已有环境需由 DBA 执行增量 DDL 新增列、调整 `(report_id, deleted, sort_no, id)` 索引并按 `item_code` 回填排序号。
 - `conclusion` 为 `Go/Go With Risk/Redirect/Reset`，`description_html` 为评估项整体描述，同时供评估全景展示，不再保存独立全景覆盖字段。
 - `conclusion_modify_flag=0` 时，系统可根据明细卷积或同步结果更新结论；为 `1` 时，自动计算和同步不得覆盖结论。
 - `description_modify_flag=0` 时，系统可按业务模板维护描述；为 `1` 时，自动计算和同步不得覆盖描述。
@@ -219,3 +225,4 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 5. 本轮不创建上述类或 XML；详细任务见 `tasks.md`。
 6. 评估结论常量 `Go`/`Go With Risk`/`Redirect`/`Reset` 统一定义在 `infrastructure/constants/QaConclusionConstants`，各 Domain Service 通过静态导入引用，避免多文件重复定义；模块级默认结论为 `Reset`。
 7. 质量目标、质量要求、交付件、度量指标四类模块均提供「恢复默认点灯」接口（`POST .../reset-conclusion?reportId=...&id=...`）：按 `reportId + id` 定位单条记录，仅在该记录 `conclusion_modify_flag=1` 时，按来源数据（达成情况/完成情况/来源灯色）重新推导自动结论并清除人工标记，评价描述保持不变，仅影响该条记录并记录模块日志、刷新评估项灯色；记录不存在或未人工修改时返回 0。
+8. 面向全部原子项的整体评估结论和评价描述接口（`QaAssessmentSummaryController`）统一提供查询（`GET /summaries/detail`）、人工修改（`POST /summaries/update`）与回退（`POST /summaries/revert`）。回退仅在该原子项 `conclusion_modify_flag=1` 时执行：按该评估项明细结论重新卷积整体结论并清除人工修改标识，保留人工评价描述，写入 `qa_operation_log`；未人工修改或并发冲突时返回参数错误。回退后同步刷新 `qa_report.conclusion`。无明细来源的评估项（版本ISSUE分析、措施闭环情况等）回退结果为 `Reset`。

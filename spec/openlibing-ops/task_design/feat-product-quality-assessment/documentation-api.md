@@ -2,7 +2,7 @@
 
 > 适用范围：质量评估“资料评估”模块（统一由 `QaDfxAssessmentController` 提供）的《资料评估》子模块的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口，调用时传入 `itemCode=material`。《资料遗留ISSUE影响分析》已合并至统一接口，详见 [issue-impact-api.md](./issue-impact-api.md)。
 >
-> 评估记录子模块使用统一评估接口，评估项编码由后端固定为 `material`（对应 `QaItemCodeConstants.MATERIAL.getItemCode()` 与 `getModuleName()`），前端调用时必须传入 `itemCode=material`。影响分析子模块不参与点灯卷积。整体评估结论和评价描述接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [test-execution-api.md](./test-execution-api.md) 第 5 节。
+> 评估记录子模块使用统一评估接口，评估项编码由后端固定为 `material`（对应 `QaItemCodeConstants.MATERIAL.getItemCode()` 与 `getModuleName()`），前端调用时必须传入 `itemCode=material`。影响分析子模块不参与点灯卷积。整体评估结论和评价描述接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [assessment-summary-api.md](./assessment-summary-api.md)。
 
 ## 1. 接口清单
 

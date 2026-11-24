@@ -2,7 +2,7 @@
 
 > 适用范围：质量评估“关键需求质量评估”模块（`QaKeyRequirementController`）的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口。
 >
-> 该模块为单表结构，评估项编码由后端固定为 `key_req_assessment`（对应 `QaItemCodeConstants.KEY_REQ_ASSESSMENT.getItemCode()` 与 `getModuleName()`），前端无需传入 `itemCode`。整体评估结论和评价描述接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [test-execution-api.md](./test-execution-api.md) 第 5 节。
+> 该模块为单表结构，评估项编码由后端固定为 `key_req_assessment`（对应 `QaItemCodeConstants.KEY_REQ_ASSESSMENT.getItemCode()` 与 `getModuleName()`），前端无需传入 `itemCode`。整体评估结论和评价描述接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [assessment-summary-api.md](./assessment-summary-api.md)。
 
 ## 1. 接口清单
 
