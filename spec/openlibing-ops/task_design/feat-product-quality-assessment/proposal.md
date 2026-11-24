@@ -56,7 +56,7 @@ resources/mapper/qualityassessment
 ## 5. 关键业务决策
 
 1. 每个评估项使用独立强类型表，表前缀为 `qa_`，不采用共享明细表加 JSON 的通用模型。
-2. `qa_report_item` 改为 `qa_assessment_summary`，仅保留 `item_code/conclusion/conclusion_modify_flag/description_html/description_modify_flag` 及必要归属、审计和删除字段。
+2. `qa_report_item` 改为 `qa_assessment_summary`（表注释“评估结论和描述汇总表-质量评估全景”），在 `item_code/conclusion/conclusion_modify_flag/description_html/description_modify_flag` 基础上增加 `item_name/category_code/category_name` 三个展示字段，及必要归属、审计和删除字段。
 3. 报告主键与报告外键统一为 `VARCHAR(16)`；23 张报告子表不冗余保存 `milestone_id`，通过有效报告取得项目和里程碑归属。共享遗留问题及操作日志按业务与审计需要保留该字段。
 4. 所有业务表不创建唯一键。报告名称、固定汇总项、同步来源和单记录资源的唯一性由应用事务及行锁保证。
 5. 明细结论使用 `Go / Go With Risk / Redirect / Reset`，汇总结论同样使用 `Go / Go With Risk / Redirect / Reset`。

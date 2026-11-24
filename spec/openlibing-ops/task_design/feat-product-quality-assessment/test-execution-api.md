@@ -86,6 +86,9 @@
 | `id`                    | Long    | 是              | 汇总记录 ID；汇总尚未落库时为空                     |
 | `reportId`              | String  | 否              | 质量评估报告编号                                    |
 | `itemCode`              | String  | 否              | 前端传入的评估项编码，用于区分原子项                |
+| `itemName`              | String  | 是              | 固定评估项名称，如 `测试执行完成`；历史数据未回填时为空 |
+| `categoryCode`          | String  | 否              | 评估项所属大类编码，如 `key_quality_target`         |
+| `categoryName`          | String  | 是              | 评估项所属大类名称，如 `关键质量目标`               |
 | `conclusion`            | String  | 否              | 整体结论：`Go` / `Go With Risk` / `Redirect` / `Reset` |
 | `conclusionModifyFlag`  | Integer | 否              | 结论是否人工修改：`0` 否，`1` 是                    |
 | `descriptionHtml`       | String  | 是              | 评估描述富文本                                      |
@@ -104,11 +107,26 @@
 | 无 Redirect，存在 `Go With Risk`（黄灯） | `Go With Risk` |
 | 只有 `Go`（绿灯）                      | `Go`         |
 
-- 卷积结果写入 `qa_assessment_summary`，记录不存在时自动插入。
+- 卷积结果写入 `qa_assessment_summary`，记录不存在时自动插入，并同步写入评估项名称、大类编码与大类名称。
 - 若整体结论已被人工修改（`conclusionModifyFlag=1`），卷积不再覆盖，保持人工结果。
 - 卷积产生的结论变更会写入 `qa_operation_log`。
+- 非定时任务（如指标新增、修改、删除，手动同步，人工修改评估项结论）在评估项卷积完成后立即刷新 `qa_report.conclusion`（报告整体评估结论）；定时任务同步时各模块只刷新评估项结论，待该报告全部模块同步完成后由任务统一刷新报告整体评估结论。
 
-### 2.7 用例明细对象 `QaTestExecutionCaseResp`
+### 2.7 评估项与大类对应关系
+
+`qa_assessment_summary` 记录所属大类，供“评估结论和描述汇总表-质量评估全景”按大类展示：
+
+| 大类编码                 | 大类名称       | 固定评估项                                                                                     |
+| ------------------------ | -------------- | ---------------------------------------------------------------------------------------------- |
+| `key_quality_target`     | 关键质量目标   | 测试执行完成、遗留ISSUE问题                                                                     |
+| `product_package_result_quality` | 产品包结果质量 | 关键需求评估、DFX-可靠性、DFX-性能、DFX-网络安全、DFX-兼容性、资料                          |
+| `key_process_control`    | 关键过程控制   | 版本ISSUE分析                                                                                   |
+| `plan_task_close`        | 策划任务闭环   | 质量目标达成情况、质量要求通过情况、交付件完成情况、度量指标达成情况、措施闭环情况             |
+| `surrounding_assessment_opinion` | 周边评估意见 | 周边评估意见                                                                                |
+
+> 评估全景等目录级编码不属于上述叶子评估项，统一以自身编码作为大类编码兜底。
+
+### 2.8 用例明细对象 `QaTestExecutionCaseResp`
 
 | 字段              | 类型    | 是否可能为 null | 说明                                     |
 | ----------------- | ------- | --------------- | ---------------------------------------- |
@@ -125,7 +143,7 @@
 | `updateBy`        | String  | 是              | 最后修改人用户 ID                        |
 | `updateTime`      | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss` |
 
-### 2.8 通用错误响应
+### 2.9 通用错误响应
 
 | `code`  | `messageCn`                              | 触发场景                                 |
 | ------- | ---------------------------------------- | ---------------------------------------- |
@@ -192,7 +210,7 @@ Query 参数：
 服务端处理规则：
 
 - `conclusion` 传入空白字符串时按未评估（`null`）保存。
-- 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中 `test_execution_completed` 对应的整体结论。
+- 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中 `test_execution_completed` 对应的整体结论，并联动刷新 `qa_report.conclusion`（报告整体评估结论）；定时任务由任务在全部模块完成后统一刷新报告结论。
 
 响应示例：
 
@@ -442,6 +460,9 @@ Query 参数：
     "id": 88,
     "reportId": "QA20261119000001",
     "itemCode": "deliverable_completed_status",
+    "itemName": "交付件完成情况",
+    "categoryCode": "plan_task_close",
+    "categoryName": "策划任务闭环",
     "conclusion": "Go With Risk",
     "conclusionModifyFlag": 0,
     "descriptionHtml": null,
@@ -487,6 +508,7 @@ Query 参数：
 - 两个字段都传时同时更新；都不传时仅记录一次操作日志。
 - 人工修改会写入 `qa_operation_log`（包含修改前/后完整快照）。
 - 汇总记录不存在时自动创建。
+- 人工修改后会按报告维度重新卷积 `qa_report.conclusion`（报告整体评估结论），规则与评估项整体结论一致。
 
 ## 6. 操作日志说明
 

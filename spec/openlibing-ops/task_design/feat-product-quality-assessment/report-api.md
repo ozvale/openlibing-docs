@@ -2,7 +2,7 @@
 
 > 适用范围：`QaReportController` 的报告接口，以及与该报告绑定的 `QaCatalogController` 目录接口。
 >
-> 本轮已提供报告创建、报告列表、报告改名、报告删除和质量评估目录查询/初始化。创建报告时服务端自动同步质量策划四张表数据（质量目标、质量要求、交付件、度量指标）并刷新对应评估项灯色；评估项结果录入能力后续补充。
+> 本轮已提供报告创建、报告列表、报告改名、报告删除和质量评估目录查询/初始化。创建报告时服务端自动同步质量策划四张表数据（质量目标、质量要求、交付件、度量指标）并刷新对应评估项灯色，随后按评估结论和描述汇总表卷积报告整体评估结论；评估项结果录入能力后续补充。
 
 ## 1. 接口清单
 
@@ -65,10 +65,13 @@
 | `milestoneId`   | Long    | 否              | 里程碑 ID                                  |
 | `milestoneName` | String  | 否              | 里程碑名称                                 |
 | `reportName`    | String  | 否              | 报告名称                                   |
+| `conclusion`    | String  | 否              | 报告整体评估结论：`Go`/`Go With Risk`/`Redirect`/`Reset` |
 | `createBy`      | String  | 否              | 创建人用户 ID                              |
 | `createTime`    | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`      |
 | `updateBy`      | String  | 否              | 最后修改人用户 ID                          |
 | `updateTime`    | String  | 否              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`  |
+
+> 报告整体评估结论 `conclusion` 由服务端根据报告 ID 从评估结论和描述汇总表查询全部有效评估项结论后自动卷积，规则与评估项整体评估结论一致（有 `Redirect` 为红灯，无红灯有 `Go With Risk` 为黄灯，只有 `Go` 为绿灯，无数据为灰灯 `Reset`），前端不可直接修改。 手动修改评估项结论、各模块结果录入或手动同步后会立即刷新；定时任务同步时各模块只刷新评估项结论，待该报告全部模块同步完成后统一刷新报告整体评估结论。
 
 ### 2.4 目录对象 `QaCatalogResp`
 
@@ -155,8 +158,9 @@ Query 参数：
 3. 校验同一里程碑下不存在同名有效报告。
 4. 生成报告编号并写入 `qa_report`；编号冲突时自动重新生成并重试。
 5. 报告入库后立即调用 `QaPlanningSyncDomainService.syncAll`，按报告所属里程碑依次同步质量目标、质量要求、交付件、度量指标四张策划表，写入同步日志 `qa_sync_log`，并刷新四个评估项的整体灯色。同步失败时整次创建回滚。
-6. 拿到报告 ID 后，按报告 ID 初始化该报告的质量评估目录（幂等；已初始化时不重复写入）。
-7. 报告的项目与里程碑信息统一取自里程碑本身，前端无需传入。
+6. 汇总该报告当前已落库的全部评估项结论，卷积出报告整体评估结论并写入 `qa_report.conclusion`。
+7. 拿到报告 ID 后，按报告 ID 初始化该报告的质量评估目录（幂等；已初始化时不重复写入）。
+8. 报告的项目与里程碑信息统一取自里程碑本身，前端无需传入。
 
 > 创建成功后，四个模块的分页接口即可直接查询到已同步的数据，前端无需再调用各模块的 `/sync` 接口；后续质量策划数据变化时仍可通过手动同步或每日定时任务刷新。
 
@@ -174,6 +178,7 @@ Query 参数：
     "milestoneId": 7,
     "milestoneName": "里程碑A",
     "reportName": "项目A-里程碑A-质量评估报告",
+    "conclusion": "Reset",
     "createBy": "user-1",
     "createTime": "2026-11-19 10:00:00",
     "updateBy": "user-1",
@@ -215,6 +220,7 @@ GET /projects/quality-assessment/reports/getPage?milestoneId=7&reportName=质量
         "milestoneId": 7,
         "milestoneName": "里程碑A",
         "reportName": "项目A-里程碑A-质量评估报告",
+        "conclusion": "Go With Risk",
         "createBy": "user-1",
         "createTime": "2026-11-19 10:00:00",
         "updateBy": "user-1",
@@ -267,6 +273,7 @@ Content-Type: application/json
     "milestoneId": 7,
     "milestoneName": "里程碑A",
     "reportName": "项目A-里程碑A-质量评估报告（修订）",
+    "conclusion": "Go With Risk",
     "createBy": "user-1",
     "createTime": "2026-11-19 10:00:00",
     "updateBy": "user-2",

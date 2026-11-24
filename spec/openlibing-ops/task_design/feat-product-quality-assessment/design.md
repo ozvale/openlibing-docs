@@ -4,7 +4,7 @@
 
 按最新确认意见，在 Issue #378 基础上执行以下结构调整：
 
-1. 评估结论和描述汇总表定名为 `qa_assessment_summary`，仅保留结论、描述、两个独立人工修改标识和必要归属/审计字段。
+1. 评估结论和描述汇总表定名为 `qa_assessment_summary`（表注释“评估结论和描述汇总表-质量评估全景”），在结论、描述、两个独立人工修改标识和必要归属/审计字段基础上，补充 `item_name`、`category_code`、`category_name` 三个展示字段。
 2. 报告主键及所有报告外键统一为 `VARCHAR(16)`，格式为 `QA + yyyyMMdd + 编号`，例如 `QA20261118000001`。
 3. `qa_report.milestone_id` 作为报告关联质量策划里程碑的唯一权威来源，23 张报告子表不再冗余保存该字段；里程碑原子项目录、共享遗留问题和操作日志按独立归属及审计需要保留。除同步逐行表 `qa_quality_objective`、`qa_metric` 的 `(report_id, source_id)` 唯一键外，业务表不创建其他唯一键，仅保留主键和普通索引。
 4. 四张策划数据表去掉 `_snapshot` 命名和“快照”语义，改为定时任务与手动同步共用的数据同步模型，`sync_time` 记录最近同步时间。
@@ -31,7 +31,7 @@
 - `qa_report_catalog` 保存质量评估报告对应的原子项目录，冗余 `catalog_id`、`parent_id`、中英文名称、层级和排序，`catalog_level` 从 1 开始，0 级左侧目录不落库。
 - 两张目录表不创建唯一键，目录唯一性和初始化幂等由应用事务在里程碑行锁内保证。
 
-报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_report_catalog.catalog_en_name`，汇总表不重复保存目录名称、层级和顺序。各业务模块读写汇总时统一引用 `QaItemCodeConstants` 枚举项的 `getItemCode()`，不从请求参数获取。
+报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_report_catalog.catalog_en_name`；汇总表冗余保存 `item_name`（固定评估项名称）和所属大类 `category_code`/`category_name`，供“评估结论和描述汇总表-质量评估全景”直接按大类展示，不再重复保存层级和顺序。大类与评估项对应关系由 `QaItemCodeConstants` 维护：测试执行完成、遗留ISSUE问题归属关键质量目标；关键需求评估、DFX-可靠性/性能/网络安全/兼容性、资料归属产品包结果质量；版本ISSUE分析归属关键过程控制；质量目标达成情况、质量要求通过情况、交付件完成情况、度量指标达成情况、措施闭环情况归属策划任务闭环；周边评估意见归属周边评估意见。各业务模块读写汇总时统一引用 `QaItemCodeConstants` 枚举项，不从请求参数获取。
 
 | 顺序 | item_code | 大类 | 评估项 |
 | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 ### 4.2 汇总字段与独立人工修改标识
 
-`qa_assessment_summary` 仅保存：`id/report_id/item_code/conclusion/conclusion_modify_flag/description_html/description_modify_flag`、创建/更新审计字段和 `deleted`。
+`qa_assessment_summary` 保存：`id/report_id/item_code/item_name/category_code/category_name/conclusion/conclusion_modify_flag/description_html/description_modify_flag`、创建/更新审计字段和 `deleted`。
 
 - `conclusion` 为 `Go/Go With Risk/Redirect/Reset`，`description_html` 为评估项整体描述，同时供评估全景展示，不再保存独立全景覆盖字段。
 - `conclusion_modify_flag=0` 时，系统可根据明细卷积或同步结果更新结论；为 `1` 时，自动计算和同步不得覆盖结论。
@@ -140,6 +140,17 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 | 无数据、全部 Reset、全部未评估或全部灰 | Reset |
 
 普通明细的可空结论表示未评估；`Reset` 表示未评估或无需评估，不参与风险卷积。
+
+### 4.4 报告整体评估结论
+
+1. `qa_report.conclusion` 记录整个报告的点灯情况，取值同为 `Go/Go With Risk/Redirect/Reset`，默认 `Reset`，由服务端自动维护，不提供人工修改入口。
+2. 计算方式：按 `report_id` 查询 `qa_assessment_summary` 中全部有效记录的 `conclusion`，复用 4.3 的卷积规则得到报告整体结论，并写回 `qa_report.conclusion`。
+3. 触发时机：
+   - 新增报告：质量策划四张表同步完成后，汇总已落库的评估项结论卷积一次。
+   - 各模块结果录入、修改、删除及手动同步：评估项结论卷积完成后立即联动刷新报告整体结论。
+   - 人工修改评估项结论/描述：更新汇总后立即重新卷积报告整体结论。
+   - 定时任务同步：以系统身份（`SYSTEM`）执行时，各模块只卷积评估项结论，不逐模块刷新报告结论；待该报告下全部模块同步完成后，由定时任务统一调用报告卷积一次。
+4. 判定依据是入参 `operator` 是否为系统身份，避免定时任务在多模块执行过程中产生中间态报告结论。
 
 ## 5. 原子项明细
 

@@ -86,7 +86,7 @@ Content-Type: application/json
 | `itemCode` | Query | String | 是   | 评估项编码，取值见第 1 节映射表    |
 | `reportId` | Query | String | 是   | 质量评估报告编号                   |
 
-请求体见 2.1。服务端按 `itemCode` 分发到对应模块的新增逻辑：校验报告存在、计算并写入评估结论、重新卷积、按模块规则决定是否写操作日志。
+请求体见 2.1。服务端按 `itemCode` 分发到对应模块的新增逻辑：校验报告存在、计算并写入评估结论、重新卷积并联动刷新 `qa_report.conclusion`（定时任务统一在该报告全部模块完成后刷新），按模块规则决定是否写操作日志。
 
 ### 3.2 分页查询评估
 
@@ -136,7 +136,7 @@ Content-Type: application/json
 | `reportId` | Query | String | 是   | 质量评估报告编号                |
 | `id`       | Query | Long   | 是   | 评估记录 ID，须为正整数         |
 
-请求体为全量覆盖，字段同 2.1。修改保留原记录的 `createBy`、`createTime` 及人工修改标记，并写入模块日志表后重新卷积。
+请求体为全量覆盖，字段同 2.1。修改保留原记录的 `createBy`、`createTime` 及人工修改标记，并写入模块日志表后重新卷积，同时联动刷新 `qa_report.conclusion`（定时任务统一在该报告全部模块完成后刷新）。
 
 ### 3.5 批量删除评估
 
@@ -153,7 +153,7 @@ Content-Type: application/json
 | `reportId` | Query | String     | 是   | 质量评估报告编号                       |
 | `ids`      | Body  | List<Long> | 是   | 评估记录 ID 数组；不能为空，元素须为正整数 |
 
-对 `ids` 去重后逐条逻辑删除，同一事务内整批回滚；删除写入模块日志表后按 `itemCode` 重新卷积一次。
+对 `ids` 去重后逐条逻辑删除，同一事务内整批回滚；删除写入模块日志表后按 `itemCode` 重新卷积一次，并联动刷新 `qa_report.conclusion`（定时任务统一在该报告全部模块完成后刷新）。
 
 ## 4. 分发规则
 

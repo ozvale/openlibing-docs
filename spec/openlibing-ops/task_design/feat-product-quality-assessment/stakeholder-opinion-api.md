@@ -149,7 +149,7 @@ Query 参数：
 - 新增前校验报告存在且未删除。
 - `communityRole` 统一去除首尾空白；`conclusion` 传入空白字符串时按未评估（`null`）保存。
 - 新增时 `conclusionModifyFlag` 固定为 `0`。
-- 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中 `surrounding_assessment_opinion_item` 对应的整体结论。
+- 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中 `surrounding_assessment_opinion_item` 对应的整体结论，并联动刷新 `qa_report.conclusion`（报告整体评估结论）；定时任务由任务在全部模块完成后统一刷新报告结论。
 - 新增不写操作日志。
 
 响应示例：
