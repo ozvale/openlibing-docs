@@ -1,6 +1,6 @@
 # 质量评估遗留ISSUE影响分析统一接口文档（前端联调）
 
-> 适用范围：质量评估《DFX可靠性遗留ISSUE影响分析》《DFX性能遗留ISSUE影响分析》《DFX网络安全遗留ISSUE影响分析》《DFX兼容性遗留ISSUE影响分析》《资料遗留ISSUE影响分析》5 个模块（统一由 `QaDfxIssueImpactController` 提供）的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口。
+> 适用范围：质量评估《DFX可靠性遗留ISSUE影响分析》《DFX性能遗留ISSUE影响分析》《DFX网络安全遗留ISSUE影响分析》《DFX兼容性遗留ISSUE影响分析》《资料遗留ISSUE影响分析》5 个模块（统一由 `QaDfxIssueImpactController` 提供）的**新增、分页查询、详情查询、修改、批量删除**能力，以及 **Excel 导入** 能力（位于 `QaImportController`），共 6 个接口。
 >
 > 5 个模块原先各自暴露 5 个影响分析接口（合计 25 个），现已合并为同一组接口，前端通过 Query 参数 `itemCode` 指定归属模块。各模块的业务逻辑、数据库表、操作日志表与错误提示均保持不变，仅接口入口合并。
 >
@@ -33,6 +33,8 @@
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
 所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号，通过 Query 参数 `itemCode` 指定归属模块。新增会校验报告存在且未删除；分页/详情查询按 `reportId` 过滤，仅返回未删除数据。
+
+> 影响分析还支持 Excel 批量导入：`POST /projects/quality-assessment/imports/excel?reportId=<reportId>&itemCode=<itemCode>`（`QaImportController`），详见 4.6。
 
 ## 3. 通用约定
 
@@ -233,6 +235,58 @@ Content-Type: application/json
 | `ids`      | Body  | List<Long> | 是   | 影响分析 ID 数组；不能为空，元素须为正整数 |
 
 对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入对应模块影响分析日志表（`resourceType=IMPACT`、`operationType=DELETE`，包含删除前完整快照），不触发点灯卷积。
+
+### 4.6 导入影响分析（Excel）
+
+```http
+POST /projects/quality-assessment/imports/excel?reportId=QA20261119000001&itemCode=dfx_reliability
+Content-Type: multipart/form-data
+
+file=<DFX可靠性遗留ISSUE影响分析.xlsx>
+```
+
+Query 参数：
+
+| 参数       | 位置  | 类型   | 必填 | 说明                       |
+| ---------- | ----- | ------ | ---- | -------------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号           |
+| `itemCode` | Query | String | 是   | 评估项编码，取值见第 1 节  |
+
+Form 参数：
+
+| 参数   | 类型          | 必填 | 说明                       |
+| ------ | ------------- | ---- | -------------------------- |
+| `file` | MultipartFile | 是   | `.xlsx` 或 `.xls` 格式文件 |
+
+Excel 模板列（第 1 行为表头，按列名匹配）：
+
+| 列名     | 必填 | 对应字段           | 取值说明                                          |
+| -------- | ---- | ------------------ | ------------------------------------------------- |
+| ISSUE    | 是   | `issueNo`          | ISSUE 编号                                        |
+| 问题描述 | 否   | `issueDescription` |                                                   |
+| 优先级   | 否   | `priority`         |                                                   |
+| 状态     | 否   | `status`           | `Open` → `OPEN`，`Close` → `CLOSED`，不区分大小写 |
+| 结果影响 | 否   | `resultImpact`     |                                                   |
+| 原因分析 | 否   | `causeAnalysis`    |                                                   |
+
+服务端处理规则：
+
+- 导入前校验写权限与报告存在且未删除。
+- 整行全空的数据行自动跳过；`ISSUE` 为空时返回 `40001`，提示对应 Excel 行号。
+- 状态按上表转换，无法识别的状态保留原文。
+- 整批导入在同一事务内执行，任一行失败整批回滚；导入不写操作日志，不触发点灯卷积。
+- 返回值为成功导入的行数。
+
+响应示例：
+
+```json
+{
+  "code": 200,
+  "messageCn": "成功",
+  "messageEn": "success",
+  "data": 2
+}
+```
 
 ## 5. 旧接口迁移对照
 

@@ -263,6 +263,8 @@ Content-Type: application/json
 
 请求体、响应体、校验规则、错误提示以及影响分析日志表 `qa_performance_log`（`resourceType=IMPACT`）均保持不变。完整接口说明见 [issue-impact-api.md](./issue-impact-api.md)。
 
+Excel 批量导入入口：`POST /projects/quality-assessment/imports/excel?reportId=...&itemCode=dfx_performance`，模板列与处理规则见 [issue-impact-api.md](./issue-impact-api.md) 第 4.6 节。
+
 ## 5. 操作日志说明
 
 | 日志表               | 记录范围                                                     |

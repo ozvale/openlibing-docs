@@ -1,6 +1,6 @@
 # 质量评估测试执行完成接口文档（前端联调）
 
-> 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力、**未执行及未通过用例明细** 的 **新增、修改、删除、查询** 能力（均位于 `QaTestExecutionController`），共 10 个接口。
+> 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力、**未执行及未通过用例明细** 的 **新增、修改、删除、查询** 能力（均位于 `QaTestExecutionController`），以及用例明细的 **Excel 导入** 能力（位于 `QaImportController`），共 11 个接口。
 >
 > 指标相关接口的评估项编码由后端固定为 `test_execution_completed`（对应 `QaItemCodeConstants.TEST_EXECUTION_COMPLETED.getItemCode()` 与 `getModuleName()`），前端无需传入 `itemCode`。未执行及未通过用例明细仅记录用例信息，不参与点灯卷积。所有原子项共用的整体评估结论和评价描述接口（`QaAssessmentSummaryController`）已迁移至 [assessment-summary-api.md](./assessment-summary-api.md)。
 
@@ -22,6 +22,8 @@
 | 批量删除用例明细         | POST     | `/cases/delete`     | `QaTestExecutionController`  | `null`                                 |
 
 > 整体评估结论和评价描述接口由独立 Controller `QaAssessmentSummaryController` 提供，文档见 [assessment-summary-api.md](./assessment-summary-api.md)。
+>
+> 未执行及未通过用例明细还支持 Excel 批量导入：`POST /projects/quality-assessment/imports/excel?reportId=<reportId>&itemCode=test_execution_completed`（`QaImportController`），详见 4.6。
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -395,6 +397,58 @@ Content-Type: application/json
 | `ids`      | Body  | List<Long> | 是   | 用例明细 ID 数组；不能为空，元素须为正整数    |
 
 对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条用例不存在、删除或日志写入失败，整批回滚。删除会为每条用例记录 `qa_test_execution_log`（`resourceType=CASE`、`operationType=DELETE`，包含删除前完整快照），不触发点灯卷积。
+
+### 4.6 导入未执行及未通过用例明细（Excel）
+
+```http
+POST /projects/quality-assessment/imports/excel?reportId=QA20261119000001&itemCode=test_execution_completed
+Content-Type: multipart/form-data
+
+file=<未执行及未通过用例明细.xlsx>
+```
+
+Query 参数：
+
+| 参数       | 位置  | 类型   | 必填 | 说明                                       |
+| ---------- | ----- | ------ | ---- | ------------------------------------------ |
+| `reportId` | Query | String | 是   | 质量评估报告编号                           |
+| `itemCode` | Query | String | 是   | 固定传 `test_execution_completed`          |
+
+Form 参数：
+
+| 参数   | 类型          | 必填 | 说明                        |
+| ------ | ------------- | ---- | --------------------------- |
+| `file` | MultipartFile | 是   | `.xlsx` 或 `.xls` 格式文件  |
+
+Excel 模板列（第 1 行为表头，按列名匹配）：
+
+| 列名         | 必填 | 对应字段           |
+| ------------ | ---- | ------------------ |
+| 用例编号     | 是   | `caseNo`           |
+| 用例名称     | 否   | `caseName`         |
+| 用例类型     | 否   | `caseType`         |
+| 用例级别     | 否   | `caseLevel`        |
+| 用例执行结果 | 否   | `executionResult`  |
+| 备注         | 否   | `remark`           |
+
+服务端处理规则：
+
+- 导入前校验写权限与报告存在且未删除。
+- 整行全空的数据行自动跳过；`用例编号` 为空时返回 `40001`，提示对应 Excel 行号。
+- 所有文本去除首尾空白，空白单元格按 `null` 保存。
+- 整批导入在同一事务内执行，任一行失败整批回滚；导入不写操作日志，不触发点灯卷积。
+- 返回值为成功导入的行数。
+
+响应示例：
+
+```json
+{
+  "code": 200,
+  "messageCn": "成功",
+  "messageEn": "success",
+  "data": 2
+}
+```
 
 ## 5. 操作日志说明
 

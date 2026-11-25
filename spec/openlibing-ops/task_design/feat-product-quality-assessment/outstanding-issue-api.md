@@ -1,6 +1,6 @@
 # 质量评估遗留ISSUE问题接口文档（前端联调）
 
-> 适用范围：质量评估“遗留ISSUE问题”模块（`QaOutstandingIssueController`）的《遗留ISSUE问题指标》与《遗留ISSUE问题影响评估》两个子模块的**新增、分页查询、详情查询、修改、批量删除**能力，共 10 个接口。
+> 适用范围：质量评估“遗留ISSUE问题”模块（`QaOutstandingIssueController`）的《遗留ISSUE问题指标》与《遗留ISSUE问题影响评估》两个子模块的**新增、分页查询、详情查询、修改、批量删除**能力，以及影响评估的 **Excel 导入** 能力（位于 `QaImportController`），共 11 个接口。
 >
 > 指标子模块的评估项编码由后端固定为 `outstanding_issue_problem`（对应 `QaItemCodeConstants.OUTSTANDING_ISSUE_PROBLEM.getItemCode()` 与 `getModuleName()`），前端无需传入 `itemCode`。影响评估子模块不参与点灯卷积。整体评估结论和评价描述接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [assessment-summary-api.md](./assessment-summary-api.md)。
 
@@ -24,6 +24,8 @@
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
 所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号。指标与影响评估的新增会校验报告存在且未删除；分页/详情查询按 `reportId` 过滤，仅返回未删除数据。
+
+> 影响评估还支持 Excel 批量导入：`POST /projects/quality-assessment/imports/excel?reportId=<reportId>&itemCode=outstanding_issue_problem`（`QaImportController`），详见 4.6。
 
 ## 2. 通用约定
 
@@ -402,6 +404,60 @@ Content-Type: application/json
 | `ids`      | Body  | List<Long> | 是   | 影响评估 ID 数组；不能为空，元素须为正整数 |
 
 对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条不存在、删除或日志写入失败，整批回滚。删除会为每条记录 `qa_outstanding_issue_log`（`resourceType=IMPACT`、`operationType=DELETE`，包含删除前完整快照），不触发点灯卷积。
+
+### 4.6 导入遗留ISSUE问题影响评估（Excel）
+
+```http
+POST /projects/quality-assessment/imports/excel?reportId=QA20261119000001&itemCode=outstanding_issue_problem
+Content-Type: multipart/form-data
+
+file=<遗留ISSUE问题影响评估.xlsx>
+```
+
+Query 参数：
+
+| 参数       | 位置  | 类型   | 必填 | 说明                               |
+| ---------- | ----- | ------ | ---- | ---------------------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号                   |
+| `itemCode` | Query | String | 是   | 固定传 `outstanding_issue_problem` |
+
+Form 参数：
+
+| 参数   | 类型          | 必填 | 说明                       |
+| ------ | ------------- | ---- | -------------------------- |
+| `file` | MultipartFile | 是   | `.xlsx` 或 `.xls` 格式文件 |
+
+Excel 模板列（第 1 行为表头，按列名匹配）：
+
+| 列名         | 必填 | 对应字段           | 取值说明                                     |
+| ------------ | ---- | ------------------ | -------------------------------------------- |
+| ISSUE        | 是   | `issueNo`          | ISSUE 编号                                   |
+| 问题描述     | 否   | `issueDescription` |                                              |
+| 优先级       | 否   | `priority`         |                                              |
+| 状态         | 否   | `status`           | `Open` → `OPEN`，`Close` → `CLOSED`，不区分大小写 |
+| 是否遗留     | 否   | `residualFlag`     | `是` → `1`，`否` → `0`                       |
+| CCB评审意见  | 否   | `ccbReviewOpinion` |                                              |
+| 影响评估     | 否   | `impactAssessment` |                                              |
+| 措施及计划   | 否   | `actionPlan`       |                                              |
+
+服务端处理规则：
+
+- 导入前校验写权限与报告存在且未删除。
+- 整行全空的数据行自动跳过；`ISSUE` 为空时返回 `40001`，提示对应 Excel 行号。
+- 状态与是否遗留按上表转换，无法识别的状态保留原文，无法识别的“是否遗留”按 `null` 保存。
+- 整批导入在同一事务内执行，任一行失败整批回滚；导入不写操作日志，不触发点灯卷积。
+- 返回值为成功导入的行数。
+
+响应示例：
+
+```json
+{
+  "code": 200,
+  "messageCn": "成功",
+  "messageEn": "success",
+  "data": 2
+}
+```
 
 ## 5. 操作日志说明
 
