@@ -1,6 +1,6 @@
 # 质量评估遗留ISSUE影响分析统一接口文档（前端联调）
 
-> 适用范围：质量评估《DFX可靠性遗留ISSUE影响分析》《DFX性能遗留ISSUE影响分析》《DFX网络安全遗留ISSUE影响分析》《DFX兼容性遗留ISSUE影响分析》《资料遗留ISSUE影响分析》5 个模块（统一由 `QaDfxIssueImpactController` 提供）的**新增、分页查询、详情查询、修改、批量删除**能力，以及 **Excel 导入** 能力（位于 `QaImportController`），共 6 个接口。
+> 适用范围：质量评估《DFX可靠性遗留ISSUE影响分析》《DFX性能遗留ISSUE影响分析》《DFX网络安全遗留ISSUE影响分析》《DFX兼容性遗留ISSUE影响分析》《资料遗留ISSUE影响分析》5 个模块（统一由 `QaDfxIssueImpactController` 提供）的**新增、分页查询、详情查询、修改、批量删除**能力，以及 **Excel 导入与模板下载** 能力（位于 `QaImportController`），共 7 个接口。
 >
 > 5 个模块原先各自暴露 5 个影响分析接口（合计 25 个），现已合并为同一组接口，前端通过 Query 参数 `itemCode` 指定归属模块。各模块的业务逻辑、数据库表、操作日志表与错误提示均保持不变，仅接口入口合并。
 >
@@ -35,6 +35,8 @@
 所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号，通过 Query 参数 `itemCode` 指定归属模块。新增会校验报告存在且未删除；分页/详情查询按 `reportId` 过滤，仅返回未删除数据。
 
 > 影响分析还支持 Excel 批量导入：`POST /projects/quality-assessment/imports/excel?reportId=<reportId>&itemCode=<itemCode>`（`QaImportController`），详见 4.6。
+>
+> 导入模板可通过 `GET /projects/quality-assessment/imports/template?itemCode=<itemCode>`（`QaImportController`）下载，详见 4.7。
 
 ## 3. 通用约定
 
@@ -287,6 +289,25 @@ Excel 模板列（第 1 行为表头，按列名匹配）：
   "data": 2
 }
 ```
+
+### 4.7 下载导入模板（Excel）
+
+```http
+GET /projects/quality-assessment/imports/template?itemCode=dfx_reliability
+```
+
+Query 参数：
+
+| 参数       | 位置  | 类型   | 必填 | 说明                      |
+| ---------- | ----- | ------ | ---- | ------------------------- |
+| `itemCode` | Query | String | 是   | 评估项编码，取值见第 1 节 |
+
+响应说明：
+
+- 响应为 `.xlsx` 二进制流，`Content-Type` 为 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`。
+- 响应头 `Content-Disposition: attachment;filename=<URL 编码后的模板名>.xlsx`，模板文件名为 `<模块名称>遗留ISSUE影响分析.xlsx`（如 `dfx_reliability` 对应 `DFX-可靠性遗留ISSUE影响分析.xlsx`、`material` 对应 `资料遗留ISSUE影响分析.xlsx`）。
+- 5 个模块共用同一套模板列，仅包含第 1 行表头，列与 4.6 的模板列一致；用户填写后通过 4.6 导入接口上传。
+- `itemCode` 为空或不在支持范围内时返回 `40001`。
 
 ## 5. 旧接口迁移对照
 

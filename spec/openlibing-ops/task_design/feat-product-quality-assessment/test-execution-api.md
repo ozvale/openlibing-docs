@@ -1,6 +1,6 @@
 # 质量评估测试执行完成接口文档（前端联调）
 
-> 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力、**未执行及未通过用例明细** 的 **新增、修改、删除、查询** 能力（均位于 `QaTestExecutionController`），以及用例明细的 **Excel 导入** 能力（位于 `QaImportController`），共 11 个接口。
+> 适用范围：质量评估“测试执行完成”模块的指标 **新增、修改、删除、查询** 能力、**未执行及未通过用例明细** 的 **新增、修改、删除、查询** 能力（均位于 `QaTestExecutionController`），以及用例明细的 **Excel 导入与模板下载** 能力（位于 `QaImportController`），共 12 个接口。
 >
 > 指标相关接口的评估项编码由后端固定为 `test_execution_completed`（对应 `QaItemCodeConstants.TEST_EXECUTION_COMPLETED.getItemCode()` 与 `getModuleName()`），前端无需传入 `itemCode`。未执行及未通过用例明细仅记录用例信息，不参与点灯卷积。所有原子项共用的整体评估结论和评价描述接口（`QaAssessmentSummaryController`）已迁移至 [assessment-summary-api.md](./assessment-summary-api.md)。
 
@@ -24,6 +24,8 @@
 > 整体评估结论和评价描述接口由独立 Controller `QaAssessmentSummaryController` 提供，文档见 [assessment-summary-api.md](./assessment-summary-api.md)。
 >
 > 未执行及未通过用例明细还支持 Excel 批量导入：`POST /projects/quality-assessment/imports/excel?reportId=<reportId>&itemCode=test_execution_completed`（`QaImportController`），详见 4.6。
+>
+> 导入模板可通过 `GET /projects/quality-assessment/imports/template?itemCode=test_execution_completed`（`QaImportController`）下载，详见 4.7。
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -449,6 +451,25 @@ Excel 模板列（第 1 行为表头，按列名匹配）：
   "data": 2
 }
 ```
+
+### 4.7 下载导入模板（Excel）
+
+```http
+GET /projects/quality-assessment/imports/template?itemCode=test_execution_completed
+```
+
+Query 参数：
+
+| 参数       | 位置  | 类型   | 必填 | 说明                              |
+| ---------- | ----- | ------ | ---- | --------------------------------- |
+| `itemCode` | Query | String | 是   | 固定传 `test_execution_completed` |
+
+响应说明：
+
+- 响应为 `.xlsx` 二进制流，`Content-Type` 为 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`。
+- 响应头 `Content-Disposition: attachment;filename=<URL 编码后的模板名>.xlsx`，模板文件名为 `未执行及未通过用例明细.xlsx`。
+- 模板仅包含第 1 行表头，列与 4.6 的模板列一致；用户填写后通过 4.6 导入接口上传。
+- `itemCode` 为空或不在支持范围内时返回 `40001`。
 
 ## 5. 操作日志说明
 

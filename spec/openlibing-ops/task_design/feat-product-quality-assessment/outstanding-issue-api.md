@@ -1,6 +1,6 @@
 # 质量评估遗留ISSUE问题接口文档（前端联调）
 
-> 适用范围：质量评估“遗留ISSUE问题”模块（`QaOutstandingIssueController`）的《遗留ISSUE问题指标》与《遗留ISSUE问题影响评估》两个子模块的**新增、分页查询、详情查询、修改、批量删除**能力，以及影响评估的 **Excel 导入** 能力（位于 `QaImportController`），共 11 个接口。
+> 适用范围：质量评估“遗留ISSUE问题”模块（`QaOutstandingIssueController`）的《遗留ISSUE问题指标》与《遗留ISSUE问题影响评估》两个子模块的**新增、分页查询、详情查询、修改、批量删除**能力，以及影响评估的 **Excel 导入与模板下载** 能力（位于 `QaImportController`），共 12 个接口。
 >
 > 指标子模块的评估项编码由后端固定为 `outstanding_issue_problem`（对应 `QaItemCodeConstants.OUTSTANDING_ISSUE_PROBLEM.getItemCode()` 与 `getModuleName()`），前端无需传入 `itemCode`。影响评估子模块不参与点灯卷积。整体评估结论和评价描述接口由全部原子项共用，前端**必须传入 `itemCode`**，详见 [assessment-summary-api.md](./assessment-summary-api.md)。
 
@@ -26,6 +26,8 @@
 所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号。指标与影响评估的新增会校验报告存在且未删除；分页/详情查询按 `reportId` 过滤，仅返回未删除数据。
 
 > 影响评估还支持 Excel 批量导入：`POST /projects/quality-assessment/imports/excel?reportId=<reportId>&itemCode=outstanding_issue_problem`（`QaImportController`），详见 4.6。
+>
+> 导入模板可通过 `GET /projects/quality-assessment/imports/template?itemCode=outstanding_issue_problem`（`QaImportController`）下载，详见 4.7。
 
 ## 2. 通用约定
 
@@ -458,6 +460,25 @@ Excel 模板列（第 1 行为表头，按列名匹配）：
   "data": 2
 }
 ```
+
+### 4.7 下载导入模板（Excel）
+
+```http
+GET /projects/quality-assessment/imports/template?itemCode=outstanding_issue_problem
+```
+
+Query 参数：
+
+| 参数       | 位置  | 类型   | 必填 | 说明                               |
+| ---------- | ----- | ------ | ---- | ---------------------------------- |
+| `itemCode` | Query | String | 是   | 固定传 `outstanding_issue_problem` |
+
+响应说明：
+
+- 响应为 `.xlsx` 二进制流，`Content-Type` 为 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`。
+- 响应头 `Content-Disposition: attachment;filename=<URL 编码后的模板名>.xlsx`，模板文件名为 `遗留ISSUE问题影响评估.xlsx`。
+- 模板仅包含第 1 行表头，列与 4.6 的模板列一致；用户填写后通过 4.6 导入接口上传。
+- `itemCode` 为空或不在支持范围内时返回 `40001`。
 
 ## 5. 操作日志说明
 

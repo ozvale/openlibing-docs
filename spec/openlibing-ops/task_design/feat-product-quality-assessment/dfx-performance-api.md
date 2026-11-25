@@ -265,6 +265,8 @@ Content-Type: application/json
 
 Excel 批量导入入口：`POST /projects/quality-assessment/imports/excel?reportId=...&itemCode=dfx_performance`，模板列与处理规则见 [issue-impact-api.md](./issue-impact-api.md) 第 4.6 节。
 
+Excel 导入模板下载：`GET /projects/quality-assessment/imports/template?itemCode=dfx_performance`，详见 [issue-impact-api.md](./issue-impact-api.md) 第 4.7 节。
+
 ## 5. 操作日志说明
 
 | 日志表               | 记录范围                                                     |
