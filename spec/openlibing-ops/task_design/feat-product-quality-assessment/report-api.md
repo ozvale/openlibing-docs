@@ -13,7 +13,7 @@
 | 创建质量评估报告   | POST     | `/add`     | `QaReportResp`            |
 | 分页查询报告列表   | GET      | `/getPage` | `PageResult<QaReportResp>` |
 | 修改报告名称       | POST     | `/rename`  | `QaReportResp`            |
-| 批量删除报告（逻辑） | POST   | `/delete`  | `null`                    |
+| 批量删除报告       | POST     | `/delete`  | `null`                    |
 
 目录接口基础路径：`/projects/quality-assessment/catalogs`
 
@@ -298,7 +298,13 @@ Content-Type: application/json
 | ----------- | ----- | --------- | ---- | ------------------------------------------------ |
 | `reportIds` | Body  | List<String> | 是 | 报告 ID 数组；不能为空，元素不能为空白            |
 
-服务端对报告主表逐条做逻辑删除（`deleted=1`），并逐条记录删除前完整快照到 `qa_report_log`（`operation_type=DELETE`）。批量删除在同一事务内执行：任一条报告不存在、删除或日志写入失败，整批回滚。报告目录及子表数据保留但不可再访问。
+服务端先对报告主表逐条做逻辑删除（`deleted=1`），随后在同一事务内按报告 ID 清理该报告下全部原子项数据：
+
+- 含 `deleted` 字段的业务明细表及 `qa_assessment_summary` 执行逻辑删除（`deleted=1`），包括测试执行完成的指标/用例、遗留 ISSUE 问题的指标/影响评估、关键需求评估、五类 DFX/资料评估与 ISSUE 影响分析、版本 ISSUE 分析详情、措施闭环、周边评估意见。
+- 无 `deleted` 字段的 `qa_report_catalog` 原子项目录，以及四张策划同步表（质量目标、质量要求、交付件、度量指标）执行物理删除。
+- 操作日志（`qa_report_log`、各模块操作日志、`qa_operation_log`、`qa_sync_log`）与项目级共享遗留问题 `qa_residual_issue` 保留，不做清理。
+
+清理完成后逐条记录删除前完整快照到 `qa_report_log`（`operation_type=DELETE`）。批量删除在同一事务内执行：任一条报告不存在、删除、原子项清理或日志写入失败，整批回滚。
 
 ### 6.2 成功响应
 
