@@ -5,7 +5,7 @@
 - 业务 Issue：https://gitcode.com/openlibing/hidevlab-transport-service/issues/128
 - 业务 PR：https://gitcode.com/openlibing/hidevlab-transport-service/merge_requests/222
 - 合入提交：https://gitcode.com/openlibing/hidevlab-transport-service/commit/88c0116af289732c8cb8f9ae00fe2f73fabd98a8
-- docs PR：<本 PR 合入后回填 permalink>
+- docs PR：https://gitcode.com/openlibing/openlibing-docs/merge_requests/1434
 
 ## 归档日期
 
