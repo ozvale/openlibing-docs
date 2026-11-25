@@ -1,22 +1,23 @@
 # 质量评估整体评估结论和评价描述接口文档（前端联调）
 
-> 适用范围：`QaAssessmentSummaryController` 提供的**所有质量评估原子项共用**的整体评估结论和评价描述 **查询、人工修改、回退** 能力，共 3 个接口。
+> 适用范围：`QaAssessmentSummaryController` 提供的**所有质量评估原子项共用**的整体评估结论和评价描述 **查询、人工修改、恢复** 能力，以及**质量评估全景查询**，共 4 个接口。
 >
-> 接口面向全部原子项，前端**必须传入 `itemCode`** 以区分具体原子项，后端据此定位 `qa_assessment_summary.item_code`，不会影响其他原子项。`itemCode` 取值须属于 `QaItemCodeConstants` 中的合法编码，否则返回参数错误。
+> 原子项接口面向全部原子项，前端**必须传入 `itemCode`** 以区分具体原子项，后端据此定位 `qa_assessment_summary.item_code`，不会影响其他原子项。`itemCode` 取值须属于 `QaItemCodeConstants` 中的合法编码，否则返回参数错误。质量评估全景查询接口只需传入 `reportId`，返回报告内全部评估项汇总（不含评估全景自身）。
 
 ## 1. 接口清单
 
 基础路径：`/projects/quality-assessment/summaries`
 
-| 功能                           | 请求方式 | 相对路径    | 成功时 `data` 类型        |
-| ------------------------------ | -------- | ----------- | ------------------------- |
-| 查询整体评估结论和评价描述     | GET      | `/detail`   | `QaAssessmentSummaryResp` |
-| 人工修改整体评估结论和评价描述 | POST     | `/update`   | `QaAssessmentSummaryResp` |
-| 回退整体评估结论               | POST     | `/revert`   | `QaAssessmentSummaryResp` |
+| 功能                           | 请求方式 | 相对路径    | 成功时 `data` 类型             |
+| ------------------------------ | -------- | ----------- | ------------------------------ |
+| 查询整体评估结论和评价描述     | GET      | `/detail`   | `QaAssessmentSummaryResp`      |
+| 人工修改整体评估结论和评价描述 | POST     | `/update`   | `QaAssessmentSummaryResp`      |
+| 查询质量评估全景               | GET      | `/panorama` | `List<QaAssessmentSummaryResp>` |
+| 恢复整体评估结论               | POST     | `/revert`   | `QaAssessmentSummaryResp`      |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
-所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号，通过 Query 参数 `itemCode` 指定原子项。报告不存在或已删除时返回参数错误。
+除 `/panorama` 外，所有接口均通过 Query 参数 `reportId` 指定当前质量评估报告编号，通过 Query 参数 `itemCode` 指定原子项；`/panorama` 只需传入 `reportId`。报告不存在或已删除时返回参数错误。
 
 ## 2. 通用约定
 
@@ -58,21 +59,21 @@
 | `updateBy`              | String  | 是              | 最后修改人用户 ID                                       |
 | `updateTime`            | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                |
 
-### 2.4 回退整体评估结论规则
+### 2.4 恢复整体评估结论规则
 
-回退用于撤销人工修改过的整体评估结论，恢复为该评估项明细数据的自动卷积结果。
+恢复用于撤销人工修改过的整体评估结论，恢复为该评估项明细数据的自动卷积结果。
 
-- **仅当整体结论被人工修改（`conclusionModifyFlag=1`）时才执行回退**；未人工修改或汇总记录不存在时返回参数错误 `评估项整体结论未被人工修改，无需回退`。
-- 回退时按该评估项对应的明细评估结论重新卷积，规则如下：
+- **仅当整体结论被人工修改（`conclusionModifyFlag=1`）时才执行恢复**；未人工修改或汇总记录不存在时返回参数错误 `评估项整体结论未被人工修改，无需回退`。
+- 恢复时按该评估项对应的明细评估结论重新卷积，规则如下：
 
-| 条件                                     | 回退后的整体结论 |
+| 条件                                     | 恢复后的整体结论 |
 | ---------------------------------------- | ---------------- |
 | 明细列表为空，或所有明细均未评估         | `Reset`          |
 | 存在 `Redirect`（红灯）                  | `Redirect`       |
 | 无 Redirect，存在 `Go With Risk`（黄灯） | `Go With Risk`   |
 | 只有 `Go`（绿灯）                        | `Go`             |
 
-- 各评估项的明细结论来源如下，未列出的评估项（如版本ISSUE分析、措施闭环情况、评估全景等）不参与明细卷积，回退后整体结论为 `Reset`：
+- 各评估项的明细结论来源如下，未列出的评估项（如版本ISSUE分析、措施闭环情况、评估全景等）不参与明细卷积，恢复后整体结论为 `Reset`：
 
 | 评估项编码                        | 明细结论来源                                       |
 | --------------------------------- | -------------------------------------------------- |
@@ -90,11 +91,11 @@
 | `metric_target_achieved_status`   | 度量指标达成情况                                   |
 | `surrounding_assessment_opinion_item` | 周边评估意见                                   |
 
-- 回退仅重置整体结论与 `conclusionModifyFlag`，**不修改** `descriptionHtml` 与 `descriptionModifyFlag`。
-- 回退会写入 `qa_operation_log`（`resourceType` 与 `itemCode` 均为前端传入的 `itemCode`，`operationType=UPDATE`，包含回退前/后完整快照）。
-- 回退完成后立即刷新 `qa_report.conclusion`（报告整体评估结论），刷新规则与评估项整体结论卷积规则一致。
-- 若回退时记录已被其他请求修改（不再满足 `conclusionModifyFlag=1`），返回参数错误 `回退评估项整体结论失败，记录不存在或已被修改`，前端应重新查询后再操作。
-- 评估全景（`assessment_panorama_item`）整体结论被人工修改时，报告整体评估结论直接采用该人工结论，不再卷积，报告点灯同步刷新；回退后恢复为按全部评估项卷积。评估全景也有专用接口，详见 [assessment-panorama-api.md](./assessment-panorama-api.md)。
+- 恢复仅重置整体结论与 `conclusionModifyFlag`，**不修改** `descriptionHtml` 与 `descriptionModifyFlag`。
+- 恢复会写入 `qa_operation_log`（`resourceType` 与 `itemCode` 均为前端传入的 `itemCode`，`operationType=UPDATE`，包含恢复前/后完整快照）。
+- 恢复完成后立即刷新 `qa_report.conclusion`（报告整体评估结论），刷新规则与评估项整体结论卷积规则一致。
+- 若恢复时记录已被其他请求修改（不再满足 `conclusionModifyFlag=1`），返回参数错误 `回退评估项整体结论失败，记录不存在或已被修改`，前端应重新查询后再操作。
+- 评估全景（`assessment_panorama_item`）整体结论被人工修改时，报告整体评估结论直接采用该人工结论，不再卷积，报告点灯同步刷新；恢复后恢复为按全部评估项卷积。
 
 ### 2.5 评估项与大类对应关系
 
@@ -110,7 +111,7 @@
 
 同一报告的汇总项统一按 `report_id + sort_no + id` 升序查询展示；15 个原子评估项的排序号依次为：测试执行完成 1、遗留ISSUE问题 2、关键需求评估 3、DFX-可靠性 4、DFX-性能 5、DFX-网络安全 6、DFX-兼容性 7、资料 8、版本ISSUE分析 9、质量目标达成情况 10、质量要求通过情况 11、交付件完成情况 12、度量指标达成情况 13、措施闭环情况 14、周边评估意见 15。
 
-> `assessment_panorama_item`（评估全景）作为固定评估项同步落库，排序号 0，大类编码与名称均取自身；其人工结论直接决定报告整体评估结论。`assessment_panorama` 等目录级编码不属于上述叶子评估项，统一以自身编码作为大类编码兜底。
+> `assessment_panorama_item`（评估全景）作为固定评估项同步落库，排序号 0，大类编码与名称均取自身；其人工结论直接决定报告整体评估结论。质量评估全景查询接口（`/panorama`）返回报告内除评估全景自身外的全部有效评估项，按 `sort_no` 升序排列，无需传入 `itemCode`。`assessment_panorama` 等目录级编码不属于上述叶子评估项，统一以自身编码作为大类编码兜底。
 
 ### 2.6 通用错误响应
 
@@ -211,14 +212,77 @@ Query 参数：
 
 - 前端传入的 `itemCode` 用于定位 `qa_assessment_summary.item_code`，决定本次修改作用于哪个原子项，且仅影响该原子项。
 - 操作日志 `qa_operation_log.resource_type` 与 `item_code` 均使用前端传入的 `itemCode`。
-- 传入 `conclusion` 即视为人工修改，写入后 `conclusionModifyFlag=1`，后续卷积不再覆盖该结论；如需恢复自动结论，调用回退接口。
+- 传入 `conclusion` 即视为人工修改，写入后 `conclusionModifyFlag=1`，后续卷积不再覆盖该结论；如需恢复自动结论，调用恢复接口。
 - 传入 `descriptionHtml` 即视为人工修改，写入后 `descriptionModifyFlag=1`。
 - 两个字段都传时同时更新；都不传时仅记录一次操作日志。
 - 人工修改会写入 `qa_operation_log`（包含修改前/后完整快照）。
 - 汇总记录不存在时自动创建。
 - 人工修改后会按报告维度重新卷积 `qa_report.conclusion`（报告整体评估结论），规则与评估项整体结论一致。
 
-### 3.3 回退整体评估结论
+### 3.3 查询质量评估全景
+
+```http
+GET /projects/quality-assessment/summaries/panorama?reportId=QA20261119000001
+```
+
+Query 参数：
+
+| 参数       | 位置  | 类型   | 必填 | 说明             |
+| ---------- | ----- | ------ | ---- | ---------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号 |
+
+请求体：无。
+
+服务端处理规则：
+
+- 按 `reportId` 查询 `qa_assessment_summary` 中该报告的全部有效记录，**无需传入 `itemCode`**。
+- 查询结果按 `sort_no` 升序排列（`sort_no` 相同时按 `id` 升序）。
+- **排除 `itemCode=assessment_panorama_item` 的评估全景记录**，评估全景自身通过 `/detail` 接口查询。
+- 报告不存在或已删除时返回参数错误；报告无评估项汇总时返回空数组。
+
+响应示例：
+
+```json
+{
+  "code": 200,
+  "messageCn": "成功",
+  "messageEn": "success",
+  "data": [
+    {
+      "id": 88,
+      "reportId": "QA20261119000001",
+      "itemCode": "test_execution_completed",
+      "itemName": "测试执行完成",
+      "categoryCode": "key_quality_target",
+      "categoryName": "关键质量目标",
+      "sortNo": 1,
+      "conclusion": "Go",
+      "conclusionModifyFlag": 0,
+      "descriptionHtml": "<p>测试全部通过</p>",
+      "descriptionModifyFlag": 0,
+      "updateBy": "system",
+      "updateTime": "2026-11-24 10:00:00"
+    },
+    {
+      "id": 89,
+      "reportId": "QA20261119000001",
+      "itemCode": "outstanding_issue_problem",
+      "itemName": "遗留ISSUE问题",
+      "categoryCode": "key_quality_target",
+      "categoryName": "关键质量目标",
+      "sortNo": 2,
+      "conclusion": "Go With Risk",
+      "conclusionModifyFlag": 0,
+      "descriptionHtml": "<p>遗留 2 个低风险问题</p>",
+      "descriptionModifyFlag": 0,
+      "updateBy": "system",
+      "updateTime": "2026-11-24 10:00:00"
+    }
+  ]
+}
+```
+
+### 3.4 恢复整体评估结论
 
 ```http
 POST /projects/quality-assessment/summaries/revert?reportId=QA20261119000001&itemCode=deliverable_completed_status
@@ -235,13 +299,13 @@ Query 参数：
 
 服务端处理规则：
 
-- 仅当该原子项整体结论被人工修改（`conclusionModifyFlag=1`）时执行回退，否则返回参数错误。
+- 仅当该原子项整体结论被人工修改（`conclusionModifyFlag=1`）时执行恢复，否则返回参数错误。
 - 按该评估项明细评估结论重新卷积整体结论，并清除人工修改标识（`conclusionModifyFlag=0`）；明细结论来源与卷积规则见 2.4。
 - 评价描述 `descriptionHtml` 与 `descriptionModifyFlag` 保持不变。
-- 回退会写入 `qa_operation_log`（`operationType=UPDATE`，包含回退前/后完整快照）。
-- 回退完成后立即刷新 `qa_report.conclusion`（报告整体评估结论）。
+- 恢复会写入 `qa_operation_log`（`operationType=UPDATE`，包含恢复前/后完整快照）。
+- 恢复完成后立即刷新 `qa_report.conclusion`（报告整体评估结论）。
 
-响应示例（回退后 `conclusionModifyFlag` 为 `0`）：
+响应示例（恢复后 `conclusionModifyFlag` 为 `0`）：
 
 ```json
 {
