@@ -36,11 +36,11 @@
 - `qa_report_catalog` 保存质量评估报告对应的原子项目录，冗余 `catalog_id`、`parent_id`、中英文名称、层级和排序，`catalog_level` 从 1 开始，0 级左侧目录不落库。
 - 两张目录表不创建唯一键，目录唯一性和初始化幂等由应用事务在里程碑行锁内保证。
 
-报告创建时初始化 16 条 `qa_assessment_summary`。`item_code` 取自 `qa_report_catalog.catalog_en_name`；汇总表冗余保存 `item_name`（固定评估项名称）、所属大类 `category_code`/`category_name` 和排序号 `sort_no`，供“评估结论和描述汇总表-质量评估全景”直接按大类展示，不再重复保存层级。`sort_no` 由 `QaItemCodeConstants.getSortNo()` 在写入汇总时落库，查询统一按 `report_id + sort_no + id` 升序，保证同一报告内评估项展示顺序稳定。大类与评估项对应关系由 `QaItemCodeConstants` 维护：测试执行完成、遗留ISSUE问题归属关键质量目标；关键需求评估、DFX-可靠性/性能/网络安全/兼容性、资料归属产品包结果质量；版本ISSUE分析归属关键过程控制；质量目标达成情况、质量要求通过情况、交付件完成情况、度量指标达成情况、措施闭环情况归属策划任务闭环；周边评估意见归属周边评估意见。各业务模块读写汇总时统一引用 `QaItemCodeConstants` 枚举项，不从请求参数获取。
+报告创建时初始化 16 条 `qa_assessment_summary`（15 个原子评估项 + 评估全景自身），结论统一为 `Reset`，已存在的评估项不重复写入。`item_code` 取自 `qa_report_catalog.catalog_en_name`；汇总表冗余保存 `item_name`（固定评估项名称）、所属大类 `category_code`/`category_name` 和排序号 `sort_no`，供“评估结论和描述汇总表-质量评估全景”直接按大类展示，不再重复保存层级。`sort_no` 由 `QaItemCodeConstants.getSortNo()` 在写入汇总时落库，查询统一按 `report_id + sort_no + id` 升序，保证同一报告内评估项展示顺序稳定。大类与评估项对应关系由 `QaItemCodeConstants` 维护：测试执行完成、遗留ISSUE问题归属关键质量目标；关键需求评估、DFX-可靠性/性能/网络安全/兼容性、资料归属产品包结果质量；版本ISSUE分析归属关键过程控制；质量目标达成情况、质量要求通过情况、交付件完成情况、度量指标达成情况、措施闭环情况归属策划任务闭环；周边评估意见归属周边评估意见。各业务模块读写汇总时统一引用 `QaItemCodeConstants` 枚举项，不从请求参数获取。
 
 | sort_no | item_code | 大类 | 评估项 |
 | --- | --- | --- | --- |
-| 0 | assessment_panorama | 评估全景 | 评估全景（不纳入固定排序） |
+| 0 | assessment_panorama_item | 评估全景 | 评估全景（不纳入固定排序） |
 | 1 | test_execution_completed | 关键质量目标 | 测试执行完成 |
 | 2 | outstanding_issue_problem | 关键质量目标 | 遗留ISSUE问题 |
 | 3 | key_req_assessment | 产品包结果质量 | 关键需求评估 |
@@ -57,7 +57,7 @@
 | 14 | measure_close_status | 策划任务闭环 | 措施闭环情况 |
 | 15 | surrounding_assessment_opinion_item | 周边评估意见 | 周边评估意见 |
 
-“上阶段遗留问题”是项目共享数据的查询视图，不初始化为汇总项。里程碑展示的灯取当前报告评估全景（`assessment_panorama`）的 `conclusion`。
+“上阶段遗留问题”是项目共享数据的查询视图，不初始化为汇总项。里程碑展示的灯取当前报告评估全景（`assessment_panorama_item`）的 `conclusion`，该结论自动卷积时与 `qa_report.conclusion` 保持同步。
 
 ### 2.2 表清单
 
@@ -150,9 +150,9 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 ### 4.4 报告整体评估结论
 
 1. `qa_report.conclusion` 记录整个报告的点灯情况，取值同为 `Go/Go With Risk/Redirect/Reset`，默认 `Reset`，由服务端自动维护，不提供人工修改入口。
-2. 计算方式：按 `report_id` 查询 `qa_assessment_summary` 中全部有效记录的 `conclusion`，复用 4.3 的卷积规则得到报告整体结论，并写回 `qa_report.conclusion`。
+2. 计算方式：按 `report_id` 查询 `qa_assessment_summary` 中全部有效记录的 `conclusion`，复用 4.3 的卷积规则得到报告整体结论，并写回 `qa_report.conclusion`；同时把该结论同步写入评估全景（`assessment_panorama_item`）汇总记录（不存在时自动创建，人工修改过的保持人工结论），保证 `qa_report` 与 `qa_assessment_summary` 两张表点灯一致。
 3. 触发时机：
-   - 新增报告：质量策划四张表同步完成后，汇总已落库的评估项结论卷积一次。
+   - 新增报告：报告入库后先初始化全部评估项汇总，再同步质量策划四张表并刷新对应评估项灯色，最后汇总已落库的评估项结论卷积一次。
    - 各模块结果录入、修改、删除及手动同步：评估项结论卷积完成后立即联动刷新报告整体结论。
    - 人工修改评估项结论/描述：更新汇总后立即重新卷积报告整体结论。
    - 定时任务同步：以系统身份（`SYSTEM`）执行时，各模块只卷积评估项结论，不逐模块刷新报告结论；待该报告下全部模块同步完成后，由定时任务统一调用报告卷积一次。

@@ -94,6 +94,7 @@
 - 恢复仅重置整体结论与 `conclusionModifyFlag`，**不修改** `descriptionHtml` 与 `descriptionModifyFlag`。
 - 恢复会写入 `qa_operation_log`（`resourceType` 与 `itemCode` 均为前端传入的 `itemCode`，`operationType=UPDATE`，包含恢复前/后完整快照）。
 - 恢复完成后立即刷新 `qa_report.conclusion`（报告整体评估结论），刷新规则与评估项整体结论卷积规则一致。
+- 报告整体评估结论卷积/刷新时，会同步更新 `qa_report.conclusion` 与 `qa_assessment_summary` 中 `assessment_panorama_item` 记录的 `conclusion`，两张表始终一致；评估全景汇总记录不存在时自动创建。
 - 若恢复时记录已被其他请求修改（不再满足 `conclusionModifyFlag=1`），返回参数错误 `回退评估项整体结论失败，记录不存在或已被修改`，前端应重新查询后再操作。
 - 评估全景（`assessment_panorama_item`）整体结论被人工修改时，报告整体评估结论直接采用该人工结论，不再卷积，报告点灯同步刷新；恢复后恢复为按全部评估项卷积。
 
@@ -111,7 +112,7 @@
 
 同一报告的汇总项统一按 `report_id + sort_no + id` 升序查询展示；15 个原子评估项的排序号依次为：测试执行完成 1、遗留ISSUE问题 2、关键需求评估 3、DFX-可靠性 4、DFX-性能 5、DFX-网络安全 6、DFX-兼容性 7、资料 8、版本ISSUE分析 9、质量目标达成情况 10、质量要求通过情况 11、交付件完成情况 12、度量指标达成情况 13、措施闭环情况 14、周边评估意见 15。
 
-> `assessment_panorama_item`（评估全景）作为固定评估项同步落库，排序号 0，大类编码与名称均取自身；其人工结论直接决定报告整体评估结论。质量评估全景查询接口（`/panorama`）返回报告内除评估全景自身外的全部有效评估项，按 `sort_no` 升序排列，无需传入 `itemCode`。`assessment_panorama` 等目录级编码不属于上述叶子评估项，统一以自身编码作为大类编码兜底。
+> `assessment_panorama_item`（评估全景）作为固定评估项同步落库，排序号 0，大类编码与名称均取自身；其人工结论直接决定报告整体评估结论，且自动卷积时会与 `qa_report.conclusion` 保持同步。创建报告时服务端会初始化 15 个原子评估项与评估全景自身共 16 条 `qa_assessment_summary` 记录（结论 `Reset`，已存在不重复写入），避免质量评估全景缺少原子项展示。质量评估全景查询接口（`/panorama`）返回报告内除评估全景自身外的全部有效评估项，按 `sort_no` 升序排列，无需传入 `itemCode`。`assessment_panorama` 等目录级编码不属于上述叶子评估项，统一以自身编码作为大类编码兜底。
 
 ### 2.6 通用错误响应
 
