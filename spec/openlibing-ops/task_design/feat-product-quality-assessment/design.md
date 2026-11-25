@@ -90,7 +90,7 @@
 
 ### 3.1 报告 ID
 
-- `qa_report.report_id` 为字符串主键，所有子表的 `report_id`、`qa_residual_issue.source_report_id` 和日志 `report_id` 均为 `VARCHAR(16)`。
+- `qa_report.report_id` 为字符串主键，所有子表的 `report_id` 和日志 `report_id` 均为 `VARCHAR(16)`。
 - 格式为 `QA` + 8 位日期 + 1～6 位编号，完整示例 `QA20261118000001`。应用层按 `^QA[0-9]{8}[0-9]{1,6}$` 校验，客户端不能自行指定。
 - 编号生成必须保证并发安全，主键冲突时重新生成，不能通过格式化日期猜测访问权限。
 - `qa_operation_log.resource_id` 使用 `VARCHAR(64)`，兼容字符串报告 ID 和数值原子项 ID。
@@ -207,12 +207,12 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 ## 7. 遗留问题共享模型
 
-`qa_residual_issue` 以 `project_id` 为共享边界，不直接依附单一报告。`source_report_id` 为可空字符串报告 ID；`milestone_id` 为质量策划关联里程碑，`proposed_milestone_id` 和来源字段创建后不可修改。
+`qa_residual_issue` 以 `project_id` 为共享边界，不直接依附单一报告或评估项。`source_type` / `source_name` 由系统固定写入（手工录入为 `MANUAL` / `手工录入`），`proposed_milestone_id` 为提出阶段里程碑，创建后不可修改。
 
 - 全局入口新增时，除进展说明外的 Issue 必填字段均校验。
-- 评估项内新增时，服务端自动绑定当前项目、里程碑、报告和 `item_code`，提出人由前端传入，状态默认打开。
+- 新增时提出人与提出阶段里程碑由前端传入，来源固定为手工录入，状态默认打开。
 - 上阶段查询当前项目内提出阶段早于当前报告里程碑的所有未删除记录。里程碑顺序按 `(planned_time, id)`，无法比较时返回明确错误。
-- 报告删除不删除共享遗留问题，但普通列表不暴露已删除报告内容。
+- 报告删除不删除共享遗留问题。
 
 ## 8. 操作日志与后续实现约束
 

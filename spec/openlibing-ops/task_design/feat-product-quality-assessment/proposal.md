@@ -64,7 +64,7 @@ resources/mapper/qualityassessment
 7. 所有包含评估结论的业务表记录 `conclusion_modify_flag`，包含评价描述的业务表记录 `description_modify_flag`。修改和恢复均按字段独立处理；版本 ISSUE 分析和措施闭环结论默认 Reset。
 8. 四张策划同步表只保留 `conclusion` 一个结论字段：未人工修改时按来源推导默认值，人工修改（标识为 1）时保留人工结论；来源消失时直接物理删除，不使用 `deleted` 软删除。
 9. 四张策划数据表命名为 `qa_quality_objective/qa_quality_requirement/qa_deliverable/qa_metric`，使用 `sync_time`，支持定时和手动同步。
-10. 遗留问题在项目内共享，记录关联里程碑、提出里程碑及来源报告/评估项。
+10. 遗留问题在项目内共享，记录提出阶段里程碑；来源固定为手工录入，不记录来源报告与评估项。
 11. 默认报告名为 `项目名称-里程碑名称-质量评估报告-yyyyMMddHHmmss`；目录展示统一为“周边评估意见”。
 
 ## 6. 本轮验收标准
