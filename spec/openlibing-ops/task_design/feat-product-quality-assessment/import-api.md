@@ -98,7 +98,7 @@ Content-Type: multipart/form-data
 | `ISSUE`      | `issueNo`          | 是   | 缺失时按 Excel 行号报错                                      |
 | `问题描述`   | `issueDescription` | 否   |                                                              |
 | `优先级`     | `priority`         | 否   |                                                              |
-| `状态`       | `status`           | 否   | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSED`，其他原样保存 |
+| `状态`       | `status`           | 否   | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSE`，其他原样保存 |
 | `是否遗留`   | `residual`         | 否   | `是` 转为 `1`，`否` 转为 `0`，其他置空                       |
 | `CCB评审意见` | `ccbReviewOpinion` | 否   |                                                              |
 | `影响评估`   | `impactAssessment` | 否   |                                                              |
@@ -111,7 +111,7 @@ Content-Type: multipart/form-data
 | `ISSUE`    | `issueNo`          | 是   | 缺失时按 Excel 行号报错                                      |
 | `问题描述` | `issueDescription` | 否   |                                                              |
 | `优先级`   | `priority`         | 否   |                                                              |
-| `状态`     | `status`           | 否   | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSED`，其他原样保存 |
+| `状态`     | `status`           | 否   | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSE`，其他原样保存 |
 | `结果影响` | `resultImpact`     | 否   |                                                              |
 | `原因分析` | `causeAnalysis`    | 否   |                                                              |
 

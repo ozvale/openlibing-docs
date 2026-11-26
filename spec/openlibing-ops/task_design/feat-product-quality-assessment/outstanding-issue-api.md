@@ -86,7 +86,7 @@
 | `issueNo`          | String  | 否              | ISSUE 编号                               |
 | `issueDescription` | String  | 是              | 问题描述                                 |
 | `priority`         | String  | 是              | 优先级                                   |
-| `status`           | String  | 是              | 状态：`OPEN` / `CLOSED` / `DELAYED`      |
+| `status`           | String  | 是              | 状态：`OPEN` / `CLOSE` / `DELAY`      |
 | `residualFlag`     | Integer | 是              | 是否遗留：`0` 否，`1` 是                 |
 | `ccbReviewOpinion` | String  | 是              | CCB 评审意见                             |
 | `impactAssessment` | String  | 是              | 影响评估                                 |
@@ -303,7 +303,7 @@ Query 参数：
 | `issueNo`          | String  | 是   | ISSUE 编号，最大 128 字符                  |
 | `issueDescription` | String  | 否   | 问题描述，最大 65535 字符                  |
 | `priority`         | String  | 否   | 优先级，最大 32 字符                       |
-| `status`           | String  | 否   | `OPEN` / `CLOSED` / `DELAYED`；空表示未填写 |
+| `status`           | String  | 否   | `OPEN` / `CLOSE` / `DELAY`；空表示未填写 |
 | `residualFlag`     | Integer | 否   | 是否遗留：`0` 否，`1` 是                   |
 | `ccbReviewOpinion` | String  | 否   | CCB 评审意见，最大 65535 字符              |
 | `impactAssessment` | String  | 否   | 影响评估，最大 65535 字符                  |
@@ -376,7 +376,7 @@ Content-Type: application/json
   "issueNo": "ISSUE-2026-001",
   "issueDescription": "高并发场景偶现超时",
   "priority": "P1",
-  "status": "CLOSED",
+  "status": "CLOSE",
   "residualFlag": 0,
   "ccbReviewOpinion": "已解决，无需遗留",
   "impactAssessment": "无影响",
@@ -436,7 +436,7 @@ Excel 模板列（第 1 行为表头，按列名匹配）：
 | ISSUE        | 是   | `issueNo`          | ISSUE 编号                                   |
 | 问题描述     | 否   | `issueDescription` |                                              |
 | 优先级       | 否   | `priority`         |                                              |
-| 状态         | 否   | `status`           | `Open` → `OPEN`，`Close` → `CLOSED`，不区分大小写 |
+| 状态         | 否   | `status`           | `Open` → `OPEN`，`Close` → `CLOSE`，不区分大小写 |
 | 是否遗留     | 否   | `residualFlag`     | `是` → `1`，`否` → `0`                       |
 | CCB评审意见  | 否   | `ccbReviewOpinion` |                                              |
 | 影响评估     | 否   | `impactAssessment` |                                              |

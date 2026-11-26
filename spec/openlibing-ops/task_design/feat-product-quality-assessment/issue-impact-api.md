@@ -78,7 +78,7 @@
 | `issueNo`          | String  | 否              | ISSUE 编号                               |
 | `issueDescription` | String  | 是              | 问题描述                                 |
 | `priority`         | String  | 是              | 优先级                                   |
-| `status`           | String  | 是              | 状态：`OPEN` / `CLOSED` / `DELAYED`      |
+| `status`           | String  | 是              | 状态：`OPEN` / `CLOSE` / `DELAY`      |
 | `resultImpact`     | String  | 是              | 结果影响                                 |
 | `causeAnalysis`    | String  | 是              | 原因分析                                 |
 | `createBy`         | String  | 否              | 创建人（操作人中文名称）                            |
@@ -93,7 +93,7 @@
 | `issueNo`          | String | 是   | ISSUE 编号，最大 128 字符                  |
 | `issueDescription` | String | 否   | 问题描述，最大 65535 字符                  |
 | `priority`         | String | 否   | 优先级，最大 32 字符                       |
-| `status`           | String | 否   | `OPEN` / `CLOSED` / `DELAYED`；空表示未填写 |
+| `status`           | String | 否   | `OPEN` / `CLOSE` / `DELAY`；空表示未填写 |
 | `resultImpact`     | String | 否   | 结果影响，最大 65535 字符                  |
 | `causeAnalysis`    | String | 否   | 原因分析，最大 65535 字符                  |
 
@@ -207,7 +207,7 @@ Content-Type: application/json
   "issueNo": "ISSUE-2026-101",
   "issueDescription": "长稳测试中偶现单板复位",
   "priority": "P1",
-  "status": "CLOSED",
+  "status": "CLOSE",
   "resultImpact": "无影响",
   "causeAnalysis": "电源抖动问题已修复并验证"
 }
@@ -267,7 +267,7 @@ Excel 模板列（第 1 行为表头，按列名匹配）：
 | ISSUE    | 是   | `issueNo`          | ISSUE 编号                                        |
 | 问题描述 | 否   | `issueDescription` |                                                   |
 | 优先级   | 否   | `priority`         |                                                   |
-| 状态     | 否   | `status`           | `Open` → `OPEN`，`Close` → `CLOSED`，不区分大小写 |
+| 状态     | 否   | `status`           | `Open` → `OPEN`，`Close` → `CLOSE`，不区分大小写 |
 | 结果影响 | 否   | `resultImpact`     |                                                   |
 | 原因分析 | 否   | `causeAnalysis`    |                                                   |
 
