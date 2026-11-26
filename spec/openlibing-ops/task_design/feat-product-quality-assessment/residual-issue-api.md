@@ -58,8 +58,7 @@
 | `issueDescription`      | String  | 否              | 遗留问题描述                                               |
 | `sourceType`            | String  | 否              | 来源类型：`MANUAL` 手工录入 / `QUALITY_EVALUATION` 质量评估 |
 | `sourceName`            | String  | 是              | 来源名称，手工录入固定为 `手工录入`                        |
-| `proposerId`            | String  | 是              | 提出人用户 ID，由前端传入，不做入参校验                    |
-| `proposerName`          | String  | 是              | 提出人姓名，由前端传入                                     |
+| `proposerName`          | String  | 是              | 提出人姓名，为空时新增默认填充创建人                       |
 | `proposedMilestoneId`   | Long    | 否              | 提出阶段里程碑 ID，由前端传入                              |
 | `proposedMilestoneName` | String  | 否              | 提出阶段里程碑名称，由前端传入                             |
 | `closureRequired`       | Integer | 否              | 提出阶段是否要求闭环：`0` 否，`1` 是                       |
@@ -108,7 +107,6 @@ Content-Type: application/json
 {
   "issueDescription": "测试用例未覆盖异常分支",
   "ownerName": "张三",
-  "proposerId": "u10086",
   "proposerName": "李四",
   "plannedFinishTime": "2026-12-31",
   "status": "OPEN",
@@ -131,8 +129,7 @@ Query 参数：
 | ----------------------- | ------- | ---- | --------------------------------------------- |
 | `issueDescription`      | String  | 是   | 遗留问题描述，最大 65535 字符                 |
 | `ownerName`             | String  | 是   | 责任人，最大 128 字符                         |
-| `proposerId`            | String  | 否   | 提出人用户 ID，由前端传入，不做入参校验        |
-| `proposerName`          | String  | 是   | 提出人姓名，最大 128 字符，由前端传入         |
+| `proposerName`          | String  | 否   | 提出人姓名，最大 128 字符，为空时新增默认填充创建人 |
 | `plannedFinishTime`     | String  | 是   | 计划完成日期，最大 20 字符，建议 `yyyy-MM-dd` |
 | `status`                | String  | 否   | `OPEN` / `CLOSED`，为空默认 `OPEN`            |
 | `progressDescription`   | String  | 否   | 进展说明，最大 65535 字符                     |
@@ -144,7 +141,7 @@ Query 参数：
 
 1. 校验 token 身份，要求具备写权限。
 2. 遗留问题直接归属 `projectId` 对应项目，不再从里程碑反查项目。
-3. 服务端固定写入：`sourceType=MANUAL`、`sourceName=手工录入`；`proposerId`/`proposerName` 由前端传入并落库。
+3. 服务端固定写入：`sourceType=MANUAL`、`sourceName=手工录入`；`proposerName` 取前端传入值，为空时兜底填充当前创建人。
 4. 提出阶段里程碑 `proposedMilestoneId` / `proposedMilestoneName` 由前端传入并落库。
 5. 创建/修改人写入当前登录用户，创建/修改时间为服务端当前时间。
 6. 新增操作不写独立操作日志。
@@ -162,8 +159,7 @@ Query 参数：
     "issueDescription": "测试用例未覆盖异常分支",
     "sourceType": "MANUAL",
     "sourceName": "手工录入",
-    "proposerId": "u10086",
-    "proposerName": "u10086",
+    "proposerName": "李四",
     "proposedMilestoneId": 7,
     "proposedMilestoneName": "里程碑A",
     "closureRequired": 1,
@@ -212,8 +208,7 @@ Query 参数：
         "issueDescription": "测试用例未覆盖异常分支",
         "sourceType": "MANUAL",
         "sourceName": "手工录入",
-        "proposerId": "u10086",
-        "proposerName": "u10086",
+        "proposerName": "李四",
         "proposedMilestoneId": 7,
         "proposedMilestoneName": "里程碑A",
         "closureRequired": 1,
@@ -264,7 +259,6 @@ Content-Type: application/json
 {
   "issueDescription": "测试用例未覆盖异常分支（已补充）",
   "ownerName": "李四",
-  "proposerId": "u10087",
   "proposerName": "王五",
   "plannedFinishTime": "2027-01-15",
   "status": "CLOSED",
@@ -285,7 +279,7 @@ Query 参数：
 
 - `status` 为空时保留原状态。
 - `closureRequired` 在修改时 **不生效**，保持创建时的值。
-- 来源信息创建后不可修改；提出人 `proposerId` / `proposerName` 由前端传入并随修改更新。
+- 来源信息创建后不可修改；提出人 `proposerName` 创建后不可修改，修改接口忽略该字段。
 - 提出阶段里程碑 `proposedMilestoneId` / `proposedMilestoneName` 由前端传入并更新。
 
 服务端处理规则：

@@ -52,7 +52,6 @@
 | `issueDescription`      | String  | 否              | 遗留问题描述                               |
 | `sourceType`            | String  | 否              | 来源类型：`MANUAL` / `QUALITY_EVALUATION`   |
 | `sourceName`            | String  | 是              | 来源名称                                   |
-| `proposerId`            | String  | 是              | 提出人用户 ID                              |
 | `proposerName`          | String  | 是              | 提出人姓名                                 |
 | `proposedMilestoneId`   | Long    | 否              | 提出阶段里程碑 ID                          |
 | `proposedMilestoneName` | String  | 否              | 提出阶段里程碑名称                         |
@@ -118,8 +117,7 @@ Query 参数：
         "issueDescription": "回归测试范围不足",
         "sourceType": "MANUAL",
         "sourceName": "手工录入",
-        "proposerId": "u10086",
-        "proposerName": "u10086",
+        "proposerName": "李四",
         "proposedMilestoneId": 5,
         "proposedMilestoneName": "里程碑A",
         "closureRequired": 1,
