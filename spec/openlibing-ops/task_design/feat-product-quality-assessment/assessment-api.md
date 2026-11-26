@@ -44,7 +44,7 @@
 | `assessmentContent`     | String | 否   | 评估内容，最大 65535 字符                                 |
 | `conclusion`            | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；空表示未评估 |
 | `evaluationDescription` | String | 否   | 评价说明，最大 65535 字符                                 |
-| `applicationScenario`   | String | 否   | 应用场景，最大 65535 字符；仅 `dfx_reliability` 使用      |
+| `applicationScenario`   | String | 否   | 应用场景，最大 65535 字符                                 |
 
 ### 2.2 评估响应 `QaAssessmentResp`
 
@@ -58,7 +58,7 @@
 | `conclusionModifyFlag`   | Integer | 评估结论是否人工修改：0否，1是         |
 | `evaluationDescription`  | String  | 评价说明                               |
 | `descriptionModifyFlag`  | Integer | 评价说明是否人工修改：0否，1是         |
-| `applicationScenario`    | String  | 应用场景，仅 `dfx_reliability` 有值    |
+| `applicationScenario`    | String  | 应用场景                               |
 | `createBy`               | String  | 创建人                                 |
 | `createTime`             | String  | 创建时间                               |
 | `updateBy`               | String  | 最后修改人                             |
@@ -158,8 +158,8 @@ Content-Type: application/json
 ## 4. 分发规则
 
 - 服务端使用 `QaAssessmentService` 按 `itemCode` 查找固定评估项编码（`QaItemCodeConstants`），再调用对应模块原有的 `createAssessment` / `getAssessmentPage` / `getAssessment` / `updateAssessment` / `deleteAssessment`。
-- 各模块逻辑未经修改，评估结论计算、人工修改标记、日志写入、点灯卷积等行为与合并前一致。
-- `applicationScenario` 仅透传给 `dfx_reliability`，其余模块忽略该字段，响应中固定为 `null`。
+- 各模块逻辑除应用场景字段透传外未经修改，评估结论计算、人工修改标记、日志写入、点灯卷积等行为与合并前一致。
+- `applicationScenario` 为 5 个模块通用字段，按 `itemCode` 写入对应模块评估表，并在新增/详情/分页/修改响应中原样返回。
 
 ## 5. 兼容性说明
 

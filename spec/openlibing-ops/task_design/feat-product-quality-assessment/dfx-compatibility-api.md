@@ -65,6 +65,7 @@ DFX兼容性评估接口基础路径：`/projects/quality-assessment/assessments
 | `conclusionModifyFlag`   | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
 | `evaluationDescription`  | String  | 是              | 评价说明                                          |
 | `descriptionModifyFlag`  | Integer | 否              | 评价说明是否人工修改：`0` 否，`1` 是               |
+| `applicationScenario`    | String  | 是              | 应用场景                                          |
 | `createBy`               | String  | 否              | 创建人（操作人中文名称）                                     |
 | `createTime`             | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`              |
 | `updateBy`               | String  | 是              | 最后修改人（操作人中文名称）                                 |
@@ -132,7 +133,8 @@ Content-Type: application/json
   "assessmentItem": "硬件兼容性",
   "assessmentContent": "与主流服务器、存储设备完成兼容性验证",
   "conclusion": "Go With Risk",
-  "evaluationDescription": "部分老旧设备适配待下一版本完成"
+  "evaluationDescription": "部分老旧设备适配待下一版本完成",
+  "applicationScenario": "运营商核心网场景"
 }
 ```
 
@@ -151,6 +153,7 @@ Query 参数：
 | `assessmentContent`     | String | 否   | 评估内容，最大 65535 字符                                 |
 | `conclusion`            | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；空表示未评估 |
 | `evaluationDescription` | String | 否   | 评价说明，最大 65535 字符                                 |
+| `applicationScenario`   | String | 否   | 应用场景，最大 65535 字符                                 |
 
 服务端处理规则：
 
@@ -175,7 +178,7 @@ Query 参数：
     "conclusionModifyFlag": 0,
     "evaluationDescription": "部分老旧设备适配待下一版本完成",
     "descriptionModifyFlag": 0,
-    "applicationScenario": null,
+    "applicationScenario": "运营商核心网场景",
     "createBy": "张三",
     "createTime": "2026-11-23 18:00:00",
     "updateBy": "张三",
@@ -221,7 +224,8 @@ Content-Type: application/json
   "assessmentItem": "硬件兼容性",
   "assessmentContent": "兼容性验证全部完成",
   "conclusion": "Go",
-  "evaluationDescription": "老旧设备适配已完成"
+  "evaluationDescription": "老旧设备适配已完成",
+  "applicationScenario": "运营商核心网场景"
 }
 ```
 
