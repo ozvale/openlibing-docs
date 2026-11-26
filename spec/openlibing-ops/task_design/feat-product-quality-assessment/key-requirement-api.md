@@ -57,16 +57,16 @@
 | ----------------------- | ------- | --------------- | ------------------------------------------------- |
 | `id`                    | Long    | 否              | 评估 ID                                           |
 | `reportId`              | String  | 否              | 质量评估报告编号                                  |
-| `category`              | String  | 是              | 需求分类，最大 128 字符                           |
+| `category`              | String  | 是              | 类别，最大 128 字符                               |
 | `requirementDescription`| String  | 是              | 需求描述                                          |
 | `qualityAssessment`     | String  | 是              | 质量评估                                          |
-| `plannedMetric`         | String  | 是              | 计划度量                                          |
-| `achievedMetric`        | String  | 是              | 达成度量                                          |
+| `plannedMetric`         | String  | 是              | 规划指标                                          |
+| `achievedMetric`        | String  | 是              | 达成指标                                          |
 | `implementationStatus`  | String  | 是              | 落地情况                                          |
 | `conclusion`            | String  | 是              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
 | `conclusionModifyFlag`  | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
-| `evaluationDescription` | String  | 是              | 评价说明                                          |
-| `descriptionModifyFlag` | Integer | 否              | 评价说明是否人工修改：`0` 否，`1` 是               |
+| `evaluationDescription` | String  | 是              | 评价描述                                          |
+| `descriptionModifyFlag` | Integer | 否              | 评价描述是否人工修改：`0` 否，`1` 是               |
 | `createBy`              | String  | 否              | 创建人（操作人中文名称）                                     |
 | `createTime`            | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`              |
 | `updateBy`              | String  | 是              | 最后修改人（操作人中文名称）                                 |
@@ -143,19 +143,19 @@ Query 参数：
 
 | 字段                     | 类型   | 必填 | 说明                                                      |
 | ------------------------ | ------ | ---- | --------------------------------------------------------- |
-| `category`               | String | 否   | 需求分类，最大 128 字符                                   |
+| `category`               | String | 否   | 类别，最大 128 字符                                       |
 | `requirementDescription` | String | 否   | 需求描述，最大 65535 字符                                 |
 | `qualityAssessment`      | String | 否   | 质量评估，最大 65535 字符                                 |
-| `plannedMetric`          | String | 否   | 计划度量，最大 65535 字符                                 |
-| `achievedMetric`         | String | 否   | 达成度量，最大 65535 字符                                 |
+| `plannedMetric`          | String | 否   | 规划指标，最大 65535 字符                                 |
+| `achievedMetric`         | String | 否   | 达成指标，最大 65535 字符                                 |
 | `implementationStatus`   | String | 否   | 落地情况，最大 65535 字符                                 |
 | `conclusion`             | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；空表示未评估 |
-| `evaluationDescription`  | String | 否   | 评价说明，最大 65535 字符                                 |
+| `evaluationDescription`  | String | 否   | 评价描述，最大 65535 字符                                 |
 
 服务端处理规则：
 
 - `conclusion` 传入空白字符串时按未评估（`null`）保存。
-- 新增时 `conclusionModifyFlag`、`descriptionModifyFlag` 固定为 `0`。
+- 新增时 `conclusionModifyFlag`、`descriptionModifyFlag` 固定按 `0`（自动结论）保存。
 - 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中 `key_req_assessment` 对应的整体结论，并联动刷新 `qa_report.conclusion`（报告整体评估结论）；定时任务由任务在全部模块完成后统一刷新报告结论。
 - 新增不写操作日志。
 
@@ -235,7 +235,7 @@ Content-Type: application/json
 | `reportId` | Query | String | 是   | 质量评估报告编号    |
 | `id`       | Query | Long   | 是   | 评估 ID，须为正整数 |
 
-请求体字段同“新增评估”，为全量覆盖。修改保留 `createBy` / `createTime` 以及原 `conclusionModifyFlag` / `descriptionModifyFlag`。修改会记录 `qa_key_requirement_log`（`resourceType=ASSESSMENT`、`operationType=UPDATE`，包含修改前/后完整快照），并重新卷积。
+请求体字段同“新增评估”，为全量覆盖。修改保留 `createBy` / `createTime`，`conclusionModifyFlag` / `descriptionModifyFlag` 保留原值。修改会记录 `qa_key_requirement_log`（`resourceType=ASSESSMENT`、`operationType=UPDATE`，包含修改前/后完整快照），并重新卷积。
 
 ### 3.5 批量删除评估
 
