@@ -65,9 +65,9 @@ DFX兼容性评估接口基础路径：`/projects/quality-assessment/assessments
 | `conclusionModifyFlag`   | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
 | `evaluationDescription`  | String  | 是              | 评价说明                                          |
 | `descriptionModifyFlag`  | Integer | 否              | 评价说明是否人工修改：`0` 否，`1` 是               |
-| `createBy`               | String  | 否              | 创建人用户 ID                                     |
+| `createBy`               | String  | 否              | 创建人（操作人中文名称）                                     |
 | `createTime`             | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`              |
-| `updateBy`               | String  | 是              | 最后修改人用户 ID                                 |
+| `updateBy`               | String  | 是              | 最后修改人（操作人中文名称）                                 |
 | `updateTime`             | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`          |
 
 ### 2.5 影响分析统一响应对象
@@ -176,9 +176,9 @@ Query 参数：
     "evaluationDescription": "部分老旧设备适配待下一版本完成",
     "descriptionModifyFlag": 0,
     "applicationScenario": null,
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-23 18:00:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-23 18:00:00"
   }
 }

@@ -65,9 +65,9 @@ GET /projects/quality-assessment/catalogs/tree?milestoneId=7
 | `catalogLevel`  | Integer           | 否              | 目录层级，最大三级：`0`、`1`、`2`，整棵树均为左侧目录             |
 | `sortNo`        | Integer           | 否              | 同级排序号，由基础目录复制                                         |
 | `optionalFlag`  | Integer           | 否              | 是否可选目录：`0` 否，`1` 是                                       |
-| `createBy`      | String            | 是              | 创建人用户 ID                                                      |
+| `createBy`      | String            | 是              | 创建人（操作人中文名称）                                                      |
 | `createTime`    | String            | 是              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                              |
-| `updateBy`      | String            | 是              | 最后修改人用户 ID                                                  |
+| `updateBy`      | String            | 是              | 最后修改人（操作人中文名称）                                                  |
 | `updateTime`    | String            | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                          |
 | `children`      | `QaCatalogResp[]` | 否              | 子目录数组；无子目录时为 `[]`，不会返回 `null`                     |
 
@@ -130,9 +130,9 @@ GET /projects/quality-assessment/catalogs/tree?milestoneId=7
       "catalogLevel": 0,
       "sortNo": 10,
       "optionalFlag": 0,
-      "createBy": "user-1",
+      "createBy": "张三",
       "createTime": "2026-11-19 10:00:00",
-      "updateBy": "user-1",
+      "updateBy": "张三",
       "updateTime": "2026-11-19 10:00:00",
       "children": [
         {
@@ -145,9 +145,9 @@ GET /projects/quality-assessment/catalogs/tree?milestoneId=7
           "catalogLevel": 1,
           "sortNo": 10,
           "optionalFlag": 0,
-          "createBy": "user-1",
+          "createBy": "张三",
           "createTime": "2026-11-19 10:00:00",
-          "updateBy": "user-1",
+          "updateBy": "张三",
           "updateTime": "2026-11-19 10:00:00",
           "children": []
         }

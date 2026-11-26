@@ -65,9 +65,9 @@
 | `impact`               | String | 是              | 影响，最大 65535 字符                    |
 | `actionPlan`           | String | 是              | 措施计划，最大 65535 字符                |
 | `ownerName`            | String | 是              | 责任人，最大 128 字符                    |
-| `createBy`             | String | 否              | 创建人用户 ID                            |
+| `createBy`             | String | 否              | 创建人（操作人中文名称）                            |
 | `createTime`           | String | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
-| `updateBy`             | String | 是              | 最后修改人用户 ID                        |
+| `updateBy`             | String | 是              | 最后修改人（操作人中文名称）                        |
 | `updateTime`           | String | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss` |
 
 ### 2.5 点灯卷积规则
@@ -157,9 +157,9 @@ Query 参数：
     "impact": "影响核心业务体验，存在客户投诉风险",
     "actionPlan": "11 月底前完成性能优化并回归验证",
     "ownerName": "张三",
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-23 16:00:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-23 16:00:00"
   }
 }

@@ -111,7 +111,7 @@ POST /projects/quality-assessment/quality-requirements/sync?reportId=QA202611210
 ### 3.9 定时任务
 
 - 执行时间：每天 02:00（`@Scheduled(cron = "0 0 2 * * ?")`）。
-- 手动同步与定时同步共用同一个业务方法 `QaQualityRequirementService.sync(reportId, operator)`，仅操作人不同：手动为当前登录用户，定时为系统身份 `SYSTEM`。
+- 手动同步与定时同步共用同一个业务方法 `QaQualityRequirementService.sync(reportId, operator)`，仅操作人不同：手动为当前登录用户中文名称（按 `user_id` 查询 `openlibing.user_basic_info.user_name`），定时为系统身份 `SYSTEM`。
 - 遍历所有未删除的质量评估报告，逐个报告同步；单个报告失败记录错误日志，不阻断其他报告。
 - 定时任务通过 `QualityAssessmentSyncTask` 扩展点聚合，`QaQualityRequirementSyncTask` 实现该接口并注册为 Bean 自动接入。
 - 每次同步（手动或定时）写入一条 `qa_sync_log` 同步日志：开始时状态为「同步中」，结束后回填结束时间、耗时（秒）和最终状态。
@@ -265,7 +265,7 @@ Content-Type: application/json
     "conclusionModifyFlag": 1,
     "evaluationDescription": "存在 2 条质量要求未开始，已安排本周闭环",
     "descriptionModifyFlag": 1,
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-21 10:30:00"
   }
 }

@@ -67,9 +67,9 @@
 | `conclusionModifyFlag`  | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
 | `evaluationDescription` | String  | 是              | 评价说明                                          |
 | `descriptionModifyFlag` | Integer | 否              | 评价说明是否人工修改：`0` 否，`1` 是               |
-| `createBy`              | String  | 否              | 创建人用户 ID                                     |
+| `createBy`              | String  | 否              | 创建人（操作人中文名称）                                     |
 | `createTime`            | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`              |
-| `updateBy`              | String  | 是              | 最后修改人用户 ID                                 |
+| `updateBy`              | String  | 是              | 最后修改人（操作人中文名称）                                 |
 | `updateTime`            | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`          |
 
 ### 2.5 点灯卷积规则
@@ -179,9 +179,9 @@ Query 参数：
     "conclusionModifyFlag": 0,
     "evaluationDescription": "指标达成，无需遗留风险",
     "descriptionModifyFlag": 0,
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-23 18:00:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-23 18:00:00"
   }
 }

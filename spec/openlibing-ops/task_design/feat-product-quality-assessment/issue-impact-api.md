@@ -81,9 +81,9 @@
 | `status`           | String  | 是              | 状态：`OPEN` / `CLOSED` / `DELAYED`      |
 | `resultImpact`     | String  | 是              | 结果影响                                 |
 | `causeAnalysis`    | String  | 是              | 原因分析                                 |
-| `createBy`         | String  | 否              | 创建人用户 ID                            |
+| `createBy`         | String  | 否              | 创建人（操作人中文名称）                            |
 | `createTime`       | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
-| `updateBy`         | String  | 是              | 最后修改人用户 ID                        |
+| `updateBy`         | String  | 是              | 最后修改人（操作人中文名称）                        |
 | `updateTime`       | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss` |
 
 ### 3.5 请求体字段 `QaIssueImpactSaveReq`
@@ -162,9 +162,9 @@ Query 参数：
     "status": "OPEN",
     "resultImpact": "影响长稳测试结论，不阻塞版本发布",
     "causeAnalysis": "复位由单板电源抖动引起，已定位根因",
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-23 17:00:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-23 17:00:00"
   }
 }

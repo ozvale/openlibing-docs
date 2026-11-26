@@ -65,9 +65,9 @@
 | `conclusion`           | String  | 是              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
 | `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
 | `evaluationOpinion`    | String  | 是              | 评估意见，最大 65535 字符                         |
-| `createBy`             | String  | 否              | 创建人用户 ID                                     |
+| `createBy`             | String  | 否              | 创建人（操作人中文名称）                                     |
 | `createTime`           | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`              |
-| `updateBy`             | String  | 是              | 最后修改人用户 ID                                 |
+| `updateBy`             | String  | 是              | 最后修改人（操作人中文名称）                                 |
 | `updateTime`           | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`          |
 
 ### 2.5 点灯卷积规则
@@ -168,9 +168,9 @@ Query 参数：
     "conclusion": "Go With Risk",
     "conclusionModifyFlag": 0,
     "evaluationOpinion": "整体可交付，需关注遗留性能问题",
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-23 16:00:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-23 16:00:00"
   }
 }

@@ -72,9 +72,9 @@
 | `conclusion`           | String  | 是              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
 | `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
 | `reasonRecord`         | String  | 是              | 原因说明及备案信息                                |
-| `createBy`             | String  | 否              | 创建人用户 ID                                     |
+| `createBy`             | String  | 否              | 创建人（操作人中文名称）                                     |
 | `createTime`           | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`              |
-| `updateBy`             | String  | 是              | 最后修改人用户 ID                                 |
+| `updateBy`             | String  | 是              | 最后修改人（操作人中文名称）                                 |
 | `updateTime`           | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`          |
 
 ### 2.5 影响评估对象 `QaOutstandingIssueImpactResp`
@@ -91,9 +91,9 @@
 | `ccbReviewOpinion` | String  | 是              | CCB 评审意见                             |
 | `impactAssessment` | String  | 是              | 影响评估                                 |
 | `actionPlan`       | String  | 是              | 措施及计划                               |
-| `createBy`         | String  | 否              | 创建人用户 ID                            |
+| `createBy`         | String  | 否              | 创建人（操作人中文名称）                            |
 | `createTime`       | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
-| `updateBy`         | String  | 是              | 最后修改人用户 ID                        |
+| `updateBy`         | String  | 是              | 最后修改人（操作人中文名称）                        |
 | `updateTime`       | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss` |
 
 ### 2.6 点灯卷积规则
@@ -197,9 +197,9 @@ Query 参数：
     "conclusion": "Go With Risk",
     "conclusionModifyFlag": 0,
     "reasonRecord": "剩余 2 个遗留 ISSUE 已制定闭环计划",
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-23 16:00:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-23 16:00:00"
   }
 }
@@ -333,9 +333,9 @@ Query 参数：
     "ccbReviewOpinion": "同意遗留到下一版本解决",
     "impactAssessment": "对核心业务无影响，仅影响统计报表",
     "actionPlan": "下一版本 12 月 15 日前完成优化",
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-23 16:00:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-23 16:00:00"
   }
 }

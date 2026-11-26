@@ -51,9 +51,9 @@
 | `id`           | Long   | 否              | 分析记录 ID                               |
 | `reportId`     | String | 否              | 质量评估报告编号                          |
 | `analysisHtml` | String | 是              | ISSUE 分析详情，富文本，最大 16777215 字符 |
-| `createBy`     | String | 否              | 创建人用户 ID                             |
+| `createBy`     | String | 否              | 创建人（操作人中文名称）                             |
 | `createTime`   | String | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`      |
-| `updateBy`     | String | 是              | 最后修改人用户 ID                         |
+| `updateBy`     | String | 是              | 最后修改人（操作人中文名称）                         |
 | `updateTime`   | String | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`  |
 
 ### 2.4 点灯卷积规则
@@ -114,7 +114,7 @@ Query 参数：
 服务端处理规则：
 
 - 新增前校验报告存在且未删除。
-- 新增成功后 `createBy`、`updateBy` 取当前用户 ID，`createTime`、`updateTime` 取服务端标准时间。
+- 新增成功后 `createBy`、`updateBy` 取当前操作人中文名称（按 `user_id` 查询 `openlibing.user_basic_info.user_name`），`createTime`、`updateTime` 取服务端标准时间。
 - 新增不写操作日志，不触发点灯卷积。
 
 响应示例：
@@ -128,9 +128,9 @@ Query 参数：
     "id": 501,
     "reportId": "QA20261119000001",
     "analysisHtml": "<p>本版本共分析 12 个 ISSUE，其中 3 个为严重问题，已全部闭环。</p>",
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-23 16:00:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-23 16:00:00"
   }
 }

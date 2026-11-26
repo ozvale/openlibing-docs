@@ -56,7 +56,7 @@
 | `conclusionModifyFlag`  | Integer | 否              | 结论是否人工修改：`0` 否，`1` 是                        |
 | `descriptionHtml`       | String  | 是              | 评估描述富文本                                          |
 | `descriptionModifyFlag` | Integer | 否              | 描述是否人工修改：`0` 否，`1` 是                        |
-| `updateBy`              | String  | 是              | 最后修改人用户 ID                                       |
+| `updateBy`              | String  | 是              | 最后修改人（操作人中文名称，按 `user_id` 查询 `openlibing.user_basic_info.user_name`） |
 | `updateTime`            | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                |
 
 ### 2.4 恢复整体评估结论规则
@@ -94,9 +94,9 @@
 - 恢复仅重置整体结论与 `conclusionModifyFlag`，**不修改** `descriptionHtml` 与 `descriptionModifyFlag`。
 - 恢复会写入 `qa_operation_log`（`resourceType` 与 `itemCode` 均为前端传入的 `itemCode`，`operationType=UPDATE`，包含恢复前/后完整快照）。
 - 恢复完成后立即刷新 `qa_report.conclusion`（报告整体评估结论），刷新规则与评估项整体结论卷积规则一致。
-- 报告整体评估结论卷积/刷新时，会同步更新 `qa_report.conclusion` 与 `qa_assessment_summary` 中 `assessment_panorama_item` 记录的 `conclusion`，两张表始终一致；评估全景汇总记录不存在时自动创建。
+- 报告整体评估结论卷积/刷新时，按 `report_id` 查询当前报告下全部有效评估项结论，并**剔除评估全景（`assessment_panorama_item`）自身**，避免评估全景记录重复参与统计；随后同步更新 `qa_report.conclusion` 与 `qa_assessment_summary` 中 `assessment_panorama_item` 记录的 `conclusion`，两张表始终一致；评估全景汇总记录不存在时自动创建。
 - 若恢复时记录已被其他请求修改（不再满足 `conclusionModifyFlag=1`），返回参数错误 `回退评估项整体结论失败，记录不存在或已被修改`，前端应重新查询后再操作。
-- 评估全景（`assessment_panorama_item`）整体结论被人工修改时，报告整体评估结论直接采用该人工结论，不再卷积，报告点灯同步刷新；恢复后恢复为按全部评估项卷积。
+- 评估全景（`assessment_panorama_item`）整体结论被人工修改时，报告整体评估结论直接采用该人工结论，不再卷积，报告点灯同步刷新；恢复后恢复为按除评估全景自身外的全部评估项卷积。
 
 ### 2.5 评估项与大类对应关系
 
@@ -177,7 +177,7 @@ Query 参数：
     "conclusionModifyFlag": 0,
     "descriptionHtml": null,
     "descriptionModifyFlag": 0,
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-19 16:20:00"
   }
 }
@@ -325,7 +325,7 @@ Query 参数：
     "conclusionModifyFlag": 0,
     "descriptionHtml": "<p>整体可放行，需跟踪剩余 2 个未通过用例</p>",
     "descriptionModifyFlag": 1,
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-24 10:00:00"
   }
 }

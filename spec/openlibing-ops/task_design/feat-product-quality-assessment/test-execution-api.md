@@ -74,9 +74,9 @@
 | `conclusion`           | String  | 否              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
 | `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
 | `reasonRecord`         | String  | 是              | 原因说明及备案信息                                |
-| `createBy`             | String  | 否              | 创建人用户 ID                                     |
+| `createBy`             | String  | 否              | 创建人（操作人中文名称）                                     |
 | `createTime`           | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`              |
-| `updateBy`             | String  | 是              | 最后修改人用户 ID                                 |
+| `updateBy`             | String  | 是              | 最后修改人（操作人中文名称）                                 |
 | `updateTime`           | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`          |
 
 ### 2.5 点灯卷积规则
@@ -107,9 +107,9 @@
 | `caseLevel`       | String  | 是              | 用例级别                                 |
 | `executionResult` | String  | 是              | 用例执行结果（如未执行、不通过等）       |
 | `remark`          | String  | 是              | 备注                                     |
-| `createBy`        | String  | 否              | 创建人用户 ID                            |
+| `createBy`        | String  | 否              | 创建人（操作人中文名称）                            |
 | `createTime`      | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
-| `updateBy`        | String  | 是              | 最后修改人用户 ID                        |
+| `updateBy`        | String  | 是              | 最后修改人（操作人中文名称）                        |
 | `updateTime`      | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss` |
 
 ### 2.7 通用错误响应
@@ -196,9 +196,9 @@ Query 参数：
     "conclusion": "Go With Risk",
     "conclusionModifyFlag": 0,
     "reasonRecord": "剩余 2 个用例未通过，已备案",
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-19 16:20:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-19 16:20:00"
   }
 }
@@ -328,9 +328,9 @@ Query 参数：
     "caseLevel": "P1",
     "executionResult": "未执行",
     "remark": "本轮未覆盖",
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-23 10:00:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-23 10:00:00"
   }
 }

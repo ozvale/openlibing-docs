@@ -67,9 +67,9 @@
 | `plannedFinishTime`     | String  | 否              | 计划完成日期                                               |
 | `status`                | String  | 否              | 状态：`OPEN` 打开 / `CLOSED` 关闭                          |
 | `progressDescription`   | String  | 是              | 进展说明                                                   |
-| `createBy`              | String  | 否              | 创建人用户 ID                                              |
+| `createBy`              | String  | 否              | 创建人（操作人中文名称）                                              |
 | `createTime`            | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                       |
-| `updateBy`              | String  | 否              | 最后修改人用户 ID                                          |
+| `updateBy`              | String  | 否              | 最后修改人（操作人中文名称）                                          |
 | `updateTime`            | String  | 否              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                   |
 
 ### 2.5 通用错误响应

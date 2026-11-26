@@ -150,7 +150,7 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 ### 4.4 报告整体评估结论
 
 1. `qa_report.conclusion` 记录整个报告的点灯情况，取值同为 `Go/Go With Risk/Redirect/Reset`，默认 `Reset`，由服务端自动维护，不提供人工修改入口。
-2. 计算方式：按 `report_id` 查询 `qa_assessment_summary` 中全部有效记录的 `conclusion`，复用 4.3 的卷积规则得到报告整体结论，并写回 `qa_report.conclusion`；同时把该结论同步写入评估全景（`assessment_panorama_item`）汇总记录（不存在时自动创建，人工修改过的保持人工结论），保证 `qa_report` 与 `qa_assessment_summary` 两张表点灯一致。
+2. 计算方式：按 `report_id` 查询 `qa_assessment_summary` 中**除评估全景（`assessment_panorama_item`）自身外**的全部有效记录的 `conclusion`，复用 4.3 的卷积规则得到报告整体结论，并写回 `qa_report.conclusion`；同时把该结论同步写入评估全景（`assessment_panorama_item`）汇总记录（不存在时自动创建，人工修改过的保持人工结论），保证 `qa_report` 与 `qa_assessment_summary` 两张表点灯一致。
 3. 触发时机：
    - 新增报告：报告入库后先初始化全部评估项汇总，再同步质量策划四张表并刷新对应评估项灯色，最后汇总已落库的评估项结论卷积一次。
    - 各模块结果录入、修改、删除及手动同步：评估项结论卷积完成后立即联动刷新报告整体结论。

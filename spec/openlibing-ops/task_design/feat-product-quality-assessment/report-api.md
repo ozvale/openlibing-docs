@@ -66,9 +66,9 @@
 | `milestoneName` | String  | 否              | 里程碑名称                                 |
 | `reportName`    | String  | 否              | 报告名称                                   |
 | `conclusion`    | String  | 否              | 报告整体评估结论：`Go`/`Go With Risk`/`Redirect`/`Reset` |
-| `createBy`      | String  | 否              | 创建人用户 ID                              |
+| `createBy`      | String  | 否              | 创建人（操作人中文名称）                              |
 | `createTime`    | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`      |
-| `updateBy`      | String  | 否              | 最后修改人用户 ID                          |
+| `updateBy`      | String  | 否              | 最后修改人（操作人中文名称）                          |
 | `updateTime`    | String  | 否              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`  |
 
 > 报告整体评估结论 `conclusion` 由服务端根据报告 ID 从评估结论和描述汇总表查询全部有效评估项结论后自动卷积，规则与评估项整体评估结论一致（有 `Redirect` 为红灯，无红灯有 `Go With Risk` 为黄灯，只有 `Go` 为绿灯，无数据为灰灯 `Reset`），前端不可直接修改。**若评估全景（`assessment_panorama_item`）整体结论被人工修改，则报告整体评估结论直接采用该人工结论，不再卷积，报告点灯同步刷新**（详见 [assessment-summary-api.md](./assessment-summary-api.md)）。 手动修改评估项结论、各模块结果录入或手动同步后会立即刷新；定时任务同步时各模块只刷新评估项结论，待该报告全部模块同步完成后统一刷新报告整体评估结论。
@@ -87,9 +87,9 @@
 | `sortNo`        | Integer           | 否              | 同级排序号                           |
 | `optionalFlag`  | Integer           | 否              | 是否可选目录：0 否，1 是             |
 | `children`      | List<QaCatalogResp> | 否            | 子目录列表，无子目录时为空数组       |
-| `createBy`      | String            | 否              | 创建人用户 ID                        |
+| `createBy`      | String            | 否              | 创建人（操作人中文名称）                        |
 | `createTime`    | String            | 否              | 创建时间                             |
-| `updateBy`      | String            | 是              | 更新人用户 ID                        |
+| `updateBy`      | String            | 是              | 更新人（操作人中文名称）              |
 | `updateTime`    | String            | 是              | 更新时间                             |
 
 ### 2.5 通用错误响应
@@ -159,7 +159,7 @@ Query 参数：
 4. 生成报告编号并写入 `qa_report`；编号冲突时自动重新生成并重试。
 5. 报告入库后立即初始化该报告的全部评估项汇总结论：为 15 个原子评估项与评估全景自身（`assessment_panorama_item`）共 16 条 `qa_assessment_summary` 记录补齐数据，结论统一初始化为 `Reset`；已存在的评估项不重复写入，保证质量评估全景可展示全部原子项。
 6. 随后调用 `QaPlanningSyncDomainService.syncAll`，按报告所属里程碑依次同步质量目标、质量要求、交付件、度量指标四张策划表，写入同步日志 `qa_sync_log`，并刷新四个评估项的整体灯色。同步失败时整次创建回滚。
-7. 汇总该报告当前已落库的全部评估项结论，卷积出报告整体评估结论并写入 `qa_report.conclusion`，同时把该结论同步写入评估全景（`assessment_panorama_item`）汇总记录，保证 `qa_report` 与 `qa_assessment_summary` 两张表点灯一致。
+7. 汇总该报告当前已落库、**除评估全景（`assessment_panorama_item`）自身外**的全部评估项结论，卷积出报告整体评估结论并写入 `qa_report.conclusion`，同时把该结论同步写入评估全景（`assessment_panorama_item`）汇总记录，保证 `qa_report` 与 `qa_assessment_summary` 两张表点灯一致。
 8. 拿到报告 ID 后，按报告 ID 初始化该报告的质量评估目录（幂等；已初始化时不重复写入）。
 9. 报告的项目与里程碑信息统一取自里程碑本身，前端无需传入。
 
@@ -180,9 +180,9 @@ Query 参数：
     "milestoneName": "里程碑A",
     "reportName": "项目A-里程碑A-质量评估报告",
     "conclusion": "Reset",
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-19 10:00:00",
-    "updateBy": "user-1",
+    "updateBy": "张三",
     "updateTime": "2026-11-19 10:00:00"
   }
 }
@@ -222,9 +222,9 @@ GET /projects/quality-assessment/reports/getPage?milestoneId=7&reportName=质量
         "milestoneName": "里程碑A",
         "reportName": "项目A-里程碑A-质量评估报告",
         "conclusion": "Go With Risk",
-        "createBy": "user-1",
+        "createBy": "张三",
         "createTime": "2026-11-19 10:00:00",
-        "updateBy": "user-1",
+        "updateBy": "张三",
         "updateTime": "2026-11-19 10:00:00"
       }
     ],
@@ -275,7 +275,7 @@ Content-Type: application/json
     "milestoneName": "里程碑A",
     "reportName": "项目A-里程碑A-质量评估报告（修订）",
     "conclusion": "Go With Risk",
-    "createBy": "user-1",
+    "createBy": "张三",
     "createTime": "2026-11-19 10:00:00",
     "updateBy": "user-2",
     "updateTime": "2026-11-19 11:00:00"
