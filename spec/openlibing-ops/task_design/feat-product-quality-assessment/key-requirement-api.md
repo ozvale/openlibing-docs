@@ -57,7 +57,7 @@
 | ----------------------- | ------- | --------------- | ------------------------------------------------- |
 | `id`                    | Long    | 否              | 评估 ID                                           |
 | `reportId`              | String  | 否              | 质量评估报告编号                                  |
-| `category`              | String  | 是              | 类别，最大 128 字符                               |
+| `category`              | String  | 否              | 类别，必填，最大 128 字符                         |
 | `requirementDescription`| String  | 是              | 需求描述                                          |
 | `qualityAssessment`     | String  | 是              | 质量评估                                          |
 | `plannedMetric`         | String  | 是              | 规划指标                                          |
@@ -143,7 +143,7 @@ Query 参数：
 
 | 字段                     | 类型   | 必填 | 说明                                                      |
 | ------------------------ | ------ | ---- | --------------------------------------------------------- |
-| `category`               | String | 否   | 类别，最大 128 字符                                       |
+| `category`               | String | 是   | 类别，最大 128 字符，不能为空或仅包含空格                 |
 | `requirementDescription` | String | 否   | 需求描述，最大 65535 字符                                 |
 | `qualityAssessment`      | String | 否   | 质量评估，最大 65535 字符                                 |
 | `plannedMetric`          | String | 否   | 规划指标，最大 65535 字符                                 |
@@ -154,6 +154,7 @@ Query 参数：
 
 服务端处理规则：
 
+- `category` 为必填字段，传入空值或仅包含空格时校验失败，返回 `40001` 参数校验错误。
 - `conclusion` 传入空白字符串时按未评估（`null`）保存。
 - 新增时 `conclusionModifyFlag`、`descriptionModifyFlag` 固定按 `0`（自动结论）保存。
 - 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中 `key_req_assessment` 对应的整体结论，并联动刷新 `qa_report.conclusion`（报告整体评估结论）；定时任务由任务在全部模块完成后统一刷新报告结论。
