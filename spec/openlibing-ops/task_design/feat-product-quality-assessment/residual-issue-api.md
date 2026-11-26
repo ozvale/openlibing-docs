@@ -58,7 +58,7 @@
 | `issueDescription`      | String  | 否              | 遗留问题描述                                               |
 | `sourceType`            | String  | 否              | 来源类型：`MANUAL` 手工录入 / `QUALITY_EVALUATION` 质量评估 |
 | `sourceName`            | String  | 是              | 来源名称，手工录入固定为 `手工录入`                        |
-| `proposerName`          | String  | 是              | 提出人姓名，为空时新增默认填充创建人                       |
+| `proposerName`          | String  | 是              | 提出人姓名；新增为空时默认填充创建人，修改时直接取传入值   |
 | `proposedMilestoneId`   | Long    | 否              | 提出阶段里程碑 ID，由前端传入                              |
 | `proposedMilestoneName` | String  | 否              | 提出阶段里程碑名称，由前端传入                             |
 | `closureRequired`       | Integer | 否              | 提出阶段是否要求闭环：`0` 否，`1` 是                       |
@@ -279,14 +279,15 @@ Query 参数：
 
 - `status` 为空时保留原状态。
 - `closureRequired` 在修改时 **不生效**，保持创建时的值。
-- 来源信息创建后不可修改；提出人 `proposerName` 创建后不可修改，修改接口忽略该字段。
+- 来源信息创建后不可修改。
+- 提出人 `proposerName` 直接取前端传入值并更新，不再保留原值。
 - 提出阶段里程碑 `proposedMilestoneId` / `proposedMilestoneName` 由前端传入并更新。
 
 服务端处理规则：
 
 1. 校验 token 身份，要求具备写权限。
 2. 查询指定项目内的有效记录，不存在返回 `40001`。
-3. 更新可修改字段（含提出阶段里程碑）并刷新 `updateBy` / `updateTime`。
+3. 更新可修改字段（含提出人与提出阶段里程碑）并刷新 `updateBy` / `updateTime`。
 4. 将修改前完整数据写入 `qa_residual_issue_log`（`operation_type=UPDATE`），日志写入失败时事务回滚。
 
 ### 6.2 成功响应
