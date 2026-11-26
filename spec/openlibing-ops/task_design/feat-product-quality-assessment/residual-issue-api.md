@@ -64,7 +64,7 @@
 | `closureRequired`       | Integer | 否              | 提出阶段是否要求闭环：`0` 否，`1` 是                       |
 | `ownerName`             | String  | 否              | 责任人                                                     |
 | `plannedFinishTime`     | String  | 否              | 计划完成日期                                               |
-| `status`                | String  | 否              | 状态：`OPEN` 打开 / `CLOSED` 关闭                          |
+| `status`                | String  | 否              | 状态：`OPEN` 打开 / `CLOSE` 关闭                           |
 | `progressDescription`   | String  | 是              | 进展说明                                                   |
 | `createBy`              | String  | 否              | 创建人（操作人中文名称）                                              |
 | `createTime`            | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                       |
@@ -131,7 +131,7 @@ Query 参数：
 | `ownerName`             | String  | 是   | 责任人，最大 128 字符                         |
 | `proposerName`          | String  | 否   | 提出人姓名，最大 128 字符，为空时新增默认填充创建人 |
 | `plannedFinishTime`     | String  | 是   | 计划完成日期，最大 20 字符，建议 `yyyy-MM-dd` |
-| `status`                | String  | 否   | `OPEN` / `CLOSED`，为空默认 `OPEN`            |
+| `status`                | String  | 否   | `OPEN` / `CLOSE`，为空默认 `OPEN`             |
 | `progressDescription`   | String  | 否   | 进展说明，最大 65535 字符                     |
 | `closureRequired`       | Integer | 否   | `0` / `1`，为空默认 `0`                       |
 | `proposedMilestoneId`   | Long    | 是   | 提出阶段里程碑 ID，须为正整数                 |
@@ -261,7 +261,7 @@ Content-Type: application/json
   "ownerName": "李四",
   "proposerName": "王五",
   "plannedFinishTime": "2027-01-15",
-  "status": "CLOSED",
+  "status": "CLOSE",
   "progressDescription": "用例已补充完成并验证通过",
   "proposedMilestoneId": 7,
   "proposedMilestoneName": "里程碑A"

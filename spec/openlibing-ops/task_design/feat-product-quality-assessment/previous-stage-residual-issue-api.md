@@ -58,7 +58,7 @@
 | `closureRequired`       | Integer | 否              | 提出阶段是否要求闭环：`0` 否，`1` 是       |
 | `ownerName`             | String  | 否              | 责任人                                     |
 | `plannedFinishTime`     | String  | 否              | 计划完成日期                               |
-| `status`                | String  | 否              | 状态：`OPEN` 打开 / `CLOSED` 关闭          |
+| `status`                | String  | 否              | 状态：`OPEN` 打开 / `CLOSE` 关闭           |
 | `progressDescription`   | String  | 是              | 进展说明                                   |
 | `createBy`              | String  | 否              | 创建人（操作人中文名称）                              |
 | `createTime`            | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`       |
@@ -79,14 +79,14 @@
 
 ### 3.1 查询口径
 
-以**当前里程碑的创建时间**为基准：
+以**当前里程碑的计划时间（`planned_time`）**为基准：
 
 1. 取当前里程碑绑定的项目 `project_id`。
-2. 在 `qa_residual_issue` 中筛选同一项目、未逻辑删除的记录。
-3. 通过 `proposed_milestone_id` 关联 `pq_milestone`，仅保留 `pq_milestone.create_time` **早于**当前里程碑 `create_time` 的记录。
-4. 即：只返回在当前里程碑之前创建的各里程碑提出的遗留问题；当前里程碑自身提出的记录不返回。
+2. 在 `qa_residual_issue` 中筛选同一项目、未逻辑删除、且状态为 `OPEN` 的记录。
+3. 通过 `proposed_milestone_id` 关联 `pq_milestone`，仅保留 `pq_milestone.planned_time` **早于**当前里程碑 `planned_time` 的记录。
+4. 即：只返回在当前里程碑之前计划完成的各里程碑提出、且尚未关闭的遗留问题；当前里程碑自身提出的记录不返回。
 
-返回顺序：按提出阶段里程碑创建时间倒序，同一里程碑内按遗留问题 `id` 倒序。
+返回顺序：按提出阶段里程碑 `planned_time` 倒序，同一里程碑内按遗留问题 `id` 倒序。
 
 ### 3.2 请求
 
