@@ -193,7 +193,7 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 4. 全部来源数据一次性批量 upsert（`insert ... on duplicate key update`）：来源不存在则新增，已存在则更新；duplicate 分支直接写入 Java 已计算好的 `conclusion`、`evaluation_description`，不再使用 `if` 条件判断，且不覆盖两个修改标识。同步与人工修改都先锁定同一报告行，串行执行，避免人工修改被同步覆盖。质量策划中已删除的来源，先在 Java 端比对已有记录与本次来源，得到需要删除的记录 ID，再按 `report_id + id in (...)` 一次物理删除，不使用 `not in` 子查询；没有需要删除的记录时不执行删除 SQL。同步不记录逐条新旧数据日志，避免定时任务产生大量日志。
 5. 四张同步表只保留 `conclusion` 一个结论字段，默认值由应用按来源推导；`qa_assessment_summary` 按 `conclusion_modify_flag` 决定是否更新有效 `conclusion`，按 `description_modify_flag` 决定是否维护评价描述。
 6. 同步完成后，分别处理汇总行的两个标识：仅重算 `conclusion_modify_flag=0` 的结论，仅维护 `description_modify_flag=0` 的描述，不能因其中一个字段为人工修改而跳过另一个字段。
-7. 来源读取或目标写入任一步失败，整次同步回滚。每次同步写入一条 `qa_sync_log`（状态 0-同步中 / 1-同步完成 / 2-失败），同步日志使用独立事务，业务回滚时失败状态仍可落库；`item_code`、`module_name` 统一取自 `QaItemCodeConstants` 枚举项的 `getItemCode()`、`getModuleName()`。定时任务使用服务端系统身份，手动同步使用当前 token 用户。
+7. 来源读取或目标写入任一步失败，整次同步回滚。每次同步写入一条 `qa_sync_log`（状态 0-同步中 / 1-同步完成 / 2-失败），同步日志使用 MySQL 独立事务（`REQUIRES_NEW`，事务管理器 `mysqlDataSourceTransactionManager`）：开始记录与失败回填各自先行提交，业务回滚时失败状态仍可落库；成功回填跟随业务事务提交。`item_code`、`module_name` 统一取自 `QaItemCodeConstants` 枚举项的 `getItemCode()`、`getModuleName()`。定时任务使用服务端系统身份，手动同步使用当前 token 用户。
 8. 每次同步固定执行 1 条批量查询 + 1 条批量 upsert，仅当存在来源已删除的记录时再执行 1 条按 ID 批量物理删除 SQL，数据库交互次数与来源数量无关。
 
 ### 6.3 默认结论规则
@@ -216,7 +216,7 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 ## 8. 操作日志与后续实现约束
 
-`qa_operation_log` 保存 `project_id/report_id/milestone_id/resource_type/resource_id/operation_type/old_data/new_data/update_by/update_time`。人工修改仍写入模块日志表（如质量目标的 `qa_quality_objective_log`）；同步不逐条记录新旧数据，统一记录到 `qa_sync_log`（`item_code`、`module_name`、`report_id`、`sync_start_time`、`sync_end_time`、`duration_seconds`、`sync_status`、`sync_by`）。业务写入与其日志写入同一事务；`qa_sync_log` 使用独立事务，保证失败状态可落库。日志不记录 token、Cookie、完整 HTTP 报文或数据库凭证。
+`qa_operation_log` 保存 `project_id/report_id/milestone_id/resource_type/resource_id/operation_type/old_data/new_data/update_by/update_time`。人工修改仍写入模块日志表（如质量目标的 `qa_quality_objective_log`）；同步不逐条记录新旧数据，统一记录到 `qa_sync_log`（`item_code`、`module_name`、`report_id`、`sync_start_time`、`sync_end_time`、`duration_seconds`、`sync_status`、`sync_by`）。业务写入与其日志写入同一事务；`qa_sync_log` 的开始记录与失败回填使用独立事务（`REQUIRES_NEW`）先行提交，保证业务事务回滚时失败状态仍可落库，成功回填随业务事务提交。日志不记录 token、Cookie、完整 HTTP 报文或数据库凭证。
 
 1. Controller 使用强类型 DTO，评估项编码 `itemCode` 由后端枚举 `QaItemCodeConstants` 统一维护（`getItemCode()`）。模块内专有接口（如测试执行完成指标接口）由后端固定编码，前端不传入；面向所有原子项共用的整体评估结论和评价描述接口（`QaAssessmentSummaryController`）例外，必须由前端传入 `itemCode` 区分原子项，后端校验其属于 `QaItemCodeConstants` 后才使用。不接收表名、排序 SQL、可信归属字段或客户端生成的报告 ID。
 2. App Service 负责 token 用户、权限、报告归属和事务；Domain Service 负责卷积、同步、CRUD 和统一日志。
