@@ -22,7 +22,8 @@
   - `InternalAuthFilter` 使用新 API，启动时校验配置 Token，垃圾 Token 返回 401 且不打堆栈；
   - `path-prefix` 空/空白回退默认 `/internal-server`，不再整体放行。
 - **PR B（操作日志）**：
-  - `resolveRequestPath` 增加路径头与真实 URI 的后缀一致性校验；
+  - `resolveRequestPath` 仅在请求来源命中可信代理 CIDR 且路径头与真实 URI 归一化后满足段边界后缀关系时采用路径头，否则回退真实 URI；
+  - 路径比较前统一 URL 解码、折叠重复斜杠、去矩阵参数与尾斜杠，避免编码差异误丢合法网关路径；
   - 脱敏器补充敏感键并统一两处判定；
   - `fillUserFromRequest` 移除请求参数回退，身份只来自验签 JWT。
 
@@ -124,21 +125,30 @@
 
 1. 取真实 URI `actual = request.getRequestURI()`；
 2. 取候选头 `candidate = request.getHeader(OperationLogConstant.REQUEST_PATH_HEADER)`；
-3. 候选值为空白 → 使用 `actual`；
-4. 候选值与 `actual` 相同，或以 `/` 为段边界、以 `actual` 结尾 → 使用候选值；
-5. 否则 → 使用 `actual`；
-6. 对最终值执行控制字符剔除与 500 字符截断。
+3. 候选值为空白，或 `request.getRemoteAddr()` 未命中 `operation-log.trusted-proxy-cidrs` → 使用 `actual`；
+4. 对候选头与 `actual` 统一归一化：URL 解码、折叠重复斜杠、去矩阵参数（`;...`）、去尾斜杠；
+5. 归一化后两者相同，或候选值以 `/` 为段边界、以 `actual` 结尾 → 使用候选头；
+6. 否则 → 使用 `actual`；
+7. 对最终值执行控制字符剔除与 500 字符截断。
+
+新增配置：
+
+| 配置键                              | 默认值 | 说明                                                                           |
+| ----------------------------------- | ------ | ------------------------------------------------------------------------------ |
+| `operation-log.trusted-proxy-cidrs` | 空     | 可信网关来源 IP/CIDR，逗号分隔；空表示不信任任何路径头；非法项记录 WARN 后忽略 |
 
 示例：
 
-| 真实 URI                  | 候选头                             | 结果                              |
-| ------------------------- | ---------------------------------- | --------------------------------- |
-| `/repo/update`            | `/openlibing-coderepo/repo/update` | 采用候选头（网关路径）            |
-| `/internal-server/secret` | `/public/dashboard`                | 回退真实 URI                      |
-| `/repo/update`            | `/evilrepo/update`                 | 回退真实 URI（段边界不匹配）      |
-| `/repo/update`            | `/fake/repo/update`                | 采用候选头，保留真实 URI 作为后缀 |
+| 来源是否可信 | 真实 URI                   | 候选头                             | 结果                              |
+| ------------ | -------------------------- | ---------------------------------- | --------------------------------- |
+| 是           | `/repo/update`             | `/openlibing-coderepo/repo/update` | 采用候选头（网关路径）            |
+| 是           | `/repo/%E6%B5%8B%E8%AF%95` | `/openlibing-coderepo/repo/测试`   | 归一化后采用候选头                |
+| 否           | `/repo/update`             | `/internal/admin/repo/update`      | 回退真实 URI                      |
+| 否           | `/internal-server/secret`  | `/public/dashboard`                | 回退真实 URI                      |
+| 是           | `/repo/update`             | `/evilrepo/update`                 | 回退真实 URI（段边界不匹配）      |
+| 是           | `/repo/update`             | `/fake/repo/update`                | 采用候选头，保留真实 URI 作为后缀 |
 
-残余风险：攻击者仍可伪造前缀，但无法替换真实路径后缀；彻底解决需要网关对路径头签名，作为后续独立需求。
+残余风险：可信 CIDR 配置过宽（如整个集群网段）时，被攻陷的 Pod 仍可伪造前缀；运维应只配置网关命名空间 / 固定出口 IP。彻底解决需要网关对路径头签名，作为后续独立需求。
 
 ### 2.4 操作日志脱敏
 
@@ -157,33 +167,34 @@
 1. 读取 `token` Cookie；
 2. 无 Cookie 或空白 → 身份字段保持 null，DEBUG 日志；
 3. 有 Token → `JwtUtils.getClaimByName` 验签并取 claims；
-4. 验签失败 → 身份字段保持 null，DEBUG 日志（不打堆栈）；
+4. 验签或取 claim 失败 → 身份字段保持 null，固定文案 WARN（不打印 Token、不打堆栈）；
 5. 不再读取 `request.getParameter` 的任何身份字段。
 
 已知限制：只支持 Cookie 中的 Token；使用 Header Token 的客户端身份会为空。该限制写入 PR 说明，不改变现有认证链路。
 
 ### 2.6 兼容性处理
 
-| 变化                            | 兼容性影响                                   | 处理                                                               |
-| ------------------------------- | -------------------------------------------- | ------------------------------------------------------------------ |
-| `decrypt` 捕获更多运行时异常    | 非法密文从“抛异常”变为“返回 null”            | 方法签名不变；javadoc 说明；调用方仍需判空                         |
-| `InternalAuthFilter` 请求期解密 | 配置 Token 错误时不阻断启动，请求期记录 WARN | 避免共享库把配置错误放大为服务启动失败；内部接口按 401 fail-closed |
-| path-prefix 空值回退默认        | 原本“空配置放行”变为“强制鉴权”               | 安全修复；如需关闭鉴权使用 `internal.auth.enabled=false`           |
-| 操作日志身份为空                | 无 Token 请求的审计身份为 null               | 审计查询需兼容 null；不再使用请求参数伪造                          |
-| 路径头后缀校验                  | 非网关来源的路径头被忽略                     | 网关正常路径保留；异常来源回退真实 URI                             |
+| 变化                            | 兼容性影响                                       | 处理                                                                          |
+| ------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `decrypt` 捕获更多运行时异常    | 非法密文从“抛异常”变为“返回 null”                | 方法签名不变；javadoc 说明；调用方仍需判空                                    |
+| `InternalAuthFilter` 请求期解密 | 配置 Token 错误时不阻断启动，请求期记录 WARN     | 避免共享库把配置错误放大为服务启动失败；内部接口按 401 fail-closed            |
+| path-prefix 空值回退默认        | 原本“空配置放行”变为“强制鉴权”                   | 安全修复；如需关闭鉴权使用 `internal.auth.enabled=false`                      |
+| 操作日志身份为空                | 无 Token 请求的审计身份为 null                   | 审计查询需兼容 null；不再使用请求参数伪造                                     |
+| 路径头默认不受信                | 新增 `operation-log.trusted-proxy-cidrs`，默认空 | 未配置时路径头被忽略，`url` 为真实 URI；需保留网关路径的服务配置网关来源 CIDR |
+| 路径头归一化校验                | 编码/重复斜杠/矩阵参数不再导致合法网关路径被丢弃 | 比较前统一归一化；不可信来源仍回退真实 URI                                    |
 
 ## 3. 类设计
 
-| 类                              | 变更                                                                                                                                         |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SecurityUtil`                  | 新增 `decryptOrThrow`；`decrypt` 增加 `@Nullable`、javadoc、已知运行时异常收敛                                                               |
-| `InternalAuthFilter`            | 新增 `init()` 归一化 path-prefix；缓存配置 Token 明文；`@EventListener` 动态刷新 path-prefix；改造 `isTokenValid`、`isInternalServerRequest` |
-| `JasyptConfig`                  | `decrypt` 改用 `decryptOrThrow`，失败抛 `EncryptionOperationNotPossibleException`                                                            |
-| `JwtUtils`                      | `init` 改用 `decryptOrThrow`，失败抛 `IllegalStateException`                                                                                 |
-| `OperationLogRecorder`          | 改造 `resolveRequestPath`、`fillUserFromRequest`                                                                                             |
-| `OperationLogPayloadSanitizer`  | 调整 `sensitive` 可见性、敏感键集合、`CREDENTIAL`/`BARE_CREDENTIAL`                                                                          |
-| `OperationLogValidationFailure` | `isSensitive` 复用 `OperationLogPayloadSanitizer.sensitive`                                                                                  |
-| `ParameterExceptionInfoUtils`   | 显式移除列表补充敏感键                                                                                                                       |
+| 类                              | 变更                                                                                                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SecurityUtil`                  | 新增 `decryptOrThrow`；`decrypt` 增加 `@Nullable`、javadoc、已知运行时异常收敛                                                                           |
+| `InternalAuthFilter`            | 新增 `init()` 归一化 path-prefix；请求期解密并缓存配置 Token 明文；`@EventListener` 动态刷新 path-prefix；改造 `isTokenValid`、`isInternalServerRequest` |
+| `JasyptConfig`                  | `decrypt` 改用 `decryptOrThrow`，失败抛 `EncryptionOperationNotPossibleException`                                                                        |
+| `JwtUtils`                      | `init` 改用 `decryptOrThrow`，失败抛 `IllegalStateException`                                                                                             |
+| `OperationLogRecorder`          | 改造 `resolveRequestPath`（可信代理 CIDR + URI 归一化 + 后缀校验）、`fillUserFromRequest`                                                                |
+| `OperationLogPayloadSanitizer`  | 调整 `sensitive` 可见性、敏感键集合、`CREDENTIAL`/`BARE_CREDENTIAL`                                                                                      |
+| `OperationLogValidationFailure` | `isSensitive` 复用 `OperationLogPayloadSanitizer.sensitive`                                                                                              |
+| `ParameterExceptionInfoUtils`   | 显式移除列表补充敏感键                                                                                                                                   |
 
 ```mermaid
 classDiagram
@@ -220,17 +231,17 @@ classDiagram
 
 不新增表、字段或迁移。
 
-| 字段/数据                                                                                  | 变化                                                          |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `log_operation.url`                                                                        | 仍为 VARCHAR(500)；网关路径通过后缀校验时保留，否则写真实 URI |
-| `log_operation.user_id` / `user_name` / `account_id` / `account_platform` / `account_name` | 语义不变，允许为 null；无有效 Token 时不再用请求参数填充      |
-| `log_operation.params`                                                                     | 仍为 JSON 字符串；`ak/sk/appKey/apiKey/sign` 等键被掩码       |
-| 数据湖操作日志                                                                             | 与 `log_operation` 同源，脱敏规则一致                         |
+| 字段/数据                                                                                  | 变化                                                                            |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `log_operation.url`                                                                        | 仍为 VARCHAR(500)；可信来源且归一化后后缀校验通过时保留网关路径，否则写真实 URI |
+| `log_operation.user_id` / `user_name` / `account_id` / `account_platform` / `account_name` | 语义不变，允许为 null；无有效 Token 时不再用请求参数填充                        |
+| `log_operation.params`                                                                     | 仍为 JSON 字符串；`ak/sk/appKey/apiKey/sign` 等键被掩码                         |
+| 数据湖操作日志                                                                             | 与 `log_operation` 同源，脱敏规则一致                                           |
 
 ## 5. 性能设计
 
 - `decryptOrThrow` 与 `decrypt` 共用 AES-GCM 解密路径，无额外加解密开销；
-- `InternalAuthFilter` 启动期只解密配置 Token 一次，运行期只解密请求 Token，减少每请求一次配置解密；
+- 配置 Token 在首次请求时解密并缓存，配置值变化时才重新解密，避免每请求解密配置 Token；
 - 路径头校验为 O(n) 字符串比较，n 为 URI 长度，可忽略；
 - 敏感键判定使用 `Set` + 短字符串匹配，O(1)；
 - 脱敏正则只作用于受 500 字符/32KB 限制的 params，无新增 I/O；
@@ -266,7 +277,8 @@ public final class SecurityUtil {
 | Nacos 刷新开启（`refresh-enabled=true`）  | `path-prefix` 使用启动值                       | `EnvironmentChangeEvent` 触发重新绑定，新前缀立即生效         |
 | Nacos 刷新关闭（`refresh-enabled=false`） | `path-prefix` 使用启动值                       | 不触发刷新，继续使用启动值；不会启动失败                      |
 | 运行期 `pathPrefixs` 为空                 | 无日志，全站请求进入内部鉴权                   | 记录一次 ERROR，保留 fail-closed 安全网                       |
-| 操作日志路径头不可信                      | 直接采用                                       | 回退真实 URI                                                  |
+| 操作日志路径头不可信                      | 直接采用                                       | 不可信来源回退真实 URI；可信来源归一化后仍不匹配也回退        |
+| 未配置 `trusted-proxy-cidrs`              | —                                              | 默认不信任路径头，`url` 为真实 URI                            |
 | 无有效 Token 的审计身份                   | 使用请求参数                                   | null                                                          |
 | `ak/sk/appKey/apiKey/sign`                | 明文落库                                       | 掩码 `***`                                                    |
 
@@ -287,7 +299,7 @@ public final class SecurityUtil {
 - `decrypt`/`decryptOrThrow` 的日志和异常消息不包含密文、密钥、明文；
 - 操作日志脱敏覆盖 `ak/sk/appKey/apiKey/sign`、`accessKey`、`password`、Token、Bearer 等；
 - 审计身份不再使用请求参数，避免攻击者伪造身份；
-- 路径头不可信时回退真实 URI，避免审计路径被替换。
+- 路径头只在来源命中 `operation-log.trusted-proxy-cidrs` 且归一化后后缀一致时采用，避免审计路径被直连请求替换。
 
 ### 7.3 硬编码
 
@@ -297,20 +309,20 @@ public final class SecurityUtil {
 
 ### 7.4 审计日志
 
-- `url` 采用“真实 URI 后缀一致性”校验，保留网关路径的同时防止路径被替换；
+- `url` 采用“可信来源 + 归一化后缀一致性”校验，保留网关路径的同时防止路径被直连请求替换；
 - 身份只来自验签 JWT claims；
-- 无效 Token、无效路径头、身份未解析均使用 WARN/DEBUG，不打完整堆栈；
+- 无效 Token、无效路径头、身份未解析均使用 WARN/DEBUG，不打完整堆栈；无 Token Cookie 为 DEBUG，验签失败为固定文案 WARN；
 - `params` 脱敏后落库/入湖；
 - 日志量在垃圾 Token 场景显著下降，降低日志洪水风险。
 
 ### 7.5 残余风险
 
-| 风险                        | 说明                                                 | 后续动作                                  |
-| --------------------------- | ---------------------------------------------------- | ----------------------------------------- |
-| 路径头伪造前缀              | 后缀校验无法阻止攻击者添加假前缀，但无法替换真实路径 | 后续由网关对路径头签名，common 验签       |
-| #73 消费方仍可能 fail-open  | coderepo/sbom 直接透传解密结果                       | 由各仓负责人按 codecheck #407 模式修复    |
-| Header Token 客户端身份为空 | 当前只读取 Cookie Token                              | 记录为已知限制；如需支持，另行设计        |
-| `decrypt` 仍返回 null       | 存量调用方可能继续 fail-open                         | 新代码使用 `decryptOrThrow`；后续逐步迁移 |
+| 风险                        | 说明                                                   | 后续动作                                             |
+| --------------------------- | ------------------------------------------------------ | ---------------------------------------------------- |
+| 路径头伪造前缀              | 可信 CIDR 配置过宽时仍可添加假前缀，但无法替换真实路径 | 最小化可信 CIDR；后续由网关对路径头签名，common 验签 |
+| #73 消费方仍可能 fail-open  | coderepo/sbom 直接透传解密结果                         | 由各仓负责人按 codecheck #407 模式修复               |
+| Header Token 客户端身份为空 | 当前只读取 Cookie Token                                | 记录为已知限制；如需支持，另行设计                   |
+| `decrypt` 仍返回 null       | 存量调用方可能继续 fail-open                           | 新代码使用 `decryptOrThrow`；后续逐步迁移            |
 
 ### 7.6 兼容与回滚
 
@@ -319,8 +331,9 @@ public final class SecurityUtil {
 - `InternalAuthFilter` 的“配置错误不阻断启动、内部接口 401”与 path-prefix 回退属于行为变化，发布说明需明确；
 - `path-prefix` 在 Nacos `refresh-enabled=true` 时通过 `EnvironmentChangeEvent` 动态刷新；关闭刷新时继续使用启动值，不影响启动；
 - `JasyptConfig` / `JwtUtils` 的配置解密失败改为启动期 fail-fast，发布前需确认配置完整性；
+- 操作日志路径头默认不受信，未配置 `operation-log.trusted-proxy-cidrs` 的服务 `url` 会变成真实 URI，发布说明需提示；
 - 操作日志身份为 null 可能影响审计查询，发布前需确认查询侧兼容；
-- 两个 PR 都补单元测试，增量行覆盖率 ≥80%；PR A review 修复后实测可执行行覆盖率 98.46%。
+- 两个 PR 都补单元测试，增量行覆盖率 ≥80%；PR A 实测可执行行覆盖率 93.90%（77/82），PR B 83.81%（88/105）。
 
 ## 附录 A：`decrypt` API 方案对比
 

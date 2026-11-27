@@ -1,6 +1,6 @@
 # security-hardening-auth-audit — 实现任务
 
-## 进度: 21/25 complete
+## 进度: 22/26 complete
 
 ## PR A：鉴权 / 安全工具（#73 common + #78 + #79）
 
@@ -15,13 +15,14 @@
 
 ## PR B：操作日志（#77 + #80 + #81）
 
-- [x] Task B1: `OperationLogRecorder.resolveRequestPath` 增加路径头后缀一致性校验，不可信回退真实 URI，保留控制字符剔除与截断。
+- [x] Task B1: `OperationLogRecorder.resolveRequestPath` 增加可信代理 CIDR 校验、URI 归一化与路径头后缀一致性校验，不可信回退真实 URI，保留控制字符剔除与截断。
 - [x] Task B2: `OperationLogPayloadSanitizer.sensitive` 改为包内可见，增加 `ak/sk/sign/appkey/apikey` 等精确敏感键。
 - [x] Task B3: 扩展 `CREDENTIAL` 正则，新增 `BARE_CREDENTIAL` 覆盖裸 `AKIA...` / `sk-live-...`。
 - [x] Task B4: `OperationLogValidationFailure.isSensitive` 复用 `OperationLogPayloadSanitizer.sensitive`，删除重复名单。
 - [x] Task B5: `ParameterExceptionInfoUtils` 显式移除列表补充 `appKey/apiKey/sign/ak/sk`。
-- [x] Task B6: `OperationLogRecorder.fillUserFromRequest` 移除 `request.getParameter` 身份回退，无有效 Token 时身份置 null，DEBUG 日志无堆栈。
-- [x] Task B7: 补充 `OperationLogRecorderTest`、`OperationLogPayloadSanitizerTest` 用例（路径头伪造、身份 null、敏感键掩码、正常字段不误掩）。
+- [x] Task B6: `OperationLogRecorder.fillUserFromRequest` 移除 `request.getParameter` 身份回退，无有效 Token 时身份置 null；无 Cookie 用 DEBUG，验签失败用固定文案 WARN。
+- [x] Task B7: 补充 `OperationLogRecorderTest`、`OperationLogPayloadSanitizerTest` 用例（可信/不可信路径头、编码路径、控制字符/截断、身份 null、敏感键掩码、正常字段不误掩）。
+- [x] Task B8: 新增 `operation-log.trusted-proxy-cidrs` 配置（默认空、IPv4/IPv6 CIDR、非法项告警忽略），并在测试中覆盖可信/回退分支。
 
 ## 验证与交付
 

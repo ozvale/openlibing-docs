@@ -160,7 +160,7 @@
       <div class="card">
         <h3><span class="pill pill-b">PR B</span> 操作日志</h3>
         <ul>
-          <li><strong>#77</strong>：路径头与真实 URI 做后缀一致性校验，不可信时回退。</li>
+          <li><strong>#77</strong>：路径头仅接受可信代理 CIDR 来源，且与真实 URI 归一化后满足段边界后缀。</li>
           <li><strong>#80</strong>：补充 <code>ak/sk/appKey/apiKey/sign</code> 脱敏，统一两处判定。</li>
           <li><strong>#81</strong>：移除请求参数身份回退，身份只来自验签 JWT。</li>
         </ul>
@@ -192,7 +192,7 @@
       <div class="arrow">→</div>
       <div class="node">服务正常启动</div>
     </div>
-    <p style="margin-top:8px;">Token 解密在请求期进行；配置 Token 或请求 Token 解密失败统一 401 + WARN（无堆栈），不阻断服务启动。配置值变化时缓存自动跟随；当前 Nacos 普通 <code>@Value</code> 默认不自动刷新，热更新需重启或接入 <code>@RefreshScope</code> / <code>Nacos 配置刷新机制</code>。</p>
+    <p style="margin-top:8px;">Token 解密在请求期进行；配置 Token 或请求 Token 解密失败统一 401 + WARN（无堆栈），不阻断服务启动。配置值变化时缓存自动跟随。path-prefix 通过 <code>EnvironmentChangeEvent</code> + <code>Binder</code> 动态刷新；Nacos <code>refresh-enabled=false</code> 时继续使用启动值，不会启动失败。</p>
 
     <h3 style="margin-top:22px;"><span class="pill pill-b">PR B</span> 操作日志写入</h3>
     <div class="flow">
@@ -200,7 +200,7 @@
       <div class="arrow">→</div>
       <div class="node">OperationLogAspect</div>
       <div class="arrow">→</div>
-      <div class="node strong">url 后缀校验</div>
+      <div class="node strong">可信来源 + 归一化后缀校验</div>
       <div class="arrow">→</div>
       <div class="node">params 脱敏</div>
       <div class="arrow">→</div>
@@ -208,7 +208,7 @@
       <div class="arrow">→</div>
       <div class="node">落库 / 入湖</div>
     </div>
-    <p style="margin-top:12px;">不可信路径头、无效 Token、身份未解析均不阻断主流程；按 WARN/DEBUG 记录，不带完整堆栈。</p>
+    <p style="margin-top:12px;">不可信路径头、无效 Token、身份未解析均不阻断主流程；无 Token Cookie 用 DEBUG，验签失败用固定文案 WARN，路径头被忽略用 DEBUG 观测，均不带完整堆栈。</p>
   </section>
 
   <section>
@@ -220,9 +220,9 @@
     </div>
 
     <div class="decision">
-      <strong>决策 2：#77 路径头 — 后缀一致性校验，不引入新配置</strong>
-      <p>网关路径 = 路由前缀 + 真实 URI。要求候选头以真实 URI 为段边界后缀，否则回退真实 URI；保留网关路径能力，避免新增可信代理配置。</p>
-      <p><span class="pill pill-warn">残余风险</span> 攻击者可添加假前缀，但无法替换真实路径；后续由网关签名彻底解决。</p>
+      <strong>决策 2：#77 路径头 — 可信代理 CIDR + 归一化后缀校验</strong>
+      <p>仅当请求 <code>remoteAddr</code> 命中 <code>operation-log.trusted-proxy-cidrs</code>（默认空 = 不信任），且候选头与真实 URI 归一化后满足段边界后缀时才采用路径头。归一化覆盖 URL 解码、重复斜杠、矩阵参数与尾斜杠，避免合法网关路径因编码差异被丢弃。</p>
+      <p><span class="pill pill-warn">残余风险</span> 可信 CIDR 配置过宽时，被攻陷的 Pod 仍可添加假前缀，但无法替换真实路径；后续由网关签名彻底解决。</p>
     </div>
 
     <div class="decision">
@@ -254,7 +254,7 @@
         <ul>
           <li>鉴权失败统一 fail-closed，垃圾 Token 不再刷 ERROR 堆栈。</li>
           <li>path-prefix 空值不再整体放行。</li>
-          <li>审计路径不可被直接替换；身份不再来自请求参数。</li>
+          <li>审计路径只接受可信代理来源，直连伪造无效；身份不再来自请求参数。</li>
           <li>凭据类参数统一掩码，降低日志泄露风险。</li>
         </ul>
       </div>
@@ -268,6 +268,7 @@
           <li>Nacos <code>refresh-enabled=true</code> 时 path-prefix 动态刷新；<code>false</code> 时使用启动值，不启动失败。</li>
           <li>path-prefix 空值行为变化；发布说明需提示。</li>
           <li>操作日志身份可能为 null；审计查询需兼容。</li>
+          <li>路径头默认不受信；需保留网关路径的服务配置 <code>operation-log.trusted-proxy-cidrs</code>。</li>
           <li>PR A / PR B 可独立回滚。</li>
         </ul>
       </div>
@@ -286,7 +287,7 @@
       </thead>
       <tbody>
         <tr><td>PR A 单测</td><td><code>SecurityUtilTest</code>：decryptOrThrow 非法 Base64 / 短密文 / 密钥缺失；<code>InternalAuthFilterTest</code>：垃圾 Token 401、path-prefix 空值、启动校验。</td></tr>
-        <tr><td>PR B 单测</td><td><code>OperationLogRecorderTest</code>：不可信路径头、身份 null；<code>OperationLogPayloadSanitizerTest</code>：ak/sk/appKey/apiKey/sign 掩码、task/risk 不误掩。</td></tr>
+        <tr><td>PR B 单测</td><td><code>OperationLogRecorderTest</code>：可信/不可信 CIDR、编码路径、控制字符/截断、身份 null；<code>OperationLogPayloadSanitizerTest</code>：ak/sk/appKey/apiKey/sign 掩码、task/risk 不误掩。</td></tr>
         <tr><td>覆盖率</td><td>增量行覆盖率 ≥80%，用 <code>.agents/scripts/incremental_coverage.py</code> 实测。</td></tr>
         <tr><td>回归</td><td><code>mvn test</code> 相关模块；不修改其他仓库。</td></tr>
         <tr><td>交付</td><td>两个 common PR，均打 <code>ai-assisted</code>，使用 <code>Refs #73/#77/#78/#79/#80/#81</code>。</td></tr>
