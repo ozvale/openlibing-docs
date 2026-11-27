@@ -333,7 +333,7 @@ public final class SecurityUtil {
 - `JasyptConfig` / `JwtUtils` 的配置解密失败改为启动期 fail-fast，发布前需确认配置完整性；
 - 操作日志路径头默认不受信，未配置 `operation-log.trusted-proxy-cidrs` 的服务 `url` 会变成真实 URI，发布说明需提示；
 - 操作日志身份为 null 可能影响审计查询，发布前需确认查询侧兼容；
-- 两个 PR 都补单元测试，增量行覆盖率 ≥80%；PR A 实测可执行行覆盖率 93.90%（77/82），PR B 83.81%（88/105）。
+- 两个 PR 都补单元测试，增量行覆盖率 ≥80%；PR A 实测可执行行覆盖率 93.90%（77/82），PR B 87.04%（94/108）。
 
 ## 附录 A：`decrypt` API 方案对比
 
