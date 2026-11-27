@@ -86,7 +86,7 @@
 | `issueNo`          | String  | 否              | ISSUE 编号                               |
 | `issueDescription` | String  | 是              | 问题描述                                 |
 | `priority`         | String  | 是              | 优先级                                   |
-| `status`           | String  | 是              | 状态：`OPEN` / `CLOSE` / `DELAY`      |
+| `status`           | String  | 是              | 状态：`OPEN` / `CLOSE`      |
 | `residualFlag`     | Integer | 是              | 是否遗留：`0` 否，`1` 是                 |
 | `ccbReviewOpinion` | String  | 是              | CCB 评审意见                             |
 | `impactAssessment` | String  | 是              | 影响评估                                 |
@@ -303,7 +303,7 @@ Query 参数：
 | `issueNo`          | String  | 是   | ISSUE 编号，最大 128 字符                  |
 | `issueDescription` | String  | 否   | 问题描述，最大 65535 字符                  |
 | `priority`         | String  | 否   | 优先级，最大 32 字符                       |
-| `status`           | String  | 否   | `OPEN` / `CLOSE` / `DELAY`；空表示未填写 |
+| `status`           | String  | 否   | `OPEN` / `CLOSE`；空表示未填写 |
 | `residualFlag`     | Integer | 否   | 是否遗留：`0` 否，`1` 是                   |
 | `ccbReviewOpinion` | String  | 否   | CCB 评审意见，最大 65535 字符              |
 | `impactAssessment` | String  | 否   | 影响评估，最大 65535 字符                  |
@@ -431,12 +431,12 @@ Form 参数：
 
 Excel 模板列（第 1 行为表头，列名与顺序必须与模板一致）：
 
-| 列名         | 必填 | 对应字段           | 长度上限 | 取值说明 / 下拉取值                          |
+| 列名         | 必填 | 对应字段           | 长度上限 | 取值说明                          |
 | ------------ | ---- | ------------------ | -------- | -------------------------------------------- |
 | ISSUE        | 是   | `issueNo`          | 128      | ISSUE 编号                                   |
 | 问题描述     | 否   | `issueDescription` | 65535    |                                              |
 | 优先级       | 否   | `priority`         | 32       | P0、P1、P2、P3                               |
-| 状态         | 否   | `status`           | 32       | OPEN、CLOSE、DELAY；`Open` → `OPEN`，`Close` → `CLOSE`，不区分大小写 |
+| 状态         | 否   | `status`           | 32       | OPEN、CLOSE；`Open` → `OPEN`，`Close` → `CLOSE`，不区分大小写 |
 | 是否遗留     | 否   | `residualFlag`     | -        | 是、否；`是` → `1`，`否` → `0`               |
 | CCB评审意见  | 否   | `ccbReviewOpinion` | 65535    |                                              |
 | 影响评估     | 否   | `impactAssessment` | 65535    |                                              |
@@ -480,7 +480,7 @@ Query 参数：
 - 响应为 `.xlsx` 二进制流，`Content-Type` 为 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`。
 - 响应头 `Content-Disposition: attachment;filename=<URL 编码后的模板名>.xlsx`，模板文件名为 `遗留ISSUE问题影响评估.xlsx`。
 - 模板仅包含第 1 行表头，列与 4.6 的模板列一致；用户填写后通过 4.6 导入接口上传。
-- 模板对 `优先级`、`状态`、`是否遗留` 列内置下拉数据验证，取值与列表页下拉一致。
+- 模板仅对 `状态`、`是否遗留` 列内置下拉数据验证，取值与列表页下拉一致；其余字段自由填写。
 - `itemCode` 为空或不在支持范围内时返回 `40001`。
 
 ## 5. 操作日志说明

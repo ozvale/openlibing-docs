@@ -60,7 +60,7 @@
 | `id`                   | Long   | 否              | 记录 ID                                  |
 | `reportId`             | String | 否              | 质量评估报告编号                         |
 | `actionDescription`    | String | 否              | 措施描述，最大 65535 字符                |
-| `status`               | String | 是              | 状态：`OPEN` / `CLOSE` / `DELAY`      |
+| `status`               | String | 是              | 状态：`OPEN` / `CLOSE`      |
 | `issueRiskDescription` | String | 是              | 问题/风险描述，最大 65535 字符           |
 | `impact`               | String | 是              | 影响，最大 65535 字符                    |
 | `actionPlan`           | String | 是              | 措施计划，最大 65535 字符                |
@@ -129,7 +129,7 @@ Query 参数：
 | 字段                   | 类型   | 必填 | 说明                                       |
 | ---------------------- | ------ | ---- | ------------------------------------------ |
 | `actionDescription`    | String | 是   | 措施描述，最大 65535 字符                  |
-| `status`               | String | 否   | `OPEN` / `CLOSE` / `DELAY`；空表示未填写 |
+| `status`               | String | 否   | `OPEN` / `CLOSE`；空表示未填写 |
 | `issueRiskDescription` | String | 否   | 问题/风险描述，最大 65535 字符             |
 | `impact`               | String | 否   | 影响，最大 65535 字符                      |
 | `actionPlan`           | String | 否   | 措施计划，最大 65535 字符                  |

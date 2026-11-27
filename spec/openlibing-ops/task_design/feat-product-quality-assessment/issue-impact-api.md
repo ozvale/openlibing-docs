@@ -78,7 +78,7 @@
 | `issueNo`          | String  | 否              | ISSUE 编号                               |
 | `issueDescription` | String  | 是              | 问题描述                                 |
 | `priority`         | String  | 是              | 优先级                                   |
-| `status`           | String  | 是              | 状态：`OPEN` / `CLOSE` / `DELAY`      |
+| `status`           | String  | 是              | 状态：`OPEN` / `CLOSE`      |
 | `resultImpact`     | String  | 是              | 结果影响                                 |
 | `causeAnalysis`    | String  | 是              | 原因分析                                 |
 | `createBy`         | String  | 否              | 创建人（操作人中文名称）                            |
@@ -93,7 +93,7 @@
 | `issueNo`          | String | 是   | ISSUE 编号，最大 128 字符                  |
 | `issueDescription` | String | 否   | 问题描述，最大 65535 字符                  |
 | `priority`         | String | 否   | 优先级，最大 32 字符                       |
-| `status`           | String | 否   | `OPEN` / `CLOSE` / `DELAY`；空表示未填写 |
+| `status`           | String | 否   | `OPEN` / `CLOSE`；空表示未填写 |
 | `resultImpact`     | String | 否   | 结果影响，最大 65535 字符                  |
 | `causeAnalysis`    | String | 否   | 原因分析，最大 65535 字符                  |
 
@@ -262,12 +262,12 @@ Form 参数：
 
 Excel 模板列（第 1 行为表头，列名与顺序必须与模板一致）：
 
-| 列名     | 必填 | 对应字段           | 长度上限 | 取值说明 / 下拉取值                          |
+| 列名     | 必填 | 对应字段           | 长度上限 | 取值说明                          |
 | -------- | ---- | ------------------ | -------- | -------------------------------------------- |
 | ISSUE    | 是   | `issueNo`          | 128      | ISSUE 编号                                   |
 | 问题描述 | 否   | `issueDescription` | 65535    |                                              |
 | 优先级   | 否   | `priority`         | 32       | P0、P1、P2、P3                               |
-| 状态     | 否   | `status`           | 32       | OPEN、CLOSE、DELAY；`Open` → `OPEN`，`Close` → `CLOSE`，不区分大小写 |
+| 状态     | 否   | `status`           | 32       | OPEN、CLOSE；`Open` → `OPEN`，`Close` → `CLOSE`，不区分大小写 |
 | 结果影响 | 否   | `resultImpact`     | 65535    |                                              |
 | 原因分析 | 否   | `causeAnalysis`    | 65535    |                                              |
 
@@ -309,7 +309,7 @@ Query 参数：
 - 响应为 `.xlsx` 二进制流，`Content-Type` 为 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`。
 - 响应头 `Content-Disposition: attachment;filename=<URL 编码后的模板名>.xlsx`，模板文件名为 `<模块名称>遗留ISSUE影响分析.xlsx`（如 `dfx_reliability` 对应 `DFX-可靠性遗留ISSUE影响分析.xlsx`、`material` 对应 `资料遗留ISSUE影响分析.xlsx`）。
 - 5 个模块共用同一套模板列，仅包含第 1 行表头，列与 4.6 的模板列一致；用户填写后通过 4.6 导入接口上传。
-- 模板对 `优先级`、`状态` 列内置下拉数据验证，取值与列表页下拉一致。
+- 模板仅对 `状态` 列内置下拉数据验证，取值与列表页下拉一致；其余字段自由填写。
 - `itemCode` 为空或不在支持范围内时返回 `40001`。
 
 ## 5. 旧接口迁移对照

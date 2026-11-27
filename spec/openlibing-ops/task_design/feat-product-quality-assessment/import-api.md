@@ -84,7 +84,7 @@ Content-Type: multipart/form-data
 
 #### 4.3.1 未执行及未通过用例明细（`test_execution_completed`）
 
-| 列名         | 字段              | 必填 | 长度上限 | 下拉取值                       | 说明                     |
+| 列名         | 字段              | 必填 | 长度上限 | 取值说明                       | 说明                     |
 | ------------ | ----------------- | ---- | -------- | ------------------------------ | ------------------------ |
 | `用例编号`   | `caseNo`          | 是   | 128      | -                              | 缺失时按 Excel 行号报错  |
 | `用例名称`   | `caseName`        | 否   | 255      | -                              |                          |
@@ -95,12 +95,12 @@ Content-Type: multipart/form-data
 
 #### 4.3.2 遗留ISSUE问题影响评估（`outstanding_issue_problem`）
 
-| 列名         | 字段               | 必填 | 长度上限 | 下拉取值          | 说明                                                         |
+| 列名         | 字段               | 必填 | 长度上限 | 取值说明          | 说明                                                         |
 | ------------ | ------------------ | ---- | -------- | ----------------- | ------------------------------------------------------------ |
 | `ISSUE`      | `issueNo`          | 是   | 128      | -                 | 缺失时按 Excel 行号报错                                      |
 | `问题描述`   | `issueDescription` | 否   | 65535    | -                 |                                                              |
 | `优先级`     | `priority`         | 否   | 32       | P0、P1、P2、P3    |                                                              |
-| `状态`       | `status`           | 否   | 32       | OPEN、CLOSE、DELAY | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSE`，其他原样保存 |
+| `状态`       | `status`           | 否   | 32       | OPEN、CLOSE | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSE`，其他原样保存 |
 | `是否遗留`   | `residual`         | 否   | -        | 是、否            | `是` 转为 `1`，`否` 转为 `0`，其他置空                       |
 | `CCB评审意见` | `ccbReviewOpinion` | 否   | 65535    | -                 |                                                              |
 | `影响评估`   | `impactAssessment` | 否   | 65535    | -                 |                                                              |
@@ -108,12 +108,12 @@ Content-Type: multipart/form-data
 
 #### 4.3.3 DFX 及资料遗留ISSUE影响分析（`dfx_*` / `material`）
 
-| 列名       | 字段               | 必填 | 长度上限 | 下拉取值            | 说明                                                         |
+| 列名       | 字段               | 必填 | 长度上限 | 取值说明            | 说明                                                         |
 | ---------- | ------------------ | ---- | -------- | ------------------- | ------------------------------------------------------------ |
 | `ISSUE`    | `issueNo`          | 是   | 128      | -                   | 缺失时按 Excel 行号报错                                      |
 | `问题描述` | `issueDescription` | 否   | 65535    | -                   |                                                              |
 | `优先级`   | `priority`         | 否   | 32       | P0、P1、P2、P3      |                                                              |
-| `状态`     | `status`           | 否   | 32       | OPEN、CLOSE、DELAY  | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSE`，其他原样保存 |
+| `状态`     | `status`           | 否   | 32       | OPEN、CLOSE  | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSE`，其他原样保存 |
 | `结果影响` | `resultImpact`     | 否   | 65535    | -                   |                                                              |
 | `原因分析` | `causeAnalysis`    | 否   | 65535    | -                   |                                                              |
 
@@ -155,7 +155,7 @@ GET /projects/quality-assessment/imports/template?itemCode=<itemCode>
 - 响应为 `.xlsx` 二进制流，`Content-Type` 为 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`。
 - 响应头 `Content-Disposition: attachment;filename=<URL 编码后的模板名>.xlsx`，模板文件名见第 3 节。
 - 模板仅包含第 1 行表头，列定义与第 4.3 节一致，用户填写后通过 4.1 导入接口上传。
-- 模板对 `用例类型`、`用例级别`、`用例执行结果`、`优先级`、`状态`、`是否遗留` 列内置下拉数据验证（覆盖第 2-1001 行），取值与列表页下拉一致，避免填写值不在可选范围内导致列表展示为空。
+- 仅 `状态`、`是否遗留` 两列内置下拉数据验证（覆盖第 2-1001 行），取值与列表页下拉一致，避免填写值不在可选范围内导致列表展示为空；其余字段为自由填写。
 - `itemCode` 为空或不在支持范围内时返回 `40001`。
 
 ## 6. 错误说明
