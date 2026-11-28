@@ -64,4 +64,4 @@
 - [x] `.ga-sim/run_all.sh`：238 项断言全过
 - [x] `pytest tests/test_github_accel.py tests/scripts_dist -q`：93 passed / 1 skipped
 - [x] CI：ut（含 `diff coverage check` 94%）、build、pre-commit、sca、malicious 全绿
-- [x] 真实环境：9 组故障场景 + 20 轮探测对照（median 91.9s → 12.9s）
+- [x] 真实环境：9 组故障场景 + 1 小时探测对照（具体环境与数值只保留在本地报告）

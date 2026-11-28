@@ -24,9 +24,11 @@
 
 建容器钩子（post_create）
   写容器 hosts 受管块 + 写 LOCAL_STATE（原子替换）
-  → 刷新本地副本 /opt/blue/docker_config/github_accel_worker.sh
+  → 刷新本地副本 $DIST_DIR/github_accel_worker.sh
   → 判旧（cmdline 路径 / sha / mtime）→ TERM→等待→KILL → 拉起（ready 握手）
 ```
+
+> 下文的 `$DIST_DIR` 指宿主机上的脚本分发表目录（仓库变量 `SCRIPTS_REMOTE_ROOT`，由 #205 的 `scripts_dist`/`host_push` 维护），文档不写具体环境路径。
 
 ## 2. 关键设计决策
 
@@ -41,18 +43,24 @@
 写链统一为：
 
 ```bash
-old=$(cat "$sp") || exit 1            # 读失败即放弃，避免用空 old 覆盖掉别人的行
+if ! old=$(cat "$sp" 2>/dev/null); then
+  # 读失败要区分「不存在」与「EIO/ESTALE」：目录可读 → 首写，空 old 继续；否则放弃本次写
+  ls -d "$(dirname "$sp")" >/dev/null 2>&1 || exit 1
+  old=""
+fi
 new=$(awk_merge "$old" "$ip")
 t=$(mktemp "${sp}.tmp.XXXXXX") || exit 1
 trap 'rm -f "$t"' EXIT
 printf '%s' "$new" > "$t" || exit 1
-mv -f "$t" "$sp" || exit 1
-chmod 0644 "$sp"                      # mktemp 默认 0600，非属主读不到
+chmod 0644 "$t" || exit 1             # 仅非敏感共享状态文件；凭据必须 0600，不得套用
+mv -f "$t" "$sp" || exit 1            # 先设权限再替换，避免「已替换但仍 0600」窗口
 exec 9>&-                             # 先放锁
-find ... -maxdepth 1 -name "${sp}.tmp.*" -mmin +10 -delete   # 锁外清扫
+find "$(dirname "$sp")" -maxdepth 1 -type f -name "$(basename "$sp").tmp.*" -mmin +10 -delete
 ```
 
 `mktemp` 失败本身无残留；`printf`/`mv` 失败由 EXIT trap 清理；成功后清扫陈旧 tmp（正常 tmp 生命周期 < 1s，`-mmin +10` 不会误删并发方）。清扫放在锁外，避免故障恢复期大量 unlink 挤占写预算。
+
+清扫的 `find` 必须写全过滤条件（`-maxdepth 1 -type f -name "<目标名>.tmp.*"`），禁止只按目录做无 `-name` 的 `-delete`——否则会误删目录里的其它文件。`chmod 0644` 只适用于共享 IP 文件这类非敏感内容；`creds` 等含凭据的文件必须保持 `0600`，不得套用这条规则。
 
 ### D3 全链路有界
 
@@ -79,11 +87,11 @@ find ... -maxdepth 1 -name "${sp}.tmp.*" -mmin +10 -delete   # 锁外清扫
 
 ### D5 有界读 + 卡死去重 + 本地兜底 + 镜像
 
-worker 读共享改为后台 `( exec cat "$sp" >"$tmp" ) &`，主流程 0.1s 轮询 `/proc/<pid>/stat` 的 state（`kill -0` 对僵尸同样返回成功，不能用）。超时则 `kill -9`（尽力）、记录 `READ_STUCK_PID`（`pid starttime`），下轮若该 pid 仍存活且 starttime 一致则直接跳过，避免每周期叠加孤儿。任一成功读或探活后把结果镜像写回 `LOCAL_STATE`，使共享坏掉时仍有新鲜兜底。
+worker 读共享改为后台 `( exec cat "$sp" >"$tmp" ) </dev/null >/dev/null 2>&1 9>&- &`（与 D4 一致：后台子 shell 必须关掉锁 fd 和继承的 stdout），主流程 0.1s 轮询 `/proc/<pid>/stat` 的 state（`kill -0` 对僵尸同样返回成功，不能用）。超时则 `kill -9`（尽力）、记录 `READ_STUCK_PID`（`pid starttime`），下轮若该 pid 仍存活且 starttime 一致则直接跳过，避免每周期叠加孤儿。任一成功读或探活后把结果镜像写回 `LOCAL_STATE`，使共享坏掉时仍有新鲜兜底。
 
 ### D6 换代：本地副本优先、判旧可解释、失败保留
 
-- 脚本来源改为 #205 的本地分发目录（`/opt/blue/docker_config`），共享副本仅作回退；本地副本 `cp -a` 保留 mtime，判旧才有意义。
+- 脚本来源改为 #205 的本地分发目录（`$DIST_DIR`），共享副本仅作回退；本地副本 `cp -a` 保留 mtime，判旧才有意义。
 - 判旧优先级：运行中进程的 cmdline 路径 ≠ 本地副本 → 旧；状态文件记录的 pid 与 sha 一致时比 sha；否则 mtime 兜底（并拒绝未来时间）。
 - 拉起后等待 ready 标记（最长 35s，覆盖 `WORKER_LOCK_WAIT=30`），并区分「进程已退出」与「仍在等锁」。
 - 新实例起不来时，旧实例继续跑（不退出），同一坏版本连续失败 3 次后放弃并记录。
@@ -154,6 +162,7 @@ worker 每周期写 `pid/sha/script/started/last_cycle/result/ip/alive`。`tools
 - 旧格式 `creds`（无 `ts`）可直接读，首启补时间戳。
 - 控制面升级后，未升级的 worker 仍能读共享并刷 hosts（行为退化为旧版）。
 - 建容器钩子升级后，仍兼容旧 worker（TERM→KILL→拉起路径不变）。
+- 换代由「建容器」触发，**从不建容器的机器不会自动升级**：上线后需逐台显式重启一次 worker（或建一次容器），否则会长期停在旧行为。
 
 ## 5. 测试策略
 
