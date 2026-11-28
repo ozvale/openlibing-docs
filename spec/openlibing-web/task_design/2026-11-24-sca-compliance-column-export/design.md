@@ -60,7 +60,7 @@
    - 模板层：列渲染循环增加 `v-if="column.visible !== false"`（存量列无 visible 字段时视为展示，保证向后兼容）；新增列单元格展示后端返回的文本值（开源类型按枚举映射中文，用途直接展示文本），空值展示 `--`。
 3. **筛选透传**：
    - `handleTableFilter` 已按 `name` 收集筛选值到 `tableFilters`；新增列 `name` 分别取 `openSource` / `purpose`。
-   - `initQueryData()` 开源 tab 分支：在现有 `scanResult` 透传逻辑同位置，增加 `openSource` / `purpose` 筛选数组透传（参数名与后端对齐，建议 `openSources` / `purposes`，见开放问题）。
+   - `initQueryData()` 开源 tab 分支：在现有 `scanResult` 透传逻辑同位置，增加 `openSource` / `purpose` 筛选数组透传（联调已确认后端参数为**单数 `openSource` / `purpose`，多选值逗号拼接**，commit bc96409 联调记录）。
    - `resetTableFilters()` / `filterResetKey` 机制无需改动，天然覆盖新增列。
 4. **列配置状态持久化**：复用 composable 内建持久化机制（`useTableColumnSetting` 的 `pageStorageId: 'sca-community-opensource'`），localStorage key 遵循代码库统一约定 `mytable_column_sca-community-opensource_{userId}`；默认值 = 存量列全展示 + 新增两列隐藏。
 5. **必要列锁定（2026-11-25 三轮修订）**：代码仓/代码平台/分支三列标记 `columnSettingDisabled: true`（一行 = 平台+代码仓+分支扫描结果，三列共同构成行唯一标识），列配置面板中禁用取消勾选、强制保持勾选；全选框与半选计算仅统计非锁定列（composable `syncCheckAllState` 已排除 disabled），全不选时锁定列自动保留；持久化兜底由 `normalizeVisibleProps` 强制恢复锁定列。禁用态样式沿用设计稿规格（bg #F5F7FA / border #E4E7ED / 文字 #C9C9C9 / 勾 #A9ABAD），`CommunityColumnSetting` 已内建支持。
@@ -73,10 +73,10 @@
    - 下拉样式与项目合规导出下拉保持一致（`dropdown-item-content` / `dropdown-tip` 既有样式类）。
 2. **筛选条件透传**：新增 `buildExportBaseParams()` / `buildCommunityExportParams()` 方法，统一组装当前页面所有筛选条件：
    - 页面级：`community` / `platform` / `repository`（chooseGitUrlValue）/ `branch`
-   - 表头筛选：`scanResult`（join ','）、`openSources`、`purposes`（数组）
+   - 表头筛选：`scanResult`（join ','）、`openSource`、`purpose`（数组）
    - 排序：`sortColumn` / `sortOrder`
    - `projectId`（沿用现状）
-   - `exportExcel` 改为「导出当前列表」实现并接入上述参数；「导出待处理」在筛选条件基础上追加 `unConfirmed: true`（**占位契约**，待后端联调时确认口径参数名与是否需要独立接口，已在代码中以 TODO 标注）。
+   - `exportExcel` 改为「导出当前列表」实现并接入上述参数；「导出待处理」在筛选条件基础上追加 `pendingRiskOnly: true`（联调已确认口径参数，原占位 `unConfirmed` 已废弃）。
    - loading 状态、错误提示沿用现有 `exportLoading` / `exportActiveParams` 模式。
 3. **文件格式**：不动导出接口返回的文件类型与字段口径（保持 `.xls`/现有规范，以后端实际为准）。
 
@@ -108,9 +108,9 @@
 
 ## 五、风险与依赖
 
-| 风险/依赖        | 说明                                                                                            | 缓解                                                         |
-| ---------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| 后端接口能力     | 列表/导出接口需支持 openSource/purpose 字段返回与筛选、待处理导出口径                           | 提前与后端对齐参数契约（开放问题 1-4），前端可按契约先行联调 |
-| 选项漂移         | communityList 与 Repos 两处选项定义可能不一致                                                   | 抽共享常量（推荐）或字面量对齐 + 验收项 4 走查               |
-| 列配置持久化兼容 | localStorage key 与既有其他页面 key 冲突                                                        | 独立命名 `sca-community-openSource-column-setting`           |
-| 导出下拉交互回归 | 开源 tab 导出按钮从 button 变 dropdown，需确认 `canHandle('community_export')` 权限判断不受影响 | 保持权限包裹位置不变                                         |
+| 风险/依赖        | 说明                                                                                            | 缓解                                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 后端接口能力     | 列表/导出接口需支持 openSource/purpose 字段返回与筛选、待处理导出口径                           | 提前与后端对齐参数契约（开放问题 1-4），前端可按契约先行联调                                                                    |
+| 选项漂移         | communityList 与 Repos 两处选项定义可能不一致                                                   | 抽共享常量（推荐）或字面量对齐 + 验收项 4 走查                                                                                  |
+| 列配置持久化兼容 | localStorage key 与既有其他页面 key 冲突                                                        | 统一遵循 composable 命名约定：`mytable_column_sca-community-opensource_{userId}`（`pageStorageId: 'sca-community-opensource'`） |
+| 导出下拉交互回归 | 开源 tab 导出按钮从 button 变 dropdown，需确认 `canHandle('community_export')` 权限判断不受影响 | 保持权限包裹位置不变                                                                                                            |

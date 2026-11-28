@@ -255,7 +255,7 @@ BASE = /gateway/openlibing-vulnerability/openlibing-vulnerability-view/perceptio
 2. 关联工单外链跳转目标（Gitee Issue）的数据来源
 3. 「发布补丁」操作的交互细节与接口
 4. 公开视图「有权限可操作」的权限标识待定
-5. 全部 API 契约（后端暂未提供）
+5. ~~全部 API 契约（后端暂未提供）~~（已解除：2026-11-27 后端已提供 20 接口契约，见「API 契约」节）
 
 ### 详情页实现补充待确认（2026-11-19，来自设计稿 #717:8227 解析）
 

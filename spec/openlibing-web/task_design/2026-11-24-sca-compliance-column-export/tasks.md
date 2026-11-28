@@ -15,6 +15,7 @@ bced3218（导出 repository/branch）、b32f3ca6（项目合规导出 repositor
 - [x] 权限适配（2026-11-25）：导出按钮（开源片段 + 项目合规两个 tab）可见性由仅 `community_export` 权限点放宽为「权限点 **或** 当前项目成员（`userOwnedRoles` 存在 `type === 'project'` 角色）」，`canExportVisible` computed 统一控制；需与后端确认导出接口鉴权同步放开项目成员，否则会触发接口侧无权限提示
 - [x] 待处理口径：导出待处理参数名为 **`pendingRiskOnly`**（Boolean，默认 false；口径 = 待处理告警数>0）→ 前端占位 `unConfirmed: true` 已替换
 - [x] `userId`：`/open/scan/repos`、`/open/scan/export/community/count`、`/license/export/community` 均要求 userId 必填 → 前端列表与三个导出均已补传 `app.user?.userId`（旧后端忽略多余参数，兼容）
+  - ⚠️ 安全口径待确认（2026-11-28 检视意见）：数据范围必须由网关注入身份或 token 决定，`userId` 仅作展示/兼容参数；若后端以请求参数 `userId` 过滤数据，存在改包越权（IDOR）风险，联调必查项——后端须校验请求 userId 与会话身份一致或忽略该参数（与 vuln-repair spec「网关注入用户 ID、前端不传 userId」约定对齐）
 - [x] 返回字段：`ScanInfoVO` 新增 `openSource`（存 code：lead/participate）与 `purpose`（存文本）→ 前端单元格渲染 `openSourceTextMap` 映射与筛选 value 定义均与后端存储值一致，无需调整
 - [x] 项目合规导出新增可选 `repository`/`branch` → 前端 buildExportBaseParams 已透传
 

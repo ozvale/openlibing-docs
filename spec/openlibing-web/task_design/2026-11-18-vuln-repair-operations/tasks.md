@@ -1,6 +1,6 @@
 # 实现任务清单：漏洞修补-漏洞修补作业
 
-> 前置：接口契约未提供。任务按「UI 与本地交互先行、API 契约占位」组织，接口明确后从任务 1 开始补齐联调。
+> 接口契约已于 2026-11-27 提供（`apps/web-openlibing/api.md`，20 接口），列表/视图/详情流程阶段已接入真实接口、mock 已移除；剩余待接入项按下方任务清单执行。
 
 ## 任务分解
 
@@ -104,10 +104,10 @@
 
 ### 10. 催办漏洞处理（2026-11-24 已实现；**2026-11-27 本期暂不上**，UrgeDialog 保留本地未引用，恢复时按下列已达成项直接恢复引用链）
 
-- [x] `detail/components/UrgeDialog.vue`（新建，600 宽，内容 **el-form** label-position top + rules 校验）：弹窗头「催办漏洞处理」+ 当前漏洞/当前阶段蓝标签；催办对象 **el-select 多选**（#label 插槽自定义标签：已绑定 #D9E9FB / 未绑定 #FFF1D6+#FFCE85 描边橙字标签；下拉项自绘左侧复选 + 「未绑定邮箱」橙标签，popper-class urge-person-popper 隐藏 EP 默认右侧对勾）；通知方式复选（站内信提醒/邮件通知，默认全勾，选中 #0062D1）；催办说明 textarea 预填默认文案 + 1000 字计数；Footer 按钮左置（发送催办/取消）；el-form rules 必填校验（对象必选）+ 临时邮箱格式校验 + 成功 toast
+- [x] `detail/components/UrgeDialog.vue`（新建，600 宽，内容 **el-form** label-position top + rules 校验）：弹窗头「催办漏洞处理」+ 当前漏洞/当前阶段蓝标签；催办对象 **el-select 多选**（#label 插槽自定义标签：已绑定 #D9E9FB / 未绑定 #FFF1D6+#FFCE85 描边橙字标签；下拉项自绘左侧复选 + 「未绑定邮箱」橙标签，popper-class urge-person-popper 隐藏 EP 默认右侧对勾）；通知方式复选（站内信提醒/邮件通知，默认全勾，选中 #0062D1）；催办说明 textarea 预填默认文案 + 1000 字计数；Footer 按钮居中、间距 8（同公共 ConfirmDialog 弹窗规范，design.md UrgeDialog 节为最终口径）；el-form rules 必填校验（对象必选）+ 临时邮箱格式校验 + 成功 toast
 - [x] 临时补充接收邮箱面板：未绑定成员被选中且勾选邮件通知时出现（#FAFAFA 底）；逐成员邮箱输入（占位「请输入工作邮箱（需包含@域名）」+「留空将跳过该成员邮件发送（仍会发送站内信）」）；格式双态校验（错误 #F5485F / 有效 #41CF79，正则与 EmailNoticeDialog EMAIL_REG 口径一致）
 - [x] `detail/config.ts`：新增 `UrgePersonOption` / `URGE_PERSON_OPTIONS`（mock，未绑定邮箱成员 email 留空）
 - [x] `StageTimeline.vue`：「去催办」改为 emit `urge(stageName)`（原 ElMessage 占位移除）；新增 `urgedStages` prop 渲染阶段卡「已催办」灰标记（#E9EEF5 底 + #A8ABB2 灰勾文案，设计稿 1327:22109）；「去催办」入口与「已催办」互斥（催办后不再展示去催办链接）；蓝色信息图标属于「去催办」入口（775:2265），催办后随入口一起消失
 - [x] `ProcessStage.vue`：urgedStages 透传 + urge 事件转发
 - [x] `detail/index.vue`：承载 UrgeDialog（urgeVisible/urgeStage/urgedStages 状态），发送成功维护已催办阶段集合
-- [ ] 接口接入：催办对象候选查询（含邮箱绑定状态）、催办发送 API（api/Vulnerability/，UrgeDialog onConfirm 与 config mock 处 TODO 占位）
+- [ ] 接口接入：催办对象候选查询（含邮箱绑定状态）、催办发送 API（落点 `views/cve/vulnRepair/api.ts`，复用 remindRepairJob；UrgeDialog onConfirm 与 config mock 处 TODO 占位）

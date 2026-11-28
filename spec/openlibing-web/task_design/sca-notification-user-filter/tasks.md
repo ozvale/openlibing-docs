@@ -11,7 +11,7 @@
 
 - [ ] 5. 启动 dev server（`pnpm dev:ob`），进入 `/apps/sca/notification`：
   - [ ] 三页签筛选弹层条件项与 placeholder 逐项核对（confirm/history 为审核人，review 为申请人）。
-  - [ ] 输入关键字搜索，DevTools 确认 `review/list` payload 携带 `applyUserName` / `reviewUserName`。
+  - [ ] 输入关键字搜索，DevTools 确认 `review/list` payload 携带 `applyUserLogin` / `reviewUserLogin`（与后端契约字段一致）。
   - [ ] 清空输入框、关闭条件 tag、点击重置三种方式后搜索，payload 不携带对应参数。
   - [ ] 回归：既有筛选条件过滤正常（2026-11-28 起消息Id 已移除，存量 4 个）；分页、全选、批量撤销/审核、复制审批链接等功能正常；页签切换条件不串扰。
 - [ ] 6. `pnpm lint` / `pnpm check:type` 通过（改动文件范围确认 lint 可覆盖）。

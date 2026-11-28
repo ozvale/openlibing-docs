@@ -28,15 +28,15 @@ src/views/sca/notification/index.vue            # 页签容器（confirm/review/
 
 ### 具体变更
 
-1. 将模块级常量 `combinationCondition` 重命名为 `baseCombinationCondition`（内容不变：文件名、消息Id、审核状态、审核时间、申请时间）。
+1. 将模块级常量 `combinationCondition` 重命名为 `baseCombinationCondition`（2026-11-28 起内容为：文件名、审核状态、审核时间、申请时间——「消息Id」条件已按需求移除，dataId 条件项已删除）。
 2. 新增两个输入型条件配置（以工厂方式生成，避免多实例共享引用）：
 
-| 条件   | 适用页签                                 | 参数 key         | placeholder                   |
-| ------ | ---------------------------------------- | ---------------- | ----------------------------- |
-| 申请人 | 待我审核（review）                       | `applyUserName`  | 输入申请人gitee login或用户名 |
-| 审核人 | 我的申请（confirm）、审批历史（history） | `reviewUserName` | 输入审核人gitee login或用户名 |
+| 条件   | 适用页签                                 | 参数 key          | placeholder        |
+| ------ | ---------------------------------------- | ----------------- | ------------------ |
+| 申请人 | 待我审核（review）                       | `applyUserLogin`  | 请输入申请人登录名 |
+| 审核人 | 我的申请（confirm）、审批历史（history） | `reviewUserLogin` | 请输入审核人登录名 |
 
-3. 新增按页签拼装条件数组的工厂函数：基于 `baseCombinationCondition` 生成全新对象数组（防止多实例间 value 串扰），页签为 review 时取「申请人」条件、其余页签取「审核人」条件，并插入到「消息Id」之后（最终顺序：文件名、消息Id、申请人/审核人、审核状态、审核时间、申请时间）。
+3. 新增按页签拼装条件数组的工厂函数：基于 `baseCombinationCondition` 生成全新对象数组（防止多实例间 value 串扰），页签为 review 时取「申请人」条件、其余页签取「审核人」条件，并插入到「文件名」之后（2026-11-28 前锚点为「消息Id」，消息Id 移除后顺移；最终顺序：文件名、申请人/审核人、审核状态、审核时间、申请时间）。
 4. 组件 `data()` 中以工厂函数按当前 `activeType` 生成 `combinationCondition`，替换原模块级常量引用。
 
 ### 后端参数契约（已确认，对齐 openlibing-sca ms_apply 分支）
@@ -66,5 +66,5 @@ src/views/sca/notification/index.vue            # 页签容器（confirm/review/
   1. 三页签分别检查条件项与 placeholder。
   2. 输入关键字搜索 → 请求 payload 含对应参数（DevTools 校验）。
   3. 清空/关 tag/重置后搜索 → payload 不含对应参数。
-  4. 回归既有 5 条件与分页/批量操作。
+  4. 回归既有 4 条件（2026-11-28 起消息Id 已移除）与分页/批量操作。
 - 若后端未就绪：前端可先合入，过滤条件传参后端忽略时表现为无过滤，不影响既有功能（前提：后端对未知参数容错，联调时确认）。
