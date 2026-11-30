@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>openlibing-common 安全加固 — 设计串讲</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --ink: #1f2937;
+      --muted: #5b6472;
+      --line: #d9e0ea;
+      --accent: #1d4ed8;
+      --accent-soft: #e8efff;
+      --warn: #b45309;
+      --warn-soft: #fff7e6;
+      --ok: #047857;
+      --ok-soft: #e8f7f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px 56px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+      line-height: 1.6;
+    }
+    main { max-width: 1120px; margin: 0 auto; }
+    header {
+      background: linear-gradient(135deg, #0f172a, #1d4ed8);
+      color: #fff;
+      border-radius: 18px;
+      padding: 30px 34px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, .18);
+    }
+    header h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: .5px; }
+    header p { margin: 4px 0; color: #dbeafe; }
+    .tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    .tag {
+      background: rgba(255,255,255,.14);
+      border: 1px solid rgba(255,255,255,.24);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      color: #eff6ff;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 24px 26px;
+      margin-top: 18px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, .05);
+    }
+    h2 { margin: 0 0 14px; font-size: 20px; color: #0f172a; }
+    h3 { margin: 18px 0 8px; font-size: 15px; color: #0f172a; }
+    p { margin: 6px 0; color: var(--muted); }
+    ul { margin: 8px 0 0 20px; color: var(--muted); }
+    li { margin: 4px 0; }
+    code {
+      background: #eef2f7;
+      border-radius: 6px;
+      padding: 1px 5px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 13px;
+      color: #0f172a;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+      background: #fbfcff;
+    }
+    .card h3 { margin-top: 0; }
+    .pill {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill-a { background: var(--accent-soft); color: var(--accent); }
+    .pill-b { background: var(--ok-soft); color: var(--ok); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); }
+    .flow {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .flow .node {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: #0f172a;
+      min-width: 130px;
+      text-align: center;
+    }
+    .flow .node.strong { border-color: var(--accent); background: var(--accent-soft); }
+    .flow .arrow { color: var(--accent); font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { border: 1px solid var(--line); padding: 9px 10px; text-align: left; vertical-align: top; }
+    th { background: #f1f5fb; color: #0f172a; font-weight: 600; }
+    td { color: var(--muted); }
+    .decision {
+      border-left: 4px solid var(--accent);
+      background: #f8faff;
+      border-radius: 0 10px 10px 0;
+      padding: 12px 14px;
+      margin: 10px 0;
+    }
+    .decision strong { color: #0f172a; }
+    .risk { border-left-color: var(--warn); background: var(--warn-soft); }
+    .ok { border-left-color: var(--ok); background: var(--ok-soft); }
+    footer { margin-top: 20px; color: #8a94a6; font-size: 12px; text-align: center; }
+    @media (max-width: 860px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      header { padding: 24px 20px; }
+      section { padding: 18px; }
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      section { box-shadow: none; break-inside: avoid; }
+      header { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>openlibing-common 安全加固 — 设计串讲</h1>
+    <p>变更：<code>security-hardening-auth-audit</code> · 范围：仅 <code>openlibing-common</code></p>
+    <p>关联：#73（common 部分）、#77、#78、#79、#80、#81</p>
+    <div class="tags">
+      <span class="tag">Full 模式</span>
+      <span class="tag">PR A：鉴权/安全工具</span>
+      <span class="tag">PR B：操作日志</span>
+      <span class="tag">纯后端改造，无 UI 变更</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. 范围与目标</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3><span class="pill pill-a">PR A</span> 鉴权 / 安全工具</h3>
+        <ul>
+          <li><strong>#73 common</strong>：新增 <code>decryptOrThrow</code>，保留 <code>decrypt</code> 兼容并收敛已知运行时异常。</li>
+          <li><strong>#78</strong>：垃圾 Token 返回 401，WARN 不打堆栈，消除 ERROR 日志洪水。</li>
+          <li><strong>#79</strong>：<code>path-prefix</code> 空/空白回退默认前缀，不再 fail-open。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="pill pill-b">PR B</span> 操作日志</h3>
+        <ul>
+          <li><strong>#77</strong>：路径头仅接受可信代理 CIDR 来源，且与真实 URI 归一化后满足段边界后缀。</li>
+          <li><strong>#80</strong>：补充 <code>ak/sk/appKey/apiKey/sign</code> 脱敏，统一两处判定。</li>
+          <li><strong>#81</strong>：移除请求参数身份回退，身份只来自验签 JWT。</li>
+        </ul>
+      </div>
+    </div>
+    <p style="margin-top:14px;"><strong>不做：</strong>不修改 coderepo / sbom / codecheck；不新增接口、表、字段；不改变 <code>decrypt</code> 签名。</p>
+  </section>
+
+  <section>
+    <h2>2. 总体流程</h2>
+    <h3><span class="pill pill-a">PR A</span> 解密失败与鉴权失败</h3>
+    <div class="flow">
+      <div class="node">配置 Token / 请求 Token</div>
+      <div class="arrow">→</div>
+      <div class="node strong">SecurityUtil.decryptOrThrow</div>
+      <div class="arrow">→</div>
+      <div class="node">成功：常量时间比较</div>
+      <div class="arrow">→</div>
+      <div class="node">失败：CryptoException</div>
+      <div class="arrow">→</div>
+      <div class="node">401 + WARN（无堆栈）</div>
+    </div>
+    <div class="flow" style="margin-top:12px;">
+      <div class="node">启动期</div>
+      <div class="arrow">→</div>
+      <div class="node strong">init() 归一化 path-prefix</div>
+      <div class="arrow">→</div>
+      <div class="node">不预解密 Token</div>
+      <div class="arrow">→</div>
+      <div class="node">服务正常启动</div>
+    </div>
+    <p style="margin-top:8px;">Token 解密在请求期进行；配置 Token 或请求 Token 解密失败统一 401 + WARN（无堆栈），不阻断服务启动。配置值变化时缓存自动跟随。path-prefix 通过 <code>EnvironmentChangeEvent</code> + <code>Binder</code> 动态刷新；Nacos <code>refresh-enabled=false</code> 时继续使用启动值，不会启动失败。</p>
+
+    <h3 style="margin-top:22px;"><span class="pill pill-b">PR B</span> 操作日志写入</h3>
+    <div class="flow">
+      <div class="node">请求 + X-Operation-Log</div>
+      <div class="arrow">→</div>
+      <div class="node">OperationLogAspect</div>
+      <div class="arrow">→</div>
+      <div class="node strong">可信来源 + 归一化后缀校验</div>
+      <div class="arrow">→</div>
+      <div class="node">params 脱敏</div>
+      <div class="arrow">→</div>
+      <div class="node">身份：仅验签 JWT</div>
+      <div class="arrow">→</div>
+      <div class="node">落库 / 入湖</div>
+    </div>
+    <p style="margin-top:12px;">不可信路径头、无效 Token、身份未解析均不阻断主流程；无 Token Cookie 用 DEBUG，验签失败用固定文案 WARN，路径头被忽略用 DEBUG 观测，均不带完整堆栈。</p>
+  </section>
+
+  <section>
+    <h2>3. 关键决策</h2>
+
+    <div class="decision">
+      <strong>决策 1：#73 API 形态 — 采用 <code>decryptOrThrow</code> + 保留 <code>decrypt</code></strong>
+      <p>受检 <code>CryptoException</code> 能在编译期强制调用方处理失败；<code>Optional</code> 仍可被忽略，<code>javadoc + @Nullable</code> 约束力不足。</p>
+    </div>
+
+    <div class="decision">
+      <strong>决策 2：#77 路径头 — 可信代理 CIDR + 归一化后缀校验</strong>
+      <p>仅当请求 <code>remoteAddr</code> 命中 <code>operation-log.trusted-proxy-cidrs</code>（默认空 = 不信任），且候选头与真实 URI 归一化后满足段边界后缀时才采用路径头。归一化覆盖 URL 解码、重复斜杠、矩阵参数与尾斜杠，避免合法网关路径因编码差异被丢弃。</p>
+      <p><span class="pill pill-warn">残余风险</span> 可信 CIDR 配置过宽时，被攻陷的 Pod 仍可添加假前缀，但无法替换真实路径；后续由网关签名彻底解决。</p>
+    </div>
+
+    <div class="decision">
+      <strong>决策 3：#79 空 path-prefix — 回退默认 <code>/internal-server</code></strong>
+      <p>相比启动失败，回退默认前缀能在关闭鉴权绕过的同时保持服务可用；<code>internal.auth.enabled=false</code> 仍是唯一显式关闭开关。</p>
+    </div>
+
+    <div class="decision">
+      <strong>决策 4：#81 无有效 Token — 身份置 null</strong>
+      <p>不再使用请求参数填充身份；null 表示“无法确认身份”，避免伪造 nginx/管理员身份。审计查询侧需兼容 null。</p>
+    </div>
+
+    <div class="decision">
+      <strong>决策 5：#80 短键掩码 — 精确匹配 <code>ak</code>/<code>sk</code>/<code>sign</code></strong>
+      <p>避免 <code>task</code>、<code>risk</code>、<code>assign</code> 被误掩码；<code>appKey</code>/<code>apiKey</code> 归一化后精确匹配。</p>
+    </div>
+
+    <div class="decision ok">
+      <strong>决策 6：path-prefix 动态刷新 — 方案 D（EnvironmentChangeEvent）</strong>
+      <p>监听 Spring Cloud 刷新事件，用 <code>Binder</code> 重新绑定 <code>internal.auth.path-prefix</code>；不依赖 Nacos 注解、不重建 Filter。Nacos <code>refresh-enabled=false</code> 时事件不触发，继续使用启动值，不会启动失败。</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. 安全与兼容性</h2>
+    <div class="grid-2">
+      <div class="card">
+        <h3>安全收益</h3>
+        <ul>
+          <li>鉴权失败统一 fail-closed，垃圾 Token 不再刷 ERROR 堆栈。</li>
+          <li>path-prefix 空值不再整体放行。</li>
+          <li>审计路径只接受可信代理来源，直连伪造无效；身份不再来自请求参数。</li>
+          <li>凭据类参数统一掩码，降低日志泄露风险。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>兼容性 / 回滚</h3>
+        <ul>
+          <li><code>decrypt</code> 签名不变；新增 API 为增量。</li>
+          <li>配置 Token 错误 → 启动成功，内部接口 401（不阻断启动）。</li>
+          <li><code>JasyptConfig</code> / <code>JwtUtils</code> 配置解密失败 → 启动期 fail-fast。</li>
+          <li>运行期 path-prefix 为空 → 一次性 ERROR + fail-closed 安全网。</li>
+          <li>Nacos <code>refresh-enabled=true</code> 时 path-prefix 动态刷新；<code>false</code> 时使用启动值，不启动失败。</li>
+          <li>path-prefix 空值行为变化；发布说明需提示。</li>
+          <li>操作日志身份可能为 null；审计查询需兼容。</li>
+          <li>路径头默认不受信；需保留网关路径的服务配置 <code>operation-log.trusted-proxy-cidrs</code>。</li>
+          <li>PR A / PR B 可独立回滚。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="decision risk" style="margin-top:14px;">
+      <strong>跨仓交接</strong>
+      <p>#73 的 coderepo / sbom / codecheck 消费方修复不在本次范围；建议各仓按 codecheck #407 的“密文非空但解密为空 → 拒绝启动”模式处理。</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 验证与交付</h2>
+    <table>
+      <thead>
+        <tr><th>验证项</th><th>内容</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>PR A 单测</td><td><code>SecurityUtilTest</code>：decryptOrThrow 非法 Base64 / 短密文 / 密钥缺失；<code>InternalAuthFilterTest</code>：垃圾 Token 401、path-prefix 空值、启动校验。</td></tr>
+        <tr><td>PR B 单测</td><td><code>OperationLogRecorderTest</code>：可信/不可信 CIDR、编码路径、控制字符/截断、身份 null；<code>OperationLogPayloadSanitizerTest</code>：ak/sk/appKey/apiKey/sign 掩码、task/risk 不误掩。</td></tr>
+        <tr><td>覆盖率</td><td>增量行覆盖率 ≥80%，用 <code>.agents/scripts/incremental_coverage.py</code> 实测。</td></tr>
+        <tr><td>回归</td><td><code>mvn test</code> 相关模块；不修改其他仓库。</td></tr>
+        <tr><td>交付</td><td>两个 common PR，均打 <code>ai-assisted</code>，使用 <code>Refs #73/#77/#78/#79/#80/#81</code>。</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:14px;">本材料为纯后端改造串讲材料，无 UI 交互设计章节；所有类名、配置键、行为均来自 <code>design.md</code>。</p>
+  </section>
+
+  <footer>openlibing-common · security-hardening-auth-audit · 2026-11-27</footer>
+</main>
+</body>
+</html>
