@@ -8,6 +8,7 @@
 | #192    | fix(sbom-web): 补齐 beta 环境配置使服务可启动                     | Chenmingxu | 通过     |
 | #193    | fix(batch): 实例更迭时优雅停机，避免 ReadSbomJob 被强杀后永久卡死 | Chenmingxu | 通过     |
 | #196    | 插件属性上报校验报错提示补充插件输入名                            | xsyj       | 通过     |
+| #194    | [缺陷]:sbom插件生成制品名包含%跳转查询失效                        | xsyj       | 通过     |
 | #195    | build(sbom): upgrade openlibing-common to 1.0.21.7                | Chenmingxu | 通过     |
 
 > 注：以下 4 个合入 master 的 PR 未关联本仓 issue，未列入上表：
