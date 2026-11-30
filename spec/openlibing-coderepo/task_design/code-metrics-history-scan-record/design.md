@@ -226,34 +226,34 @@ flowchart TD
 </changeSet>
 ```
 
-**列变更（本次交付，随 Liquibase 自动执行）：** 对 `repo_branch` 做快照元数据收敛——**新增 1 个 JSON 列 `metrics_snapshot_meta`，删除 7 个独立更新时间列**（`static_alert_count_synced_at`、`ut_synced_at`、5 个代码度量 `*_update_time`）。JSON 结构（ updateTime 格式 `yyyy-MM-dd HH:mm:ss`、GMT+8，与列表接口现有展示口径一致；值为 null 的指标整个不写入 JSON，updateTime 为 null 时该键省略）：
+**列变更（本次交付，随 Liquibase 自动执行）：** 对 `repo_branch` 做快照元数据收敛——**新增 1 个 JSON 列 `metrics_snapshot_meta`，删除 7 个独立更新时间列**（`static_alert_count_synced_at`、`ut_synced_at`、5 个代码度量 `*_update_time`）。JSON 结构（updateTime 格式 `yyyy-MM-dd HH:mm:ss`、GMT+8，与列表接口现有展示口径一致；值为 null 的指标整个不写入 JSON，updateTime 为 null 时该键省略；**recordId 以字符串形态写入**——19 位雪花 id 超出 IEEE-754 双精度安全整数上限 2^53-1，数字形态会被 JS `JSON.parse` 截断精度，接口出口 `MetricItemVO.recordId` 亦为 String 口径）：
 
 ```json
 {
   "codeScale": {
     "updateTime": "2026-11-30 10:00:00",
-    "recordId": 1937265012345678901
+    "recordId": "1937265012345678901"
   },
   "avgFunctionLoc": {
     "updateTime": "2026-11-30 10:00:00",
-    "recordId": 1937265012345678901
+    "recordId": "1937265012345678901"
   },
   "avgCyclomaticComplexity": {
     "updateTime": "2026-11-29 09:00:00",
-    "recordId": 1937000000000000001
+    "recordId": "1937000000000000001"
   },
   "totalCodeDuplicationRate": {
     "updateTime": "2026-11-29 09:00:00",
-    "recordId": 1937000000000000001
+    "recordId": "1937000000000000001"
   },
   "totalFileDuplicationRate": {
     "updateTime": "2026-11-28 08:00:00",
-    "recordId": 1936500000000000002
+    "recordId": "1936500000000000002"
   },
   "staticAlertCount": { "updateTime": "2026-11-30 10:05:00" },
   "utLineCoverage": {
     "updateTime": "2026-11-30 11:00:00",
-    "recordId": 1938000000000000003
+    "recordId": "1938000000000000003"
   }
 }
 ```
@@ -279,11 +279,11 @@ flowchart TD
 
 **写入规则（三条写路径均为 SQL 侧原子合并，避免多写方读改写竞态）：**
 
-1. **代码度量**（`refreshBranchMetricsSnapshot` 上报入库后同步 / `backfillBranchMetricsHistory` 刷数先到先得补齐）：Java 侧构建 5 个代码度量键的补丁 JSON——指标值非 null 时写入 `{"updateTime":..., "recordId":...}`（updateTime 为值来源记录的 `detection_completed_at`、recordId 为来源记录主键，二者与值同源同取、为 null 时省略该键）；指标值为 null 时补丁值为 JSON `null`（`JSON_MERGE_PATCH` 语义下移除残留键，对齐原时间列写 NULL），SQL 侧 `JSON_MERGE_PATCH(COALESCE(metrics_snapshot_meta,'{}'), ?)` 原子合并，不触碰 `staticAlertCount` / `utLineCoverage` 键；
-2. **UT 上报**（`upsertUtCoverage`）：SQL 侧 `JSON_SET` 写 `$.utLineCoverage`（updateTime 取入库时刻，对齐原 `ut_synced_at` 语义；recordId 为本次入库的 `code_ut_record` 主键；行覆盖率为 null 时不写该键）；
-3. **静态告警刷新**（`BranchStaticAlertCountService` 回写）：SQL 侧 `JSON_SET` 写 `$.staticAlertCount`（updateTime 取刷新时刻，对齐原 `static_alert_count_synced_at` 语义；无 recordId）。
+1. **代码度量**（`refreshBranchMetricsSnapshot` 上报入库后同步 / `backfillBranchMetricsHistory` 刷数补齐）：Java 侧构建 5 个代码度量键的补丁 JSON——指标值非 null 时写入 `{"updateTime":..., "recordId":...}` 条目，**条目内 updateTime / recordId 子键恒存在（为 null 时显式写 JSON null，不得省略）**：`JSON_MERGE_PATCH` 是 RFC 7396 递归合并，条目对象内**缺省的子键等于不改动**，省略键会使上一条记录的旧 updateTime/recordId 残留（如先写入 `{updateTime:T1, recordId:1}`、再以 `detection_completed_at` 为空的记录刷新补丁 `{recordId:2}`，合并结果残留 `updateTime:T1`，造成"新值 + 旧来源"错配）；recordId 为字符串形态（见上方 JSON 结构说明）。指标值为 null 时补丁值为 JSON `null`（`JSON_MERGE_PATCH` 语义下移除残留键，对齐原时间列写 NULL）。SQL 侧 `JSON_MERGE_PATCH(COALESCE(metrics_snapshot_meta,'{}'), COALESCE(?, JSON_OBJECT()))` 原子合并（第二参数 COALESCE 兜底：补丁参数为 SQL NULL 时 `JSON_MERGE_PATCH` 整体返回 NULL、整列被清空；调用方已判空守卫，SQL 侧再加固一层），不触碰 `staticAlertCount` / `utLineCoverage` 键；
+2. **UT 上报**（`upsertUtCoverage`）：SQL 侧 `JSON_SET(COALESCE(metrics_snapshot_meta,'{}'), ...)` 写 `$.utLineCoverage`（updateTime 取入库时刻，对齐原 `ut_synced_at` 语义；recordId 为本次入库的 `code_ut_record` 主键，字符串形态；行覆盖率为 null 时不调用该语句，防止值列与来源条目漂移；`COALESCE` 防空列下 `JSON_SET` 返回 NULL 清空整列）；
+3. **静态告警刷新**（`BranchStaticAlertCountService` 回写）：SQL 侧 `JSON_SET(COALESCE(metrics_snapshot_meta,'{}'), ...)` 写 `$.staticAlertCount`（updateTime 取刷新时刻，对齐原 `static_alert_count_synced_at` 语义；无 recordId）；元数据序列化失败时降级为只更新 `static_alert_count` 数值列，禁止在空 JSON 参数下执行 `JSON_SET`。
 
-存量回填说明：changeset `sql` 段仅按 updateTime 回填（历史快照无来源记录概念，recordId 留空）；recordId 存量补齐沿用刷数任务 `BranchMetricsSyncJob` → `backfillBranchMetricsHistory` 路径（重刷时随 updateTime 一并写入）。JSON 列单行体量极小（≤7 键），分支列表查询随行返回无额外开销。
+存量回填说明：changeset `sql` 段仅按 updateTime 回填（`JSON_SET(COALESCE(metrics_snapshot_meta,'{}'), ...)`，空列/空 JSON 下 COALESCE 保证回填不静默丢失；历史快照无来源记录概念，recordId 留空），回填与删列在同一 changeset 内顺序执行（sql 失败即整个 changeset 失败、不删列，无需拆分加 sqlCheck）；recordId 存量补齐沿用刷数任务 `BranchMetricsSyncJob` → `backfillBranchMetricsHistory` 路径（重刷时随 updateTime 一并写入）。**回填时区口径前提**：`DATE_FORMAT` 渲染的是 DATETIME 列的墙钟字面值（不做时区转换），该字面值由历史写入链路经 JDBC 连接时区产生——应用连接串未固定 `serverTimezone` 时默认跟随 JVM 时区，仅当部署 JVM 时区为 GMT+8 时与运行期 `parseTime`（固定 GMT+8）口径一致；该列仅测试环境存在、回填窗口极短，发布前确认测试环境 JVM 时区为 GMT+8 即可。JSON 列单行体量极小（≤7 键），分支列表查询随行返回无额外开销。
 
 changeset 风格（id 格式 `yyyyMMdd_描述`、`preConditions onFail="MARK_RAN"` 幂等防护）与仓内既有 changeset 一致。大表建索引如担忧锁表，执行窗口随发布低峰进行（MySQL 8.0 `CREATE INDEX` 默认 online DDL，不阻塞读写）。
 
