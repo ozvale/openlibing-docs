@@ -14,7 +14,7 @@
 | 分页查询     | GET      | `/getPage`      | `PageResult<EvaluationPlanResp>` |
 | 单条详情     | GET      | `/detail`       | `EvaluationPlanResp`             |
 | 修改         | POST     | `/update`       | `EvaluationPlanResp`             |
-| 单条逻辑删除 | GET      | `/delete`       | `null`                           |
+| 单条逻辑删除 | POST     | `/delete`       | `null`                           |
 | 批量逻辑删除 | POST     | `/batch-delete` | `null`                           |
 
 ## 2. 通用约定
@@ -170,7 +170,7 @@ Content-Type: application/json
 ## 7. 单条逻辑删除
 
 ```http
-GET /projects/product-quality/evaluation-plans/delete?milestoneId=7&id=1
+POST /projects/product-quality/evaluation-plans/delete?milestoneId=7&id=1
 ```
 
 将目标记录 `deleted` 置为 `1`，并在同一事务写入操作日志：保存删除前完整 JSON，`new_data=null`。成功时 `data` 为 `null`。

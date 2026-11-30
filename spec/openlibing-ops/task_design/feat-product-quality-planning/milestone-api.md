@@ -13,7 +13,7 @@
 | 创建里程碑         | POST     | `/add`    | `MilestoneResp`       |
 | 查询项目里程碑列表 | GET      | `/detail` | `List<MilestoneResp>` |
 | 修改里程碑         | POST     | `/update` | `MilestoneResp`       |
-| 删除里程碑         | GET      | `/delete` | `null`                |
+| 删除里程碑         | POST     | `/delete` | `null`                |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -233,7 +233,7 @@ Content-Type: application/json
 ### 6.1 请求
 
 ```http
-GET /projects/product-quality/milestones/delete?projectId=project-1&id=1
+POST /projects/product-quality/milestones/delete?projectId=project-1&id=1
 ```
 
 - 请求参数：`projectId`、`id`。
