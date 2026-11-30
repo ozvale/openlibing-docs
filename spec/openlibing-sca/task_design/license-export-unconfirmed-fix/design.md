@@ -11,7 +11,7 @@
 
 1. **门禁位置在 Controller 而非 Service**：导出任务经 `Schedule.addOnceTask` 异步执行，若在 Service 异步分支内鉴权，403 无法同步返回调用方；Controller 在创建下载记录前同步校验，失败路径零副作用。
 2. **覆盖兄弟接口 `getScanIssueQuery1`**：社区导出接口与 `/export/unconfirmed` 同为 license 导出链路，若仅改一个接口会留下绕过新门禁的旁路，两个接口统一接入。
-3. **`projectId` 可选、为空时仅全局角色放行**：与 verifyProjectMemberPermission 既有语义一致（`project_id = NULL` 不匹配项目成员行），不传参数时保持原行为，向前兼容存量调用方。
+3. **`projectId` 可选、为空时仅全局角色放行**：与 verifyProjectMemberPermission 既有语义一致（`project_id = NULL` 不匹配项目成员行）；未传 `projectId` 时仅 `admin` / `platform_operater` 可通过，普通用户须携带 `projectId`，相对原「无门禁」行为属预期收紧（见「风险 & 缓解」）。
 4. **`PermissionException` 捕获顺序**：在 `ScaException` 之前、`Exception` 之前捕获，返回 `ResponseEntity.failure(e.getCode(), e.getErrorMessage())`（403 语义），与 manual-version-scan-auth 模式一致。
 5. **空 Excel 复用既有写文件链路而非特判**：三个空分支统一收敛到 `writeEmptyUnconfirmedWorkbook`，不改变下载表 / OBS 的既有交互，各分支补充 warn 日志便于定位。
 6. **自动确认关键词默认值**：`DEFAULT_AUTO_CONFIRM_KEYWORD` 由 `sca-review-pass` 改为 `/sca-review-pass`，与 sca-action 实际评论格式对齐（斜杠前缀），注释同步更新为引用常量而非硬编码字面量；配置项 `sca.auto.confirm.keyword` 优先级不变。
