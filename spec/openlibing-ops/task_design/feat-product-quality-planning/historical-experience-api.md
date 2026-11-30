@@ -14,7 +14,7 @@
 | 分页查询     | GET      | `/getPage`      | `PageResult<HistoricalExperienceResp>` |
 | 单条详情     | GET      | `/detail`       | `HistoricalExperienceResp`             |
 | 修改         | POST     | `/update`       | `HistoricalExperienceResp`             |
-| 单条逻辑删除 | POST      | `/delete`       | `null`                                 |
+| 单条逻辑删除 | POST     | `/delete`       | `null`                                 |
 | 批量逻辑删除 | POST     | `/batch-delete` | `null`                                 |
 
 ## 2. 通用约定

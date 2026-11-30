@@ -584,14 +584,14 @@ Controller
 
 每个资源的路径模板如下；实现时映射到对应强类型 Controller 方法，而不是运行时接收任意 `resource` 字符串：
 
-| 方法   | 路径模板                                                  | 说明                                                 |
-| ------ | --------------------------------------------------------- | ---------------------------------------------------- |
-| GET    | `/plans/{planId}/{resource}?page=&pageSize=&milestoneId=` | 分页列表；`milestoneId` 可选，用于筛选执行关联里程碑 |
-| POST   | `/plans/{planId}/{resource}`                              | 新增，返回保存后的强类型响应                         |
-| GET    | `/plans/{planId}/{resource}/{id}`                         | 单条详情                                             |
-| PUT    | `/plans/{planId}/{resource}/{id}`                         | 修改，返回保存后的强类型响应                         |
-| POST   | `/plans/{planId}/{resource}/delete`                       | 单条逻辑删除（查询参数 `id`）                        |
-| POST   | `/plans/{planId}/{resource}/batch-delete`                 | body 为去重前非空的 ID 列表，整批原子删除            |
+| 方法 | 路径模板                                                  | 说明                                                 |
+| ---- | --------------------------------------------------------- | ---------------------------------------------------- |
+| GET  | `/plans/{planId}/{resource}?page=&pageSize=&milestoneId=` | 分页列表；`milestoneId` 可选，用于筛选执行关联里程碑 |
+| POST | `/plans/{planId}/{resource}`                              | 新增，返回保存后的强类型响应                         |
+| GET  | `/plans/{planId}/{resource}/{id}`                         | 单条详情                                             |
+| PUT  | `/plans/{planId}/{resource}/{id}`                         | 修改，返回保存后的强类型响应                         |
+| POST | `/plans/{planId}/{resource}/delete`                       | 单条逻辑删除（查询参数 `id`）                        |
+| POST | `/plans/{planId}/{resource}/batch-delete`                 | body 为去重前非空的 ID 列表，整批原子删除            |
 
 分页默认 `page=1`、`pageSize=20`，`pageSize <= 200`；批量 ID 数量 `1..200`。列表不开放任意排序字段。目录中 `DIRECTORY` 类型节点没有对应 CRUD 路由。
 

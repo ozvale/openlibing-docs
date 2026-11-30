@@ -8,13 +8,13 @@
 
 统一基础路径：`/projects/quality-assessment/residual-issues`
 
-| 功能             | 请求方式 | 相对路径    | 成功时 `data` 类型              |
-| ---------------- | -------- | ----------- | ------------------------------- |
-| 新增遗留问题     | POST     | `/add`      | `QaResidualIssueResp`           |
-| 分页查询遗留问题 | GET      | `/getPage`  | `PageResult<QaResidualIssueResp>` |
-| 查询遗留问题详情 | GET      | `/detail`   | `QaResidualIssueResp`           |
-| 修改遗留问题     | POST     | `/update`   | `QaResidualIssueResp`           |
-| 批量删除遗留问题 | POST     | `/delete`   | `null`                          |
+| 功能             | 请求方式 | 相对路径   | 成功时 `data` 类型                |
+| ---------------- | -------- | ---------- | --------------------------------- |
+| 新增遗留问题     | POST     | `/add`     | `QaResidualIssueResp`             |
+| 分页查询遗留问题 | GET      | `/getPage` | `PageResult<QaResidualIssueResp>` |
+| 查询遗留问题详情 | GET      | `/detail`  | `QaResidualIssueResp`             |
+| 修改遗留问题     | POST     | `/update`  | `QaResidualIssueResp`             |
+| 批量删除遗留问题 | POST     | `/delete`  | `null`                            |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -42,48 +42,48 @@
 
 ### 2.3 分页结构 `PageResult<T>`
 
-| 字段       | 类型    | 说明                 |
-| ---------- | ------- | -------------------- |
-| `records`  | Array   | 当前页数据           |
-| `total`    | Integer | 满足条件的记录总数   |
+| 字段       | 类型    | 说明                  |
+| ---------- | ------- | --------------------- |
+| `records`  | Array   | 当前页数据            |
+| `total`    | Integer | 满足条件的记录总数    |
 | `page`     | Integer | 当前页码，从 `1` 开始 |
-| `pageSize` | Integer | 每页条数             |
+| `pageSize` | Integer | 每页条数              |
 
 ### 2.4 遗留问题对象 `QaResidualIssueResp`
 
-| 字段                    | 类型    | 是否可能为 null | 说明                                                       |
-| ----------------------- | ------- | --------------- | ---------------------------------------------------------- |
-| `id`                    | Long    | 否              | 遗留问题 ID                                                |
-| `projectId`             | Integer | 否              | 项目 ID，遗留问题的归属项目                                |
-| `issueDescription`      | String  | 否              | 遗留问题描述                                               |
+| 字段                    | 类型    | 是否可能为 null | 说明                                                                    |
+| ----------------------- | ------- | --------------- | ----------------------------------------------------------------------- |
+| `id`                    | Long    | 否              | 遗留问题 ID                                                             |
+| `projectId`             | Integer | 否              | 项目 ID，遗留问题的归属项目                                             |
+| `issueDescription`      | String  | 否              | 遗留问题描述                                                            |
 | `sourceType`            | String  | 否              | 来源类型：`MANUAL` 手工录入 / `QUALITY_EVALUATION` 质量评估，由前端传入 |
-| `sourceName`            | String  | 是              | 来源名称，由前端传入；未传时默认 `手工录入`                |
-| `proposerName`          | String  | 是              | 提出人姓名；新增为空时默认填充创建人，修改时直接取传入值   |
-| `proposedMilestoneId`   | Long    | 否              | 提出阶段里程碑 ID，由前端传入                              |
-| `proposedMilestoneName` | String  | 否              | 提出阶段里程碑名称，由前端传入                             |
-| `closureRequired`       | Integer | 否              | 提出阶段是否要求闭环：`0` 否，`1` 是                       |
-| `ownerName`             | String  | 否              | 责任人                                                     |
-| `plannedFinishTime`     | String  | 否              | 计划完成日期                                               |
-| `status`                | String  | 否              | 状态：`OPEN` 打开 / `CLOSE` 关闭                           |
-| `progressDescription`   | String  | 是              | 进展说明                                                   |
-| `createBy`              | String  | 否              | 创建人（操作人中文名称）                                              |
-| `createTime`            | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                       |
-| `updateBy`              | String  | 否              | 最后修改人（操作人中文名称）                                          |
-| `updateTime`            | String  | 否              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                   |
+| `sourceName`            | String  | 是              | 来源名称，由前端传入；未传时默认 `手工录入`                             |
+| `proposerName`          | String  | 是              | 提出人姓名；新增为空时默认填充创建人，修改时直接取传入值                |
+| `proposedMilestoneId`   | Long    | 否              | 提出阶段里程碑 ID，由前端传入                                           |
+| `proposedMilestoneName` | String  | 否              | 提出阶段里程碑名称，由前端传入                                          |
+| `closureRequired`       | Integer | 否              | 提出阶段是否要求闭环：`0` 否，`1` 是                                    |
+| `ownerName`             | String  | 否              | 责任人                                                                  |
+| `plannedFinishTime`     | String  | 否              | 计划完成日期                                                            |
+| `status`                | String  | 否              | 状态：`OPEN` 打开 / `CLOSE` 关闭                                        |
+| `progressDescription`   | String  | 是              | 进展说明                                                                |
+| `createBy`              | String  | 否              | 创建人（操作人中文名称）                                                |
+| `createTime`            | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                                    |
+| `updateBy`              | String  | 否              | 最后修改人（操作人中文名称）                                            |
+| `updateTime`            | String  | 否              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                                |
 
 ### 2.5 通用错误响应
 
-| `code`  | `messageCn`                                | 触发场景                                   |
-| ------- | ------------------------------------------ | ------------------------------------------ |
-| `40001` | `遗留问题不存在或已被删除`                 | 目标记录不存在、已删除或不属于该项目       |
-| `40001` | `新增遗留问题失败`                         | 写入遗留问题失败                           |
-| `40001` | `修改遗留问题失败，记录不存在或已被删除`   | 修改时记录已被其他请求删除                 |
-| `40001` | `删除遗留问题失败，记录不存在或已被删除`   | 批量删除时任一记录已被其他请求删除，整批回滚 |
-| `40001` | `记录遗留问题操作日志失败`                 | 修改/删除时写操作日志失败，事务整体回滚    |
-| `40001` | 具体校验提示                               | 请求参数未通过校验                         |
-| `403`   | `用户身份无效，无权限访问遗留问题`         | 查询接口 token 缺失或无效                  |
-| `403`   | `用户身份无效，无权限维护遗留问题`         | 新增/修改/删除接口 token 缺失或无效        |
-| `500`   | `系统异常`                                 | 未被其他处理器捕获的系统异常               |
+| `code`  | `messageCn`                              | 触发场景                                     |
+| ------- | ---------------------------------------- | -------------------------------------------- |
+| `40001` | `遗留问题不存在或已被删除`               | 目标记录不存在、已删除或不属于该项目         |
+| `40001` | `新增遗留问题失败`                       | 写入遗留问题失败                             |
+| `40001` | `修改遗留问题失败，记录不存在或已被删除` | 修改时记录已被其他请求删除                   |
+| `40001` | `删除遗留问题失败，记录不存在或已被删除` | 批量删除时任一记录已被其他请求删除，整批回滚 |
+| `40001` | `记录遗留问题操作日志失败`               | 修改/删除时写操作日志失败，事务整体回滚      |
+| `40001` | 具体校验提示                             | 请求参数未通过校验                           |
+| `403`   | `用户身份无效，无权限访问遗留问题`       | 查询接口 token 缺失或无效                    |
+| `403`   | `用户身份无效，无权限维护遗留问题`       | 新增/修改/删除接口 token 缺失或无效          |
+| `500`   | `系统异常`                               | 未被其他处理器捕获的系统异常                 |
 
 错误响应示例：
 
@@ -121,25 +121,25 @@ Content-Type: application/json
 
 Query 参数：
 
-| 参数        | 位置  | 类型    | 必填 | 说明                               |
-| ----------- | ----- | ------- | ---- | ---------------------------------- |
-| `projectId` | Query | Integer | 是   | 项目 ID，必须为正整数              |
+| 参数        | 位置  | 类型    | 必填 | 说明                  |
+| ----------- | ----- | ------- | ---- | --------------------- |
+| `projectId` | Query | Integer | 是   | 项目 ID，必须为正整数 |
 
 请求体：
 
-| 字段                    | 类型    | 必填 | 说明                                          |
-| ----------------------- | ------- | ---- | --------------------------------------------- |
-| `issueDescription`      | String  | 是   | 遗留问题描述，最大 65535 字符                 |
+| 字段                    | 类型    | 必填 | 说明                                                                        |
+| ----------------------- | ------- | ---- | --------------------------------------------------------------------------- |
+| `issueDescription`      | String  | 是   | 遗留问题描述，最大 65535 字符                                               |
 | `sourceType`            | String  | 否   | `MANUAL` / `QUALITY_EVALUATION`，为空/空白默认 `MANUAL`，其他值返回参数错误 |
-| `sourceName`            | String  | 否   | 来源名称，最大 255 字符，为空默认 `手工录入`   |
-| `ownerName`             | String  | 是   | 责任人，最大 128 字符                         |
-| `proposerName`          | String  | 否   | 提出人姓名，最大 128 字符，为空时新增默认填充创建人 |
-| `plannedFinishTime`     | String  | 是   | 计划完成日期，最大 20 字符，建议 `yyyy-MM-dd` |
-| `status`                | String  | 否   | `OPEN` / `CLOSE`，为空默认 `OPEN`             |
-| `progressDescription`   | String  | 否   | 进展说明，最大 65535 字符                     |
-| `closureRequired`       | Integer | 否   | `0` / `1`，为空默认 `0`                       |
-| `proposedMilestoneId`   | Long    | 是   | 提出阶段里程碑 ID，须为正整数                 |
-| `proposedMilestoneName` | String  | 是   | 提出阶段里程碑名称，最大 255 字符             |
+| `sourceName`            | String  | 否   | 来源名称，最大 255 字符，为空默认 `手工录入`                                |
+| `ownerName`             | String  | 是   | 责任人，最大 128 字符                                                       |
+| `proposerName`          | String  | 否   | 提出人姓名，最大 128 字符，为空时新增默认填充创建人                         |
+| `plannedFinishTime`     | String  | 是   | 计划完成日期，最大 20 字符，建议 `yyyy-MM-dd`                               |
+| `status`                | String  | 否   | `OPEN` / `CLOSE`，为空默认 `OPEN`                                           |
+| `progressDescription`   | String  | 否   | 进展说明，最大 65535 字符                                                   |
+| `closureRequired`       | Integer | 否   | `0` / `1`，为空默认 `0`                                                     |
+| `proposedMilestoneId`   | Long    | 是   | 提出阶段里程碑 ID，须为正整数                                               |
+| `proposedMilestoneName` | String  | 是   | 提出阶段里程碑名称，最大 255 字符                                           |
 
 服务端处理规则：
 
@@ -189,11 +189,11 @@ GET /projects/quality-assessment/residual-issues/getPage?projectId=1001&page=1&p
 
 Query 参数：
 
-| 参数        | 位置  | 类型    | 必填 | 说明                                         |
-| ----------- | ----- | ------- | ---- | -------------------------------------------- |
-| `projectId` | Query | Integer | 是   | 项目 ID，只返回该项目下的有效遗留问题        |
-| `page`      | Query | Integer | 否   | 页码，从 `1` 开始，默认 `1`                  |
-| `pageSize`  | Query | Integer | 否   | 每页条数，默认 `20`，最大 `200`              |
+| 参数        | 位置  | 类型    | 必填 | 说明                                  |
+| ----------- | ----- | ------- | ---- | ------------------------------------- |
+| `projectId` | Query | Integer | 是   | 项目 ID，只返回该项目下的有效遗留问题 |
+| `page`      | Query | Integer | 否   | 页码，从 `1` 开始，默认 `1`           |
+| `pageSize`  | Query | Integer | 否   | 每页条数，默认 `20`，最大 `200`       |
 
 返回顺序：按 `id` 倒序（最新创建的在前）。已逻辑删除的记录不返回。
 
@@ -309,10 +309,10 @@ Content-Type: application/json
 [15, 16, 17]
 ```
 
-| 参数        | 位置  | 类型       | 必填 | 说明                                      |
-| ----------- | ----- | ---------- | ---- | ----------------------------------------- |
-| `projectId` | Query | Integer    | 是   | 项目 ID                                   |
-| `ids`       | Body  | List<Long> | 是   | 遗留问题 ID 数组；不能为空                |
+| 参数        | 位置  | 类型       | 必填 | 说明                       |
+| ----------- | ----- | ---------- | ---- | -------------------------- |
+| `projectId` | Query | Integer    | 是   | 项目 ID                    |
+| `ids`       | Body  | List<Long> | 是   | 遗留问题 ID 数组；不能为空 |
 
 服务端处理规则：
 

@@ -46,29 +46,29 @@
 
 ### 2.3 分页结构 `PageResult<T>`
 
-| 字段       | 类型    | 说明                 |
-| ---------- | ------- | -------------------- |
-| `records`  | Array   | 当前页数据           |
-| `total`    | Integer | 满足条件的记录总数   |
+| 字段       | 类型    | 说明                  |
+| ---------- | ------- | --------------------- |
+| `records`  | Array   | 当前页数据            |
+| `total`    | Integer | 满足条件的记录总数    |
 | `page`     | Integer | 当前页码，从 `1` 开始 |
-| `pageSize` | Integer | 每页条数             |
+| `pageSize` | Integer | 每页条数              |
 
 ### 2.4 周边评估意见对象 `QaStakeholderOpinionResp`
 
-| 字段                   | 类型    | 是否可能为 null | 说明                                              |
-| ---------------------- | ------- | --------------- | ------------------------------------------------- |
-| `id`                   | Long    | 否              | 意见 ID                                           |
-| `reportId`             | String  | 否              | 质量评估报告编号                                  |
-| `communityRole`        | String  | 否              | 周边角色，最大 128 字符                           |
-| `internalRole`         | String  | 是              | 内部角色，最大 128 字符                           |
-| `representative`       | String  | 是              | 代表，最大 128 字符                               |
+| 字段                   | 类型    | 是否可能为 null | 说明                                                                 |
+| ---------------------- | ------- | --------------- | -------------------------------------------------------------------- |
+| `id`                   | Long    | 否              | 意见 ID                                                              |
+| `reportId`             | String  | 否              | 质量评估报告编号                                                     |
+| `communityRole`        | String  | 否              | 周边角色，最大 128 字符                                              |
+| `internalRole`         | String  | 是              | 内部角色，最大 128 字符                                              |
+| `representative`       | String  | 是              | 代表，最大 128 字符                                                  |
 | `conclusion`           | String  | 是              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
-| `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
-| `evaluationOpinion`    | String  | 是              | 评估意见，最大 65535 字符                         |
-| `createBy`             | String  | 否              | 创建人（操作人中文名称）                                     |
-| `createTime`           | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`              |
-| `updateBy`             | String  | 是              | 最后修改人（操作人中文名称）                                 |
-| `updateTime`           | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`          |
+| `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是                                 |
+| `evaluationOpinion`    | String  | 是              | 评估意见，最大 65535 字符                                            |
+| `createBy`             | String  | 否              | 创建人（操作人中文名称）                                             |
+| `createTime`           | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                                 |
+| `updateBy`             | String  | 是              | 最后修改人（操作人中文名称）                                         |
+| `updateTime`           | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                             |
 
 ### 2.5 点灯卷积规则
 
@@ -87,15 +87,15 @@
 
 ### 2.6 通用错误响应
 
-| `code`  | `messageCn`                                  | 触发场景                           |
-| ------- | -------------------------------------------- | ---------------------------------- |
+| `code`  | `messageCn`                                  | 触发场景                            |
+| ------- | -------------------------------------------- | ----------------------------------- |
 | `40001` | `质量评估报告不存在或已被删除`               | `reportId` 对应报告不存在           |
 | `40001` | `周边评估意见记录不存在或已被删除`           | 详情/修改/删除时记录不存在          |
-| `40001` | `新增周边评估意见失败`                       | 写入意见失败                       |
+| `40001` | `新增周边评估意见失败`                       | 写入意见失败                        |
 | `40001` | `修改周边评估意见失败，记录不存在或已被删除` | 修改时记录已被其他请求删除          |
 | `40001` | `删除周边评估意见失败，记录不存在或已被删除` | 删除时记录已被其他请求删除          |
-| `40001` | `记录周边评估意见操作日志失败`               | 修改/删除时写操作日志失败          |
-| `40001` | 具体校验提示                                 | 请求参数未通过校验                 |
+| `40001` | `记录周边评估意见操作日志失败`               | 修改/删除时写操作日志失败           |
+| `40001` | 具体校验提示                                 | 请求参数未通过校验                  |
 | `403`   | `用户身份无效，无权限访问周边评估意见`       | 查询接口 token 缺失或无效           |
 | `403`   | `用户身份无效，无权限维护周边评估意见`       | 新增/修改/删除接口 token 缺失或无效 |
 | `500`   | `系统异常`                                   | 未被其他处理器捕获的系统异常        |
@@ -136,13 +136,13 @@ Query 参数：
 
 请求体：
 
-| 字段                | 类型   | 必填 | 说明                                                          |
-| ------------------- | ------ | ---- | ------------------------------------------------------------- |
-| `communityRole`     | String | 是   | 周边角色，最大 128 字符                                       |
-| `internalRole`      | String | 否   | 内部角色，最大 128 字符                                       |
-| `representative`    | String | 否   | 代表，最大 128 字符                                           |
-| `conclusion`        | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；空表示未评估     |
-| `evaluationOpinion` | String | 否   | 评估意见，最大 65535 字符                                     |
+| 字段                | 类型   | 必填 | 说明                                                       |
+| ------------------- | ------ | ---- | ---------------------------------------------------------- |
+| `communityRole`     | String | 是   | 周边角色，最大 128 字符                                    |
+| `internalRole`      | String | 否   | 内部角色，最大 128 字符                                    |
+| `representative`    | String | 否   | 代表，最大 128 字符                                        |
+| `conclusion`        | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；空表示未评估 |
+| `evaluationOpinion` | String | 否   | 评估意见，最大 65535 字符                                  |
 
 服务端处理规则：
 
@@ -182,10 +182,10 @@ Query 参数：
 GET /projects/quality-assessment/stakeholder-opinions/getPage?reportId=QA20261119000001&page=1&pageSize=20
 ```
 
-| 参数       | 位置  | 类型    | 必填 | 说明                               |
-| ---------- | ----- | ------- | ---- | ---------------------------------- |
-| `reportId` | Query | String  | 是   | 质量评估报告编号                   |
-| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数         |
+| 参数       | 位置  | 类型    | 必填 | 说明                                |
+| ---------- | ----- | ------- | ---- | ----------------------------------- |
+| `reportId` | Query | String  | 是   | 质量评估报告编号                    |
+| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数          |
 | `pageSize` | Query | Integer | 否   | 每页条数，默认 `20`，范围 `1`–`200` |
 
 列表按 `id` 倒序返回，仅返回未删除数据。
@@ -235,13 +235,13 @@ Content-Type: application/json
 | 参数       | 位置  | 类型       | 必填 | 说明                                   |
 | ---------- | ----- | ---------- | ---- | -------------------------------------- |
 | `reportId` | Query | String     | 是   | 质量评估报告编号                       |
-| `ids`      | Body  | List<Long> | 是   | 意见 ID 数组；不能为空，元素须为正整数  |
+| `ids`      | Body  | List<Long> | 是   | 意见 ID 数组；不能为空，元素须为正整数 |
 
 对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入 `qa_stakeholder_opinion_log`（`resourceType=OPINION`、`operationType=DELETE`，包含删除前完整快照），整批删除完成后按固定编码 `surrounding_assessment_opinion_item` 重新卷积一次。
 
 ## 4. 操作日志说明
 
-| 日志表                      | 记录范围                                                                 |
-| --------------------------- | ------------------------------------------------------------------------ |
-| `qa_stakeholder_opinion_log` | 周边评估意见的修改、删除操作，`resourceType` 固定为 `OPINION`；保存修改前完整快照与修改后快照（删除时 `newData` 为空） |
-| `qa_operation_log`          | 本模块自动卷积 `qa_assessment_summary` 时的整体结论操作，`item_code` 使用固定编码 `surrounding_assessment_opinion_item` |
+| 日志表                       | 记录范围                                                                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `qa_stakeholder_opinion_log` | 周边评估意见的修改、删除操作，`resourceType` 固定为 `OPINION`；保存修改前完整快照与修改后快照（删除时 `newData` 为空）  |
+| `qa_operation_log`           | 本模块自动卷积 `qa_assessment_summary` 时的整体结论操作，`item_code` 使用固定编码 `surrounding_assessment_opinion_item` |

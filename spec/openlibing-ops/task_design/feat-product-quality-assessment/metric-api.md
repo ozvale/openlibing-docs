@@ -13,39 +13,39 @@
 
 ## 2. 接口总览
 
-| 功能 | 方法 | 路径 |
-| --- | --- | --- |
-| 手动同步 | POST | `/projects/quality-assessment/metrics/sync` |
-| 分页查询 | GET | `/projects/quality-assessment/metrics/getPage` |
-| 详情查询 | GET | `/projects/quality-assessment/metrics/detail` |
-| 修改 | POST | `/projects/quality-assessment/metrics/update` |
+| 功能         | 方法 | 路径                                                    |
+| ------------ | ---- | ------------------------------------------------------- |
+| 手动同步     | POST | `/projects/quality-assessment/metrics/sync`             |
+| 分页查询     | GET  | `/projects/quality-assessment/metrics/getPage`          |
+| 详情查询     | GET  | `/projects/quality-assessment/metrics/detail`           |
+| 修改         | POST | `/projects/quality-assessment/metrics/update`           |
 | 恢复默认点灯 | POST | `/projects/quality-assessment/metrics/reset-conclusion` |
 
 ## 3. 同步接口
 
 ### 3.1 接口定义
 
-| 项 | 内容 |
-| --- | --- |
-| 请求路径 | `/projects/quality-assessment/metrics/sync` |
-| 请求方法 | `POST` |
+| 项           | 内容                                                         |
+| ------------ | ------------------------------------------------------------ |
+| 请求路径     | `/projects/quality-assessment/metrics/sync`                  |
+| 请求方法     | `POST`                                                       |
 | Content-Type | `application/x-www-form-urlencoded`（参数在 Query 或表单中） |
 
 ### 3.2 请求参数
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| reportId | Query | string | 是 | 质量评估报告 ID |
+| 参数     | 位置  | 类型   | 必填 | 说明            |
+| -------- | ----- | ------ | ---- | --------------- |
+| reportId | Query | string | 是   | 质量评估报告 ID |
 
 ### 3.3 响应参数
 
 统一响应结构 `Result<Integer>`：
 
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| code | int | 状态码，成功为 200 |
-| message | string | 提示信息 |
-| data | int | 本次同步的来源记录数量 |
+| 字段    | 类型   | 说明                   |
+| ------- | ------ | ---------------------- |
+| code    | int    | 状态码，成功为 200     |
+| message | string | 提示信息               |
+| data    | int    | 本次同步的来源记录数量 |
 
 ### 3.4 请求示例
 
@@ -65,26 +65,26 @@ POST /projects/quality-assessment/metrics/sync?reportId=QA20261121000003
 
 ### 3.6 来源字段映射
 
-| 目标字段 `qa_metric` | 来源字段 `pq_metric_plan` | 说明 |
-| --- | --- | --- |
-| `sourceId` | `id` | 质量策划来源记录 ID |
-| `metricName` | `metric_name` | 度量指标 |
-| `targetValue` | `version_target_value` | 目标值 |
-| `actualValue` | `actual_value` | 实际值 |
-| `sourceStatus` | `status` | 来源状态 |
-| `sourceUpdateTime` | `update_time` | 来源记录更新时间 |
-| `baselineValue` | — | 质量策划暂无底线值字段，同步时置空，可通过人工方式补充 |
+| 目标字段 `qa_metric` | 来源字段 `pq_metric_plan` | 说明                                                   |
+| -------------------- | ------------------------- | ------------------------------------------------------ |
+| `sourceId`           | `id`                      | 质量策划来源记录 ID                                    |
+| `metricName`         | `metric_name`             | 度量指标                                               |
+| `targetValue`        | `version_target_value`    | 目标值                                                 |
+| `actualValue`        | `actual_value`            | 实际值                                                 |
+| `sourceStatus`       | `status`                  | 来源状态                                               |
+| `sourceUpdateTime`   | `update_time`             | 来源记录更新时间                                       |
+| `baselineValue`      | —                         | 质量策划暂无底线值字段，同步时置空，可通过人工方式补充 |
 
 ### 3.7 默认结论规则
 
 未人工修改评估结论时，按来源状态推导默认评估结论并写入 `conclusion`：
 
 | 来源状态 `sourceStatus` | 默认评估结论 `conclusion` |
-| --- | --- |
-| 绿灯 | Go |
-| 黄灯 | Go With Risk |
-| 红灯 | Redirect |
-| 灰灯 / 空值 / 其他 | Reset |
+| ----------------------- | ------------------------- |
+| 绿灯                    | Go                        |
+| 黄灯                    | Go With Risk              |
+| 红灯                    | Redirect                  |
+| 灰灯 / 空值 / 其他      | Reset                     |
 
 ### 3.8 同步规则
 
@@ -114,27 +114,27 @@ POST /projects/quality-assessment/metrics/sync?reportId=QA20261121000003
 
 ### 4.1 分页查询
 
-| 项 | 内容 |
-| --- | --- |
+| 项       | 内容                                           |
+| -------- | ---------------------------------------------- |
 | 请求路径 | `/projects/quality-assessment/metrics/getPage` |
-| 请求方法 | `GET` |
+| 请求方法 | `GET`                                          |
 
 请求参数：
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| reportId | Query | string | 是 | 质量评估报告 ID |
-| page | Query | int | 否 | 页码，从 1 开始，默认 1 |
-| pageSize | Query | int | 否 | 每页条数，默认 20，最大 200 |
+| 参数     | 位置  | 类型   | 必填 | 说明                        |
+| -------- | ----- | ------ | ---- | --------------------------- |
+| reportId | Query | string | 是   | 质量评估报告 ID             |
+| page     | Query | int    | 否   | 页码，从 1 开始，默认 1     |
+| pageSize | Query | int    | 否   | 每页条数，默认 20，最大 200 |
 
 响应参数 `Result<PageResult<QaMetricResp>>`：
 
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| records | array | 当前页度量指标列表，按 id 倒序 |
-| total | int | 总记录数 |
-| page | int | 当前页码 |
-| pageSize | int | 每页条数 |
+| 字段     | 类型  | 说明                           |
+| -------- | ----- | ------------------------------ |
+| records  | array | 当前页度量指标列表，按 id 倒序 |
+| total    | int   | 总记录数                       |
+| page     | int   | 当前页码                       |
+| pageSize | int   | 每页条数                       |
 
 请求示例：
 
@@ -180,17 +180,17 @@ GET /projects/quality-assessment/metrics/getPage?reportId=QA20261121000003&page=
 
 ### 4.2 详情查询
 
-| 项 | 内容 |
-| --- | --- |
+| 项       | 内容                                          |
+| -------- | --------------------------------------------- |
 | 请求路径 | `/projects/quality-assessment/metrics/detail` |
-| 请求方法 | `GET` |
+| 请求方法 | `GET`                                         |
 
 请求参数：
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| reportId | Query | string | 是 | 质量评估报告 ID |
-| id | Query | long | 是 | 度量指标达成情况 ID |
+| 参数     | 位置  | 类型   | 必填 | 说明                |
+| -------- | ----- | ------ | ---- | ------------------- |
+| reportId | Query | string | 是   | 质量评估报告 ID     |
+| id       | Query | long   | 是   | 度量指标达成情况 ID |
 
 响应参数 `Result<QaMetricResp>`，字段与分页记录一致。
 
@@ -204,27 +204,27 @@ GET /projects/quality-assessment/metrics/detail?reportId=QA20261121000003&id=401
 
 ### 5.1 接口定义
 
-| 项 | 内容 |
-| --- | --- |
-| 请求路径 | `/projects/quality-assessment/metrics/update` |
-| 请求方法 | `POST` |
-| Content-Type | `application/json` |
+| 项           | 内容                                          |
+| ------------ | --------------------------------------------- |
+| 请求路径     | `/projects/quality-assessment/metrics/update` |
+| 请求方法     | `POST`                                        |
+| Content-Type | `application/json`                            |
 
 ### 5.2 请求参数
 
 Query：
 
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| reportId | string | 是 | 质量评估报告 ID |
-| id | long | 是 | 度量指标达成情况 ID |
+| 参数     | 类型   | 必填 | 说明                |
+| -------- | ------ | ---- | ------------------- |
+| reportId | string | 是   | 质量评估报告 ID     |
+| id       | long   | 是   | 度量指标达成情况 ID |
 
 Body：
 
-| 字段 | 类型 | 必填 | 校验 | 说明 |
-| --- | --- | --- | --- | --- |
-| conclusion | string | 否 | 只能是 `Redirect`、`Go With Risk`、`Go`、`Reset` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复默认结论 |
-| evaluationDescription | string | 否 | 长度 ≤ 65535 | 评价描述。不传表示不修改；传空字符串表示恢复默认（清空） |
+| 字段                  | 类型   | 必填 | 校验                                                        | 说明                                                     |
+| --------------------- | ------ | ---- | ----------------------------------------------------------- | -------------------------------------------------------- |
+| conclusion            | string | 否   | 只能是 `Redirect`、`Go With Risk`、`Go`、`Reset` 或空字符串 | 评估结论。不传表示不修改；传空字符串表示恢复默认结论     |
+| evaluationDescription | string | 否   | 长度 ≤ 65535                                                | 评价描述。不传表示不修改；传空字符串表示恢复默认（清空） |
 
 > `conclusion` 与 `evaluationDescription` 不能同时不传，否则返回 400。
 
@@ -265,30 +265,30 @@ Content-Type: application/json
 
 ### 5.6 修改规则
 
-| 场景 | 处理 |
-| --- | --- |
-| 传 conclusion | 更新 conclusion，`conclusion_modify_flag = 1` |
-| conclusion 传空字符串 | 按来源状态重新推导默认结论写入 `conclusion`，`conclusion_modify_flag = 0` |
-| 传 evaluationDescription | 更新 evaluation_description，`description_modify_flag = 1` |
-| evaluationDescription 传空字符串 | `evaluation_description = null`，`description_modify_flag = 0` |
-| 两个字段都不传 | 返回 400，不做任何修改 |
+| 场景                             | 处理                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------- |
+| 传 conclusion                    | 更新 conclusion，`conclusion_modify_flag = 1`                             |
+| conclusion 传空字符串            | 按来源状态重新推导默认结论写入 `conclusion`，`conclusion_modify_flag = 0` |
+| 传 evaluationDescription         | 更新 evaluation_description，`description_modify_flag = 1`                |
+| evaluationDescription 传空字符串 | `evaluation_description = null`，`description_modify_flag = 0`            |
+| 两个字段都不传                   | 返回 400，不做任何修改                                                    |
 
 修改完成后会按固定评估项编码 `metric_target_achieved_status` 刷新「度量指标达成情况」评估项灯色，并写入人工修改日志到 `qa_metric_log`（`operation_type = UPDATE`，包含修改前后完整数据）。同步操作不写该表，只写 `qa_sync_log`。
 
 ### 5.7 恢复默认点灯
 
-| 项 | 内容 |
-| --- | --- |
-| 请求路径 | `/projects/quality-assessment/metrics/reset-conclusion` |
-| 请求方法 | `POST` |
+| 项           | 内容                                                         |
+| ------------ | ------------------------------------------------------------ |
+| 请求路径     | `/projects/quality-assessment/metrics/reset-conclusion`      |
+| 请求方法     | `POST`                                                       |
 | Content-Type | `application/x-www-form-urlencoded`（参数在 Query 或表单中） |
 
 请求参数：
 
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| reportId | Query | string | 是 | 质量评估报告 ID |
-| id | Query | long | 是 | 要恢复默认点灯的度量指标记录 ID，必须为正整数 |
+| 参数     | 位置  | 类型   | 必填 | 说明                                          |
+| -------- | ----- | ------ | ---- | --------------------------------------------- |
+| reportId | Query | string | 是   | 质量评估报告 ID                               |
+| id       | Query | long   | 是   | 要恢复默认点灯的度量指标记录 ID，必须为正整数 |
 
 响应参数：统一响应结构 `Result<Integer>`，`data` 为本次恢复的记录数（指定记录不存在或未被人工修改时为 0，恢复成功为 1）。
 
@@ -298,39 +298,39 @@ POST /projects/quality-assessment/metrics/reset-conclusion?reportId=QA2026112100
 
 处理规则：
 
-| 场景 | 处理 |
-| --- | --- |
-| 指定 `id` 记录存在且 `conclusion_modify_flag = 1` | 按来源灯色 `sourceStatus` 重新推导自动结论写回 `conclusion`，并把 `conclusion_modify_flag` 置 0 |
-| 指定 `id` 记录不存在或 `conclusion_modify_flag = 0` | 不做处理，返回 0 |
-| 其他记录 | 不处理，仅恢复 `reportId + id` 定位的单条记录 |
-| 评价描述 | 不修改 `evaluation_description` 与 `description_modify_flag` |
+| 场景                                                | 处理                                                                                            |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 指定 `id` 记录存在且 `conclusion_modify_flag = 1`   | 按来源灯色 `sourceStatus` 重新推导自动结论写回 `conclusion`，并把 `conclusion_modify_flag` 置 0 |
+| 指定 `id` 记录不存在或 `conclusion_modify_flag = 0` | 不做处理，返回 0                                                                                |
+| 其他记录                                            | 不处理，仅恢复 `reportId + id` 定位的单条记录                                                   |
+| 评价描述                                            | 不修改 `evaluation_description` 与 `description_modify_flag`                                    |
 
 恢复完成后会按固定评估项编码 `metric_target_achieved_status` 重新刷新评估项灯色，并为该条被恢复的记录写入 `qa_metric_log`（`operation_type = UPDATE`，包含修改前后完整数据）。
 
 ## 6. 字段说明
 
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| id | long | 度量指标达成情况 ID |
-| reportId | string | 质量评估报告 ID |
-| sourceId | long | 质量策划来源记录 ID |
-| metricName | string | 度量指标 |
-| targetValue | string | 目标值 |
-| baselineValue | string | 底线值 |
-| actualValue | string | 实际值 |
-| sourceStatus | string | 来源状态：绿灯/黄灯/红灯/灰灯 |
-| conclusion | string | 有效评估结论：人工修改过取人工值，否则为按来源状态推导的默认值 |
-| conclusionModifyFlag | int | 评估结论是否人工修改：0 否，1 是 |
-| evaluationDescription | string | 评价描述 |
-| descriptionModifyFlag | int | 评价描述是否人工修改：0 否，1 是 |
-| sourceUpdateTime | string | 来源记录更新时间 |
-| syncTime | string | 最近一次同步时间 |
-| createBy / createTime | string | 创建人 / 创建时间 |
-| updateBy / updateTime | string | 最后修改人 / 最后修改时间 |
+| 字段                  | 类型   | 说明                                                           |
+| --------------------- | ------ | -------------------------------------------------------------- |
+| id                    | long   | 度量指标达成情况 ID                                            |
+| reportId              | string | 质量评估报告 ID                                                |
+| sourceId              | long   | 质量策划来源记录 ID                                            |
+| metricName            | string | 度量指标                                                       |
+| targetValue           | string | 目标值                                                         |
+| baselineValue         | string | 底线值                                                         |
+| actualValue           | string | 实际值                                                         |
+| sourceStatus          | string | 来源状态：绿灯/黄灯/红灯/灰灯                                  |
+| conclusion            | string | 有效评估结论：人工修改过取人工值，否则为按来源状态推导的默认值 |
+| conclusionModifyFlag  | int    | 评估结论是否人工修改：0 否，1 是                               |
+| evaluationDescription | string | 评价描述                                                       |
+| descriptionModifyFlag | int    | 评价描述是否人工修改：0 否，1 是                               |
+| sourceUpdateTime      | string | 来源记录更新时间                                               |
+| syncTime              | string | 最近一次同步时间                                               |
+| createBy / createTime | string | 创建人 / 创建时间                                              |
+| updateBy / updateTime | string | 最后修改人 / 最后修改时间                                      |
 
 ## 7. 错误码
 
-| code | 场景 |
-| --- | --- |
-| 400 | `reportId` 为空；`id` 非法；同步时质量评估报告不存在或已被删除；度量指标达成情况不存在或已被删除；结论取值非法；结论与描述均未传 |
-| 403 | 用户身份无效，无访问/维护度量指标达成情况的权限 |
+| code | 场景                                                                                                                             |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 400  | `reportId` 为空；`id` 非法；同步时质量评估报告不存在或已被删除；度量指标达成情况不存在或已被删除；结论取值非法；结论与描述均未传 |
+| 403  | 用户身份无效，无访问/维护度量指标达成情况的权限                                                                                  |

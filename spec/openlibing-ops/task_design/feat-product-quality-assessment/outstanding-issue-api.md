@@ -8,18 +8,18 @@
 
 遗留ISSUE问题接口基础路径：`/projects/quality-assessment/outstanding-issues`
 
-| 功能                 | 请求方式 | 相对路径            | 成功时 `data` 类型                        |
-| -------------------- | -------- | ------------------- | ----------------------------------------- |
-| 新增指标             | POST     | `/metrics/add`      | `QaOutstandingIssueMetricResp`            |
-| 分页查询指标         | GET      | `/metrics/getPage`  | `PageResult<QaOutstandingIssueMetricResp>` |
-| 查询指标详情         | GET      | `/metrics/detail`   | `QaOutstandingIssueMetricResp`            |
-| 修改指标             | POST     | `/metrics/update`   | `QaOutstandingIssueMetricResp`            |
-| 批量删除指标         | POST     | `/metrics/delete`   | `null`                                    |
-| 新增影响评估         | POST     | `/impacts/add`      | `QaOutstandingIssueImpactResp`            |
-| 分页查询影响评估     | GET      | `/impacts/getPage`  | `PageResult<QaOutstandingIssueImpactResp>` |
-| 查询影响评估详情     | GET      | `/impacts/detail`   | `QaOutstandingIssueImpactResp`            |
-| 修改影响评估         | POST     | `/impacts/update`   | `QaOutstandingIssueImpactResp`            |
-| 批量删除影响评估     | POST     | `/impacts/delete`   | `null`                                    |
+| 功能             | 请求方式 | 相对路径           | 成功时 `data` 类型                         |
+| ---------------- | -------- | ------------------ | ------------------------------------------ |
+| 新增指标         | POST     | `/metrics/add`     | `QaOutstandingIssueMetricResp`             |
+| 分页查询指标     | GET      | `/metrics/getPage` | `PageResult<QaOutstandingIssueMetricResp>` |
+| 查询指标详情     | GET      | `/metrics/detail`  | `QaOutstandingIssueMetricResp`             |
+| 修改指标         | POST     | `/metrics/update`  | `QaOutstandingIssueMetricResp`             |
+| 批量删除指标     | POST     | `/metrics/delete`  | `null`                                     |
+| 新增影响评估     | POST     | `/impacts/add`     | `QaOutstandingIssueImpactResp`             |
+| 分页查询影响评估 | GET      | `/impacts/getPage` | `PageResult<QaOutstandingIssueImpactResp>` |
+| 查询影响评估详情 | GET      | `/impacts/detail`  | `QaOutstandingIssueImpactResp`             |
+| 修改影响评估     | POST     | `/impacts/update`  | `QaOutstandingIssueImpactResp`             |
+| 批量删除影响评估 | POST     | `/impacts/delete`  | `null`                                     |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -53,29 +53,29 @@
 
 ### 2.3 分页结构 `PageResult<T>`
 
-| 字段       | 类型    | 说明                 |
-| ---------- | ------- | -------------------- |
-| `records`  | Array   | 当前页数据           |
-| `total`    | Integer | 满足条件的记录总数   |
+| 字段       | 类型    | 说明                  |
+| ---------- | ------- | --------------------- |
+| `records`  | Array   | 当前页数据            |
+| `total`    | Integer | 满足条件的记录总数    |
 | `page`     | Integer | 当前页码，从 `1` 开始 |
-| `pageSize` | Integer | 每页条数             |
+| `pageSize` | Integer | 每页条数              |
 
 ### 2.4 指标对象 `QaOutstandingIssueMetricResp`
 
-| 字段                   | 类型    | 是否可能为 null | 说明                                              |
-| ---------------------- | ------- | --------------- | ------------------------------------------------- |
-| `id`                   | Long    | 否              | 指标 ID                                           |
-| `reportId`             | String  | 否              | 质量评估报告编号                                  |
-| `metricName`           | String  | 否              | 指标/数据名称                                     |
-| `targetValue`          | String  | 是              | 目标值                                            |
-| `actualValue`          | String  | 是              | 实际值                                            |
+| 字段                   | 类型    | 是否可能为 null | 说明                                                                 |
+| ---------------------- | ------- | --------------- | -------------------------------------------------------------------- |
+| `id`                   | Long    | 否              | 指标 ID                                                              |
+| `reportId`             | String  | 否              | 质量评估报告编号                                                     |
+| `metricName`           | String  | 否              | 指标/数据名称                                                        |
+| `targetValue`          | String  | 是              | 目标值                                                               |
+| `actualValue`          | String  | 是              | 实际值                                                               |
 | `conclusion`           | String  | 是              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
-| `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
-| `reasonRecord`         | String  | 是              | 原因说明及备案信息                                |
-| `createBy`             | String  | 否              | 创建人（操作人中文名称）                                     |
-| `createTime`           | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`              |
-| `updateBy`             | String  | 是              | 最后修改人（操作人中文名称）                                 |
-| `updateTime`           | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`          |
+| `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是                                 |
+| `reasonRecord`         | String  | 是              | 原因说明及备案信息                                                   |
+| `createBy`             | String  | 否              | 创建人（操作人中文名称）                                             |
+| `createTime`           | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                                 |
+| `updateBy`             | String  | 是              | 最后修改人（操作人中文名称）                                         |
+| `updateTime`           | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                             |
 
 ### 2.5 影响评估对象 `QaOutstandingIssueImpactResp`
 
@@ -86,26 +86,26 @@
 | `issueNo`          | String  | 否              | ISSUE 编号                               |
 | `issueDescription` | String  | 是              | 问题描述                                 |
 | `priority`         | String  | 是              | 优先级                                   |
-| `status`           | String  | 是              | 状态：`OPEN` / `CLOSE`      |
+| `status`           | String  | 是              | 状态：`OPEN` / `CLOSE`                   |
 | `residualFlag`     | Integer | 是              | 是否遗留：`0` 否，`1` 是                 |
 | `ccbReviewOpinion` | String  | 是              | CCB 评审意见                             |
 | `impactAssessment` | String  | 是              | 影响评估                                 |
 | `actionPlan`       | String  | 是              | 措施及计划                               |
-| `createBy`         | String  | 否              | 创建人（操作人中文名称）                            |
+| `createBy`         | String  | 否              | 创建人（操作人中文名称）                 |
 | `createTime`       | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
-| `updateBy`         | String  | 是              | 最后修改人（操作人中文名称）                        |
+| `updateBy`         | String  | 是              | 最后修改人（操作人中文名称）             |
 | `updateTime`       | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss` |
 
 ### 2.6 点灯卷积规则
 
 每次指标新增、修改、删除后，服务端按固定评估项编码 `outstanding_issue_problem` 自动执行一次公共点灯卷积：
 
-| 条件                                     | 整体结论 |
-| ---------------------------------------- | -------- |
-| 指标列表为空，或所有指标均未评估         | `Reset`      |
-| 存在 `Redirect`（红灯）                  | `Redirect`   |
+| 条件                                     | 整体结论       |
+| ---------------------------------------- | -------------- |
+| 指标列表为空，或所有指标均未评估         | `Reset`        |
+| 存在 `Redirect`（红灯）                  | `Redirect`     |
 | 无 Redirect，存在 `Go With Risk`（黄灯） | `Go With Risk` |
-| 只有 `Go`（绿灯）                        | `Go`         |
+| 只有 `Go`（绿灯）                        | `Go`           |
 
 - 卷积结果写入 `qa_assessment_summary`，记录不存在时自动插入。
 - 若整体结论已被人工修改（`conclusionModifyFlag=1`），卷积不再覆盖，保持人工结果。
@@ -114,22 +114,22 @@
 
 ### 2.7 通用错误响应
 
-| `code`  | `messageCn`                                    | 触发场景                                 |
-| ------- | ---------------------------------------------- | ---------------------------------------- |
-| `40001` | `质量评估报告不存在或已被删除`                 | `reportId` 对应报告不存在                 |
-| `40001` | `遗留ISSUE问题指标不存在或已被删除`            | 指标详情/修改/删除时记录不存在            |
-| `40001` | `新增遗留ISSUE问题指标失败`                    | 写入指标失败                             |
-| `40001` | `修改遗留ISSUE问题指标失败，记录不存在或已被删除` | 修改时记录已被其他请求删除            |
-| `40001` | `删除遗留ISSUE问题指标失败，记录不存在或已被删除` | 删除时记录已被其他请求删除            |
-| `40001` | `遗留ISSUE问题影响评估不存在或已被删除`        | 影响评估详情/修改/删除时记录不存在        |
-| `40001` | `新增遗留ISSUE问题影响评估失败`                | 写入影响评估失败                         |
-| `40001` | `修改遗留ISSUE问题影响评估失败，记录不存在或已被删除` | 修改影响评估时记录已被其他请求删除 |
-| `40001` | `删除遗留ISSUE问题影响评估失败，记录不存在或已被删除` | 删除影响评估时记录已被其他请求删除 |
-| `40001` | `记录遗留ISSUE问题操作日志失败`                | 修改/删除时写操作日志失败，事务整体回滚  |
-| `40001` | 具体校验提示                                   | 请求参数未通过校验                       |
-| `403`   | `用户身份无效，无权限访问遗留ISSUE问题`        | 查询接口 token 缺失或无效                |
-| `403`   | `用户身份无效，无权限维护遗留ISSUE问题`        | 新增/修改/删除接口 token 缺失或无效      |
-| `500`   | `系统异常`                                     | 未被其他处理器捕获的系统异常             |
+| `code`  | `messageCn`                                           | 触发场景                                |
+| ------- | ----------------------------------------------------- | --------------------------------------- |
+| `40001` | `质量评估报告不存在或已被删除`                        | `reportId` 对应报告不存在               |
+| `40001` | `遗留ISSUE问题指标不存在或已被删除`                   | 指标详情/修改/删除时记录不存在          |
+| `40001` | `新增遗留ISSUE问题指标失败`                           | 写入指标失败                            |
+| `40001` | `修改遗留ISSUE问题指标失败，记录不存在或已被删除`     | 修改时记录已被其他请求删除              |
+| `40001` | `删除遗留ISSUE问题指标失败，记录不存在或已被删除`     | 删除时记录已被其他请求删除              |
+| `40001` | `遗留ISSUE问题影响评估不存在或已被删除`               | 影响评估详情/修改/删除时记录不存在      |
+| `40001` | `新增遗留ISSUE问题影响评估失败`                       | 写入影响评估失败                        |
+| `40001` | `修改遗留ISSUE问题影响评估失败，记录不存在或已被删除` | 修改影响评估时记录已被其他请求删除      |
+| `40001` | `删除遗留ISSUE问题影响评估失败，记录不存在或已被删除` | 删除影响评估时记录已被其他请求删除      |
+| `40001` | `记录遗留ISSUE问题操作日志失败`                       | 修改/删除时写操作日志失败，事务整体回滚 |
+| `40001` | 具体校验提示                                          | 请求参数未通过校验                      |
+| `403`   | `用户身份无效，无权限访问遗留ISSUE问题`               | 查询接口 token 缺失或无效               |
+| `403`   | `用户身份无效，无权限维护遗留ISSUE问题`               | 新增/修改/删除接口 token 缺失或无效     |
+| `500`   | `系统异常`                                            | 未被其他处理器捕获的系统异常            |
 
 错误响应示例：
 
@@ -167,13 +167,13 @@ Query 参数：
 
 请求体：
 
-| 字段           | 类型   | 必填 | 说明                                                          |
-| -------------- | ------ | ---- | ------------------------------------------------------------- |
-| `metricName`   | String | 是   | 指标/数据名称，最大 255 字符                                  |
-| `targetValue`  | String | 否   | 目标值，最大 255 字符                                         |
-| `actualValue`  | String | 否   | 实际值，最大 255 字符                                         |
-| `conclusion`   | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；空表示未评估     |
-| `reasonRecord` | String | 否   | 原因说明及备案信息，最大 65535 字符                           |
+| 字段           | 类型   | 必填 | 说明                                                       |
+| -------------- | ------ | ---- | ---------------------------------------------------------- |
+| `metricName`   | String | 是   | 指标/数据名称，最大 255 字符                               |
+| `targetValue`  | String | 否   | 目标值，最大 255 字符                                      |
+| `actualValue`  | String | 否   | 实际值，最大 255 字符                                      |
+| `conclusion`   | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；空表示未评估 |
+| `reasonRecord` | String | 否   | 原因说明及备案信息，最大 65535 字符                        |
 
 服务端处理规则：
 
@@ -211,10 +211,10 @@ Query 参数：
 GET /projects/quality-assessment/outstanding-issues/metrics/getPage?reportId=QA20261119000001&page=1&pageSize=20
 ```
 
-| 参数       | 位置  | 类型    | 必填 | 说明                               |
-| ---------- | ----- | ------- | ---- | ---------------------------------- |
-| `reportId` | Query | String  | 是   | 质量评估报告编号                   |
-| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数         |
+| 参数       | 位置  | 类型    | 必填 | 说明                                |
+| ---------- | ----- | ------- | ---- | ----------------------------------- |
+| `reportId` | Query | String  | 是   | 质量评估报告编号                    |
+| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数          |
 | `pageSize` | Query | Integer | 否   | 每页条数，默认 `20`，范围 `1`–`200` |
 
 列表按 `id` 倒序返回，仅返回未删除数据。
@@ -225,10 +225,10 @@ GET /projects/quality-assessment/outstanding-issues/metrics/getPage?reportId=QA2
 GET /projects/quality-assessment/outstanding-issues/metrics/detail?reportId=QA20261119000001&id=301
 ```
 
-| 参数       | 位置  | 类型   | 必填 | 说明                  |
-| ---------- | ----- | ------ | ---- | --------------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号      |
-| `id`       | Query | Long   | 是   | 指标 ID，须为正整数   |
+| 参数       | 位置  | 类型   | 必填 | 说明                |
+| ---------- | ----- | ------ | ---- | ------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号    |
+| `id`       | Query | Long   | 是   | 指标 ID，须为正整数 |
 
 ### 3.4 修改指标
 
@@ -245,9 +245,9 @@ Content-Type: application/json
 }
 ```
 
-| 参数       | 位置  | 类型   | 必填 | 说明             |
-| ---------- | ----- | ------ | ---- | ---------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号 |
+| 参数       | 位置  | 类型   | 必填 | 说明                |
+| ---------- | ----- | ------ | ---- | ------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号    |
 | `id`       | Query | Long   | 是   | 指标 ID，须为正整数 |
 
 请求体字段同“新增指标”，为全量覆盖。修改会记录 `qa_outstanding_issue_log`（`resourceType=METRIC`、`operationType=UPDATE`，包含修改前/后完整快照），并重新卷积。
@@ -261,10 +261,10 @@ Content-Type: application/json
 [301, 302]
 ```
 
-| 参数       | 位置  | 类型       | 必填 | 说明                                    |
-| ---------- | ----- | ---------- | ---- | --------------------------------------- |
-| `reportId` | Query | String     | 是   | 质量评估报告编号                        |
-| `ids`      | Body  | List<Long> | 是   | 指标 ID 数组；不能为空，元素须为正整数  |
+| 参数       | 位置  | 类型       | 必填 | 说明                                   |
+| ---------- | ----- | ---------- | ---- | -------------------------------------- |
+| `reportId` | Query | String     | 是   | 质量评估报告编号                       |
+| `ids`      | Body  | List<Long> | 是   | 指标 ID 数组；不能为空，元素须为正整数 |
 
 对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条指标不存在、删除或日志写入失败，整批回滚。删除会为每条指标记录 `qa_outstanding_issue_log`（`resourceType=METRIC`、`operationType=DELETE`，包含删除前完整快照），整批删除完成后按固定编码 `outstanding_issue_problem` 重新卷积一次。
 
@@ -298,16 +298,16 @@ Query 参数：
 
 请求体：
 
-| 字段               | 类型    | 必填 | 说明                                       |
-| ------------------ | ------- | ---- | ------------------------------------------ |
-| `issueNo`          | String  | 是   | ISSUE 编号，最大 128 字符                  |
-| `issueDescription` | String  | 否   | 问题描述，最大 65535 字符                  |
-| `priority`         | String  | 否   | 优先级，最大 32 字符                       |
+| 字段               | 类型    | 必填 | 说明                           |
+| ------------------ | ------- | ---- | ------------------------------ |
+| `issueNo`          | String  | 是   | ISSUE 编号，最大 128 字符      |
+| `issueDescription` | String  | 否   | 问题描述，最大 65535 字符      |
+| `priority`         | String  | 否   | 优先级，最大 32 字符           |
 | `status`           | String  | 否   | `OPEN` / `CLOSE`；空表示未填写 |
-| `residualFlag`     | Integer | 否   | 是否遗留：`0` 否，`1` 是                   |
-| `ccbReviewOpinion` | String  | 否   | CCB 评审意见，最大 65535 字符              |
-| `impactAssessment` | String  | 否   | 影响评估，最大 65535 字符                  |
-| `actionPlan`       | String  | 否   | 措施及计划，最大 65535 字符                |
+| `residualFlag`     | Integer | 否   | 是否遗留：`0` 否，`1` 是       |
+| `ccbReviewOpinion` | String  | 否   | CCB 评审意见，最大 65535 字符  |
+| `impactAssessment` | String  | 否   | 影响评估，最大 65535 字符      |
+| `actionPlan`       | String  | 否   | 措施及计划，最大 65535 字符    |
 
 服务端处理规则：
 
@@ -347,10 +347,10 @@ Query 参数：
 GET /projects/quality-assessment/outstanding-issues/impacts/getPage?reportId=QA20261119000001&page=1&pageSize=20
 ```
 
-| 参数       | 位置  | 类型    | 必填 | 说明                               |
-| ---------- | ----- | ------- | ---- | ---------------------------------- |
-| `reportId` | Query | String  | 是   | 质量评估报告编号                   |
-| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数         |
+| 参数       | 位置  | 类型    | 必填 | 说明                                |
+| ---------- | ----- | ------- | ---- | ----------------------------------- |
+| `reportId` | Query | String  | 是   | 质量评估报告编号                    |
+| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数          |
 | `pageSize` | Query | Integer | 否   | 每页条数，默认 `20`，范围 `1`–`200` |
 
 列表按 `id` 倒序返回，仅返回未删除数据。
@@ -361,10 +361,10 @@ GET /projects/quality-assessment/outstanding-issues/impacts/getPage?reportId=QA2
 GET /projects/quality-assessment/outstanding-issues/impacts/detail?reportId=QA20261119000001&id=401
 ```
 
-| 参数       | 位置  | 类型   | 必填 | 说明                        |
-| ---------- | ----- | ------ | ---- | --------------------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号            |
-| `id`       | Query | Long   | 是   | 影响评估 ID，须为正整数     |
+| 参数       | 位置  | 类型   | 必填 | 说明                    |
+| ---------- | ----- | ------ | ---- | ----------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号        |
+| `id`       | Query | Long   | 是   | 影响评估 ID，须为正整数 |
 
 ### 4.4 修改影响评估
 
@@ -400,9 +400,9 @@ Content-Type: application/json
 [401, 402]
 ```
 
-| 参数       | 位置  | 类型       | 必填 | 说明                                      |
-| ---------- | ----- | ---------- | ---- | ----------------------------------------- |
-| `reportId` | Query | String     | 是   | 质量评估报告编号                          |
+| 参数       | 位置  | 类型       | 必填 | 说明                                       |
+| ---------- | ----- | ---------- | ---- | ------------------------------------------ |
+| `reportId` | Query | String     | 是   | 质量评估报告编号                           |
 | `ids`      | Body  | List<Long> | 是   | 影响评估 ID 数组；不能为空，元素须为正整数 |
 
 对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条不存在、删除或日志写入失败，整批回滚。删除会为每条记录 `qa_outstanding_issue_log`（`resourceType=IMPACT`、`operationType=DELETE`，包含删除前完整快照），不触发点灯卷积。
@@ -431,16 +431,16 @@ Form 参数：
 
 Excel 模板列（第 1 行为表头，列名与顺序必须与模板一致）：
 
-| 列名         | 必填 | 对应字段           | 长度上限 | 取值说明                          |
-| ------------ | ---- | ------------------ | -------- | -------------------------------------------- |
-| ISSUE        | 是   | `issueNo`          | 128      | ISSUE 编号                                   |
-| 问题描述     | 否   | `issueDescription` | 65535    |                                              |
-| 优先级       | 否   | `priority`         | 32       | P0、P1、P2、P3                               |
-| 状态         | 否   | `status`           | 32       | OPEN、CLOSE；`Open` → `OPEN`，`Close` → `CLOSE`，不区分大小写，其他值导入失败 |
-| 是否遗留     | 否   | `residualFlag`     | -        | 是、否；`是` → `1`，`否` → `0`，其他值导入失败 |
-| CCB评审意见  | 否   | `ccbReviewOpinion` | 65535    |                                              |
-| 影响评估     | 否   | `impactAssessment` | 65535    |                                              |
-| 措施及计划   | 否   | `actionPlan`       | 65535    |                                              |
+| 列名        | 必填 | 对应字段           | 长度上限 | 取值说明                                                                      |
+| ----------- | ---- | ------------------ | -------- | ----------------------------------------------------------------------------- |
+| ISSUE       | 是   | `issueNo`          | 128      | ISSUE 编号                                                                    |
+| 问题描述    | 否   | `issueDescription` | 65535    |                                                                               |
+| 优先级      | 否   | `priority`         | 32       | P0、P1、P2、P3                                                                |
+| 状态        | 否   | `status`           | 32       | OPEN、CLOSE；`Open` → `OPEN`，`Close` → `CLOSE`，不区分大小写，其他值导入失败 |
+| 是否遗留    | 否   | `residualFlag`     | -        | 是、否；`是` → `1`，`否` → `0`，其他值导入失败                                |
+| CCB评审意见 | 否   | `ccbReviewOpinion` | 65535    |                                                                               |
+| 影响评估    | 否   | `impactAssessment` | 65535    |                                                                               |
+| 措施及计划  | 否   | `actionPlan`       | 65535    |                                                                               |
 
 服务端处理规则：
 
@@ -486,7 +486,7 @@ Query 参数：
 
 ## 5. 操作日志说明
 
-| 日志表                     | 记录范围                                                     |
-| -------------------------- | ------------------------------------------------------------ |
+| 日志表                     | 记录范围                                                                                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `qa_outstanding_issue_log` | 指标与影响评估的修改、删除操作：指标 `resourceType=METRIC`，影响评估 `resourceType=IMPACT`；保存修改前完整快照与修改后快照（删除时 `newData` 为空） |
-| `qa_operation_log`         | 本模块自动卷积 `qa_assessment_summary` 时的整体结论操作，`resource_type` 与 `item_code` 使用固定编码 `outstanding_issue_problem` |
+| `qa_operation_log`         | 本模块自动卷积 `qa_assessment_summary` 时的整体结论操作，`resource_type` 与 `item_code` 使用固定编码 `outstanding_issue_problem`                    |

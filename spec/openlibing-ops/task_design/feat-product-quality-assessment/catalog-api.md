@@ -54,22 +54,22 @@ GET /projects/quality-assessment/catalogs/tree?milestoneId=7
 
 ### 2.4 目录对象 `QaCatalogResp`
 
-| 字段            | 类型              | 是否可能为 null | 说明                                                               |
-| --------------- | ----------------- | --------------- | ------------------------------------------------------------------ |
-| `id`            | Long              | 否              | 报告目录记录主键，对应 `qa_report_catalog.id`                 |
-| `milestoneId`   | Long              | 否              | 当前节点所属里程碑 ID                                              |
-| `catalogId`     | Long              | 否              | 目录 ID；初始化时复制自基础目录 `qa_basic_catalog.id`              |
-| `parentId`      | Long/null         | 是              | 父目录 ID，指向父节点的 `catalogId`，不是父节点的记录主键 `id`     |
-| `catalogEnName` | String            | 否              | 目录英文名称                                                       |
-| `catalogCnName` | String            | 否              | 目录中文名称                                                       |
-| `catalogLevel`  | Integer           | 否              | 目录层级，最大三级：`0`、`1`、`2`，整棵树均为左侧目录             |
-| `sortNo`        | Integer           | 否              | 同级排序号，由基础目录复制                                         |
-| `optionalFlag`  | Integer           | 否              | 是否可选目录：`0` 否，`1` 是                                       |
-| `createBy`      | String            | 是              | 创建人（操作人中文名称）                                                      |
-| `createTime`    | String            | 是              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                              |
-| `updateBy`      | String            | 是              | 最后修改人（操作人中文名称）                                                  |
-| `updateTime`    | String            | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                          |
-| `children`      | `QaCatalogResp[]` | 否              | 子目录数组；无子目录时为 `[]`，不会返回 `null`                     |
+| 字段            | 类型              | 是否可能为 null | 说明                                                           |
+| --------------- | ----------------- | --------------- | -------------------------------------------------------------- |
+| `id`            | Long              | 否              | 报告目录记录主键，对应 `qa_report_catalog.id`                  |
+| `milestoneId`   | Long              | 否              | 当前节点所属里程碑 ID                                          |
+| `catalogId`     | Long              | 否              | 目录 ID；初始化时复制自基础目录 `qa_basic_catalog.id`          |
+| `parentId`      | Long/null         | 是              | 父目录 ID，指向父节点的 `catalogId`，不是父节点的记录主键 `id` |
+| `catalogEnName` | String            | 否              | 目录英文名称                                                   |
+| `catalogCnName` | String            | 否              | 目录中文名称                                                   |
+| `catalogLevel`  | Integer           | 否              | 目录层级，最大三级：`0`、`1`、`2`，整棵树均为左侧目录          |
+| `sortNo`        | Integer           | 否              | 同级排序号，由基础目录复制                                     |
+| `optionalFlag`  | Integer           | 否              | 是否可选目录：`0` 否，`1` 是                                   |
+| `createBy`      | String            | 是              | 创建人（操作人中文名称）                                       |
+| `createTime`    | String            | 是              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                           |
+| `updateBy`      | String            | 是              | 最后修改人（操作人中文名称）                                   |
+| `updateTime`    | String            | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                       |
+| `children`      | `QaCatalogResp[]` | 否              | 子目录数组；无子目录时为 `[]`，不会返回 `null`                 |
 
 前端组树或处理节点关系时，应使用 `catalogId` 与 `parentId`，不要使用 `id` 与 `parentId` 配对。
 
@@ -79,13 +79,13 @@ GET /projects/quality-assessment/catalogs/tree?milestoneId=7
 
 业务失败统一返回 `40001`（参数异常）或 `403`（身份无效），`messageCn` 为具体场景提示，前端可直接展示 `messageCn`：
 
-| `code`  | `messageCn`                              | 触发场景                                         |
-| ------- | ---------------------------------------- | ------------------------------------------------ |
-| `40001` | `里程碑不存在或已被删除，无法初始化目录` | 初始化目录时里程碑不存在                         |
+| `code`  | `messageCn`                              | 触发场景                                           |
+| ------- | ---------------------------------------- | -------------------------------------------------- |
+| `40001` | `里程碑不存在或已被删除，无法初始化目录` | 初始化目录时里程碑不存在                           |
 | `40001` | 具体校验提示                             | 请求参数未通过校验，`messageCn` 与 `data` 均为原因 |
-| `403`   | `用户身份无效，无权限访问质量评估目录`   | 查询目录树时 token 缺失、无效                    |
-| `403`   | `用户身份无效，无权限维护质量评估目录`   | 初始化目录时 token 缺失、无效                    |
-| `500`   | `系统异常`                               | 未被其他处理器捕获的系统异常                     |
+| `403`   | `用户身份无效，无权限访问质量评估目录`   | 查询目录树时 token 缺失、无效                      |
+| `403`   | `用户身份无效，无权限维护质量评估目录`   | 初始化目录时 token 缺失、无效                      |
+| `500`   | `系统异常`                               | 未被其他处理器捕获的系统异常                       |
 
 错误响应示例：
 

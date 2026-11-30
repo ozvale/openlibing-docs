@@ -38,53 +38,53 @@
 
 报告创建时初始化 16 条 `qa_assessment_summary`（15 个原子评估项 + 评估全景自身），结论统一为 `Reset`，已存在的评估项不重复写入。`item_code` 取自 `qa_report_catalog.catalog_en_name`；汇总表冗余保存 `item_name`（固定评估项名称）、所属大类 `category_code`/`category_name` 和排序号 `sort_no`，供“评估结论和描述汇总表-质量评估全景”直接按大类展示，不再重复保存层级。`sort_no` 由 `QaItemCodeConstants.getSortNo()` 在写入汇总时落库，查询统一按 `report_id + sort_no + id` 升序，保证同一报告内评估项展示顺序稳定。大类与评估项对应关系由 `QaItemCodeConstants` 维护：测试执行完成、遗留ISSUE问题归属关键质量目标；关键需求评估、DFX-可靠性/性能/网络安全/兼容性、资料归属产品包结果质量；版本ISSUE分析归属关键过程控制；质量目标达成情况、质量要求通过情况、交付件完成情况、度量指标达成情况、措施闭环情况归属策划任务闭环；周边评估意见归属周边评估意见。各业务模块读写汇总时统一引用 `QaItemCodeConstants` 枚举项，不从请求参数获取。
 
-| sort_no | item_code | 大类 | 评估项 |
-| --- | --- | --- | --- |
-| 0 | assessment_panorama_item | 评估全景 | 评估全景（不纳入固定排序） |
-| 1 | test_execution_completed | 关键质量目标 | 测试执行完成 |
-| 2 | outstanding_issue_problem | 关键质量目标 | 遗留ISSUE问题 |
-| 3 | key_req_assessment | 产品包结果质量 | 关键需求评估 |
-| 4 | dfx_reliability | 产品包结果质量 | DFX-可靠性 |
-| 5 | dfx_performance | 产品包结果质量 | DFX-性能 |
-| 6 | dfx_network_security | 产品包结果质量 | DFX-网络安全 |
-| 7 | dfx_compatibility | 产品包结果质量 | DFX-兼容性 |
-| 8 | material | 产品包结果质量 | 资料 |
-| 9 | version_issue_analysis | 关键过程控制 | 版本ISSUE分析 |
-| 10 | quality_target_achieved_status | 策划任务闭环 | 质量目标达成情况 |
-| 11 | quality_req_pass_status | 策划任务闭环 | 质量要求通过情况 |
-| 12 | deliverable_completed_status | 策划任务闭环 | 交付件完成情况 |
-| 13 | metric_target_achieved_status | 策划任务闭环 | 度量指标达成情况 |
-| 14 | measure_close_status | 策划任务闭环 | 措施闭环情况 |
-| 15 | surrounding_assessment_opinion_item | 周边评估意见 | 周边评估意见 |
+| sort_no | item_code                           | 大类           | 评估项                     |
+| ------- | ----------------------------------- | -------------- | -------------------------- |
+| 0       | assessment_panorama_item            | 评估全景       | 评估全景（不纳入固定排序） |
+| 1       | test_execution_completed            | 关键质量目标   | 测试执行完成               |
+| 2       | outstanding_issue_problem           | 关键质量目标   | 遗留ISSUE问题              |
+| 3       | key_req_assessment                  | 产品包结果质量 | 关键需求评估               |
+| 4       | dfx_reliability                     | 产品包结果质量 | DFX-可靠性                 |
+| 5       | dfx_performance                     | 产品包结果质量 | DFX-性能                   |
+| 6       | dfx_network_security                | 产品包结果质量 | DFX-网络安全               |
+| 7       | dfx_compatibility                   | 产品包结果质量 | DFX-兼容性                 |
+| 8       | material                            | 产品包结果质量 | 资料                       |
+| 9       | version_issue_analysis              | 关键过程控制   | 版本ISSUE分析              |
+| 10      | quality_target_achieved_status      | 策划任务闭环   | 质量目标达成情况           |
+| 11      | quality_req_pass_status             | 策划任务闭环   | 质量要求通过情况           |
+| 12      | deliverable_completed_status        | 策划任务闭环   | 交付件完成情况             |
+| 13      | metric_target_achieved_status       | 策划任务闭环   | 度量指标达成情况           |
+| 14      | measure_close_status                | 策划任务闭环   | 措施闭环情况               |
+| 15      | surrounding_assessment_opinion_item | 周边评估意见   | 周边评估意见               |
 
 “上阶段遗留问题”是项目共享数据的查询视图，不初始化为汇总项。里程碑展示的灯取当前报告评估全景（`assessment_panorama_item`）的 `conclusion`，该结论自动卷积时与 `qa_report.conclusion` 保持同步。
 
 ### 2.2 表清单
 
-| 分类 | 表 | 用途 |
-| --- | --- | --- |
-| 目录 | qa_basic_catalog | 质量评估基础目录（左大类、右评估项） |
-| 目录 | qa_report_catalog | 报告对应的原子项目录 |
-| 核心 | qa_report | 报告归属、名称和逻辑删除 |
-| 核心 | qa_assessment_summary | 各评估项及全景的结论、描述和人工修改标识 |
-| 核心 | qa_residual_issue | 项目内共享遗留问题 |
-| 核心 | qa_operation_log | 所有业务资源的统一变更日志 |
-| 核心 | qa_sync_log | 各模块同步执行日志（模块、报告、起止时间、耗时、状态、同步人） |
-| 测试 | qa_test_execution_metric / qa_test_execution_case | 指标及未执行/未通过用例 |
-| 遗留 ISSUE | qa_residual_issue_metric / qa_residual_issue_impact | 指标及影响评估 |
-| 关键需求 | qa_key_requirement_assessment | 关键需求质量评估 |
-| 可靠性 | qa_reliability_assessment / qa_reliability_issue_impact | 评估项及 ISSUE 影响 |
-| 性能 | qa_performance_assessment / qa_performance_issue_impact | 评估项及 ISSUE 影响 |
-| 安全 | qa_security_assessment / qa_security_issue_impact | 评估项及 ISSUE 影响 |
-| 兼容性 | qa_compatibility_assessment / qa_compatibility_issue_impact | 评估项及 ISSUE 影响 |
-| 资料 | qa_documentation_assessment / qa_documentation_issue_impact | 评估项及 ISSUE 影响 |
-| 版本分析 | qa_version_issue_analysis | 富文本分析详情 |
-| 策划同步 | qa_quality_objective | 质量目标逐行数据 |
-| 策划同步 | qa_quality_requirement | 质量要求汇总数据 |
-| 策划同步 | qa_deliverable | 交付件汇总数据 |
-| 策划同步 | qa_metric | 度量指标逐行数据 |
-| 措施 | qa_action_closure | 措施闭环列表 |
-| 意见 | qa_stakeholder_opinion | 周边评估意见列表 |
+| 分类       | 表                                                          | 用途                                                           |
+| ---------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
+| 目录       | qa_basic_catalog                                            | 质量评估基础目录（左大类、右评估项）                           |
+| 目录       | qa_report_catalog                                           | 报告对应的原子项目录                                           |
+| 核心       | qa_report                                                   | 报告归属、名称和逻辑删除                                       |
+| 核心       | qa_assessment_summary                                       | 各评估项及全景的结论、描述和人工修改标识                       |
+| 核心       | qa_residual_issue                                           | 项目内共享遗留问题                                             |
+| 核心       | qa_operation_log                                            | 所有业务资源的统一变更日志                                     |
+| 核心       | qa_sync_log                                                 | 各模块同步执行日志（模块、报告、起止时间、耗时、状态、同步人） |
+| 测试       | qa_test_execution_metric / qa_test_execution_case           | 指标及未执行/未通过用例                                        |
+| 遗留 ISSUE | qa_residual_issue_metric / qa_residual_issue_impact         | 指标及影响评估                                                 |
+| 关键需求   | qa_key_requirement_assessment                               | 关键需求质量评估                                               |
+| 可靠性     | qa_reliability_assessment / qa_reliability_issue_impact     | 评估项及 ISSUE 影响                                            |
+| 性能       | qa_performance_assessment / qa_performance_issue_impact     | 评估项及 ISSUE 影响                                            |
+| 安全       | qa_security_assessment / qa_security_issue_impact           | 评估项及 ISSUE 影响                                            |
+| 兼容性     | qa_compatibility_assessment / qa_compatibility_issue_impact | 评估项及 ISSUE 影响                                            |
+| 资料       | qa_documentation_assessment / qa_documentation_issue_impact | 评估项及 ISSUE 影响                                            |
+| 版本分析   | qa_version_issue_analysis                                   | 富文本分析详情                                                 |
+| 策划同步   | qa_quality_objective                                        | 质量目标逐行数据                                               |
+| 策划同步   | qa_quality_requirement                                      | 质量要求汇总数据                                               |
+| 策划同步   | qa_deliverable                                              | 交付件汇总数据                                                 |
+| 策划同步   | qa_metric                                                   | 度量指标逐行数据                                               |
+| 措施       | qa_action_closure                                           | 措施闭环列表                                                   |
+| 意见       | qa_stakeholder_opinion                                      | 周边评估意见列表                                               |
 
 ## 3. 通用主键、归属和索引
 
@@ -138,12 +138,12 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 ### 4.3 卷积规则
 
-| 输入 | 自动结论 |
-| --- | --- |
-| 任一有效明细为 Redirect | Redirect |
-| 无 Redirect，任一 Go With Risk | Go With Risk |
-| 无 Redirect/Go With Risk，至少一个 Go | Go（允许同时有 Reset） |
-| 无数据、全部 Reset、全部未评估或全部灰 | Reset |
+| 输入                                   | 自动结论               |
+| -------------------------------------- | ---------------------- |
+| 任一有效明细为 Redirect                | Redirect               |
+| 无 Redirect，任一 Go With Risk         | Go With Risk           |
+| 无 Redirect/Go With Risk，至少一个 Go  | Go（允许同时有 Reset） |
+| 无数据、全部 Reset、全部未评估或全部灰 | Reset                  |
 
 普通明细的可空结论表示未评估；`Reset` 表示未评估或无需评估，不参与风险卷积。
 
@@ -176,12 +176,12 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 ### 6.1 同步来源
 
-| 目标表 | 来源 | 主要数据 |
-| --- | --- | --- |
-| qa_quality_objective | `pq_quality_objective`，同项目同里程碑且未删除 | 质量目标、验收标准、关联指标、目标值、实际值、目标达成情况 |
-| qa_quality_requirement | `pq_quality_requirement`，同项目同里程碑且未删除 | 总数及各完成状态数量、完成率 |
-| qa_deliverable | `pq_deliverable_plan`，同项目同里程碑且未删除 | 总数、已完成、未完成、完成率 |
-| qa_metric | `pq_metric_plan`，同项目同里程碑且未删除 | 指标、目标值、底线值、实际值、状态 |
+| 目标表                 | 来源                                             | 主要数据                                                   |
+| ---------------------- | ------------------------------------------------ | ---------------------------------------------------------- |
+| qa_quality_objective   | `pq_quality_objective`，同项目同里程碑且未删除   | 质量目标、验收标准、关联指标、目标值、实际值、目标达成情况 |
+| qa_quality_requirement | `pq_quality_requirement`，同项目同里程碑且未删除 | 总数及各完成状态数量、完成率                               |
+| qa_deliverable         | `pq_deliverable_plan`，同项目同里程碑且未删除    | 总数、已完成、未完成、完成率                               |
+| qa_metric              | `pq_metric_plan`，同项目同里程碑且未删除         | 指标、目标值、底线值、实际值、状态                         |
 
 完成率按百分比保存 `DECIMAL(5,2)`，四舍五入保留两位；总数为 0 时完成率为 `NULL`，默认结论为灰。
 

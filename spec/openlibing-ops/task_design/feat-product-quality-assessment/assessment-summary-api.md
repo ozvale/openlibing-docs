@@ -8,12 +8,12 @@
 
 基础路径：`/projects/quality-assessment/summaries`
 
-| 功能                           | 请求方式 | 相对路径    | 成功时 `data` 类型             |
-| ------------------------------ | -------- | ----------- | ------------------------------ |
-| 查询整体评估结论和评价描述     | GET      | `/detail`   | `QaAssessmentSummaryResp`      |
-| 人工修改整体评估结论和评价描述 | POST     | `/update`   | `QaAssessmentSummaryResp`      |
+| 功能                           | 请求方式 | 相对路径    | 成功时 `data` 类型              |
+| ------------------------------ | -------- | ----------- | ------------------------------- |
+| 查询整体评估结论和评价描述     | GET      | `/detail`   | `QaAssessmentSummaryResp`       |
+| 人工修改整体评估结论和评价描述 | POST     | `/update`   | `QaAssessmentSummaryResp`       |
 | 查询质量评估全景               | GET      | `/panorama` | `List<QaAssessmentSummaryResp>` |
-| 恢复整体评估结论               | POST     | `/revert`   | `QaAssessmentSummaryResp`      |
+| 恢复整体评估结论               | POST     | `/revert`   | `QaAssessmentSummaryResp`       |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -43,21 +43,21 @@
 
 ### 2.3 整体结论对象 `QaAssessmentSummaryResp`
 
-| 字段                    | 类型    | 是否可能为 null | 说明                                                    |
-| ----------------------- | ------- | --------------- | ------------------------------------------------------- |
-| `id`                    | Long    | 是              | 汇总记录 ID；汇总尚未落库时为空                         |
-| `reportId`              | String  | 否              | 质量评估报告编号                                        |
-| `itemCode`              | String  | 否              | 前端传入的评估项编码，用于区分原子项                    |
-| `itemName`              | String  | 是              | 固定评估项名称，如 `测试执行完成`；历史数据未回填时为空 |
-| `categoryCode`          | String  | 否              | 评估项所属大类编码，如 `key_quality_target`             |
-| `categoryName`          | String  | 是              | 评估项所属大类名称，如 `关键质量目标`                   |
-| `sortNo`                | Integer | 否              | 评估项排序号，用于汇总表展示                            |
-| `conclusion`            | String  | 否              | 整体结论：`Go` / `Go With Risk` / `Redirect` / `Reset`   |
-| `conclusionModifyFlag`  | Integer | 否              | 结论是否人工修改：`0` 否，`1` 是                        |
-| `descriptionHtml`       | String  | 是              | 评估描述富文本                                          |
-| `descriptionModifyFlag` | Integer | 否              | 描述是否人工修改：`0` 否，`1` 是                        |
+| 字段                    | 类型    | 是否可能为 null | 说明                                                                                   |
+| ----------------------- | ------- | --------------- | -------------------------------------------------------------------------------------- |
+| `id`                    | Long    | 是              | 汇总记录 ID；汇总尚未落库时为空                                                        |
+| `reportId`              | String  | 否              | 质量评估报告编号                                                                       |
+| `itemCode`              | String  | 否              | 前端传入的评估项编码，用于区分原子项                                                   |
+| `itemName`              | String  | 是              | 固定评估项名称，如 `测试执行完成`；历史数据未回填时为空                                |
+| `categoryCode`          | String  | 否              | 评估项所属大类编码，如 `key_quality_target`                                            |
+| `categoryName`          | String  | 是              | 评估项所属大类名称，如 `关键质量目标`                                                  |
+| `sortNo`                | Integer | 否              | 评估项排序号，用于汇总表展示                                                           |
+| `conclusion`            | String  | 否              | 整体结论：`Go` / `Go With Risk` / `Redirect` / `Reset`                                 |
+| `conclusionModifyFlag`  | Integer | 否              | 结论是否人工修改：`0` 否，`1` 是                                                       |
+| `descriptionHtml`       | String  | 是              | 评估描述富文本                                                                         |
+| `descriptionModifyFlag` | Integer | 否              | 描述是否人工修改：`0` 否，`1` 是                                                       |
 | `updateBy`              | String  | 是              | 最后修改人（操作人中文名称，按 `user_id` 查询 `openlibing.user_basic_info.user_name`） |
-| `updateTime`            | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                |
+| `updateTime`            | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                                               |
 
 ### 2.4 恢复整体评估结论规则
 
@@ -75,21 +75,21 @@
 
 - 各评估项的明细结论来源如下，未列出的评估项（如版本ISSUE分析、措施闭环情况、评估全景等）不参与明细卷积，恢复后整体结论为 `Reset`：
 
-| 评估项编码                        | 明细结论来源                                       |
-| --------------------------------- | -------------------------------------------------- |
-| `test_execution_completed`        | 测试执行完成指标                                   |
-| `outstanding_issue_problem`       | 遗留ISSUE问题指标                                  |
-| `key_req_assessment`              | 关键需求评估记录                                   |
-| `dfx_reliability`                 | DFX-可靠性评估记录                                 |
-| `dfx_performance`                 | DFX-性能评估记录                                   |
-| `dfx_network_security`            | DFX-网络安全评估记录                               |
-| `dfx_compatibility`               | DFX-兼容性评估记录                                 |
-| `material`                        | 资料评估记录                                       |
-| `quality_target_achieved_status`  | 质量目标达成情况                                   |
-| `quality_req_pass_status`         | 质量要求通过情况                                   |
-| `deliverable_completed_status`    | 交付件完成情况                                     |
-| `metric_target_achieved_status`   | 度量指标达成情况                                   |
-| `surrounding_assessment_opinion_item` | 周边评估意见                                   |
+| 评估项编码                            | 明细结论来源         |
+| ------------------------------------- | -------------------- |
+| `test_execution_completed`            | 测试执行完成指标     |
+| `outstanding_issue_problem`           | 遗留ISSUE问题指标    |
+| `key_req_assessment`                  | 关键需求评估记录     |
+| `dfx_reliability`                     | DFX-可靠性评估记录   |
+| `dfx_performance`                     | DFX-性能评估记录     |
+| `dfx_network_security`                | DFX-网络安全评估记录 |
+| `dfx_compatibility`                   | DFX-兼容性评估记录   |
+| `material`                            | 资料评估记录         |
+| `quality_target_achieved_status`      | 质量目标达成情况     |
+| `quality_req_pass_status`             | 质量要求通过情况     |
+| `deliverable_completed_status`        | 交付件完成情况       |
+| `metric_target_achieved_status`       | 度量指标达成情况     |
+| `surrounding_assessment_opinion_item` | 周边评估意见         |
 
 - 恢复仅重置整体结论与 `conclusionModifyFlag`，**不修改** `descriptionHtml` 与 `descriptionModifyFlag`。
 - 恢复会写入 `qa_operation_log`（`resourceType` 与 `itemCode` 均为前端传入的 `itemCode`，`operationType=UPDATE`，包含恢复前/后完整快照）。
@@ -116,17 +116,17 @@
 
 ### 2.6 通用错误响应
 
-| `code`  | `messageCn`                                        | 触发场景                                       |
-| ------- | -------------------------------------------------- | ---------------------------------------------- |
-| `40001` | `质量评估报告不存在或已被删除`                      | `reportId` 对应报告不存在                       |
-| `40001` | `评估项编码不合法`                                 | `itemCode` 不属于 `QaItemCodeConstants` 合法编码 |
-| `40001` | `评估结论只能为Go、Go With Risk、Redirect或Reset`  | 人工修改整体结论时取值非法                     |
-| `40001` | `评估项整体结论未被人工修改，无需回退`             | 回退时汇总记录不存在或未人工修改               |
-| `40001` | `回退评估项整体结论失败，记录不存在或已被修改`     | 回退时记录已被其他请求修改                     |
-| `40001` | 具体校验提示                                       | 请求参数未通过校验                             |
-| `403`   | `用户身份无效，无权限访问质量评估汇总`             | 查询接口 token 缺失或无效                      |
-| `403`   | `用户身份无效，无权限维护质量评估汇总`             | 修改/回退接口 token 缺失或无效                 |
-| `500`   | `系统异常`                                         | 未被其他处理器捕获的系统异常                   |
+| `code`  | `messageCn`                                       | 触发场景                                         |
+| ------- | ------------------------------------------------- | ------------------------------------------------ |
+| `40001` | `质量评估报告不存在或已被删除`                    | `reportId` 对应报告不存在                        |
+| `40001` | `评估项编码不合法`                                | `itemCode` 不属于 `QaItemCodeConstants` 合法编码 |
+| `40001` | `评估结论只能为Go、Go With Risk、Redirect或Reset` | 人工修改整体结论时取值非法                       |
+| `40001` | `评估项整体结论未被人工修改，无需回退`            | 回退时汇总记录不存在或未人工修改                 |
+| `40001` | `回退评估项整体结论失败，记录不存在或已被修改`    | 回退时记录已被其他请求修改                       |
+| `40001` | 具体校验提示                                      | 请求参数未通过校验                               |
+| `403`   | `用户身份无效，无权限访问质量评估汇总`            | 查询接口 token 缺失或无效                        |
+| `403`   | `用户身份无效，无权限维护质量评估汇总`            | 修改/回退接口 token 缺失或无效                   |
+| `500`   | `系统异常`                                        | 未被其他处理器捕获的系统异常                     |
 
 错误响应示例：
 
@@ -153,9 +153,9 @@ GET /projects/quality-assessment/summaries/detail?reportId=QA20261119000001&item
 
 Query 参数：
 
-| 参数       | 位置  | 类型   | 必填 | 说明                                                     |
-| ---------- | ----- | ------ | ---- | -------------------------------------------------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号                                         |
+| 参数       | 位置  | 类型   | 必填 | 说明                                                                                    |
+| ---------- | ----- | ------ | ---- | --------------------------------------------------------------------------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号                                                                        |
 | `itemCode` | Query | String | 是   | 评估项编码，用于区分原子项；须为 `QaItemCodeConstants` 中的合法编码，非法时返回参数错误 |
 
 响应示例（汇总尚未落库时，`id` 为 `null`，`conclusion` 默认 `Reset`）：
@@ -197,17 +197,17 @@ Content-Type: application/json
 
 Query 参数：
 
-| 参数       | 位置  | 类型   | 必填 | 说明                                                     |
-| ---------- | ----- | ------ | ---- | -------------------------------------------------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号                                         |
+| 参数       | 位置  | 类型   | 必填 | 说明                                                                                    |
+| ---------- | ----- | ------ | ---- | --------------------------------------------------------------------------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号                                                                        |
 | `itemCode` | Query | String | 是   | 评估项编码，用于区分原子项；须为 `QaItemCodeConstants` 中的合法编码，非法时返回参数错误 |
 
 请求体：
 
-| 字段              | 类型   | 必填 | 说明                                                              |
-| ----------------- | ------ | ---- | ----------------------------------------------------------------- |
-| `conclusion`      | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；不传表示不修改结论   |
-| `descriptionHtml` | String | 否   | 评估描述富文本，最大 65535 字符；不传表示不修改描述               |
+| 字段              | 类型   | 必填 | 说明                                                             |
+| ----------------- | ------ | ---- | ---------------------------------------------------------------- |
+| `conclusion`      | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；不传表示不修改结论 |
+| `descriptionHtml` | String | 否   | 评估描述富文本，最大 65535 字符；不传表示不修改描述              |
 
 服务端处理规则：
 
@@ -291,9 +291,9 @@ POST /projects/quality-assessment/summaries/revert?reportId=QA20261119000001&ite
 
 Query 参数：
 
-| 参数       | 位置  | 类型   | 必填 | 说明                                                     |
-| ---------- | ----- | ------ | ---- | -------------------------------------------------------- |
-| `reportId` | Query | String | 是   | 质量评估报告编号                                         |
+| 参数       | 位置  | 类型   | 必填 | 说明                                                                                    |
+| ---------- | ----- | ------ | ---- | --------------------------------------------------------------------------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号                                                                        |
 | `itemCode` | Query | String | 是   | 评估项编码，用于区分原子项；须为 `QaItemCodeConstants` 中的合法编码，非法时返回参数错误 |
 
 请求体：无。

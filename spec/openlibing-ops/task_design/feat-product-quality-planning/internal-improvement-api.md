@@ -14,7 +14,7 @@
 | 分页查询     | GET      | `/getPage`      | `PageResult<InternalImprovementResp>` |
 | 单条详情     | GET      | `/detail`       | `InternalImprovementResp`             |
 | 修改         | POST     | `/update`       | `InternalImprovementResp`             |
-| 单条逻辑删除 | POST      | `/delete`       | `null`                                |
+| 单条逻辑删除 | POST     | `/delete`       | `null`                                |
 | 批量逻辑删除 | POST     | `/batch-delete` | `null`                                |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。

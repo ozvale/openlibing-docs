@@ -14,7 +14,7 @@
 | 分页查询     | GET      | `/getPage`      | `PageResult<KnowledgeInputResp>` |
 | 单条详情     | GET      | `/detail`       | `KnowledgeInputResp`             |
 | 修改         | POST     | `/update`       | `KnowledgeInputResp`             |
-| 单条逻辑删除 | POST      | `/delete`       | `null`                           |
+| 单条逻辑删除 | POST     | `/delete`       | `null`                           |
 | 批量逻辑删除 | POST     | `/batch-delete` | `null`                           |
 
 ## 2. 通用约定

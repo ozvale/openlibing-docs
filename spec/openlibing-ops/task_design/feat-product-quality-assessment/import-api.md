@@ -8,10 +8,10 @@
 
 基础路径：`/projects/quality-assessment/imports`
 
-| 功能                | 请求方式 | 相对路径    | 成功时响应                         |
-| ------------------- | -------- | ----------- | ---------------------------------- |
+| 功能                | 请求方式 | 相对路径    | 成功时响应                           |
+| ------------------- | -------- | ----------- | ------------------------------------ |
 | 按评估项导入 Excel  | POST     | `/excel`    | `Result<Integer>`，`data` 为导入行数 |
-| 下载 Excel 导入模板 | GET      | `/template` | `.xlsx` 二进制流                    |
+| 下载 Excel 导入模板 | GET      | `/template` | `.xlsx` 二进制流                     |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -41,15 +41,15 @@
 
 ## 3. 评估项编码与模板映射
 
-| `itemCode`              | 模块名称     | 导入行模型                            | 模板文件名                       |
-| ----------------------- | ------------ | ------------------------------------- | -------------------------------- |
-| `test_execution_completed` | 测试执行完成 | `QaTestCaseImportRow`                 | `未执行及未通过用例明细.xlsx`    |
-| `outstanding_issue_problem` | 遗留ISSUE问题 | `QaOutstandingIssueImpactImportRow`   | `遗留ISSUE问题影响评估.xlsx`     |
-| `dfx_reliability`       | DFX-可靠性   | `QaIssueImpactImportRow`              | `DFX-可靠性遗留ISSUE影响分析.xlsx` |
-| `dfx_performance`       | DFX-性能     | `QaIssueImpactImportRow`              | `DFX-性能遗留ISSUE影响分析.xlsx` |
-| `dfx_network_security`  | DFX-网络安全 | `QaIssueImpactImportRow`              | `DFX-网络安全遗留ISSUE影响分析.xlsx` |
-| `dfx_compatibility`     | DFX-兼容性   | `QaIssueImpactImportRow`              | `DFX-兼容性遗留ISSUE影响分析.xlsx` |
-| `material`              | 资料         | `QaIssueImpactImportRow`              | `资料遗留ISSUE影响分析.xlsx`     |
+| `itemCode`                  | 模块名称      | 导入行模型                          | 模板文件名                           |
+| --------------------------- | ------------- | ----------------------------------- | ------------------------------------ |
+| `test_execution_completed`  | 测试执行完成  | `QaTestCaseImportRow`               | `未执行及未通过用例明细.xlsx`        |
+| `outstanding_issue_problem` | 遗留ISSUE问题 | `QaOutstandingIssueImpactImportRow` | `遗留ISSUE问题影响评估.xlsx`         |
+| `dfx_reliability`           | DFX-可靠性    | `QaIssueImpactImportRow`            | `DFX-可靠性遗留ISSUE影响分析.xlsx`   |
+| `dfx_performance`           | DFX-性能      | `QaIssueImpactImportRow`            | `DFX-性能遗留ISSUE影响分析.xlsx`     |
+| `dfx_network_security`      | DFX-网络安全  | `QaIssueImpactImportRow`            | `DFX-网络安全遗留ISSUE影响分析.xlsx` |
+| `dfx_compatibility`         | DFX-兼容性    | `QaIssueImpactImportRow`            | `DFX-兼容性遗留ISSUE影响分析.xlsx`   |
+| `material`                  | 资料          | `QaIssueImpactImportRow`            | `资料遗留ISSUE影响分析.xlsx`         |
 
 5 个 DFX 与资料模块共用同一套模板列，仅模板文件名按模块区分。
 
@@ -62,11 +62,11 @@ POST /projects/quality-assessment/imports/excel?reportId=<reportId>&itemCode=<it
 Content-Type: multipart/form-data
 ```
 
-| 参数       | 位置      | 类型        | 必填 | 说明                                   |
-| ---------- | --------- | ----------- | ---- | -------------------------------------- |
-| `reportId` | Query     | String      | 是   | 质量评估报告编号，报告不存在或已删除时报错 |
-| `itemCode` | Query     | String      | 是   | 评估项编码，取值见第 3 节              |
-| `file`     | Form-data | MultipartFile | 是   | Excel 文件，支持 `.xlsx` / `.xls`      |
+| 参数       | 位置      | 类型          | 必填 | 说明                                       |
+| ---------- | --------- | ------------- | ---- | ------------------------------------------ |
+| `reportId` | Query     | String        | 是   | 质量评估报告编号，报告不存在或已删除时报错 |
+| `itemCode` | Query     | String        | 是   | 评估项编码，取值见第 3 节                  |
+| `file`     | Form-data | MultipartFile | 是   | Excel 文件，支持 `.xlsx` / `.xls`          |
 
 ### 4.2 文件校验规则
 
@@ -88,38 +88,38 @@ Content-Type: multipart/form-data
 
 #### 4.3.1 未执行及未通过用例明细（`test_execution_completed`）
 
-| 列名         | 字段              | 必填 | 长度上限 | 取值说明                       | 说明                     |
-| ------------ | ----------------- | ---- | -------- | ------------------------------ | ------------------------ |
-| `用例编号`   | `caseNo`          | 是   | 128      | -                              | 缺失时按 Excel 行号报错  |
-| `用例名称`   | `caseName`        | 否   | 255      | -                              |                          |
-| `用例类型`   | `caseType`        | 否   | 64       | 功能、性能、安全、可靠性、兼容性 |                          |
-| `用例级别`   | `caseLevel`       | 否   | 64       | P0、P1、P2、P3                 |                          |
-| `用例执行结果` | `executionResult` | 否   | 64       | 未执行、不通过                 |                          |
-| `备注`       | `remark`          | 否   | 65535    | -                              |                          |
+| 列名           | 字段              | 必填 | 长度上限 | 取值说明                         | 说明                    |
+| -------------- | ----------------- | ---- | -------- | -------------------------------- | ----------------------- |
+| `用例编号`     | `caseNo`          | 是   | 128      | -                                | 缺失时按 Excel 行号报错 |
+| `用例名称`     | `caseName`        | 否   | 255      | -                                |                         |
+| `用例类型`     | `caseType`        | 否   | 64       | 功能、性能、安全、可靠性、兼容性 |                         |
+| `用例级别`     | `caseLevel`       | 否   | 64       | P0、P1、P2、P3                   |                         |
+| `用例执行结果` | `executionResult` | 否   | 64       | 未执行、不通过                   |                         |
+| `备注`         | `remark`          | 否   | 65535    | -                                |                         |
 
 #### 4.3.2 遗留ISSUE问题影响评估（`outstanding_issue_problem`）
 
-| 列名         | 字段               | 必填 | 长度上限 | 取值说明          | 说明                                                         |
-| ------------ | ------------------ | ---- | -------- | ----------------- | ------------------------------------------------------------ |
-| `ISSUE`      | `issueNo`          | 是   | 128      | -                 | 缺失时按 Excel 行号报错                                      |
-| `问题描述`   | `issueDescription` | 否   | 65535    | -                 |                                                              |
-| `优先级`     | `priority`         | 否   | 32       | P0、P1、P2、P3    |                                                              |
-| `状态`       | `status`           | 否   | 32       | OPEN、CLOSE | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSE`，其他值导入失败 |
-| `是否遗留`   | `residual`         | 否   | -        | 是、否            | `是` 转为 `1`，`否` 转为 `0`，其他值导入失败                 |
-| `CCB评审意见` | `ccbReviewOpinion` | 否   | 65535    | -                 |                                                              |
-| `影响评估`   | `impactAssessment` | 否   | 65535    | -                 |                                                              |
-| `措施及计划` | `actionPlan`       | 否   | 65535    | -                 |                                                              |
+| 列名          | 字段               | 必填 | 长度上限 | 取值说明       | 说明                                                                |
+| ------------- | ------------------ | ---- | -------- | -------------- | ------------------------------------------------------------------- |
+| `ISSUE`       | `issueNo`          | 是   | 128      | -              | 缺失时按 Excel 行号报错                                             |
+| `问题描述`    | `issueDescription` | 否   | 65535    | -              |                                                                     |
+| `优先级`      | `priority`         | 否   | 32       | P0、P1、P2、P3 |                                                                     |
+| `状态`        | `status`           | 否   | 32       | OPEN、CLOSE    | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSE`，其他值导入失败 |
+| `是否遗留`    | `residual`         | 否   | -        | 是、否         | `是` 转为 `1`，`否` 转为 `0`，其他值导入失败                        |
+| `CCB评审意见` | `ccbReviewOpinion` | 否   | 65535    | -              |                                                                     |
+| `影响评估`    | `impactAssessment` | 否   | 65535    | -              |                                                                     |
+| `措施及计划`  | `actionPlan`       | 否   | 65535    | -              |                                                                     |
 
 #### 4.3.3 DFX 及资料遗留ISSUE影响分析（`dfx_*` / `material`）
 
-| 列名       | 字段               | 必填 | 长度上限 | 取值说明            | 说明                                                         |
-| ---------- | ------------------ | ---- | -------- | ------------------- | ------------------------------------------------------------ |
-| `ISSUE`    | `issueNo`          | 是   | 128      | -                   | 缺失时按 Excel 行号报错                                      |
-| `问题描述` | `issueDescription` | 否   | 65535    | -                   |                                                              |
-| `优先级`   | `priority`         | 否   | 32       | P0、P1、P2、P3      |                                                              |
-| `状态`     | `status`           | 否   | 32       | OPEN、CLOSE  | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSE`，其他值导入失败并返回行号 |
-| `结果影响` | `resultImpact`     | 否   | 65535    | -                   |                                                              |
-| `原因分析` | `causeAnalysis`    | 否   | 65535    | -                   |                                                              |
+| 列名       | 字段               | 必填 | 长度上限 | 取值说明       | 说明                                                                          |
+| ---------- | ------------------ | ---- | -------- | -------------- | ----------------------------------------------------------------------------- |
+| `ISSUE`    | `issueNo`          | 是   | 128      | -              | 缺失时按 Excel 行号报错                                                       |
+| `问题描述` | `issueDescription` | 否   | 65535    | -              |                                                                               |
+| `优先级`   | `priority`         | 否   | 32       | P0、P1、P2、P3 |                                                                               |
+| `状态`     | `status`           | 否   | 32       | OPEN、CLOSE    | `Open` 转为 `OPEN`，`Close` / `Closed` 转为 `CLOSE`，其他值导入失败并返回行号 |
+| `结果影响` | `resultImpact`     | 否   | 65535    | -              |                                                                               |
+| `原因分析` | `causeAnalysis`    | 否   | 65535    | -              |                                                                               |
 
 ### 4.4 处理规则
 
@@ -166,26 +166,26 @@ GET /projects/quality-assessment/imports/template?itemCode=<itemCode>
 
 ## 6. 错误说明
 
-| 场景                         | 业务码 | 提示                                                         |
-| ---------------------------- | ------ | ------------------------------------------------------------ |
-| 文件为空                     | 40001  | `导入文件不能为空`                                           |
-| 文件名为空                   | 40001  | `导入文件名不能为空`                                         |
-| 文件格式不支持               | 40001  | `仅支持导入 xlsx 或 xls 格式的 Excel 文件`                   |
-| 文件读取失败                 | 40001  | `读取Excel文件失败`                                          |
-| 文件解析失败                 | 40001  | `Excel文件解析失败，请检查文件模板`                          |
-| 文件已加密                   | 40001  | `Excel文件已加密，无法解析`                                  |
-| 表头与模板不一致             | 40001  | `Excel表头与模板不一致，第<N>列表头应为“<模板列名>”，实际为“<实际列名>”` / `Excel表头与模板不一致，存在模板之外的列“<列名>”` |
-| 表头为空                     | 40001  | `Excel表头不能为空，请使用导入模板`                          |
-| 数据为空（仅表头无数据行）    | 40001  | `Excel中没有数据，请填写数据后再导入`                        |
-| 数据行数超限                 | 40001  | `Excel数据行数不能超过50000行`                               |
-| 状态取值非法                 | 40001  | `第<N>行状态只能为OPEN或CLOSE`                               |
-| 是否遗留取值非法             | 40001  | `第<N>行是否遗留只能为是或否`                                |
-| 字段超长                     | 40001  | `第<N>行<字段名>长度不能超过<上限>`，如 `第2行用例编号长度不能超过128` |
-| 必填列缺失                   | 40001  | `第<N>行用例编号不能为空` / `第<N>行ISSUE不能为空`           |
-| `itemCode` 不支持            | 40001  | `不支持的评估项编码：<itemCode>，仅支持 test_execution_completed、outstanding_issue_problem、dfx_reliability、dfx_performance、dfx_network_security、dfx_compatibility、material` |
-| 报告不存在或已删除           | 40001  | 按报告模块统一提示                                           |
-| 无报告写权限                 | 403    | `无权限操作`                                                 |
-| 模板下载生成/输出失败        | 40001  | `生成Excel模板失败` / `下载Excel模板失败`                    |
+| 场景                       | 业务码 | 提示                                                                                                                                                                              |
+| -------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 文件为空                   | 40001  | `导入文件不能为空`                                                                                                                                                                |
+| 文件名为空                 | 40001  | `导入文件名不能为空`                                                                                                                                                              |
+| 文件格式不支持             | 40001  | `仅支持导入 xlsx 或 xls 格式的 Excel 文件`                                                                                                                                        |
+| 文件读取失败               | 40001  | `读取Excel文件失败`                                                                                                                                                               |
+| 文件解析失败               | 40001  | `Excel文件解析失败，请检查文件模板`                                                                                                                                               |
+| 文件已加密                 | 40001  | `Excel文件已加密，无法解析`                                                                                                                                                       |
+| 表头与模板不一致           | 40001  | `Excel表头与模板不一致，第<N>列表头应为“<模板列名>”，实际为“<实际列名>”` / `Excel表头与模板不一致，存在模板之外的列“<列名>”`                                                      |
+| 表头为空                   | 40001  | `Excel表头不能为空，请使用导入模板`                                                                                                                                               |
+| 数据为空（仅表头无数据行） | 40001  | `Excel中没有数据，请填写数据后再导入`                                                                                                                                             |
+| 数据行数超限               | 40001  | `Excel数据行数不能超过50000行`                                                                                                                                                    |
+| 状态取值非法               | 40001  | `第<N>行状态只能为OPEN或CLOSE`                                                                                                                                                    |
+| 是否遗留取值非法           | 40001  | `第<N>行是否遗留只能为是或否`                                                                                                                                                     |
+| 字段超长                   | 40001  | `第<N>行<字段名>长度不能超过<上限>`，如 `第2行用例编号长度不能超过128`                                                                                                            |
+| 必填列缺失                 | 40001  | `第<N>行用例编号不能为空` / `第<N>行ISSUE不能为空`                                                                                                                                |
+| `itemCode` 不支持          | 40001  | `不支持的评估项编码：<itemCode>，仅支持 test_execution_completed、outstanding_issue_problem、dfx_reliability、dfx_performance、dfx_network_security、dfx_compatibility、material` |
+| 报告不存在或已删除         | 40001  | 按报告模块统一提示                                                                                                                                                                |
+| 无报告写权限               | 403    | `无权限操作`                                                                                                                                                                      |
+| 模板下载生成/输出失败      | 40001  | `生成Excel模板失败` / `下载Excel模板失败`                                                                                                                                         |
 
 ## 7. 关联文档
 

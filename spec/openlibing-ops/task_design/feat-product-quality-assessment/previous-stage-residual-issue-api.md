@@ -36,44 +36,44 @@
 
 ### 2.3 分页结构 `PageResult<T>`
 
-| 字段       | 类型    | 说明                 |
-| ---------- | ------- | -------------------- |
-| `records`  | Array   | 当前页数据           |
-| `total`    | Integer | 满足条件的记录总数   |
+| 字段       | 类型    | 说明                  |
+| ---------- | ------- | --------------------- |
+| `records`  | Array   | 当前页数据            |
+| `total`    | Integer | 满足条件的记录总数    |
 | `page`     | Integer | 当前页码，从 `1` 开始 |
-| `pageSize` | Integer | 每页条数             |
+| `pageSize` | Integer | 每页条数              |
 
 ### 2.4 遗留问题对象 `QaResidualIssueResp`
 
-| 字段                    | 类型    | 是否可能为 null | 说明                                       |
-| ----------------------- | ------- | --------------- | ------------------------------------------ |
-| `id`                    | Long    | 否              | 遗留问题 ID                                |
-| `projectId`             | Integer | 否              | 项目 ID                                    |
-| `issueDescription`      | String  | 否              | 遗留问题描述                               |
-| `sourceType`            | String  | 否              | 来源类型：`MANUAL` / `QUALITY_EVALUATION`   |
-| `sourceName`            | String  | 是              | 来源名称                                   |
-| `proposerName`          | String  | 是              | 提出人姓名                                 |
-| `proposedMilestoneId`   | Long    | 否              | 提出阶段里程碑 ID                          |
-| `proposedMilestoneName` | String  | 否              | 提出阶段里程碑名称                         |
-| `closureRequired`       | Integer | 否              | 提出阶段是否要求闭环：`0` 否，`1` 是       |
-| `ownerName`             | String  | 否              | 责任人                                     |
-| `plannedFinishTime`     | String  | 否              | 计划完成日期                               |
-| `status`                | String  | 否              | 状态：`OPEN` 打开 / `CLOSE` 关闭           |
-| `progressDescription`   | String  | 是              | 进展说明                                   |
-| `createBy`              | String  | 否              | 创建人（操作人中文名称）                              |
-| `createTime`            | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`       |
-| `updateBy`              | String  | 否              | 最后修改人（操作人中文名称）                          |
-| `updateTime`            | String  | 否              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`   |
+| 字段                    | 类型    | 是否可能为 null | 说明                                      |
+| ----------------------- | ------- | --------------- | ----------------------------------------- |
+| `id`                    | Long    | 否              | 遗留问题 ID                               |
+| `projectId`             | Integer | 否              | 项目 ID                                   |
+| `issueDescription`      | String  | 否              | 遗留问题描述                              |
+| `sourceType`            | String  | 否              | 来源类型：`MANUAL` / `QUALITY_EVALUATION` |
+| `sourceName`            | String  | 是              | 来源名称                                  |
+| `proposerName`          | String  | 是              | 提出人姓名                                |
+| `proposedMilestoneId`   | Long    | 否              | 提出阶段里程碑 ID                         |
+| `proposedMilestoneName` | String  | 否              | 提出阶段里程碑名称                        |
+| `closureRequired`       | Integer | 否              | 提出阶段是否要求闭环：`0` 否，`1` 是      |
+| `ownerName`             | String  | 否              | 责任人                                    |
+| `plannedFinishTime`     | String  | 否              | 计划完成日期                              |
+| `status`                | String  | 否              | 状态：`OPEN` 打开 / `CLOSE` 关闭          |
+| `progressDescription`   | String  | 是              | 进展说明                                  |
+| `createBy`              | String  | 否              | 创建人（操作人中文名称）                  |
+| `createTime`            | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`      |
+| `updateBy`              | String  | 否              | 最后修改人（操作人中文名称）              |
+| `updateTime`            | String  | 否              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`  |
 
 ### 2.5 通用错误响应
 
-| `code`  | `messageCn`                        | 触发场景                                |
-| ------- | ---------------------------------- | --------------------------------------- |
-| `40001` | `里程碑不存在或已被删除`           | `milestoneId` 对应里程碑不存在          |
-| `40001` | `项目 ID 格式不正确，必须为数字`   | 里程碑绑定的项目 ID 无法转换为整数      |
-| `40001` | 具体校验提示                       | 请求参数未通过校验                      |
-| `403`   | `用户身份无效，无权限访问遗留问题` | token 缺失、无效                        |
-| `500`   | `系统异常`                         | 未被其他处理器捕获的系统异常            |
+| `code`  | `messageCn`                        | 触发场景                           |
+| ------- | ---------------------------------- | ---------------------------------- |
+| `40001` | `里程碑不存在或已被删除`           | `milestoneId` 对应里程碑不存在     |
+| `40001` | `项目 ID 格式不正确，必须为数字`   | 里程碑绑定的项目 ID 无法转换为整数 |
+| `40001` | 具体校验提示                       | 请求参数未通过校验                 |
+| `403`   | `用户身份无效，无权限访问遗留问题` | token 缺失、无效                   |
+| `500`   | `系统异常`                         | 未被其他处理器捕获的系统异常       |
 
 ## 3. 分页查询上阶段遗留问题
 
@@ -96,11 +96,11 @@ GET /projects/quality-assessment/residual-issues/previous-stage/getPage?mileston
 
 Query 参数：
 
-| 参数          | 位置  | 类型    | 必填 | 说明                                                       |
-| ------------- | ----- | ------- | ---- | ---------------------------------------------------------- |
-| `milestoneId` | Query | Long    | 是   | 当前里程碑 ID，服务端据此确定项目与"上阶段"的时间基准       |
-| `page`        | Query | Integer | 否   | 页码，从 `1` 开始，默认 `1`                                |
-| `pageSize`    | Query | Integer | 否   | 每页条数，默认 `20`，最大 `200`                            |
+| 参数          | 位置  | 类型    | 必填 | 说明                                                  |
+| ------------- | ----- | ------- | ---- | ----------------------------------------------------- |
+| `milestoneId` | Query | Long    | 是   | 当前里程碑 ID，服务端据此确定项目与"上阶段"的时间基准 |
+| `page`        | Query | Integer | 否   | 页码，从 `1` 开始，默认 `1`                           |
+| `pageSize`    | Query | Integer | 否   | 每页条数，默认 `20`，最大 `200`                       |
 
 ### 3.3 成功响应
 

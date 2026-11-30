@@ -8,13 +8,13 @@
 
 关键需求质量评估接口基础路径：`/projects/quality-assessment/key-requirements`
 
-| 功能         | 请求方式 | 相对路径     | 成功时 `data` 类型                          |
-| ------------ | -------- | ------------ | ------------------------------------------- |
-| 新增评估     | POST     | `/add`       | `QaKeyRequirementAssessmentResp`            |
-| 分页查询评估 | GET      | `/getPage`   | `PageResult<QaKeyRequirementAssessmentResp>` |
-| 查询评估详情 | GET      | `/detail`    | `QaKeyRequirementAssessmentResp`            |
-| 修改评估     | POST     | `/update`    | `QaKeyRequirementAssessmentResp`            |
-| 批量删除评估 | POST     | `/delete`    | `null`                                      |
+| 功能         | 请求方式 | 相对路径   | 成功时 `data` 类型                           |
+| ------------ | -------- | ---------- | -------------------------------------------- |
+| 新增评估     | POST     | `/add`     | `QaKeyRequirementAssessmentResp`             |
+| 分页查询评估 | GET      | `/getPage` | `PageResult<QaKeyRequirementAssessmentResp>` |
+| 查询评估详情 | GET      | `/detail`  | `QaKeyRequirementAssessmentResp`             |
+| 修改评估     | POST     | `/update`  | `QaKeyRequirementAssessmentResp`             |
+| 批量删除评估 | POST     | `/delete`  | `null`                                       |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -44,44 +44,44 @@
 
 ### 2.3 分页结构 `PageResult<T>`
 
-| 字段       | 类型    | 说明                 |
-| ---------- | ------- | -------------------- |
-| `records`  | Array   | 当前页数据           |
-| `total`    | Integer | 满足条件的记录总数   |
+| 字段       | 类型    | 说明                  |
+| ---------- | ------- | --------------------- |
+| `records`  | Array   | 当前页数据            |
+| `total`    | Integer | 满足条件的记录总数    |
 | `page`     | Integer | 当前页码，从 `1` 开始 |
-| `pageSize` | Integer | 每页条数             |
+| `pageSize` | Integer | 每页条数              |
 
 ### 2.4 评估对象 `QaKeyRequirementAssessmentResp`
 
-| 字段                    | 类型    | 是否可能为 null | 说明                                              |
-| ----------------------- | ------- | --------------- | ------------------------------------------------- |
-| `id`                    | Long    | 否              | 评估 ID                                           |
-| `reportId`              | String  | 否              | 质量评估报告编号                                  |
-| `category`              | String  | 否              | 类别，必填，最大 128 字符                         |
-| `requirementDescription`| String  | 是              | 需求描述                                          |
-| `qualityAssessment`     | String  | 是              | 质量评估                                          |
-| `plannedMetric`         | String  | 是              | 规划指标                                          |
-| `achievedMetric`        | String  | 是              | 达成指标                                          |
-| `implementationStatus`  | String  | 是              | 落地情况                                          |
-| `conclusion`            | String  | 是              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
-| `conclusionModifyFlag`  | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是               |
-| `evaluationDescription` | String  | 是              | 评价描述                                          |
-| `descriptionModifyFlag` | Integer | 否              | 评价描述是否人工修改：`0` 否，`1` 是               |
-| `createBy`              | String  | 否              | 创建人（操作人中文名称）                                     |
-| `createTime`            | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`              |
-| `updateBy`              | String  | 是              | 最后修改人（操作人中文名称）                                 |
-| `updateTime`            | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`          |
+| 字段                     | 类型    | 是否可能为 null | 说明                                                                 |
+| ------------------------ | ------- | --------------- | -------------------------------------------------------------------- |
+| `id`                     | Long    | 否              | 评估 ID                                                              |
+| `reportId`               | String  | 否              | 质量评估报告编号                                                     |
+| `category`               | String  | 否              | 类别，必填，最大 128 字符                                            |
+| `requirementDescription` | String  | 是              | 需求描述                                                             |
+| `qualityAssessment`      | String  | 是              | 质量评估                                                             |
+| `plannedMetric`          | String  | 是              | 规划指标                                                             |
+| `achievedMetric`         | String  | 是              | 达成指标                                                             |
+| `implementationStatus`   | String  | 是              | 落地情况                                                             |
+| `conclusion`             | String  | 是              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
+| `conclusionModifyFlag`   | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是                                 |
+| `evaluationDescription`  | String  | 是              | 评价描述                                                             |
+| `descriptionModifyFlag`  | Integer | 否              | 评价描述是否人工修改：`0` 否，`1` 是                                 |
+| `createBy`               | String  | 否              | 创建人（操作人中文名称）                                             |
+| `createTime`             | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                                 |
+| `updateBy`               | String  | 是              | 最后修改人（操作人中文名称）                                         |
+| `updateTime`             | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                             |
 
 ### 2.5 点灯卷积规则
 
 每次评估新增、修改、删除后，服务端按固定评估项编码 `key_req_assessment` 自动执行一次公共点灯卷积：
 
-| 条件                                     | 整体结论 |
-| ---------------------------------------- | -------- |
-| 评估列表为空，或所有评估均未评估         | `Reset`      |
-| 存在 `Redirect`（红灯）                  | `Redirect`   |
+| 条件                                     | 整体结论       |
+| ---------------------------------------- | -------------- |
+| 评估列表为空，或所有评估均未评估         | `Reset`        |
+| 存在 `Redirect`（红灯）                  | `Redirect`     |
 | 无 Redirect，存在 `Go With Risk`（黄灯） | `Go With Risk` |
-| 只有 `Go`（绿灯）                        | `Go`         |
+| 只有 `Go`（绿灯）                        | `Go`           |
 
 - 卷积结果写入 `qa_assessment_summary`，记录不存在时自动插入。
 - 若整体结论已被人工修改（`conclusionModifyFlag=1`），卷积不再覆盖，保持人工结果。
@@ -89,18 +89,18 @@
 
 ### 2.6 通用错误响应
 
-| `code`  | `messageCn`                                        | 触发场景                                 |
-| ------- | -------------------------------------------------- | ---------------------------------------- |
-| `40001` | `质量评估报告不存在或已被删除`                     | `reportId` 对应报告不存在                 |
-| `40001` | `关键需求质量评估记录不存在或已被删除`             | 详情/修改/删除时记录不存在                |
-| `40001` | `新增关键需求质量评估失败`                         | 写入评估失败                             |
-| `40001` | `修改关键需求质量评估失败，记录不存在或已被删除`   | 修改时记录已被其他请求删除                |
-| `40001` | `删除关键需求质量评估失败，记录不存在或已被删除`   | 删除时记录已被其他请求删除                |
-| `40001` | `记录关键需求质量评估操作日志失败`                 | 修改/删除时写操作日志失败，事务整体回滚  |
-| `40001` | 具体校验提示                                       | 请求参数未通过校验                       |
-| `403`   | `用户身份无效，无权限访问关键需求质量评估`         | 查询接口 token 缺失或无效                |
-| `403`   | `用户身份无效，无权限维护关键需求质量评估`         | 新增/修改/删除接口 token 缺失或无效      |
-| `500`   | `系统异常`                                         | 未被其他处理器捕获的系统异常             |
+| `code`  | `messageCn`                                      | 触发场景                                |
+| ------- | ------------------------------------------------ | --------------------------------------- |
+| `40001` | `质量评估报告不存在或已被删除`                   | `reportId` 对应报告不存在               |
+| `40001` | `关键需求质量评估记录不存在或已被删除`           | 详情/修改/删除时记录不存在              |
+| `40001` | `新增关键需求质量评估失败`                       | 写入评估失败                            |
+| `40001` | `修改关键需求质量评估失败，记录不存在或已被删除` | 修改时记录已被其他请求删除              |
+| `40001` | `删除关键需求质量评估失败，记录不存在或已被删除` | 删除时记录已被其他请求删除              |
+| `40001` | `记录关键需求质量评估操作日志失败`               | 修改/删除时写操作日志失败，事务整体回滚 |
+| `40001` | 具体校验提示                                     | 请求参数未通过校验                      |
+| `403`   | `用户身份无效，无权限访问关键需求质量评估`       | 查询接口 token 缺失或无效               |
+| `403`   | `用户身份无效，无权限维护关键需求质量评估`       | 新增/修改/删除接口 token 缺失或无效     |
+| `500`   | `系统异常`                                       | 未被其他处理器捕获的系统异常            |
 
 错误响应示例：
 
@@ -141,16 +141,16 @@ Query 参数：
 
 请求体：
 
-| 字段                     | 类型   | 必填 | 说明                                                      |
-| ------------------------ | ------ | ---- | --------------------------------------------------------- |
-| `category`               | String | 是   | 类别，最大 128 字符，不能为空或仅包含空格                 |
-| `requirementDescription` | String | 否   | 需求描述，最大 65535 字符                                 |
-| `qualityAssessment`      | String | 否   | 质量评估，最大 65535 字符                                 |
-| `plannedMetric`          | String | 否   | 规划指标，最大 65535 字符                                 |
-| `achievedMetric`         | String | 否   | 达成指标，最大 65535 字符                                 |
-| `implementationStatus`   | String | 否   | 落地情况，最大 65535 字符                                 |
+| 字段                     | 类型   | 必填 | 说明                                                       |
+| ------------------------ | ------ | ---- | ---------------------------------------------------------- |
+| `category`               | String | 是   | 类别，最大 128 字符，不能为空或仅包含空格                  |
+| `requirementDescription` | String | 否   | 需求描述，最大 65535 字符                                  |
+| `qualityAssessment`      | String | 否   | 质量评估，最大 65535 字符                                  |
+| `plannedMetric`          | String | 否   | 规划指标，最大 65535 字符                                  |
+| `achievedMetric`         | String | 否   | 达成指标，最大 65535 字符                                  |
+| `implementationStatus`   | String | 否   | 落地情况，最大 65535 字符                                  |
 | `conclusion`             | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；空表示未评估 |
-| `evaluationDescription`  | String | 否   | 评价描述，最大 65535 字符                                 |
+| `evaluationDescription`  | String | 否   | 评价描述，最大 65535 字符                                  |
 
 服务端处理规则：
 
@@ -194,10 +194,10 @@ Query 参数：
 GET /projects/quality-assessment/key-requirements/getPage?reportId=QA20261119000001&page=1&pageSize=20
 ```
 
-| 参数       | 位置  | 类型    | 必填 | 说明                               |
-| ---------- | ----- | ------- | ---- | ---------------------------------- |
-| `reportId` | Query | String  | 是   | 质量评估报告编号                   |
-| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数         |
+| 参数       | 位置  | 类型    | 必填 | 说明                                |
+| ---------- | ----- | ------- | ---- | ----------------------------------- |
+| `reportId` | Query | String  | 是   | 质量评估报告编号                    |
+| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数          |
 | `pageSize` | Query | Integer | 否   | 每页条数，默认 `20`，范围 `1`–`200` |
 
 列表按 `id` 倒序返回，仅返回未删除数据。
@@ -208,9 +208,9 @@ GET /projects/quality-assessment/key-requirements/getPage?reportId=QA20261119000
 GET /projects/quality-assessment/key-requirements/detail?reportId=QA20261119000001&id=901
 ```
 
-| 参数       | 位置  | 类型   | 必填 | 说明               |
-| ---------- | ----- | ------ | ---- | ------------------ |
-| `reportId` | Query | String | 是   | 质量评估报告编号   |
+| 参数       | 位置  | 类型   | 必填 | 说明                |
+| ---------- | ----- | ------ | ---- | ------------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号    |
 | `id`       | Query | Long   | 是   | 评估 ID，须为正整数 |
 
 ### 3.4 修改评估
@@ -256,7 +256,7 @@ Content-Type: application/json
 
 ## 4. 操作日志说明
 
-| 日志表                  | 记录范围                                                     |
-| ----------------------- | ------------------------------------------------------------ |
-| `qa_key_requirement_log`| 评估的修改、删除操作，`resourceType` 固定为 `ASSESSMENT`；保存修改前完整快照与修改后快照（删除时 `newData` 为空） |
-| `qa_operation_log`      | 本模块自动卷积 `qa_assessment_summary` 时的整体结论操作，`resource_type` 与 `item_code` 使用固定编码 `key_req_assessment` |
+| 日志表                   | 记录范围                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `qa_key_requirement_log` | 评估的修改、删除操作，`resourceType` 固定为 `ASSESSMENT`；保存修改前完整快照与修改后快照（删除时 `newData` 为空）         |
+| `qa_operation_log`       | 本模块自动卷积 `qa_assessment_summary` 时的整体结论操作，`resource_type` 与 `item_code` 使用固定编码 `key_req_assessment` |

@@ -12,14 +12,14 @@
 
 ## 应用层
 
-| 层 | 改动 |
-| --- | --- |
-| 模型 | 4 个评估模型新增 `applicationScenario` 字段 |
-| Mapper | `resultMap` 映射、查询列、插入列/值、更新 `SET` 均补充 `application_scenario` |
-| 请求 | 4 个 `*SaveReq` 新增 `applicationScenario`，`@Size(max = 65535)` 校验 |
-| 响应 | 4 个 `*Resp` 新增 `applicationScenario` |
-| 模块服务 | `applyAssessment` 写入请求值，`toAssessmentResponse` 回填响应 |
-| 统一分发 | `QaAssessmentService` 的 4 组 `to*Req` / `toResp` 透传应用场景 |
+| 层       | 改动                                                                          |
+| -------- | ----------------------------------------------------------------------------- |
+| 模型     | 4 个评估模型新增 `applicationScenario` 字段                                   |
+| Mapper   | `resultMap` 映射、查询列、插入列/值、更新 `SET` 均补充 `application_scenario` |
+| 请求     | 4 个 `*SaveReq` 新增 `applicationScenario`，`@Size(max = 65535)` 校验         |
+| 响应     | 4 个 `*Resp` 新增 `applicationScenario`                                       |
+| 模块服务 | `applyAssessment` 写入请求值，`toAssessmentResponse` 回填响应                 |
+| 统一分发 | `QaAssessmentService` 的 4 组 `to*Req` / `toResp` 透传应用场景                |
 
 ## 兼容性
 

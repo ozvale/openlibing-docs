@@ -8,23 +8,23 @@
 
 统一基础路径：`/projects/quality-assessment/assessments`
 
-| 功能         | 请求方式 | 相对路径   | 成功时 `data` 类型                   |
-| ------------ | -------- | ---------- | ------------------------------------ |
-| 新增评估记录 | POST     | `/add`     | `QaAssessmentResp`                   |
-| 分页查询评估 | GET      | `/getPage` | `PageResult<QaAssessmentResp>`       |
-| 查询评估详情 | GET      | `/detail`  | `QaAssessmentResp`                   |
-| 修改评估记录 | POST     | `/update`  | `QaAssessmentResp`                   |
-| 批量删除评估 | POST     | `/delete`  | `null`                               |
+| 功能         | 请求方式 | 相对路径   | 成功时 `data` 类型             |
+| ------------ | -------- | ---------- | ------------------------------ |
+| 新增评估记录 | POST     | `/add`     | `QaAssessmentResp`             |
+| 分页查询评估 | GET      | `/getPage` | `PageResult<QaAssessmentResp>` |
+| 查询评估详情 | GET      | `/detail`  | `QaAssessmentResp`             |
+| 修改评估记录 | POST     | `/update`  | `QaAssessmentResp`             |
+| 批量删除评估 | POST     | `/delete`  | `null`                         |
 
 `itemCode` 取值与模块对应关系：
 
-| `itemCode`             | 模块         | 评估日志表              | 原基础路径（已下线）                          | 模块文档                                                     |
-| ---------------------- | ------------ | ----------------------- | --------------------------------------------- | ------------------------------------------------------------ |
-| `dfx_reliability`      | DFX可靠性评估 | `qa_reliability_log`    | `/projects/quality-assessment/dfx-reliability` | [dfx-reliability-api.md](./dfx-reliability-api.md)           |
-| `dfx_performance`      | DFX性能评估   | `qa_performance_log`    | `/projects/quality-assessment/dfx-performance` | [dfx-performance-api.md](./dfx-performance-api.md)           |
-| `dfx_network_security` | DFX网络安全评估 | `qa_security_log`     | `/projects/quality-assessment/dfx-network-security` | [dfx-network-security-api.md](./dfx-network-security-api.md) |
-| `dfx_compatibility`    | DFX兼容性评估 | `qa_compatibility_log`  | `/projects/quality-assessment/dfx-compatibility` | [dfx-compatibility-api.md](./dfx-compatibility-api.md)       |
-| `material`             | 资料评估     | `qa_documentation_log`  | `/projects/quality-assessment/documentation`  | [documentation-api.md](./documentation-api.md)               |
+| `itemCode`             | 模块            | 评估日志表             | 原基础路径（已下线）                                | 模块文档                                                     |
+| ---------------------- | --------------- | ---------------------- | --------------------------------------------------- | ------------------------------------------------------------ |
+| `dfx_reliability`      | DFX可靠性评估   | `qa_reliability_log`   | `/projects/quality-assessment/dfx-reliability`      | [dfx-reliability-api.md](./dfx-reliability-api.md)           |
+| `dfx_performance`      | DFX性能评估     | `qa_performance_log`   | `/projects/quality-assessment/dfx-performance`      | [dfx-performance-api.md](./dfx-performance-api.md)           |
+| `dfx_network_security` | DFX网络安全评估 | `qa_security_log`      | `/projects/quality-assessment/dfx-network-security` | [dfx-network-security-api.md](./dfx-network-security-api.md) |
+| `dfx_compatibility`    | DFX兼容性评估   | `qa_compatibility_log` | `/projects/quality-assessment/dfx-compatibility`    | [dfx-compatibility-api.md](./dfx-compatibility-api.md)       |
+| `material`             | 资料评估        | `qa_documentation_log` | `/projects/quality-assessment/documentation`        | [documentation-api.md](./documentation-api.md)               |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -38,31 +38,31 @@
 
 ### 2.1 保存请求 `QaAssessmentSaveReq`
 
-| 字段                    | 类型   | 必填 | 说明                                                      |
-| ----------------------- | ------ | ---- | --------------------------------------------------------- |
-| `assessmentItem`        | String | 是   | 评估项，最大 255 字符                                     |
-| `assessmentContent`     | String | 否   | 评估内容，最大 65535 字符                                 |
+| 字段                    | 类型   | 必填 | 说明                                                       |
+| ----------------------- | ------ | ---- | ---------------------------------------------------------- |
+| `assessmentItem`        | String | 是   | 评估项，最大 255 字符                                      |
+| `assessmentContent`     | String | 否   | 评估内容，最大 65535 字符                                  |
 | `conclusion`            | String | 否   | `Go` / `Go With Risk` / `Redirect` / `Reset`；空表示未评估 |
-| `evaluationDescription` | String | 否   | 评价说明，最大 65535 字符                                 |
-| `applicationScenario`   | String | 否   | 应用场景，最大 65535 字符                                 |
+| `evaluationDescription` | String | 否   | 评价说明，最大 65535 字符                                  |
+| `applicationScenario`   | String | 否   | 应用场景，最大 65535 字符                                  |
 
 ### 2.2 评估响应 `QaAssessmentResp`
 
-| 字段                     | 类型    | 说明                                   |
-| ------------------------ | ------- | -------------------------------------- |
-| `id`                     | Long    | 评估 ID                                |
-| `reportId`               | String  | 质量评估报告 ID                        |
-| `assessmentItem`         | String  | 评估项                                 |
-| `assessmentContent`      | String  | 评估内容                               |
-| `conclusion`             | String  | 评估结论                               |
-| `conclusionModifyFlag`   | Integer | 评估结论是否人工修改：0否，1是         |
-| `evaluationDescription`  | String  | 评价说明                               |
-| `descriptionModifyFlag`  | Integer | 评价说明是否人工修改：0否，1是         |
-| `applicationScenario`    | String  | 应用场景                               |
-| `createBy`               | String  | 创建人                                 |
-| `createTime`             | String  | 创建时间                               |
-| `updateBy`               | String  | 最后修改人                             |
-| `updateTime`             | String  | 最后修改时间                           |
+| 字段                    | 类型    | 说明                           |
+| ----------------------- | ------- | ------------------------------ |
+| `id`                    | Long    | 评估 ID                        |
+| `reportId`              | String  | 质量评估报告 ID                |
+| `assessmentItem`        | String  | 评估项                         |
+| `assessmentContent`     | String  | 评估内容                       |
+| `conclusion`            | String  | 评估结论                       |
+| `conclusionModifyFlag`  | Integer | 评估结论是否人工修改：0否，1是 |
+| `evaluationDescription` | String  | 评价说明                       |
+| `descriptionModifyFlag` | Integer | 评价说明是否人工修改：0否，1是 |
+| `applicationScenario`   | String  | 应用场景                       |
+| `createBy`              | String  | 创建人                         |
+| `createTime`            | String  | 创建时间                       |
+| `updateBy`              | String  | 最后修改人                     |
+| `updateTime`            | String  | 最后修改时间                   |
 
 ## 3. 接口详情
 
@@ -81,10 +81,10 @@ Content-Type: application/json
 }
 ```
 
-| 参数       | 位置  | 类型   | 必填 | 说明                               |
-| ---------- | ----- | ------ | ---- | ---------------------------------- |
-| `itemCode` | Query | String | 是   | 评估项编码，取值见第 1 节映射表    |
-| `reportId` | Query | String | 是   | 质量评估报告编号                   |
+| 参数       | 位置  | 类型   | 必填 | 说明                            |
+| ---------- | ----- | ------ | ---- | ------------------------------- |
+| `itemCode` | Query | String | 是   | 评估项编码，取值见第 1 节映射表 |
+| `reportId` | Query | String | 是   | 质量评估报告编号                |
 
 请求体见 2.1。服务端按 `itemCode` 分发到对应模块的新增逻辑：校验报告存在、计算并写入评估结论、重新卷积并联动刷新 `qa_report.conclusion`（定时任务统一在该报告全部模块完成后刷新），按模块规则决定是否写操作日志。
 
@@ -94,11 +94,11 @@ Content-Type: application/json
 GET /projects/quality-assessment/assessments/getPage?itemCode=dfx_reliability&reportId=QA20261119000001&page=1&pageSize=20
 ```
 
-| 参数       | 位置  | 类型    | 必填 | 说明                               |
-| ---------- | ----- | ------- | ---- | ---------------------------------- |
-| `itemCode` | Query | String  | 是   | 评估项编码，取值见第 1 节映射表    |
-| `reportId` | Query | String  | 是   | 质量评估报告编号                   |
-| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数         |
+| 参数       | 位置  | 类型    | 必填 | 说明                                |
+| ---------- | ----- | ------- | ---- | ----------------------------------- |
+| `itemCode` | Query | String  | 是   | 评估项编码，取值见第 1 节映射表     |
+| `reportId` | Query | String  | 是   | 质量评估报告编号                    |
+| `page`     | Query | Integer | 否   | 页码，默认 `1`，须为正整数          |
 | `pageSize` | Query | Integer | 否   | 每页条数，默认 `20`，范围 `1`–`200` |
 
 列表按 `id` 倒序返回，仅返回当前模块未删除数据。
@@ -147,10 +147,10 @@ Content-Type: application/json
 [501, 502]
 ```
 
-| 参数       | 位置  | 类型       | 必填 | 说明                                   |
-| ---------- | ----- | ---------- | ---- | -------------------------------------- |
-| `itemCode` | Query | String     | 是   | 评估项编码，取值见第 1 节映射表        |
-| `reportId` | Query | String     | 是   | 质量评估报告编号                       |
+| 参数       | 位置  | 类型       | 必填 | 说明                                       |
+| ---------- | ----- | ---------- | ---- | ------------------------------------------ |
+| `itemCode` | Query | String     | 是   | 评估项编码，取值见第 1 节映射表            |
+| `reportId` | Query | String     | 是   | 质量评估报告编号                           |
 | `ids`      | Body  | List<Long> | 是   | 评估记录 ID 数组；不能为空，元素须为正整数 |
 
 对 `ids` 去重后逐条逻辑删除，同一事务内整批回滚；删除写入模块日志表后按 `itemCode` 重新卷积一次，并联动刷新 `qa_report.conclusion`（定时任务统一在该报告全部模块完成后刷新）。
