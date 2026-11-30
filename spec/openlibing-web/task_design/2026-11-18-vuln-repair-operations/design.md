@@ -20,7 +20,7 @@ src/views/cve/vulnRepair/
     │   ├── FilterPanel.vue          # 筛选面板（条件行 + 字段/操作符/值联动）
     │   ├── FilterValueSelect.vue   # 多字段搜索值选择面板（搜索+计数+全选）
     │   ├── FilterTags.vue           # 已应用筛选标签组 + 溢出浮层
-    │   ├── NewViewDialog.vue       # 新建/另存为新视图弹窗（双模式：新建=个人视图名称；另存为=标题「另存为新视图」+ 预填「当前视图名_new」+ 个人/公共类型单选）
+    │   ├── NewViewDialog.vue       # 新建/另存为新视图弹窗（双模式：新建=个人视图名称；另存为=标题「另存为新视图」+ 预填「当前视图名_new」+ 个人/公开类型单选）
     │   ├── EmailNoticeDialog.vue    # 【保留未引用】邮件通知设置弹窗（邮箱+推送机制，2026-11-23 本轮暂不上，恢复时在 operations/index.vue 引入）
     │   ├── EmailVerifyCode.vue      # 自定义邮箱验证码（6 状态流）
     │   └── DeleteViewConfirm.vue    # 删除视图确认弹窗
@@ -62,7 +62,7 @@ src/views/cve/vulnRepair/detail/               # CVE 详情页（页签内容区
 - 视图 = 筛选条件集合的持久化（名称 + 类型 + 条件列表 + 排序位次 + 置顶标记；邮件通知配置 2026-11-23 已移除，见「3. 邮件通知状态」标注）
 - 切换视图 → 加载该视图的筛选条件并应用（角标/标签同步回显）
 - 在系统视图上筛选 → 可「另存为新视图」；「更新当前视图」禁用
-- 在个人/公共视图上筛选 → 可「更新当前视图」（覆盖原条件）
+- 在个人/公开视图上筛选 → 可「更新当前视图」（覆盖原条件）
 
 ### 3. 邮件通知状态（**2026-11-23 本轮暂不上**，以下为原设计状态机，供后续恢复参考）
 
@@ -160,28 +160,28 @@ BASE = /gateway/openlibing-vulnerability/openlibing-vulnerability-view/perceptio
 
 **接口映射（20 个）**：
 
-| 函数                       | 方法/路径                                               | 参数位置                                    |
-| -------------------------- | ------------------------------------------------------- | ------------------------------------------- |
-| getRepairJobOptions        | GET `{BASE}/options`                                    | query: projectId                            |
-| queryRepairJobs            | POST `{BASE}/query`                                     | body                                        |
-| getRepairJobDetail         | GET `{BASE}/{id}`                                       | path + query                                |
-| getRepairJobCandidates     | GET `{BASE}/{id}/candidates`                            | path + query                                |
-| exportRepairJobs           | POST `{BASE}/export`                                    | body，responseType blob（CSV 流）           |
-| listRepairJobViews         | GET `{BASE}/views`                                      | query                                       |
-| saveRepairJobView          | POST `{BASE}/views`                                     | body（不传 id 创建）                        |
-| deleteRepairJobView        | DELETE `{BASE}/views/{id}`                              | path + query                                |
-| copyRepairJobView          | POST `{BASE}/views/{id}/copy`                           | path + query（name，axios params 自动编码） |
-| setRepairJobViewPreference | POST `{BASE}/views/{id}/preference`                     | path + query（pinned/position）             |
-| batchUpdateRepairJobs      | POST `{BASE}/batch`                                     | body（jobs ≤100，version 乐观锁）           |
-| transferRepairJob          | POST `{BASE}/transfer`                                  | body                                        |
-| getRepairJobHistory        | GET `{BASE}/{id}/history`                               | path + query（page/size）                   |
-| sendNotifyCode             | POST `{BASE}/notifications/code`                        | body                                        |
-| verifyNotifyEmail          | POST `{BASE}/notifications/verify`                      | body                                        |
-| getNotifySettings          | GET `{BASE}/notifications/settings`                     | query                                       |
-| saveNotifySettings         | POST `{BASE}/notifications/settings`                    | query(projectId) + body                     |
-| remindRepairJob            | POST `{BASE}/notifications/remind`                      | body（requestId 幂等）                      |
-| listNotifyInbox            | GET `{BASE}/notifications/inbox`                        | query（page/size）                          |
-| getReminderDeliveries      | GET `{BASE}/notifications/reminders/{event}/deliveries` | path + query                                |
+| 函数                       | 方法/路径                                               | 参数位置                                       |
+| -------------------------- | ------------------------------------------------------- | ---------------------------------------------- |
+| getRepairJobOptions        | GET `{BASE}/options`                                    | query: projectId                               |
+| queryRepairJobs            | POST `{BASE}/query`                                     | body                                           |
+| getRepairJobDetail         | GET `{BASE}/{id}`                                       | path + query                                   |
+| getRepairJobCandidates     | GET `{BASE}/{id}/candidates`                            | path + query                                   |
+| exportRepairJobs           | POST `{BASE}/export`                                    | body，responseType blob（CSV 流）              |
+| listRepairJobViews         | GET `{BASE}/views`                                      | query                                          |
+| saveRepairJobView          | POST `{BASE}/views`                                     | body（不传 id 创建）                           |
+| deleteRepairJobView        | POST `{BASE}/views/{id}`                                | path + query（2026-11-30 由 DELETE 改为 POST） |
+| copyRepairJobView          | POST `{BASE}/views/{id}/copy`                           | path + query（name，axios params 自动编码）    |
+| setRepairJobViewPreference | POST `{BASE}/views/{id}/preference`                     | path + query（pinned/position）                |
+| batchUpdateRepairJobs      | POST `{BASE}/batch`                                     | body（jobs ≤100，version 乐观锁）              |
+| transferRepairJob          | POST `{BASE}/transfer`                                  | body                                           |
+| getRepairJobHistory        | GET `{BASE}/{id}/history`                               | path + query（page/size）                      |
+| sendNotifyCode             | POST `{BASE}/notifications/code`                        | body                                           |
+| verifyNotifyEmail          | POST `{BASE}/notifications/verify`                      | body                                           |
+| getNotifySettings          | GET `{BASE}/notifications/settings`                     | query                                          |
+| saveNotifySettings         | POST `{BASE}/notifications/settings`                    | query(projectId) + body                        |
+| remindRepairJob            | POST `{BASE}/notifications/remind`                      | body（requestId 幂等）                         |
+| listNotifyInbox            | GET `{BASE}/notifications/inbox`                        | query（page/size）                             |
+| getReminderDeliveries      | GET `{BASE}/notifications/reminders/{event}/deliveries` | path + query                                   |
 
 **设计约束**：类型按 api.md 原样建模（`cve_num`/`issue_id` 蛇形与 `taskStatus`/`ownerUserId` 驼峰混用不归一化，UI 接入时映射）；枚举用联合类型收窄（taskStatus 6 值 / systemView 4 值 / responsibilityMappingStatus 3 值 / visibility 2 值 / 投递状态 3 值）；响应信封复用 `ApiRes<T>`（`../vulnOverview/types`）；导出走 blob + `disabledLoading`（沿用 `exportEditions` 模式）。原「软件包/人员模糊搜索筛选选项」契约未在 api.md 中（前端暂以 mock 承接）。
 
@@ -241,6 +241,16 @@ BASE = /gateway/openlibing-vulnerability/openlibing-vulnerability-view/perceptio
 12. **转交功能本期暂不上**（2026-11-28）：详情页头部「转交」入口注释屏蔽；TransferDialog 组件与 candidates/jobVersion/onTransferred 转交逻辑全部保留，恢复时取消注释即可
 13. **转交弹窗与操作历史交互优化**（commit 7217f6e2e + PR !949 review ff602e27d）：转交候选全量展示 atomgitId、不可转交项置灰并提示无项目权限；当前负责人展示与校验同源（统一 form.owner，随 props.owner 异步到达同步更新），缺失标红拦截提交；接收人下拉 filter-method 按姓名 + atomgitId 模糊搜索；操作历史弹窗改弹窗内 v-loading（API 层屏蔽全局 loading）+ 空态展示，拉取中不渲染空态避免 loading 遮罩下闪「暂无操作记录」
 
+## 2026-11-30 变更（视图操作权限对齐接口契约 + 旧格式 filterJson 解析修复）
+
+14. **视图操作权限与接口契约全面对齐**（api.md §9/§10/§11 权限口径）：前端唯一判定 `hasPermission = ownerId === currentUserId`（个人视图恒 true，公开视图仅创建人 true）
+    - **复制入口放开**：契约 §11「把有权查看的视图复制为当前用户的个人视图」——权限基线是可见性而非所有权，ViewSidebar More 菜单「复制视图」禁用条件由 `canEdit`（所有者）放宽为仅系统视图（系统视图不渲染该菜单，实际恒可用）；`onCopyView` handler 原本只拦系统视图，不变
+    - **更新当前视图入口收紧 + 提示**：契约 §9「更新时由所有者提供 id 和最新 version」——新增 `canUpdateCurrentView` computed（非系统视图且 `hasPermission !== false`），保存视图下拉对系统视图与他人公开视图均禁用；tooltip 按场景显示「系统默认视图只读，不可覆盖」/「公开视图仅创建人可更新」（el-tooltip 内包 span 方案规避 EP disabled 项 tooltip 不显示）
+    - **重命名/删除禁用提示**：More 菜单「重命名」「删除」（他人公开视图禁用态）补 tooltip「公开视图仅创建人可操作」；`.dropdown-item-tip-trigger` 样式在 ViewSidebar 全局样式块独立定义（下拉 teleport 到 body，index.vue 的 scoped 样式跨组件不生效）
+    - 其余操作核对结果：另存/新建（任何人可用）、置顶/拖拽排序（§12 preference 为每人独立展示偏好，无权限限制）、选中/临时筛选（所有可见者）均与契约一致，未改动
+15. **appendPersonCondition 空人员条件守卫**：`IN / NOT_IN` 传空数组时契约语义为「不限制」（api.md §4），不生成 UI 条件。修复背景：旧版前端曾把整包查询体序列化进 filterJson（含 `systemView/viewId/keyword/pageNo` 等残留字段），其中 `owners:[] + ownerOperator:"IN"` 会被解析成空值条件，工具栏出现「负责人：」「创建人：」空标签（展示噪音，查询语义不受影响）；守卫后旧视图不再产生空标签，用户「更新当前视图」重存后 filterJson 即被重写为紧凑格式。`serializeFilterJson` 仅写 `levels/taskStates/owners/creators(+operator)/filters`（filters 为旧软件包/版本条件兜底，仅历史视图残留）
+16. **视图用词统一「公开」**（用户确认 2026-11-30）：模块内用户可见文案不再混用「公开/公共」，统一为「公开」——ViewSidebar 新建入口 tooltip、NewViewDialog 弹窗标题与类型卡片、创建/另存成功 toast 共 5 处由「公共」改为「公开」，与侧栏分组头「公开视图（公共可见）」及权限提示文案（「公开视图仅创建人可操作/可更新」）对齐；分组头括号内「公共可见」为可见性补充描述保留
+
 ## 开放问题（需与后端/设计师确认）
 
 ### 已确认（2026-11-18 用户确认）
@@ -254,7 +264,7 @@ BASE = /gateway/openlibing-vulnerability/openlibing-vulnerability-view/perceptio
 1. 场景 2 第 4 张阶段卡标题疑似组件复用未改文案（按位置应为「CVE修复」），需设计师确认
 2. 关联工单外链跳转目标（Gitee Issue）的数据来源
 3. 「发布补丁」操作的交互细节与接口
-4. 公开视图「有权限可操作」的权限标识待定
+4. ~~公开视图「有权限可操作」的权限标识待定~~（已确认 2026-11-30：`hasPermission = ownerId === currentUserId`；更新/重命名/删除仅所有者，复制仅需可见性，置顶/排序为每人独立偏好，见「2026-11-30 变更」节）
 5. ~~全部 API 契约（后端暂未提供）~~（已解除：2026-11-27 后端已提供 20 接口契约，见「API 契约」节）
 
 ### 详情页实现补充待确认（2026-11-19，来自设计稿 #717:8227 解析）
