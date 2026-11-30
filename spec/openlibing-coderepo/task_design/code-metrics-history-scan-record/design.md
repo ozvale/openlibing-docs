@@ -90,7 +90,7 @@ flowchart TD
 **后端接口变化仅四处：**
 
 1. 新增历史记录分页接口 `POST /metrics/code/scan-record/page`；
-2. 三个详情接口（file-detail、file-content、duplication-block/detail）新增可选入参 `recordId`（recordId 模式下 `repoId`/`branchName` 可缺省），响应增加 `recordId` 字段（定位到的记录 ID，前端用于 URL 回填）与 `repoId` 字段（记录归属仓库，供前端打开历史记录列表与回填上下文）；recordId 未命中时结合 Redis pending 标记（`code-metrics:pending:{recordId}`）区分返回：标记存在返回 `METRICS_RECORD_IMPORTING`（入库中），否则返回记录不存在/已清理错误码（见「中间态处理」），其余请求与响应结构不变；
+2. 三个详情接口（file-detail、file-content、duplication-block/detail）新增可选入参 `recordId`（recordId 模式下 `repoId`/`branchName` 可缺省），响应增加 `recordId` 字段（定位到的记录 ID，前端用于 URL 回填）；`file-detail` 作为页面主上下文接口，响应增加 `repoId` 字段（记录归属仓库，供前端打开历史记录列表与回填面包屑上下文）——file-content 与 duplication-block/detail 为页内子视图，页面上下文已存在，不重复携带 repoId；recordId 未命中时结合 Redis pending 标记（`code-metrics:pending:{recordId}`）区分返回：标记存在返回 `METRICS_RECORD_IMPORTING`（入库中），否则返回记录不存在/已清理错误码（见「中间态处理」），其余请求与响应结构不变；
 3. 上报响应新增 `recordId` 字段，`detailLink` 参数收敛为 projectId + recordId（直达详情页深链，响应结构仅增字段）；
 4. 分支管理列表查询接口（单仓与项目维度分支列表）响应 `metrics` 各指标项新增 `recordId` 字段——与 `updateTime` 同源同取（值来源记录的 id）；来源由 repo_branch 快照新增的 5 个 `*_record_id` 列承载，随快照写链路（上报入库后同步 + 刷数任务）维护（见第 4 节）。
 
@@ -191,7 +191,7 @@ flowchart TD
 | ----------------------------- | ---------------------------- | ---- |
 | `code-metrics.retention-days` | 扫描记录保留天数，按环境配置 | 90   |
 
-**DTO / VO（新增/修改）：** 见类设计章节 `ScanRecordPageDTO`、`ScanRecordPageVO`；`CodeMetricsReportDTO`/`CodeMetricsReportVO` 新增 `recordId`；详情类接口响应新增 `recordId` 与 `repoId`；分支列表 `MetricItemVO` 新增 `recordId`（与 `updateTime` 同源同取）。
+**DTO / VO（新增/修改）：** 见类设计章节 `ScanRecordPageDTO`、`ScanRecordPageVO`；`CodeMetricsReportDTO`/`CodeMetricsReportVO` 新增 `recordId`；详情类接口响应新增 `recordId`（`file-detail` 另新增 `repoId`，页面主上下文接口）；分支列表 `MetricItemVO` 新增 `recordId`（与 `updateTime` 同源同取）。
 
 **存量数据处理：** 现有历史记录在功能上线后即自然可见；上线时若存在超出保留周期的存量记录，在发布步骤中先核对 `code-metrics.retention-days` 配置无误，再由清理任务以 dry-run 模式预跑（只统计命中量、不删除），人工核对量级后开启真实删除统一回收（DB + OBS 逐桶），每个分支最新一条记录始终保留。
 
@@ -347,7 +347,7 @@ changeset 风格（id 格式 `yyyyMMdd_描述`、`preConditions onFail="MARK_RAN
 
 ## 修改：详情类接口增加记录 ID 定位
 
-`/metrics/code/file-detail`、`/metrics/code/file-content`、`/metrics/code/duplication-block/detail` 三个接口的请求体增加可选参数 `recordId`，响应增加 `recordId` 字段（定位到的记录 ID，前端用于 URL 回填）与 `repoId` 字段（记录归属仓库，供前端打开历史扫描记录列表与回填面包屑上下文），其余响应结构不变：
+`/metrics/code/file-detail`、`/metrics/code/file-content`、`/metrics/code/duplication-block/detail` 三个接口的请求体增加可选参数 `recordId`，响应增加 `recordId` 字段（定位到的记录 ID，前端用于 URL 回填）；`file-detail` 作为页面主上下文接口，响应增加 `repoId` 字段（记录归属仓库，供前端打开历史扫描记录列表与回填面包屑上下文）——file-content 与 duplication-block/detail 为页内子视图，不重复携带，其余响应结构不变：
 
 | 参数                | 类型          | 必填                  | 说明                                                                                                                      |
 | ------------------- | ------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
