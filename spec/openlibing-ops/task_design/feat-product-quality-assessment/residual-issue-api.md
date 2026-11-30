@@ -130,7 +130,7 @@ Query 参数：
 | 字段                    | 类型    | 必填 | 说明                                          |
 | ----------------------- | ------- | ---- | --------------------------------------------- |
 | `issueDescription`      | String  | 是   | 遗留问题描述，最大 65535 字符                 |
-| `sourceType`            | String  | 否   | `MANUAL` / `QUALITY_EVALUATION`，为空默认 `MANUAL` |
+| `sourceType`            | String  | 否   | `MANUAL` / `QUALITY_EVALUATION`，为空/空白默认 `MANUAL`，其他值返回参数错误 |
 | `sourceName`            | String  | 否   | 来源名称，最大 255 字符，为空默认 `手工录入`   |
 | `ownerName`             | String  | 是   | 责任人，最大 128 字符                         |
 | `proposerName`          | String  | 否   | 提出人姓名，最大 128 字符，为空时新增默认填充创建人 |
@@ -145,7 +145,7 @@ Query 参数：
 
 1. 校验 token 身份，要求具备写权限。
 2. 遗留问题直接归属 `projectId` 对应项目，不再从里程碑反查项目。
-3. 来源类型与来源名称由前端传入：`sourceType` 仅允许 `MANUAL` / `QUALITY_EVALUATION`，为空默认 `MANUAL`；`sourceName` 为空默认 `手工录入`；`proposerName` 取前端传入值，为空时兜底填充当前创建人。
+3. 来源类型与来源名称由前端传入：`sourceType` 仅允许 `MANUAL` / `QUALITY_EVALUATION`（允许前后空白），为空、空白或未传时默认 `MANUAL`，其他值返回参数错误 `来源类型只能为MANUAL或QUALITY_EVALUATION`；`sourceName` 为空默认 `手工录入`；`proposerName` 取前端传入值，为空时兜底填充当前创建人。
 4. 提出阶段里程碑 `proposedMilestoneId` / `proposedMilestoneName` 由前端传入并落库。
 5. 创建/修改人写入当前登录用户，创建/修改时间为服务端当前时间。
 6. 新增操作不写独立操作日志。
