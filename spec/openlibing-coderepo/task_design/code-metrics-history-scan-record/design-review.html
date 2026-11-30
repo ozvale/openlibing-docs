@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>代码度量历史扫描记录页 · 设计评审</title>
+  <style>
+    :root { --ink:#172033; --muted:#63708a; --line:#dce3ef; --brand:#2458d6; --soft:#eef4ff; --ok:#087a55; --warn:#a15c00; }
+    * { box-sizing:border-box; }
+    body { margin:0; font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif; color:var(--ink); background:#f5f7fb; }
+    main { width:min(1120px,calc(100% - 32px)); margin:28px auto 64px; }
+    header,.card { background:#fff; border:1px solid var(--line); border-radius:16px; box-shadow:0 8px 28px rgba(34,55,92,.06); }
+    header { padding:34px 40px; background:linear-gradient(135deg,#173b91,#2864df); color:#fff; }
+    h1 { margin:0 0 8px; font-size:30px; } h2 { margin:0 0 18px; font-size:21px; } h3 { margin:18px 0 8px; font-size:16px; }
+    header p { margin:0; opacity:.85; }
+    nav { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0; position:sticky; top:8px; z-index:2; }
+    nav a { padding:8px 13px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--brand); text-decoration:none; }
+    .card { padding:28px 32px; margin:16px 0; }
+    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+    .tile { padding:16px; border-radius:12px; background:var(--soft); border:1px solid #d5e2ff; }
+    .tile strong { display:block; margin-bottom:6px; color:var(--brand); }
+    .flow { display:flex; align-items:stretch; gap:8px; overflow:auto; padding-bottom:6px; }
+    .step { min-width:150px; flex:1; padding:14px; border:1px solid var(--line); border-radius:12px; background:#fff; }
+    .arrow { align-self:center; color:var(--brand); font-size:20px; }
+    table { width:100%; border-collapse:collapse; } th,td { padding:11px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    th { color:var(--muted); background:#f8faff; }
+    code { padding:2px 5px; border-radius:5px; background:#edf1f7; }
+    .tag { display:inline-block; padding:2px 8px; border-radius:999px; color:var(--ok); background:#e7f7f1; font-size:12px; }
+    .warn { color:var(--warn); background:#fff5e8; }
+    ul { margin:8px 0; padding-left:20px; }
+    @media (max-width:760px) { .grid { grid-template-columns:1fr; } header,.card { padding:22px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>代码度量新增历史扫描记录页</h1>
+    <p>设计评审串讲材料 · 从扫描记录透出、稳定下钻到安全清理的完整闭环</p>
+  </header>
+  <nav>
+    <a href="#scope">目标与范围</a><a href="#flow">总体流程</a><a href="#ui">UI 交互</a><a href="#decisions">决策点</a><a href="#risk">风险与回滚</a>
+  </nav>
+
+  <section class="card" id="scope">
+    <h2>1. 目标与范围</h2>
+    <div class="grid">
+      <div class="tile"><strong>列表与详情同源</strong>指标值、更新时间与来源 <code>recordId</code> 同源返回，避免下钻到另一条扫描。</div>
+      <div class="tile"><strong>历史结果可追溯</strong>详情页进入历史记录面板，再按记录 ID 查看文件明细与重复代码块。</div>
+      <div class="tile"><strong>数据生命周期闭环</strong>按保留期清理 DB 与 OBS，同时保留每个分支最新记录并设置删除护栏。</div>
+    </div>
+    <h3>边界</h3>
+    <ul>
+      <li>复用现有三张记录表、OBS 中转和 MQ 异步消费，不新增主表或 OBS URL 字段。</li>
+      <li><code>code-metrics-action</code> 无代码改动，继续输出服务端返回的 <code>detailLink</code>。</li>
+      <li>保留 <code>pipelineRunId</code> 兼容定位；新链路优先使用 <code>recordId</code>。</li>
+    </ul>
+  </section>
+
+  <section class="card" id="flow">
+    <h2>2. 总体流程设计</h2>
+    <h3>查询与下钻</h3>
+    <div class="flow">
+      <div class="step"><span class="tag">入口 A</span><br>分支列表指标</div><div class="arrow">→</div>
+      <div class="step">携带指标来源<br><code>recordId</code></div><div class="arrow">→</div>
+      <div class="step">指标详情页<br>值与列表同源</div><div class="arrow">→</div>
+      <div class="step">历史记录面板<br>分页倒序</div><div class="arrow">→</div>
+      <div class="step">指定记录详情</div>
+    </div>
+    <h3>流水线稳定链接</h3>
+    <div class="flow">
+      <div class="step"><code>/metrics/code/report</code></div><div class="arrow">→</div>
+      <div class="step">按仓/分支/run 查询<br>预生成或复用 ID</div><div class="arrow">→</div>
+      <div class="step">写 pending 标记<br>recordId 进入 MQ</div><div class="arrow">→</div>
+      <div class="step">返回 projectId + recordId 链接</div><div class="arrow">→</div>
+      <div class="step">消费者同 ID 入库<br>成功后清 pending</div>
+    </div>
+    <h3>清理</h3>
+    <div class="flow">
+      <div class="step">按完成时间/创建时间<br>分批选候选</div><div class="arrow">→</div>
+      <div class="step">排除各分支最新记录</div><div class="arrow">→</div>
+      <div class="step">阈值与 dry-run 守卫</div><div class="arrow">→</div>
+      <div class="step">删除明细与主记录</div><div class="arrow">→</div>
+      <div class="step">共存校验后<br>按白名单前缀删 OBS</div>
+    </div>
+  </section>
+
+  <section class="card" id="ui">
+    <h2>3. UI 交互设计</h2>
+    <table>
+      <thead><tr><th>场景</th><th>目标交互</th><th>状态反馈</th></tr></thead>
+      <tbody>
+        <tr><td>分支列表</td><td>原五个指标列保持不变；点击时附带该指标来源 <code>recordId</code>。</td><td>更新时间按相对时间显示，超过 30 天显示完整日期。</td></tr>
+        <tr><td>指标详情</td><td>顶部增加五指标页签；右上角增加“历史扫描记录”。</td><td>切换页签只改变 <code>metricType</code>，复用现有详情接口。</td></tr>
+        <tr><td>历史面板</td><td>按扫描时间倒序展示来源、提交、状态和五项指标；点击进入该记录详情。</td><td>提示仅保留最近 N 天，且每个分支保留最新一条。</td></tr>
+        <tr><td>记录尚未入库</td><td>展示加载图标、说明与“立即刷新”按钮。</td><td>不自动轮询；由用户手动刷新。</td></tr>
+        <tr><td>记录不存在/已清理</td><td>复用统一错误提示。</td><td>不新增专门失效页面。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card" id="decisions">
+    <h2>4. 关键决策</h2>
+    <table>
+      <thead><tr><th>决策</th><th>采用方案</th><th>理由</th></tr></thead>
+      <tbody>
+        <tr><td>详情定位锚点</td><td><code>recordId</code> 优先，保留 <code>pipelineRunId</code> 兼容</td><td>主键唯一，能让历史链接长期稳定并减少 URL 可变参数。</td></tr>
+        <tr><td>链接生成时机</td><td>上报同步段预生成/复用 ID</td><td>响应返回时链接即可确定；重试仍复用同一 ID。</td></tr>
+        <tr><td>快照元数据</td><td>单个 <code>metrics_snapshot_meta</code> JSON 列</td><td>统一承载 7 个指标的更新时间与来源记录，减少散列字段和写链路维护面。</td></tr>
+        <tr><td>JSON 并发写</td><td>SQL 侧 <code>JSON_MERGE_PATCH</code>/<code>JSON_SET</code> 原子合并</td><td>避免应用层读改写覆盖其他指标；空列统一使用 <code>COALESCE</code>。</td></tr>
+        <tr><td>历史保留</td><td>周期清理但保留每分支最新一条</td><td>控制存储增长，同时保证列表可见指标始终可下钻。</td></tr>
+        <tr><td>OBS 孤儿</td><td>独立低频任务</td><td>全桶列举成本高，不阻塞每日 DB 清理主链路。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card" id="risk">
+    <h2>5. 风险、保护与回滚</h2>
+    <div class="grid">
+      <div class="tile"><strong>迁移数据丢失</strong>回填统一以 <code>COALESCE</code> 初始化 JSON；SQL 失败则 changeset 失败，后续删列不执行。</div>
+      <div class="tile"><strong>雪花 ID 精度</strong><code>recordId</code> 在 JSON 与接口中均使用字符串，避免 JavaScript 数字精度截断。</div>
+      <div class="tile"><strong>越权读取</strong>分页先按 repoId 验证项目权限；recordId 详情按记录归属反查并校验权限。</div>
+      <div class="tile"><strong>OBS 误删</strong>桶集合与 <code>code-metrics-action/</code> 前缀双白名单，删除前检查共存记录。</div>
+      <div class="tile"><strong>首次清理过量</strong>先 dry-run，命中量超过阈值立即中止并告警，任务分批执行。</div>
+      <div class="tile"><strong>回滚策略</strong>关闭清理调度；前端可退回旧入口；详情接口继续支持 pipelineRunId，新增参数保持向后兼容。</div>
+    </div>
+    <p><span class="tag warn">评审重点</span> 上线前确认测试环境 JVM 时区为 GMT+8，并核对迁移后旧更新时间未丢失。</p>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>代码度量历史扫描记录页 · 页面原型</title>
+  <style>
+    :root { --brand:#2468f2; --ink:#1c2536; --muted:#6b778c; --line:#e3e8f0; --bg:#f4f6fa; --good:#16a06a; }
+    * { box-sizing:border-box; } body { margin:0; font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; color:var(--ink); background:var(--bg); }
+    .shell { display:grid; grid-template-columns:220px 1fr; min-height:100vh; }
+    aside { padding:24px 18px; color:#dce6ff; background:#14264a; } aside h2 { margin:0 0 28px; color:#fff; }
+    aside div { padding:10px 12px; border-radius:8px; margin:5px 0; } aside .active { background:#284b89; color:#fff; }
+    main { padding:24px 30px; } .crumb { color:var(--muted); margin-bottom:16px; }
+    .panel { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px; box-shadow:0 4px 16px rgba(28,37,54,.04); }
+    .top { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; }
+    h1 { margin:0 0 6px; font-size:22px; } .meta { color:var(--muted); }
+    button { border:1px solid var(--brand); border-radius:7px; padding:8px 14px; color:var(--brand); background:#fff; cursor:pointer; }
+    button.primary { color:#fff; background:var(--brand); }
+    .tabs { display:flex; gap:22px; border-bottom:1px solid var(--line); margin:22px 0 18px; overflow:auto; }
+    .tab { padding:10px 2px; white-space:nowrap; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; }
+    .tab.active { color:var(--brand); border-color:var(--brand); font-weight:600; }
+    .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:18px; }
+    .metric { padding:14px; border:1px solid var(--line); border-radius:9px; } .metric b { display:block; font-size:22px; margin:5px 0; }
+    table { width:100%; border-collapse:collapse; } th,td { padding:12px; border-bottom:1px solid var(--line); text-align:left; } th { background:#f8f9fc; color:var(--muted); }
+    .status { color:var(--good); } .backdrop { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(15,24,43,.48); padding:24px; }
+    .backdrop.open { display:flex; } .drawer { width:min(960px,100%); max-height:82vh; overflow:auto; background:#fff; border-radius:14px; padding:24px; }
+    .drawer-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; } .drawer h2 { margin:0; }
+    .notice { margin:12px 0; padding:11px 13px; border-radius:8px; color:#7d5700; background:#fff7dc; }
+    .link { color:var(--brand); cursor:pointer; } .state { display:none; text-align:center; padding:60px 20px; }
+    .state.open { display:block; } .spinner { width:38px; height:38px; margin:0 auto 16px; border:4px solid #dce6ff; border-top-color:var(--brand); border-radius:50%; animation:spin 1s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    @media(max-width:850px){ .shell{grid-template-columns:1fr} aside{display:none}.cards{grid-template-columns:repeat(2,1fr)} main{padding:16px}.top{display:block}.top button{margin-top:12px} }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <aside><h2>openLiBing</h2><div>仓库概览</div><div class="active">分支管理</div><div>流水线</div><div>质量报告</div></aside>
+  <main>
+    <div class="crumb">项目 / openlibing-coderepo / master / 代码度量</div>
+    <section class="panel" id="detail">
+      <div class="top">
+        <div><h1>代码度量详情</h1><div class="meta">提交 81c21578 · 流水线 #372 · 检测时间 2026-11-30 17:26:47</div></div>
+        <button class="primary" id="historyBtn">历史扫描记录</button>
+      </div>
+      <div class="tabs" id="tabs">
+        <div class="tab active">代码规模</div><div class="tab">平均代码行数</div><div class="tab">平均圈复杂度</div><div class="tab">总代码重复率</div><div class="tab">总文件重复率</div>
+      </div>
+      <div class="cards">
+        <div class="metric">当前指标<b id="metricValue">128,430</b><span class="status">较上次 +1.8%</span></div>
+        <div class="metric">来源记录<b style="font-size:15px">1937265012345678901</b><span class="meta">recordId</span></div>
+        <div class="metric">分支<b style="font-size:18px">master</b><span class="meta">列表与详情同源</span></div>
+        <div class="metric">更新时间<b style="font-size:18px">4小时前</b><span class="meta">超过30天显示日期</span></div>
+      </div>
+      <table><thead><tr><th>文件路径</th><th>代码行</th><th>函数数</th><th>平均函数行</th></tr></thead><tbody>
+        <tr><td>src/service/RepoServiceImpl.java</td><td>1,842</td><td>76</td><td>18.4</td></tr>
+        <tr><td>src/service/CodeMetricsService.java</td><td>1,126</td><td>49</td><td>16.2</td></tr>
+        <tr><td>src/job/CodeMetricsRecordCleanHandler.java</td><td>624</td><td>23</td><td>20.7</td></tr>
+      </tbody></table>
+    </section>
+    <section class="panel state" id="pending">
+      <div class="spinner"></div><h1>本次扫描记录正在入库</h1><p class="meta">链接已经生成，扫描数据仍在异步处理。请稍后手动刷新。</p><button id="refreshBtn">立即刷新</button>
+    </section>
+    <p style="margin-top:14px"><button id="pendingBtn">演示“入库中”状态</button></p>
+  </main>
+</div>
+
+<div class="backdrop" id="history">
+  <section class="drawer">
+    <div class="drawer-head"><h2>历史扫描记录</h2><button id="closeBtn">关闭</button></div>
+    <div class="notice">仅保留最新 30 天的扫描记录；每个分支始终保留最新一条。</div>
+    <table><thead><tr><th>扫描时间</th><th>来源</th><th>提交</th><th>状态</th><th>代码规模</th><th>平均圈复杂度</th><th>操作</th></tr></thead><tbody>
+      <tr><td>2026-11-30 17:26</td><td>流水线 #372</td><td>81c21578</td><td class="status">成功</td><td>128,430</td><td>3.42</td><td class="link record">查看详情</td></tr>
+      <tr><td>2026-11-29 09:18</td><td>流水线 #369</td><td>1b72e4a1</td><td class="status">成功</td><td>126,204</td><td>3.39</td><td class="link record">查看详情</td></tr>
+      <tr><td>2026-11-27 15:02</td><td>流水线 #361</td><td>6f184ac2</td><td>失败</td><td>--</td><td>--</td><td class="link record">查看详情</td></tr>
+    </tbody></table>
+  </section>
+</div>
+<script>
+  const values=['128,430','18.4','3.42','6.8%','11.2%'];
+  document.querySelectorAll('.tab').forEach((tab,index)=>tab.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(item=>item.classList.remove('active')); tab.classList.add('active');
+    document.getElementById('metricValue').textContent=values[index];
+  }));
+  const history=document.getElementById('history');
+  document.getElementById('historyBtn').onclick=()=>history.classList.add('open');
+  document.getElementById('closeBtn').onclick=()=>history.classList.remove('open');
+  document.querySelectorAll('.record').forEach(item=>item.onclick=()=>history.classList.remove('open'));
+  document.getElementById('pendingBtn').onclick=()=>{ document.getElementById('detail').style.display='none'; document.getElementById('pending').classList.add('open'); };
+  document.getElementById('refreshBtn').onclick=()=>{ document.getElementById('pending').classList.remove('open'); document.getElementById('detail').style.display='block'; };
+</script>
+</body>
+</html>
