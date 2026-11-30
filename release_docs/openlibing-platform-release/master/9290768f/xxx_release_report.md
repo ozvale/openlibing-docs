@@ -9,3 +9,11 @@
 | #138    | [CI] nightly UT 覆盖率 job 因 setup-jdk 写 /opt/tools/cache 报 EACCES 失败                                                                                                                                                     | LinYP300    | 通过     | 2026-11-30 |
 | #137    | [全量检查] 接入 SpotBugs / Gitleaks / UT 夜间全量检查                                                                                                                                                                          | Yubing0_0   | 通过     | 2026-11-30 |
 | #131    | 【安全缺陷】欧拉社区邮件发送的外部参数（可控校验缺陷）和邮件内容的可控校验                                                                                                                                                     | disiqi      | 通过     | 2026-11-30 |
+
+## 构建修复记录
+
+| 日期       | 构建 commit            | 问题                                                                                                                                                                                   | 修复 commit                         | 修复 PR                                                                                                                     | 关联 Issue |
+| ---------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 2026-11-30 | `9290768f`（构建失败） | Docker 构建阶段 `yum -y update` 下载 `pam-1.5.3-13.oe2403sp1.x86_64.rpm` 失败：华为云镜像源文件 Content-Length（475953）与 repodata 元数据（475949）不一致，属镜像侧同步滞后，重试无效 | `a28ce2a6`（dev_202611_iter2 分支） | [openlibing/openlibing-platform-release#276](https://gitcode.com/openlibing/openlibing-platform-release/merge_requests/276) | #125       |
+
+修复说明：移除 Dockerfile 中的 `yum -y update`，仅保留 `clamav-update` / `python3` / `python3-pip` / `git` 等业务依赖安装，规避镜像源数据不一致问题并提升构建可复现性。业务 issue 见 https://gitcode.com/openlibing/openlibing-platform-release/issues/125
