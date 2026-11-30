@@ -207,10 +207,10 @@ DDL 保留主键；仅同步逐行表 `qa_quality_objective`、`qa_metric` 创�
 
 ## 7. 遗留问题共享模型
 
-`qa_residual_issue` 以 `project_id` 为共享边界，不直接依附单一报告或评估项。`source_type` / `source_name` 由系统固定写入（手工录入为 `MANUAL` / `手工录入`），`proposed_milestone_id` 为提出阶段里程碑，创建后不可修改。
+`qa_residual_issue` 以 `project_id` 为共享边界，不直接依附单一报告或评估项。`source_type` / `source_name` 由前端传入（为空时兜底为 `MANUAL` / `手工录入`），`proposed_milestone_id` 为提出阶段里程碑，创建后不可修改。
 
 - 全局入口新增时，除进展说明外的 Issue 必填字段均校验。
-- 新增时提出人与提出阶段里程碑由前端传入，来源固定为手工录入，状态默认打开。
+- 新增时提出人、提出阶段里程碑与来源信息由前端传入，来源类型仅允许 `MANUAL` / `QUALITY_EVALUATION`，状态默认打开。
 - 上阶段查询当前项目内提出阶段早于当前报告里程碑的所有未删除记录。里程碑顺序按 `(planned_time, id)`，无法比较时返回明确错误。
 - 报告删除不删除共享遗留问题。
 
