@@ -285,6 +285,25 @@ flowchart TD
 
 存量回填说明：changeset `sql` 段仅按 updateTime 回填（`JSON_SET(COALESCE(metrics_snapshot_meta,'{}'), ...)`，空列/空 JSON 下 COALESCE 保证回填不静默丢失；历史快照无来源记录概念，recordId 留空），回填与删列在同一 changeset 内顺序执行（sql 失败即整个 changeset 失败、不删列，无需拆分加 sqlCheck）；recordId 存量补齐沿用刷数任务 `BranchMetricsSyncJob` → `backfillBranchMetricsHistory` 路径（重刷时随 updateTime 一并写入）。**回填时区口径前提**：`DATE_FORMAT` 渲染的是 DATETIME 列的墙钟字面值（不做时区转换），该字面值由历史写入链路经 JDBC 连接时区产生——应用连接串未固定 `serverTimezone` 时默认跟随 JVM 时区，仅当部署 JVM 时区为 GMT+8 时与运行期 `parseTime`（固定 GMT+8）口径一致；该列仅测试环境存在、回填窗口极短，发布前确认测试环境 JVM 时区为 GMT+8 即可。JSON 列单行体量极小（≤7 键），分支列表查询随行返回无额外开销。
 
+### 指标更新时间相对化展示（增量迭代）
+
+分支管理列表（单仓 `/repo/branch/list` 与项目维度分支列表）中**指标项的更新时间**改为相对化文案展示（分支行自身 `updateAt`、UT 的 `detectionTime` 不在范围内）：
+
+- **作用字段**：`metrics` 5 个指标项的 `updateTime`（`MetricItemVO.updateTime`，本就是 String）、`utCoverage.syncedTime`（`BranchUtCoverageVO.syncedTime`，Date → String）、`staticAlertCountSyncedAt`（仅项目维度 `ProjectBranchInfoVO`，Date → String）。后两处字段类型由 `Date` 改为 `String`（移除 `@JsonFormat`），出参类型变化由前端自行适配（已确认）。
+- **格式规则**（基准为服务器当前时间，差值向下取整；输入为 JSON 元数据中的 GMT+8 时间字符串，复用 `parseTime` 解析，解析失败返回 null）：
+
+| 差值          | 展示                                   |
+| ------------- | -------------------------------------- |
+| null / 脏数据 | null（前端展示 --）                    |
+| < 1 分钟      | `刚刚`                                 |
+| < 1 小时      | `N分钟前`                              |
+| < 24 小时     | `N小时前`                              |
+| < 30 天       | `N天前`                                |
+| ≥ 30 天       | `yyyy/MM/dd`（GMT+8，如 `2026/10/01`） |
+
+- **实现**：`BranchMetricsSnapshotMetaUtil` 新增 `relativeTime(String updateTime)` 与 `relativeTime(String updateTime, Date now)` 重载（后者供单测注入基准时间）；`RepoServiceImpl` 出口三处改造——`buildMetricItemVo` 的 updateTime、`utCoverage.syncedTime` 与 `staticAlertCountSyncedAt` 赋值改传文案（原 `resolveSnapshotMetaTime` 返回 Date 的路径移除）；DB 存储与详情接口返回的完整时间不受影响，仅列表展示层格式化。
+- **注意**：相对时间随请求时刻变化，接口不做缓存适配；30 天边界按 `差值 >= 30*24h` 判定走完整日期。
+
 changeset 风格（id 格式 `yyyyMMdd_描述`、`preConditions onFail="MARK_RAN"` 幂等防护）与仓内既有 changeset 一致。大表建索引如担忧锁表，执行窗口随发布低峰进行（MySQL 8.0 `CREATE INDEX` 默认 online DDL，不阻塞读写）。
 
 ---
