@@ -286,7 +286,15 @@ engineering-security-view
       "matchName": "fluxcd",
       "isBaseline": 1,
       "score": 9.6,
-      "metrics": [{ "metricCode": "LICENSE", "score": 10, "status": "scored", "type": "rule", "light": 1 }]
+      "metrics": [
+        {
+          "metricCode": "LICENSE",
+          "score": 10,
+          "status": "scored",
+          "type": "rule",
+          "light": 1
+        }
+      ]
     }
   ]
 }
@@ -323,9 +331,19 @@ engineering-security-view
 
 ```json
 {
-  "baseline": { "name": "fluxcd/flux2", "score": 9.6, "nodeCount": null, "metrics": [] },
+  "baseline": {
+    "name": "fluxcd/flux2",
+    "score": 9.6,
+    "nodeCount": null,
+    "metrics": []
+  },
   "projectAvg": { "name": null, "score": null, "nodeCount": 24, "metrics": [] },
-  "benchmarkAvg": { "name": null, "score": null, "nodeCount": 12, "metrics": [] }
+  "benchmarkAvg": {
+    "name": null,
+    "score": null,
+    "nodeCount": 12,
+    "metrics": []
+  }
 }
 ```
 
@@ -376,7 +394,15 @@ engineering-security-view
       "scoreAll": 6.85,
       "light": 2,
       "scanTime": "2026-11-23 03:12:00",
-      "metrics": [{ "metricCode": "LICENSE", "score": 5.64, "status": "scored", "type": "rule", "light": 3 }]
+      "metrics": [
+        {
+          "metricCode": "LICENSE",
+          "score": 5.64,
+          "status": "scored",
+          "type": "rule",
+          "light": 3
+        }
+      ]
     }
   ],
   "total": 1157,
