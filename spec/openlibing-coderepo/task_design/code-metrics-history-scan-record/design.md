@@ -196,28 +196,48 @@ flowchart TD
 
 **存量数据处理：** 现有历史记录在功能上线后即自然可见；上线时若存在超出保留周期的存量记录，在发布步骤中先核对 `code-metrics.retention-days` 配置无误，再由清理任务以 dry-run 模式预跑（只统计命中量、不删除），人工核对量级后开启真实删除统一回收（DB + OBS 逐桶），每个分支最新一条记录始终保留。
 
-**索引变更（本次交付，随 Liquibase 自动执行）：** 为 `code_metrics_record` 新增 2 个索引（既有唯一键 `uk_git_branch_run(git_url, branch_name, pipeline_run_id)` 无法覆盖新查询的访问路径）。**不采用手工 DDL**——openlibing-coderepo 使用 Liquibase 管理库表结构（master changelog：`src/main/resources/db/changelog/db.changelog.xml`），索引以 changeset 形式追加到该文件，随服务发布自动应用：
+**索引变更（本次交付，随 Liquibase 自动执行）：** 为 `code_metrics_record` 新增 2 个索引（既有唯一键 `uk_git_branch_run(git_url, branch_name, pipeline_run_id)` 无法覆盖新查询的访问路径），并删除被新组合索引完全替代的 `idx_git_url_branch`。**不采用手工 DDL**——openlibing-coderepo 使用 Liquibase 管理库表结构；3 个 changeset 位于被 master changelog include 的 `src/main/resources/db/changelog/v1.0.0/code-metrics-history-scan-record.xml`，随服务发布自动应用。`git_url` 为 `VARCHAR(512)`，组合索引必须使用与既有 `idx_git_url_branch` / `uk_git_branch_run` 一致的 255 字符前缀，避免 utf8mb4 下超过 InnoDB 3072 字节索引键长上限：
 
 ```xml
-<changeSet id="20261118_add_code_metrics_indexes" author="ai-assisted">
+<changeSet id="20261119_add_idx_git_branch_detect_to_code_metrics_record" author="ai-assisted">
     <preConditions onFail="MARK_RAN">
-        <sqlCheck expectedResult="0">SELECT COUNT(*) FROM information_schema.statistics
-            WHERE table_name = 'code_metrics_record' AND index_name = 'idx_git_branch_detect'</sqlCheck>
+        <tableExists tableName="code_metrics_record"/>
+        <not>
+            <indexExists tableName="code_metrics_record" indexName="idx_git_branch_detect"/>
+        </not>
     </preConditions>
     <sql>
         -- ① 历史记录分页：git_url + branch_name 过滤 + detection_completed_at 倒序
         CREATE INDEX idx_git_branch_detect
-            ON code_metrics_record (git_url, branch_name, detection_completed_at);
+            ON code_metrics_record (git_url(255), branch_name, detection_completed_at);
     </sql>
     <rollback>DROP INDEX idx_git_branch_detect ON code_metrics_record;</rollback>
 </changeSet>
-<changeSet id="20261118_add_code_metrics_detect_index" author="ai-assisted">
+
+<changeSet id="20261119_drop_redundant_idx_git_url_branch_from_code_metrics_record" author="ai-assisted">
     <preConditions onFail="MARK_RAN">
-        <sqlCheck expectedResult="0">SELECT COUNT(*) FROM information_schema.statistics
-            WHERE table_name = 'code_metrics_record' AND index_name = 'idx_detection_completed'</sqlCheck>
+        <tableExists tableName="code_metrics_record"/>
+        <indexExists tableName="code_metrics_record" indexName="idx_git_branch_detect"/>
+        <indexExists tableName="code_metrics_record" indexName="idx_git_url_branch"/>
     </preConditions>
     <sql>
-        -- ② 清理任务过期扫描：按 detection_completed_at 前导列分批定位候选
+        -- ② 新索引最左前缀已覆盖旧索引，删除冗余索引以避免持续写放大
+        DROP INDEX idx_git_url_branch ON code_metrics_record;
+    </sql>
+    <rollback>
+        CREATE INDEX idx_git_url_branch ON code_metrics_record (git_url(255), branch_name);
+    </rollback>
+</changeSet>
+
+<changeSet id="20261119_add_idx_detection_completed_to_code_metrics_record" author="ai-assisted">
+    <preConditions onFail="MARK_RAN">
+        <tableExists tableName="code_metrics_record"/>
+        <not>
+            <indexExists tableName="code_metrics_record" indexName="idx_detection_completed"/>
+        </not>
+    </preConditions>
+    <sql>
+        -- ③ 清理任务过期扫描：按 detection_completed_at 前导列分批定位候选
         --    （清理查询不带 git_url/branch_name 前导条件，组合索引无法命中；
         --    过期谓词拆为两条查询避免 OR 跨列导致索引退化，见第 5 节性能设计）
         CREATE INDEX idx_detection_completed
@@ -227,7 +247,7 @@ flowchart TD
 </changeSet>
 ```
 
-**列变更（本次交付，随 Liquibase 自动执行）：** 对 `repo_branch` 做快照元数据收敛——**新增 1 个 JSON 列 `metrics_snapshot_meta`，删除 7 个独立更新时间列**（`static_alert_count_synced_at`、`ut_synced_at`、5 个代码度量 `*_update_time`）。JSON 结构（updateTime 格式 `yyyy-MM-dd HH:mm:ss`、GMT+8，与列表接口现有展示口径一致；值为 null 的指标整个不写入 JSON，updateTime 为 null 时该键省略；**recordId 以字符串形态写入**——19 位雪花 id 超出 IEEE-754 双精度安全整数上限 2^53-1，数字形态会被 JS `JSON.parse` 截断精度，接口出口 `MetricItemVO.recordId` 亦为 String 口径）：
+**列变更（本次交付，随 Liquibase 自动执行）：** 对 `repo_branch` 做快照元数据收敛——**新增 1 个 JSON 列 `metrics_snapshot_meta`，删除 7 个独立更新时间列**（`static_alert_count_synced_at`、`ut_synced_at`、5 个代码度量 `*_update_time`）。JSON 结构（updateTime 格式 `yyyy-MM-dd HH:mm:ss`、GMT+8，与列表接口现有展示口径一致；指标值为 null 时该指标整体不写入 JSON；5 个代码度量指标值非 null 时，条目内 `updateTime` / `recordId` 子键恒存在，为 null 时显式写 JSON null，防止 `JSON_MERGE_PATCH` 保留旧子键；UT 与静态告警通过 `JSON_SET` 整体替换各自条目；**recordId 以字符串形态写入**——19 位雪花 id 超出 IEEE-754 双精度安全整数上限 2^53-1，数字形态会被 JS `JSON.parse` 截断精度，接口出口 `MetricItemVO.recordId` 亦为 String 口径）：
 
 ```json
 {
@@ -414,7 +434,7 @@ changeset 风格（id 格式 `yyyyMMdd_描述`、`preConditions onFail="MARK_RAN
 | 链接已生成、记录尚未入库（中间态） | DB 未命中 + Redis 存在 `code-metrics:pending:{recordId}` 标记 | `METRICS_RECORD_IMPORTING` | 中间态页面：加载图标 + 「立即刷新」，手动刷新不自动轮询 |
 | 记录不存在或已被清理               | DB 未命中 + 无 pending 标记                                   | 记录不存在/已清理错误码    | 复用统一错误提示，无专门失效页面                        |
 
-以 `/metrics/code/file-detail` 为例，现有请求参数（`repoId`、`branchName`、`metricType`、`pipelineRunId`（可选）、`fileName`（筛选可选）、`sortByField`、`sort`、`pageNum`、`pageSize`）与响应结构（`fileDetails`、`total`、`runNumber`、`pipelineLink`、`pipelineName`、`checkTime`、`pipelineRunId`、`gitUrl`、`repoName`、`branchName`、`commitId` 等）均保持现状，仅新增 `recordId`/`repoId` 入参与出参；`fileDetails` 内的字段按 metricType 保持现有定义（如 metricType=3 时为 `filePath`、`totalLines`、`duplicationRate`、`duplicationLineCount`、`duplicationBlockCount`、`hasSnapshot`）。recordId 模式下（`repoId`/`branchName` 缺省，插件链接直达详情的场景）页面顶部信息区与「历史扫描记录」入口的上下文全部从上述响应字段回填，不依赖 URL 参数。
+以 `/metrics/code/file-detail` 为例，现有请求参数（`repoId`、`branchName`、`metricType`、`pipelineRunId`（可选）、`fileName`（筛选可选）、`sortByField`、`sort`、`pageNum`、`pageSize`）与响应结构（`fileDetails`、`total`、`runNumber`、`pipelineLink`、`pipelineName`、`checkTime`、`pipelineRunId`、`gitUrl`、`repoName`、`branchName`、`commitId` 等）均保持现状；入参仅新增 `recordId`，响应新增 `recordId`，`file-detail` 响应另新增 `repoId`。`fileDetails` 内的字段按 metricType 保持现有定义（如 metricType=3 时为 `filePath`、`totalLines`、`duplicationRate`、`duplicationLineCount`、`duplicationBlockCount`、`hasSnapshot`）。recordId 模式下（`repoId`/`branchName` 缺省，插件链接直达详情的场景）页面顶部信息区与「历史扫描记录」入口的上下文全部从上述响应字段回填，不依赖 URL 参数。
 
 **前端展示范围约束（本次不改）**：指标详情页按 metricType 0~4 的明细表格列保持现有定义——
 
