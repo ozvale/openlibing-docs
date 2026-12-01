@@ -38,7 +38,7 @@
     <p>设计评审串讲材料 · 从扫描记录透出、稳定下钻到安全清理的完整闭环</p>
   </header>
   <nav>
-    <a href="#scope">目标与范围</a><a href="#flow">总体流程</a><a href="#ui">UI 交互</a><a href="#decisions">决策点</a><a href="#risk">风险与回滚</a>
+    <a href="#scope">目标与范围</a><a href="#flow">总体流程</a><a href="#ui">UI 交互</a><a href="#decisions">决策点</a><a href="#risk">风险与保护</a>
   </nav>
 
   <section class="card" id="scope">
@@ -89,7 +89,7 @@
     <table>
       <thead><tr><th>场景</th><th>目标交互</th><th>状态反馈</th></tr></thead>
       <tbody>
-        <tr><td>分支列表</td><td>原五个指标列保持不变；点击时附带该指标来源 <code>recordId</code>。</td><td>更新时间按相对时间显示，超过 30 天显示完整日期。</td></tr>
+        <tr><td>分支列表</td><td>原五个指标列保持不变；点击时附带该指标来源 <code>recordId</code>。</td><td>更新时间按相对时间显示，30 天及以上显示完整日期。</td></tr>
         <tr><td>指标详情</td><td>顶部增加五指标页签；右上角增加“历史扫描记录”。</td><td>切换页签只改变 <code>metricType</code>，复用现有详情接口。</td></tr>
         <tr><td>历史面板</td><td>按扫描时间倒序展示来源、提交、状态和五项指标；点击进入该记录详情。</td><td>提示仅保留最近 N 天，且每个分支保留最新一条。</td></tr>
         <tr><td>记录尚未入库</td><td>展示加载图标、说明与“立即刷新”按钮。</td><td>不自动轮询；由用户手动刷新。</td></tr>
@@ -114,14 +114,14 @@
   </section>
 
   <section class="card" id="risk">
-    <h2>5. 风险、保护与回滚</h2>
+    <h2>5. 风险与保护</h2>
     <div class="grid">
       <div class="tile"><strong>迁移数据丢失</strong>回填统一以 <code>COALESCE</code> 初始化 JSON；SQL 失败则 changeset 失败，后续删列不执行。</div>
       <div class="tile"><strong>雪花 ID 精度</strong><code>recordId</code> 在 JSON 与接口中均使用字符串，避免 JavaScript 数字精度截断。</div>
       <div class="tile"><strong>越权读取</strong>分页先按 repoId 验证项目权限；recordId 详情按记录归属反查并校验权限。</div>
       <div class="tile"><strong>OBS 误删</strong>桶集合与 <code>code-metrics-action/</code> 前缀双白名单，删除前检查共存记录。</div>
       <div class="tile"><strong>首次清理过量</strong>先 dry-run，命中量超过阈值立即中止并告警，任务分批执行。</div>
-      <div class="tile"><strong>回滚策略</strong>关闭清理调度；前端可退回旧入口；详情接口继续支持 pipelineRunId，新增参数保持向后兼容。</div>
+      <div class="tile"><strong>兼容策略</strong>详情接口继续支持 pipelineRunId，recordId 为新增可选参数，存量调用方行为保持不变。</div>
     </div>
     <p><span class="tag warn">评审重点</span> 上线前确认测试环境 JVM 时区为 GMT+8，并核对迁移后旧更新时间未丢失。</p>
   </section>
