@@ -45,6 +45,7 @@
 ```text
 openlibing-web Tag 管理页
   ├─ POST /repo/tag/list
+  ├─ POST /repo/tag/filter-meta
   ├─ POST /repo/tag/export
   └─ POST /project-repo/sync-repo-tag
            │
@@ -109,7 +110,7 @@ record PlatformTag(
 1. Controller 接收 `QueryProjectTagDTO`，`userId` 由网关注入，前端不传。
 2. 校验 `projectId`、分页范围、平台枚举、排序方向和文本长度。
 3. 复用现有项目权限服务解析用户可访问的 `repoIds`；无可访问仓库直接返回空页。
-4. Mapper 在 `repoIds` 范围内应用平台、仓库、Tag 名称过滤。
+4. Mapper 在 `repoIds` 范围内应用平台、代码仓、Tag 名称、创建人过滤。
 5. count 与列表使用同一条件构造；排序固定白名单，禁止客户端传 SQL 字段名。
 6. Entity 转 VO 时 ID 序列化为字符串；空元数据保持 `null`。
 
@@ -119,8 +120,9 @@ record PlatformTag(
 {
   "projectId": 10001,
   "platforms": ["gitcode", "gitee"],
-  "repoUrlLike": "openlibing",
+  "repoIds": [20001],
   "tagNameLike": "v1.2",
+  "creatorNames": ["release-bot"],
   "pageNum": 1,
   "pageSize": 20,
   "sortOrder": "desc"
@@ -152,7 +154,45 @@ record PlatformTag(
 }
 ```
 
-### 2.3 手动全量同步
+### 2.3 筛选元数据查询
+
+1. 新增 `POST /repo/tag/filter-meta`，整体契约对齐现有 `query-repo-filter-meta`，请求复用列表筛选 DTO，并通过 `filterMetaDimensions` 声明本次需要的平台、代码仓或创建人维度。
+2. 白名单维度仅允许 `platform`、`repoId`、`creatorName`；Tag 名称继续使用模糊文本输入，不枚举高基数候选值。
+3. 点击某一筛选维度时，前端按需请求该维度；响应项统一包含 `value`、`label`、`count`。代码仓的 `value` 为 repoId、`label` 为仓库展示名，避免同名仓库无法区分。
+4. 候选项必须限定在当前用户对 `projectId` 可访问的仓库范围内；其他已选维度和 Tag 名称参与计数，当前维度自身的已选值不参与该维度候选查询，保证用户可以继续增选。
+5. `creator_name IS NULL` 或空字符串不返回候选项；结果按 `count DESC, label ASC` 排序，单维度最多返回 100 项并通过 `truncated` 标识是否截断。
+6. 候选值和预览计数在 SQL 侧 `GROUP BY + LIMIT`，不得加载全部 Tag 到内存聚合；列表、导出、筛选元数据共用筛选条件和授权范围构造。
+
+建议请求：
+
+```json
+{
+  "projectId": 10001,
+  "platforms": ["gitcode"],
+  "repoIds": [20001],
+  "tagNameLike": "v1",
+  "creatorNames": [],
+  "filterMetaDimensions": ["creatorName"]
+}
+```
+
+建议响应 `data`：
+
+```json
+{
+  "filterMeta": {
+    "creatorName": {
+      "items": [
+        { "value": "release-bot", "label": "release-bot", "count": 9 },
+        { "value": "chenning", "label": "chenning", "count": 4 }
+      ],
+      "truncated": false
+    }
+  }
+}
+```
+
+### 2.4 手动全量同步
 
 1. 校验用户对 projectId 的写权限，解析可操作仓库范围；传入 repoIds 时必须是该范围的子集。
 2. 按仓库提交同步子任务；同一 repoId 使用现有分布式任务/锁机制防并发。
@@ -162,7 +202,7 @@ record PlatformTag(
 6. 单事务批量 upsert 当前仓 Tag；仅当全部分页成功后，按本次名称集合删除本地差集。
 7. 返回成功/失败摘要。失败摘要使用 repoId、仓库名和脱敏错误分类，不回显平台响应中的敏感 URL/header。
 
-### 2.4 Webhook 增量同步
+### 2.5 Webhook 增量同步
 
 #### GitCode / Gitee
 
@@ -183,14 +223,14 @@ record PlatformTag(
 - 精确匹配和容错匹配结果取并集，按 repoId 去重。
 - 逐 repoId try/catch；一条失败不终止其余关联记录。失败事件由现有 MQ 重试/可观测链路处理，定时全量同步最终兜底。
 
-### 2.5 定时全量对账
+### 2.6 定时全量对账
 
 - 优先复用现有仓库同步任务编排，将 Tag 作为独立子任务；若会显著拉长既有任务窗口，则实现独立 `repoTagSyncHandler`。开发前用仓库数、Tag 数和平台限流数据做选择，禁止无数据拍板。
 - 多实例下通过 xxl-job 分片/现有锁保证同一目标只执行一次。
 - 仓库批次和平台请求并发设置硬上限；默认值若配置化，进入 Nacos `coderepo` dataId，并给出 beta/gamma/prod 数值。
 - 失败仓进入下次重试候选，不把失败状态作为永久排除条件。
 
-### 2.6 导出
+### 2.7 导出
 
 - `POST /repo/tag/export` 请求字段与列表一致，忽略 `pageNum/pageSize`，仍校验其他字段。
 - 授权范围、筛选条件和排序构造复用列表逻辑。
@@ -198,17 +238,17 @@ record PlatformTag(
 - 使用 SXSSF/现有流式导出底座；字符串通过现有 `escapeFormulaInjection` 防 Excel 公式注入。
 - 单次导出设置上限（实现前按现有导出基线确认，建议 50,000 行）；超限返回明确错误，禁止截断。
 
-### 2.7 前端交付边界（本轮不实现）
+### 2.8 前端交付边界（本轮不实现）
 
 - 新增 `Tag 管理` 页签和独立组件，不在 `branches.vue` 中堆叠逻辑。
-- 筛选：平台多选、仓库模糊、Tag 名称模糊；状态写入独立 URL Query，并与 branchFilter 隔离。
+- 筛选：平台、代码仓、Tag 名称、创建人；平台、代码仓和创建人点击后按需调用 `/repo/tag/filter-meta` 展示候选项及数量，Tag 名称使用模糊输入。状态写入独立 URL Query，并与 branchFilter 隔离。
 - Commit 显示短 SHA，悬浮完整值并可复制；说明超长省略；空字段显示 `--`。
 - 默认创建时间降序；切换升/降序时空值均置底。
 - 区分「仓库确实无 Tag」与「筛选无结果」空态。
 - 同步展示全成功/部分成功/全部失败摘要；导出使用当前筛选与排序。
 - 目标态布局、筛选交互和文案以 `design-review.html` 的“页面效果演示”模式为准，接口字段以本文为准。
 
-### 2.8 异常矩阵
+### 2.9 异常矩阵
 
 | 场景                | 处理                                               |
 | ------------------- | -------------------------------------------------- |
@@ -321,14 +361,22 @@ KEY idx_repo_tag_created (repo_id, tag_created_at, id)
 - 请求：与列表相同但忽略分页；仍禁止任意排序字段。
 - 响应：xlsx 文件；超限返回明确业务错误。
 
-### 6.3 `POST /project-repo/sync-repo-tag`
+### 6.3 `POST /repo/tag/filter-meta`
+
+- 用途：按需查询平台、代码仓、创建人筛选候选项和当前组合条件下的预览计数。
+- 请求：复用列表筛选字段，忽略分页和排序；`filterMetaDimensions` 仅允许 `platform`、`repoId`、`creatorName`。
+- 响应：`data.filterMeta.<dimension>.items[]`，每项包含 `value`、`label`、`count`；同时返回 `truncated`。
+- 语义：计算某维度候选项时排除该维度自身已选值，保留其他维度和 `tagNameLike`；创建人空值不进入候选项。
+- 权限与容量：复用列表可访问 repoIds；单维度最多 100 项，SQL 侧聚合、计数、排序和截断。
+
+### 6.4 `POST /project-repo/sync-repo-tag`
 
 - 用途：手动触发项目或指定仓库 Tag 全量同步。
 - 请求：`projectId` 必填，`repoIds` 可选且有集合上限（建议 100）；`userId/userName` 均由网关或服务端上下文提供，前端不伪造身份。
 - 响应：总数、成功数、失败数、失败仓库脱敏摘要、任务标识（若沿用异步任务）。
 - 权限：独立写权限；全部数据出口按同一可操作范围过滤。
 
-### 6.4 错误码口径
+### 6.5 错误码口径
 
 | 类型          | 口径                                                    |
 | ------------- | ------------------------------------------------------- |
@@ -341,7 +389,7 @@ KEY idx_repo_tag_created (repo_id, tag_created_at, id)
 ## 7. 安全设计
 
 - 所有页面接口经 gateway 登录、CSRF、菜单权限；新增 URL 写入 `menu_url_info`，手动同步使用写权限锚点。
-- 对 projectId/repoIds 做对象级授权；列表、count、导出、同步使用同一范围解析结果。
+- 对 projectId/repoIds 做对象级授权；列表、count、筛选元数据、导出、同步使用同一范围解析结果。
 - 后端只使用网关注入 userId，不信任前端身份字段；直连缺失身份参数时拒绝。
 - 平台 Token 只在服务端解析和调用，禁止进入返回体、Tag 表、MQ 正文和日志。
 - Webhook 继续复用现有验签、防重放、入口/消费幂等和失败重试机制；Tag handler 不降低安全标准。
@@ -378,27 +426,27 @@ KEY idx_repo_tag_created (repo_id, tag_created_at, id)
 
 ## 9. 需求设计自检核对表
 
-| 检查项           | 结论   | 依据或原因                                                               |
-| ---------------- | ------ | ------------------------------------------------------------------------ |
-| 架构与跨仓影响面 | 符合   | 已判定 coderepo/web/framework/gateway/common 及 RDS/MQ/xxl-job/Nacos/LTS |
-| 筛选/排序/分页   | 符合   | 枚举多选、文本模糊、创建时间白名单排序、服务端分页上限 100               |
-| URL 直达         | 符合   | Tag 页签状态通过独立 query 恢复；不以多字段复合标识单条记录              |
-| 主键与 ID        | 符合   | 雪花 ID；接口字符串传递                                                  |
-| 表结构与索引     | 符合   | 唯一键长度可控；创建时间索引对应真实查询；不建无效模糊索引               |
-| 存量数据         | 符合   | 新表无默认值迁移；首次全量同步；轻量 Tag 空值不回填                      |
-| 接口精简         | 符合   | 三个下游明确接口；未增加无调用方接口；同步逻辑共用核心服务               |
-| 批量能力         | 符合   | 手动 repoIds 集合设置上限；单仓核心逻辑复用                              |
-| 身份参数         | 符合   | userId 网关注入，前端不传，后端必填                                      |
-| 展示/筛选口径    | 符合   | 列表与导出复用条件；轻量 Tag 统一 null/`--`                              |
-| 跨入口一致性     | 符合   | Webhook 增量与手动/定时全量统一落 RepoTagSyncService                     |
-| 接口授权         | 符合   | 对象级授权；列表/count/导出/同步同范围；同步独立写权限                   |
-| 敏感数据         | 符合   | Token 仅服务端使用，不入库/消息/日志/响应                                |
-| Webhook 与幂等   | 符合   | 复用验签防重放；唯一约束/upsert/delete 幂等；多行全处理                  |
-| 资源上限         | 符合   | pageSize、repoIds、导出量、平台 Tag 数、并发与批次均设硬上限             |
-| 内部/机机接口    | 不适用 | 本需求无新增 Feign/APIG/internal 接口                                    |
-| Nacos 鉴权前缀   | 不适用 | 无新增内部路径；如同步并发配置化仅新增非敏感运行参数                     |
-| 状态自愈         | 符合   | 失败仓不会永久排除；下次手动/定时继续复核；失败不覆盖旧数据              |
-| 发布顺序与回滚   | 符合   | DB/后端先行、同步初始化、前端后发；任务可停、独立表可保留                |
+| 检查项           | 结论   | 依据或原因                                                                     |
+| ---------------- | ------ | ------------------------------------------------------------------------------ |
+| 架构与跨仓影响面 | 符合   | 已判定 coderepo/web/framework/gateway/common 及 RDS/MQ/xxl-job/Nacos/LTS       |
+| 筛选/排序/分页   | 符合   | 平台/仓库/创建人候选项按需聚合，Tag 名称模糊，创建时间白名单排序，分页上限 100 |
+| URL 直达         | 符合   | Tag 页签状态通过独立 query 恢复；不以多字段复合标识单条记录                    |
+| 主键与 ID        | 符合   | 雪花 ID；接口字符串传递                                                        |
+| 表结构与索引     | 符合   | 唯一键长度可控；创建时间索引对应真实查询；不建无效模糊索引                     |
+| 存量数据         | 符合   | 新表无默认值迁移；首次全量同步；轻量 Tag 空值不回填                            |
+| 接口精简         | 符合   | 四个页面明确接口；筛选元数据按现有模式独立承载候选项查询；同步逻辑共用核心服务 |
+| 批量能力         | 符合   | 手动 repoIds 集合设置上限；单仓核心逻辑复用                                    |
+| 身份参数         | 符合   | userId 网关注入，前端不传，后端必填                                            |
+| 展示/筛选口径    | 符合   | 列表与导出复用条件；轻量 Tag 统一 null/`--`                                    |
+| 跨入口一致性     | 符合   | Webhook 增量与手动/定时全量统一落 RepoTagSyncService                           |
+| 接口授权         | 符合   | 对象级授权；列表/count/筛选元数据/导出/同步同范围；同步独立写权限              |
+| 敏感数据         | 符合   | Token 仅服务端使用，不入库/消息/日志/响应                                      |
+| Webhook 与幂等   | 符合   | 复用验签防重放；唯一约束/upsert/delete 幂等；多行全处理                        |
+| 资源上限         | 符合   | pageSize、repoIds、候选项、导出量、平台 Tag 数、并发与批次均设硬上限           |
+| 内部/机机接口    | 不适用 | 本需求无新增 Feign/APIG/internal 接口                                          |
+| Nacos 鉴权前缀   | 不适用 | 无新增内部路径；如同步并发配置化仅新增非敏感运行参数                           |
+| 状态自愈         | 符合   | 失败仓不会永久排除；下次手动/定时继续复核；失败不覆盖旧数据                    |
+| 发布顺序与回滚   | 符合   | DB/后端先行、同步初始化、前端后发；任务可停、独立表可保留                      |
 
 ## 10. 待实现前实测项
 

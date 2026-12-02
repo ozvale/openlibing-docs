@@ -39,7 +39,9 @@
 
 - [ ] 新增 `POST /repo/tag/list`，由网关注入 `userId`。
 - [ ] 复用现有项目/仓库权限解析，生成可访问 `repoIds`，同一范围用于列表和 count。
-- [ ] 增加组合筛选、分页上限、排序白名单、空值置底和统一无权限/不存在错误口径测试。
+- [ ] 支持平台、代码仓、Tag 名称、创建人组合筛选，增加分页上限、排序白名单、空值置底和统一无权限/不存在错误口径测试。
+- [ ] 新增 `POST /repo/tag/filter-meta`：白名单维度 `platform/repoId/creatorName`，按需返回 `value/label/count` 和 `truncated`；当前维度排除自身已选值，其他筛选条件参与计数。
+- [ ] Mapper 使用 SQL `GROUP BY + LIMIT` 查询候选项和数量，创建人排除空值，单维度最多 100 项；验证授权范围与列表一致、组合筛选计数、截断和稳定排序。
 
 ## Task 7：手动同步接口
 
@@ -74,7 +76,7 @@
 
 ## Task 12：权限与菜单数据
 
-- [ ] 在 `openlibing-framework` 的 `menu_url_info` 交付清单中登记 Tag 列表、导出、手动同步接口；查询/导出为读权限，同步为写权限。
+- [ ] 在 `openlibing-framework` 的 `menu_url_info` 交付清单中登记 Tag 列表、筛选元数据、导出、手动同步接口；查询/筛选元数据/导出为读权限，同步为写权限。
 - [ ] 核对 gateway 现有 `/openlibing-coderepo/**` 路由、CSRF 和 `userId` 注入无需代码调整。
 - [ ] 验证低权限角色可查询但不能同步、高权限角色按范围同步、跨项目 repoId 被拒绝。
 
@@ -99,7 +101,7 @@
 ## Task 16：本地联调
 
 - [ ] 按 `local-env/verify/tag-management-selftest.md` 对 GitCode、Gitee、GitHub 各执行附注 Tag、轻量 Tag、新建、删除、移动、手动/定时兜底场景。
-- [ ] 核验列表、count、导出和权限范围一致；保存截图、请求响应和日志证据路径。
+- [ ] 核验列表、count、筛选元数据、导出和权限范围一致；保存截图、请求响应和日志证据路径。
 
 ## Task 17：交付前覆盖度比对
 
