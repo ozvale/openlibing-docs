@@ -31,7 +31,7 @@ openLiBing 当前代码仓管理仅提供项目维度的分支管理。团队采
 - 不修改现有 `repo_branch` 表，不把 Tag 数据混入分支模型。
 - 不新增代码度量、UT 覆盖率、代码检查等 Tag 维度指标。
 - 不新增 RabbitMQ 队列，不引入新的平台或新的鉴权体系。
-- 本轮不修改 `openlibing-web`；本文档和 `prototype.html` 仅作为前后端联合评审基线与前端交付边界。
+- 本轮不修改 `openlibing-web`；`design-review.html` 将页面原型与方案串讲合并为一个交互式评审文件，作为前后端联合评审基线与前端交付边界。
 
 ## 关键业务口径
 
@@ -65,7 +65,6 @@ openLiBing 当前代码仓管理仅提供项目维度的分支管理。团队采
 ## 交付物
 
 - `design.md`：端到端评审基线与后端详细设计。
-- `design-review.html`：前后端联合设计串讲材料。
-- `prototype.html`：Tag 管理目标态静态页面原型。
+- `design-review.html`：唯一 HTML 评审交付物；“页面效果演示”模式承担目标态原型职责，“方案设计串讲”模式提炼总体流程、数据模型与关键决策。
 - `tasks.md`：仅 `openlibing-coderepo` 后端实现任务。
 - `local-env/verify/tag-management-selftest.md`：后端本地联调与验收记录模板，不入库。

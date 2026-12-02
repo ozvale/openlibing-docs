@@ -1,7 +1,7 @@
 # 代码仓 Tag 管理能力 — 后端实现任务
 
 > FE 需求名称：【openLiBing-coderepo】代码仓管理新增 Tag 管理能力
-> 实现范围：仅 `openlibing-coderepo`；前端页面由前端负责人依据 `design.md`、`design-review.html`、`prototype.html` 和 API 契约另行实现。
+> 实现范围：仅 `openlibing-coderepo`；前端页面由前端负责人依据 `design.md`、`design-review.html` 的“页面效果演示”模式和 API 契约另行实现。
 
 ## 进度：0/17 complete
 
@@ -103,5 +103,5 @@
 
 ## Task 17：交付前覆盖度比对
 
-- [ ] 逐条比对 `proposal.md`、`design.md`、`design-review.html`、`prototype.html`、`tasks.md`，输出「设计点｜来源文档｜是否覆盖｜实现证据｜未覆盖原因」。
+- [ ] 逐条比对 `proposal.md`、`design.md`、`design-review.html`、`tasks.md`，并分别检查 `design-review.html` 的页面原型与设计串讲职责，输出「设计点｜来源文档｜是否覆盖｜实现证据｜未覆盖原因」。
 - [ ] 如实现偏离方案，先更新全部受影响 SPEC 并重新串讲确认，再交用户自测。

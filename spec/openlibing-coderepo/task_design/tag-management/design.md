@@ -3,7 +3,7 @@
 > FE 需求名称：【openLiBing-coderepo】代码仓管理新增 Tag 管理能力
 > 流程模式：Full
 > 评审范围：前后端总体方案；开发范围：`openlibing-coderepo` 后端
-> 本文档与 `proposal.md`、`design-review.html`、`prototype.html`、`tasks.md` 共同构成实现与覆盖度比对基线。
+> 本文档与 `proposal.md`、`design-review.html`、`tasks.md` 共同构成实现与覆盖度比对基线；其中 `design-review.html` 同时承担交互式页面原型与设计串讲职责。
 
 ## 1. 方案设计
 
@@ -206,7 +206,7 @@ record PlatformTag(
 - 默认创建时间降序；切换升/降序时空值均置底。
 - 区分「仓库确实无 Tag」与「筛选无结果」空态。
 - 同步展示全成功/部分成功/全部失败摘要；导出使用当前筛选与排序。
-- 目标态布局和文案以 `prototype.html` 为准，接口字段以本文为准。
+- 目标态布局、筛选交互和文案以 `design-review.html` 的“页面效果演示”模式为准，接口字段以本文为准。
 
 ### 2.8 异常矩阵
 
@@ -374,7 +374,7 @@ KEY idx_repo_tag_created (repo_id, tag_created_at, id)
 - 变更文件 pre-commit 全部 Passed。
 - Java coding-standards 自检通过。
 - 本地预检视多轮收敛，末轮零新增意见。
-- 五件套 SPEC 逐条覆盖度比对通过。
+- 全部 SPEC 交付物逐条覆盖度比对通过；合并后的 `design-review.html` 同时检查页面原型与设计串讲覆盖度。
 
 ## 9. 需求设计自检核对表
 
