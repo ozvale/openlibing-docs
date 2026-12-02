@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>执行历史 Tab 筛选条件临时缓存 — 设计串讲</title>
+<style>
+  body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; max-width: 960px; margin: 0 auto; padding: 24px; color: #1f2328; line-height: 1.65; }
+  h1 { border-bottom: 2px solid #0969da; padding-bottom: 8px; font-size: 1.5em; }
+  h2 { color: #0969da; margin-top: 2em; font-size: 1.25em; border-left: 4px solid #0969da; padding-left: 10px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #d0d7de; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  code { background: #f6f8fa; padding: 2px 5px; border-radius: 4px; font-size: 0.9em; }
+  pre { background: #f6f8fa; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 0.88em; }
+  .tag { display: inline-block; background: #ddf4ff; color: #0969da; border-radius: 12px; padding: 2px 10px; font-size: 0.85em; margin-right: 6px; }
+  .warn { background: #fff8c5; border-left: 4px solid #d4a72c; padding: 10px 14px; border-radius: 4px; margin: 12px 0; }
+  .ok { color: #1a7f37; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>执行历史 Tab 筛选条件临时缓存</h1>
+<p>
+  <span class="tag">Issue (openlibing-cicd-web) #168</span>
+  <span class="tag">openlibing-cicd-web</span>
+  <span class="tag">单文件 +72/-1</span>
+  <span class="tag">Standard 模式</span>
+</p>
+<p>设计文档：<code>spec/openlibing-cicd-web/task_design/pipeline-history-filter-cache/design.md</code>（Phase 1.5 由 docs PR !1312 合入 master）。本页提炼评审重点，供团队串讲。</p>
+
+<h2>一、问题与方案</h2>
+<table>
+  <tr><th>现状</th><th>方案</th></tr>
+  <tr>
+    <td>
+      流水线详情页三个 tab 以 <code>v-if</code> 互斥渲染，切 tab 即销毁重建「执行历史」组件实例，
+      时间范围 / 状态 / Merge ID / 页码 / 排序全部回到默认值，需要重新设置
+    </td>
+    <td>
+      <strong>sessionStorage 条件快照</strong>（复用 pipeline.vue 列表筛选缓存既有模式）：
+      每次查询时保存条件快照（按 <code>pipelineId</code> 键控 + owner 归属校验），
+      再次挂载时校验并恢复快照，直接按恢复后的条件查询
+      <span class="ok">改动收敛在 History.vue 单文件内，无接口 / 数据模型 / 依赖变化</span>
+    </td>
+  </tr>
+</table>
+<p>落选方案：父组件 <code>v-show</code>（三个 tab 常驻内存，Detail/Queue 定时刷新逻辑受影响）；<code>keep-alive</code>（缓存整组件含表格数据，内存开销大，与"只恢复条件"不匹配）。</p>
+
+<h2>二、总体流程</h2>
+<pre>
+挂载 → projectInfo watch(immediate) 触发
+        ├─ URL 带 status 参数（外链跳转）→ 以 URL 为准 + 重置第 1 页，不恢复缓存（优先级最高）
+        └─ 正常进入 → restoreFilterCache() 恢复缓存 → 直接按恢复后的条件查询（不走 searchTable，避免重置页码）
+任何查询（getPipelineRunHistory）→ saveFilterCache() 先保存条件快照
+卸载（切 tab / 刷新前）→ 状态随实例销毁，快照已在 sessionStorage（刷新保留，关标签页清除）
+再次挂载 → 恢复快照，回到离开时的条件与页码
+</pre>
+<p>恢复侧防线：owner 归属校验 → 逐字段类型/枚举/范围校验（非法整组回落默认值）→ <code>restoredCacheKey</code> 按 pipelineId 去重，防止深度 watch 重复触发覆盖用户已改条件。</p>
+
+<h2>三、决策点</h2>
+<table>
+  <tr><th>#</th><th>决策</th><th>结论与理由</th></tr>
+  <tr><td>D1</td><td>保存时机</td><td><strong>每次查询时</strong>（getPipelineRunHistory 首行）而非 watch 条件变化：查询时快照 = 列表实际使用的条件，缓存与展示强一致，免增深度 watcher</td></tr>
+  <tr><td>D2</td><td>初始加载不走 searchTable</td><td>searchTable 强制重置页码，会覆盖恢复出的页码；手动查询路径保留重置行为不变</td></tr>
+  <tr><td>D3</td><td>键控与归属</td><td>按 <code>pipelineId</code> 键控 + 缓存写入 owner（userId），恢复时归属校验，防止跨账号筛选残留</td></tr>
+  <tr><td>D4</td><td>不设 TTL</td><td>"临时"语义由 sessionStorage 生命周期天然保证（刷新保留、关标签页清除）</td></tr>
+  <tr><td>D5</td><td>排序恢复方式</td><td>设计定为"恢复排序但不绑定 default-sort"（挂载期绑定有二次请求风险）；实现改为绑定 <code>tableDefaultSort</code>，箭头回显与查询一致，挂载期仅读一次不触发请求 —— 见偏差记录</td></tr>
+  <tr><td>D6</td><td>外链优先级</td><td>URL 带 status 参数时以 URL 为准、重置第 1 页、不恢复缓存，原有行为零回归</td></tr>
+</table>
+
+<h2>四、风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>对策</th></tr>
+  <tr><td>脏值进入查询入参（JSON.parse 结果不可信）</td><td>逐字段类型 / 枚举 / 范围校验，非法整组回落默认值（状态多选含非法枚举时整组回落 <code>[]</code>）</td></tr>
+  <tr><td>登出切换账号看到上一用户筛选残留</td><td>owner 归属校验，不匹配即删除缓存并放弃恢复（实现比设计进一步收紧，见偏差记录）</td></tr>
+  <tr><td>恢复页码越界显示空列表</td><td>设计定为"不特殊处理"；实现按 total 回落最大页码并重新查询 —— 见偏差记录</td></tr>
+  <tr><td>隐私模式 / 配额耗尽</td><td>读写两侧 try/catch 静默降级，异常不阻断首屏查询</td></tr>
+  <tr><td>projectInfo 深度 watch 多次触发反复恢复</td><td>restoredCacheKey 同 pipelineId 去重</td></tr>
+</table>
+
+<h2>五、实现与设计基线的偏差（交付时确认）</h2>
+<table>
+  <tr><th>#</th><th>偏差</th><th>取舍理由</th></tr>
+  <tr><td>①</td><td>页码越界：设计"不特殊处理"→ 实现按 <code>maxPage</code> 回落并重查（commit c4652f0）</td><td>越界页码会被写回缓存反复生效、页面停在空白页，与"恢复上次有效查询状态"语义矛盾</td></tr>
+  <tr><td>②</td><td>owner 校验收紧：设计"缺失一方跳过校验（兼容旧缓存）"→ 实现无 userId 不写不恢复、不匹配即删（commit 3619384 起）</td><td>有意加强跨账号隔离；附带限制：非 wujie 独立运行模式（app.user 恒为空）下缓存功能整体不生效</td></tr>
+  <tr><td>③</td><td>排序绑定 default-sort：设计"不绑定"→ 实现绑定 tableDefaultSort</td><td>表头箭头与恢复的排序一致；挂载期仅读一次，无二次请求风险</td></tr>
+</table>
+
+<h2>六、验收要点</h2>
+<ul>
+  <li>设置条件 + 翻页 → 切 tab 再切回 / <strong>刷新页面</strong> → 条件与页码原样保留，列表按恢复的条件查询</li>
+  <li>不同流水线缓存互不干扰（pipelineId 键控）</li>
+  <li>登出切换账号进入 → 不恢复上一用户条件（owner 校验）</li>
+  <li>外链带 status 参数跳入 → 以 URL 为准并回到第 1 页（原有行为不回归）</li>
+  <li>隐私模式下不报错，静默降级为不缓存</li>
+  <li>用户手动查询仍回到第 1 页（原有交互不变）</li>
+  <li>关闭标签页后缓存清除（sessionStorage 生命周期）</li>
+</ul>
+
+<div class="warn">注：本页为设计串讲材料，与 design.md（设计基线）、archive.md（含实现偏差完整记录）配套阅读；偏差以 archive.md「设计偏差与取舍」为准。</div>
+</body>
+</html>
