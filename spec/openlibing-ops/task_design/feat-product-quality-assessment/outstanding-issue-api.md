@@ -219,6 +219,8 @@ GET /projects/quality-assessment/outstanding-issues/metrics/getPage?reportId=QA2
 
 列表按 `id` 倒序返回，仅返回未删除数据。
 
+首次查询自动初始化：当报告内无有效指标数据时，服务端按评估项编码 `outstanding_issue_problem` 从基础映射表 `qa_assessment_target_relation` 查询映射数据并批量写入 `qa_residual_issue_metric`，随后返回初始化后的分页数据。映射规则：`metricName` 取 `target_cn_name`（为空时回退 `target_en_name`）；`targetValue` 取 `target_value`；其余字段留空（视为未评估）。业务表已有有效数据或映射表无该评估项数据时不做任何写入；初始化成功后按最新指标数据重新卷积整体灯色。
+
 ### 3.3 查询指标详情
 
 ```http

@@ -161,7 +161,7 @@ Query 参数：
 6. 随后调用 `QaPlanningSyncDomainService.syncAll`，按报告所属里程碑依次同步质量目标、质量要求、交付件、度量指标四张策划表，写入同步日志 `qa_sync_log`，并刷新四个评估项的整体灯色。同步失败时整次创建回滚。
 7. 汇总该报告当前已落库、**除评估全景（`assessment_panorama_item`）自身外**的全部评估项结论，卷积出报告整体评估结论并写入 `qa_report.conclusion`，同时把该结论同步写入评估全景（`assessment_panorama_item`）汇总记录，保证 `qa_report` 与 `qa_assessment_summary` 两张表点灯一致。
 8. 拿到报告 ID 后，按报告 ID 初始化该报告的质量评估目录（幂等；已初始化时不重复写入）。
-9. 报告入库后初始化周边评估意见业务表数据：报告内无有效意见时，按评估项编码 `surrounding_assessment_opinion_item` 从基础映射表 `qa_assessment_target_relation` 查询映射数据并批量写入 `qa_stakeholder_opinion`（`communityRole` 取指标中文名称，为空时回退指标英文名称，其余字段留空视为未评估）；业务表已有数据或无映射数据时跳过。初始化成功后按最新意见数据重新卷积该评估项整体灯色。
+9. 报告入库后按评估项编码依次初始化各评估项业务表数据，评估项集合为：周边评估意见（`surrounding_assessment_opinion_item`）、测试执行完成（`test_execution_completed`）、遗留ISSUE问题（`outstanding_issue_problem`）、DFX-可靠性（`dfx_reliability`）、DFX-性能（`dfx_performance`）、DFX-网络安全（`dfx_network_security`）、DFX-兼容性（`dfx_compatibility`）、资料（`material`）。各评估项从基础映射表 `qa_assessment_target_relation` 查询映射数据并批量写入对应业务表，业务表已有有效数据或映射表无该评估项数据时跳过。字段映射规则：名称类字段取 `target_cn_name`（为空时回退 `target_en_name`），目标值/内容类字段取 `target_value`，结论类字段留空视为未评估。每项初始化成功后按最新明细数据重新卷积该评估项整体灯色。
 10. 报告的项目与里程碑信息统一取自里程碑本身，前端无需传入。
 
 > 创建成功后，四个模块的分页接口即可直接查询到已同步的数据，前端无需再调用各模块的 `/sync` 接口；后续质量策划数据变化时仍可通过手动同步或每日定时任务刷新。

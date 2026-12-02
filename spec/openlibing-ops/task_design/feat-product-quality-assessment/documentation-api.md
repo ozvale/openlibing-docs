@@ -202,6 +202,8 @@ GET /projects/quality-assessment/assessments/getPage?itemCode=material&reportId=
 
 列表按 `id` 倒序返回，仅返回未删除数据。
 
+首次查询自动初始化：当报告内无有效评估数据时，服务端按评估项编码 `material` 从基础映射表 `qa_assessment_target_relation` 查询映射数据并批量写入 `qa_documentation_assessment`，随后返回初始化后的分页数据。映射规则：`assessmentItem` 取 `target_cn_name`（为空时回退 `target_en_name`）；`assessmentContent` 取 `target_value`；其余字段留空（视为未评估）。业务表已有有效数据或映射表无该评估项数据时不做任何写入；初始化成功后按最新评估数据重新卷积整体灯色。
+
 ### 3.3 查询评估详情
 
 ```http
