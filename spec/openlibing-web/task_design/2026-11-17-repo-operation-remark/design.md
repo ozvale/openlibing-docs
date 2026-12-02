@@ -9,13 +9,13 @@
 
 ### 1.1 影响范围与结论
 
-| 文件                                                             | 结论       | 依据                                                                                      |
-| ---------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------- |
-| `apps/web-openlibing/src/views/Repos/index.vue`                  | 需代码改动 | 新增/编辑弹窗表单、条件必填校验、开关联动、保存入参、列表列与列配置                       |
-| `apps/web-openlibing/src/views/Repos/dialog/batchEditDialog.vue` | 需代码改动 | 批量编辑新增「是否参与运营」编辑项、备注联动、保存前校验与入参                            |
-| `apps/web-openlibing/src/api/api.ts`（`addRepo` 等）             | 无需改动   | 请求体为透传对象，新增字段随 `data` 上送                                                  |
-| 列表查询 / 导出                                                  | 无需改动   | `queryRepo` 响应新增 `operationRemark` 直接可用；导出列由后端追加，前端只调用现有导出接口 |
-| 权限 / 路由 / 菜单                                               | 无需改动   | 复用代码仓编辑权限与现有页面路由                                                          |
+| 文件                                                             | 结论       | 依据                                                                                                              |
+| ---------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| `apps/web-openlibing/src/views/Repos/index.vue`                  | 需代码改动 | 新增/编辑弹窗表单、条件必填校验、开关联动、保存入参、列表列与列配置                                               |
+| `apps/web-openlibing/src/views/Repos/dialog/batchEditDialog.vue` | 需代码改动 | 批量编辑新增「是否参与运营」编辑项、备注联动、保存前校验与入参                                                    |
+| `apps/web-openlibing/src/api/api.ts`（`addRepo` 等）             | 无需改动   | 请求体为透传对象，新增字段随 `data` 上送                                                                          |
+| 列表查询 / 导出                                                  | 无需改动   | `queryRepo`（对应接口 `query-repo`）响应新增 `operationRemark` 直接可用；导出列由后端追加，前端只调用现有导出接口 |
+| 权限 / 路由 / 菜单                                               | 无需改动   | 复用代码仓编辑权限与现有页面路由                                                                                  |
 
 ### 1.2 总体方案
 
@@ -31,16 +31,16 @@
 
 ### 1.3 关键决策
 
-| 决策                   | 结论                                                                                     | 理由                                                                                |
-| ---------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 校验方式               | `el-form-item :rules` 绑定 computed 规则，不改动静态 `rules`                             | 与 `accessTokenFormRules` 现有写法一致；条件规则随开关值变化，静态 `rules` 无法表达 |
-| 开关为「是」的备注处理 | 前端清空值并提交空串                                                                     | 与后端「开关为是时忽略并清空」口径一致，避免脏值回显                                |
-| 列表列筛选 / 排序      | 不接入 `ColumnFilter`、不设置 `sortable`                                                 | 接口明确 `operationRemark` 不参与筛选与排序；备注为长文本，不适合筛选               |
-| 批量编辑编辑维度       | 复用「是否参与运营」一个维度，备注为该维度的附属输入                                     | 后端仅提供 `isEditIsParticipateOperation` 标记；避免同一备注出现两个编辑入口        |
-| 批量备注提交           | 勾选开关时 `operationRemark = 开关为否 ? trim 值 : ''`；未勾选时不上送 `operationRemark` | 未勾选时后端保持备注不变；上送空值会误导为清空                                      |
-| 「否且无备注」前置拦截 | 前端基于 `props.selectedList` 做提示，后端仍为最终闸门                                   | 提前提示可减少一次失败请求；后端 `batchUpdateRepoInfo` 同样拦截，防止绕过前端       |
-| 列默认展示             | 不修改 `knownColumnsBaseline`，依赖 `getStoredColumnKeys` 的 `newKeys` 逻辑              | 现有机制会把 `allColumns` 中新增字段自动补入老用户已选列，无需迁移代码              |
-| 主表单表单快照比对     | `buildFormConfig` / `applyLastConfig` 不纳入备注                                         | 备注属于仓库个体信息，与令牌、`remark` 的现有排除口径一致，避免跨项目预填           |
+| 决策                   | 结论                                                                                     | 理由                                                                                                                                                                                                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 校验方式               | `el-form-item :rules` 绑定 computed 规则，不改动静态 `rules`                             | 与 `accessTokenFormRules` 现有写法一致；条件规则随开关值变化，静态 `rules` 无法表达                                                                                                                                                                          |
+| 开关为「是」的备注处理 | 前端清空值并提交空串                                                                     | 与后端「开关为是时忽略并清空」口径一致，避免脏值回显                                                                                                                                                                                                         |
+| 列表列筛选 / 排序      | 不接入 `ColumnFilter`、不设置 `sortable`                                                 | 接口明确 `operationRemark` 不参与筛选与排序；备注为长文本，不适合筛选                                                                                                                                                                                        |
+| 批量编辑编辑维度       | 复用「是否参与运营」一个维度，备注为该维度的附属输入                                     | 后端仅提供 `isEditIsParticipateOperation` 标记；避免同一备注出现两个编辑入口                                                                                                                                                                                 |
+| 批量备注提交           | 勾选开关时 `operationRemark = 开关为否 ? trim 值 : ''`；未勾选时不上送 `operationRemark` | 未勾选时后端保持备注不变；上送空值会误导为清空                                                                                                                                                                                                               |
+| 「否且无备注」前置拦截 | 前端基于 `props.selectedList` 做提示，后端仍为最终闸门                                   | 后端 `batchUpdateRepoInfo` 对「否且无备注」本就整批拒绝（后端 SPEC §2.4），前端拦截仅把失败响应提前为可操作提示；删除拦截不会解除限制。注：Issue #301 扩展场景「未勾选时不校验所选仓库原有备注状态」为需求早期描述，与后端归档基线不一致，以后端归档基线为准 |
+| 列默认展示             | 合并 `newKeys` 自动补选新列后，同步写回 `repo_column_known_v3_<userId>` 基线             | 仅依赖 `newKeys` 会在每次加载时把已取消勾选的新列自动补回；写回基线后新列只自动补选一次，用户取消勾选可持久生效                                                                                                                                              |
+| 主表单表单快照比对     | `buildFormConfig` / `applyLastConfig` 不纳入备注                                         | 备注属于仓库个体信息，与令牌、`remark` 的现有排除口径一致，避免跨项目预填                                                                                                                                                                                    |
 
 ### 1.4 兼容性
 
@@ -66,10 +66,19 @@
 ```ts
 const operationRemarkFormRules = computed(() =>
   formData.isParticipateOperation === false
-    ? [{ required: true, message: "请填写不参与运营备注", trigger: "blur" }]
+    ? [
+        {
+          required: true,
+          whitespace: true,
+          message: "请填写不参与运营备注",
+          trigger: "blur",
+        },
+      ]
     : [],
 );
 ```
+
+> `whitespace: true` 使 async-validator 把纯空白串按空处理：`required` 对 `'   '` 也会判失败，避免「否 + 空格」通过校验后在 `trim()` 后以空串提交。
 
 2. 在「是否参与运营」表单项后新增表单项（位于原空占位 `el-form-item` 之前）：
 
@@ -120,7 +129,7 @@ operationRemark:
     : '',
 ```
 
-`submit()` 的 `formRef.validate` 会执行备注必填校验；校验通过后才进入一致性比对与保存，无需额外分支。
+`submit()` 的 `formRef.validate` 会执行备注必填校验（含 `whitespace: true`，纯空白串在校验阶段即被拦截）；校验通过后才进入一致性比对与保存，因此 `getSavePayload` 中 `trim()` 后必为非空串，无需额外二次判空分支。
 
 ### 2.4 列表「不参与运营备注」列
 
@@ -148,6 +157,7 @@ operationRemark:
 
 3. 不接入 `ColumnFilter`、不设置 `sortable="custom"`，列表查询与筛选入参不变。
 4. 老用户默认展示：`getStoredColumnKeys` 会把不在 `knownColumnsBaseline` 中的新字段自动并入已选列；`getStoredColumnOrder` 会把缺失字段按 `allColumns` 定义顺序插入到相邻已知列位置，即「是否参与运营」之后。
+5. 新列基线写回：合并 `newKeys` 完成本次自动补选后，把 `operationRemark` 写回 `repo_column_known_v3_<userId>` 基线，使新列仅在升级后自动补选一次；用户随后在列配置中取消勾选，刷新后不再被自动补回（否则与 proposal 验收标准「可在列配置中取消勾选」冲突）。
 
 ### 2.5 批量编辑弹窗
 
@@ -191,7 +201,7 @@ operationRemark:
 </el-form-item>
 ```
 
-`formRules.operationRemark = [{ required: true, message: '请填写不参与运营备注', trigger: 'blur' }]`（仅在备注项渲染时参与校验）。同一 `el-form` 下沿用 `label-width="auto"`，两行标签自动对齐到同一宽度。
+`formRules.operationRemark = [{ required: true, whitespace: true, message: '请填写不参与运营备注', trigger: 'blur' }]`（仅在备注项渲染时参与校验；`whitespace: true` 与主表单口径一致，纯空白串按空拦截）。`confirm()` 中按开关分支提交：勾选且为「否」时先经表单校验再 `trim()`，不存在空白串放行路径。同一 `el-form` 下沿用 `label-width="auto"`，两行标签自动对齐到同一宽度。
 
 4. `watch(selectedKeys)`：
    - 移除 `isParticipateOperation` 时：`formValues.operationRemark = ''` 并 `clearValidate('operationRemark')`；
@@ -199,6 +209,7 @@ operationRemark:
 5. `watch(() => formValues.isParticipateOperation)`：值为 `true` 时清空 `formValues.operationRemark` 并清除校验态。
 6. `confirm()`：
    - 保存前若未勾选 `isParticipateOperation`，检查 `props.selectedList` 是否存在 `isParticipateOperation === false` 且 `operationRemark` 去空格后为空的行；存在则 `ElMessage.warning('所选仓库中存在不参与运营但未填写备注的仓库，请先勾选「是否参与运营」并选择「否」补充备注')` 并 `return`；
+   - 该拦截与后端 `batchUpdateRepoInfo` 的既有口径一致（后端 SPEC §2.4：未勾选开关时所选仓库存在「否且无备注」同样整批拒绝），前端拦截只是把失败响应提前为可操作提示；拦截覆盖未勾选场景的全部请求（与后端一致），不按本次编辑字段收窄。注：Issue #301 扩展场景「未勾选时不校验所选仓库原有备注状态」为需求早期描述，与后端归档基线不一致，以后端归档基线为准；
    - 现有 `schema.forEach` 已生成 `repoDTO.isParticipateOperation` 与 `isEditField.isEditIsParticipateOperation`；
    - 勾选开关时补：`repoDTO.operationRemark = formValues.isParticipateOperation ? '' : String(formValues.operationRemark ?? '').trim()`；
    - 未勾选开关时不写入 `repoDTO.operationRemark`，后端保持原备注不变。
@@ -206,32 +217,33 @@ operationRemark:
 
 ### 2.6 边界与异常
 
-| 场景                                         | 处理                                                            |
-| -------------------------------------------- | --------------------------------------------------------------- |
-| 备注仅空白字符                               | 主表单 `required` 对空白串按空处理会拦截；保存入参再做 `trim()` |
-| 备注超过 200 字                              | 输入框 `maxlength="200"` 限制；后端长度校验兜底                 |
-| 备注含控制字符                               | 前端不额外处理，后端 `@Pattern` 拒绝并返回提示                  |
-| 编辑时开关由「否」改「是」再改回「否」       | 改「是」时已清空，改回「否」需重新填写                          |
-| 编辑存量「否」仓库无备注，仅改其他字段       | 保存时备注必填校验拦截，提示补充备注                            |
-| 批量编辑未勾选开关，所选行存在「否且无备注」 | 前端保存前拦截并提示；后端同样拒绝                              |
-| 批量编辑勾选开关为「是」                     | 备注输入框隐藏，提交空串，后端清空所选仓库备注                  |
-| 列表行备注为空 / `null`                      | 展示 `--`                                                       |
-| 老用户本地已保存列配置                       | 新列通过 `newKeys` 自动补选，可按需在列配置中取消               |
+| 场景                                         | 处理                                                                               |
+| -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 备注仅空白字符                               | 主表单 / 批量编辑规则含 `whitespace: true`，空白串按空拦截；保存入参再做 `trim()`  |
+| 备注超过 200 字                              | 输入框 `maxlength="200"` 限制；后端长度校验兜底                                    |
+| 备注含控制字符                               | 前端不额外处理，后端 `@Pattern` 拒绝并返回提示                                     |
+| 编辑时开关由「否」改「是」再改回「否」       | 改「是」时已清空，改回「否」需重新填写                                             |
+| 编辑存量「否」仓库无备注，仅改其他字段       | 保存时备注必填校验拦截，提示补充备注                                               |
+| 批量编辑未勾选开关，所选行存在「否且无备注」 | 前端保存前拦截并提示（与后端整批拒绝口径一致）；后端同样拒绝                       |
+| 批量编辑勾选开关为「是」                     | 备注输入框隐藏，提交空串，后端清空所选仓库备注                                     |
+| 列表行备注为空 / `null`                      | 展示 `--`                                                                          |
+| 老用户本地已保存列配置                       | 新列通过 `newKeys` 自动补选一次并写回 known 基线，之后在列配置中取消勾选可持久生效 |
 
 ## 3. 类设计（前端组件与函数）
 
 ### 3.1 `index.vue`（代码仓管理页）
 
-| 对象 / 函数                                      | 改动                                                                 |
-| ------------------------------------------------ | -------------------------------------------------------------------- |
-| `formData`                                       | 新增 `operationRemark: ''`                                           |
-| `FORM_FIELD_KEYS`                                | 新增 `'operationRemark'`                                             |
-| `openDialog(type, row)`                          | add 分支初始化空串；edit 分支 `?? ''` 反显                           |
-| `operationRemarkFormRules`（新增）               | 开关为「否」时返回 `required` 规则，为「是」时返回空数组             |
-| `watch(formData.isParticipateOperation)`（新增） | 切到「是」清空备注并 `clearValidate`                                 |
-| `getSavePayload()`                               | 按开关值收口 `operationRemark`（是→空串，否→trim 值）                |
-| `allColumns`                                     | 「是否参与运营」后新增「不参与运营备注」列定义                       |
-| 表格模板                                         | 「是否参与运营」列后新增展示列（`show-overflow-tooltip`、空值 `--`） |
+| 对象 / 函数                                      | 改动                                                                                                     |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `formData`                                       | 新增 `operationRemark: ''`                                                                               |
+| `FORM_FIELD_KEYS`                                | 新增 `'operationRemark'`                                                                                 |
+| `openDialog(type, row)`                          | add 分支初始化空串；edit 分支 `?? ''` 反显                                                               |
+| `operationRemarkFormRules`（新增）               | 开关为「否」时返回 `required` 规则，为「是」时返回空数组                                                 |
+| `watch(formData.isParticipateOperation)`（新增） | 切到「是」清空备注并 `clearValidate`                                                                     |
+| `getSavePayload()`                               | 按开关值收口 `operationRemark`（是→空串，否→trim 值）                                                    |
+| `allColumns`                                     | 「是否参与运营」后新增「不参与运营备注」列定义                                                           |
+| 列配置初始化（`getStoredColumnKeys` 链路）       | 合并 `newKeys` 自动补选后，把 `operationRemark` 写回 `repo_column_known_v3_<userId>`，使取消勾选持久生效 |
+| 表格模板                                         | 「是否参与运营」列后新增展示列（`show-overflow-tooltip`、空值 `--`）                                     |
 
 ### 3.2 `batchEditDialog.vue`（批量编辑属性弹窗）
 
@@ -265,7 +277,7 @@ operationRemark:
 | `isParticipateOperation` | `boolean`        | 是否参与运营                                      |
 | `operationRemark`        | `string \| null` | 不参与运营备注；仅开关为「否」时有值，空展示 `--` |
 
-### 4.3 保存入参
+### 4.3 保存 / 批量提交入参字段
 
 | 场景               | 字段                                                                                             | 规则                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
@@ -275,11 +287,11 @@ operationRemark:
 
 ### 4.4 前端本地存储
 
-| 存储键                            | 变化                                                     |
-| --------------------------------- | -------------------------------------------------------- |
-| `repo_column_setting_v3_<userId>` | 老用户首次加载时由 `newKeys` 自动补入 `operationRemark`  |
-| `repo_column_order_v3_<userId>`   | 按 `allColumns` 定义顺序把新列插入到「是否参与运营」之后 |
-| `repo_column_known_v3_<userId>`   | 不修改（作为新列识别基线）                               |
+| 存储键                            | 变化                                                                    |
+| --------------------------------- | ----------------------------------------------------------------------- |
+| `repo_column_setting_v3_<userId>` | 老用户首次加载时由 `newKeys` 自动补入 `operationRemark`                 |
+| `repo_column_order_v3_<userId>`   | 按 `allColumns` 定义顺序把新列插入到「是否参与运营」之后                |
+| `repo_column_known_v3_<userId>`   | 首次迁移时把 `operationRemark` 并入并写回，使新列取消勾选后不再自动补回 |
 
 ## 5. 性能设计
 

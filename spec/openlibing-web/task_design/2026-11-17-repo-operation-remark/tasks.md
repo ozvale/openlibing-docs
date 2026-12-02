@@ -9,7 +9,7 @@
 - [ ] `FORM_FIELD_KEYS` 增加 `'operationRemark'`
 - [ ] `openDialog('add')` 重置对象增加 `operationRemark: ''`
 - [ ] `openDialog('edit')` 反显 `operationRemark`（`?? ''`）
-- [ ] 新增 `operationRemarkFormRules` computed（开关为「否」时 `required`，为「是」时无规则）
+- [ ] 新增 `operationRemarkFormRules` computed（开关为「否」时 `required` + `whitespace: true`，为「是」时无规则）
 - [ ] 「是否参与运营」后新增备注表单项：`v-if` 开关为「否」、textarea、`maxlength=200`、`show-word-limit`、占位文案「请输入不参与运营备注」
 - [ ] 新增 `watch(formData.isParticipateOperation)`：切「是」清空备注并 `clearValidate`
 - [ ] `getSavePayload()` 收口 `operationRemark`（是→空串，否→`trim()` 值）
@@ -19,14 +19,15 @@
 - [ ] `allColumns` 在「是否参与运营」后新增 `{ group: '仓库配置', label: '不参与运营备注', prop: 'operationRemark' }`
 - [ ] 表格在「是否参与运营」列后新增展示列：`show-overflow-tooltip`、空值 `--`
 - [ ] 确认该列无 `ColumnFilter`、无 `sortable`，查询入参不变
-- [ ] 确认老用户本地列配置下新列默认展示、顺序正确
+- [ ] 合并 `newKeys` 自动补选新列后，把 `operationRemark` 写回 `repo_column_known_v3_<userId>` 基线
+- [ ] 确认老用户本地列配置下新列默认展示、顺序正确；取消勾选后刷新保持取消
 
 ## 3. 批量编辑弹窗（`views/Repos/dialog/batchEditDialog.vue`）
 
 - [ ] `schema` 新增「是否参与运营」单选字段（`isEditKey: isEditIsParticipateOperation`、`defaultValue: true`）
 - [ ] `formValues` 初始化 `operationRemark: ''`
-- [ ] `formRules` 新增 `operationRemark` 必填规则
-- [ ] 开关表单项内条件渲染备注 textarea（仅开关为「否」时，同一 `form-item-wrap`）
+- [ ] `formRules` 新增 `operationRemark` 必填规则（`required` + `whitespace: true`）
+- [ ] 开关表单项内条件渲染备注 textarea（仅开关为「否」时，同一 `form-item-wrap`；`maxlength=200`、`show-word-limit`、占位文案「请输入不参与运营备注」，与主表单同口径）
 - [ ] `watch(selectedKeys)`：移除开关时清空备注并 `clearValidate`
 - [ ] 新增 `watch(formValues.isParticipateOperation)`：切「是」清空备注并 `clearValidate`
 - [ ] `confirm()` 增加未勾选开关时的「否且无备注」前置拦截与提示

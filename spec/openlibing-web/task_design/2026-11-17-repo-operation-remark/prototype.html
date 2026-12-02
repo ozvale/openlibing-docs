@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>原型 · 代码仓不参与运营备注能力（前端）</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --panel: #fff;
+    --border: #d0d7de;
+    --text: #24292f;
+    --muted: #57606a;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --danger: #cf222e;
+    --green: #1a7f37;
+    --radius: 6px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--text); background: var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+  }
+  .topbar {
+    display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 20px;
+    color: #fff; background: #24292f;
+  }
+  .topbar .mark {
+    display: grid; place-items: center; width: 26px; height: 26px; font-weight: 700;
+    color: #24292f; background: linear-gradient(135deg, #7ee787, #2da44e); border-radius: 8px;
+  }
+  .topbar b { font-size: 14.5px; }
+  .topbar .path { color: #8b949e; font-size: 13px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 22px 20px 60px; }
+  .scene {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    margin-bottom: 22px; overflow: hidden;
+  }
+  .scene > .head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 18px; border-bottom: 1px solid var(--border); background: #fafbfc;
+  }
+  .scene > .head h2 { margin: 0; font-size: 15.5px; }
+  .scene > .head .tip { color: var(--muted); font-size: 12.5px; }
+  .scene .body { padding: 18px; }
+  .mask {
+    position: fixed; inset: 0; background: rgba(31,35,40,.48);
+    display: none; align-items: flex-start; justify-content: center; z-index: 50; padding: 60px 16px;
+  }
+  .mask.show { display: flex; }
+  .dialog {
+    width: 620px; max-width: 100%; background: var(--panel);
+    border-radius: 10px; box-shadow: 0 12px 40px rgba(140,149,159,.35); overflow: hidden;
+  }
+  .dialog .dlg-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 15px;
+  }
+  .dialog .dlg-head .x { cursor: pointer; color: var(--muted); font-size: 16px; border: 0; background: none; }
+  .dialog .dlg-body { padding: 18px 20px 6px; }
+  .dialog .dlg-foot {
+    display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px 18px;
+  }
+  .btn {
+    padding: 6px 16px; font-size: 13.5px; border-radius: var(--radius); cursor: pointer;
+    border: 1px solid var(--border); background: #f6f8fa; color: var(--text);
+  }
+  .btn.primary { background: #1f883d; border-color: #1f883d; color: #fff; }
+  .btn.link { border: 0; background: none; color: var(--accent); padding: 6px 8px; }
+  .form-item { display: flex; align-items: flex-start; margin-bottom: 16px; }
+  .form-item > label { width: 170px; flex-shrink: 0; padding-top: 6px; color: #424a53; font-size: 13.5px; }
+  .form-item .ctl { flex: 1; min-width: 0; }
+  .ipt {
+    width: 100%; padding: 6px 10px; font-size: 13.5px; color: var(--text);
+    border: 1px solid #ccd1d7; border-radius: var(--radius); background: #fff;
+  }
+  .ipt:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(9,105,218,.18); }
+  textarea.ipt { height: 76px; resize: vertical; font-family: inherit; }
+  .counter { text-align: right; color: #8b949e; font-size: 11.5px; margin-top: 2px; }
+  .err { display: none; color: var(--danger); font-size: 12px; margin-top: 4px; }
+  .err.show { display: block; }
+  .radios { display: flex; gap: 22px; padding-top: 5px; }
+  .radio { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 13.5px; }
+  .radio input { accent-color: var(--accent); width: 15px; height: 15px; }
+  .sub-item { padding-left: 0; }
+  .switch-wrap {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+    background: #f6f8fa; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px;
+  }
+  .switch-wrap .lbl { font-size: 13px; color: var(--muted); }
+  table.grid { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+  table.grid th, table.grid td { border-bottom: 1px solid #eaeef2; padding: 9px 12px; text-align: left; }
+  table.grid th { background: #f6f8fa; font-weight: 600; color: #424a53; }
+  table.grid tr:hover td { background: #f6fbff; }
+  .pill { padding: 1px 10px; border-radius: 999px; font-size: 12px; }
+  .pill.yes { background: #dafbe1; color: var(--green); }
+  .pill.no { background: #ffebe9; color: var(--danger); }
+  .batch-layout { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .batch-left { width: 230px; flex-shrink: 0; border-right: 1px solid var(--border); background: #fafbfc; }
+  .batch-left .cap { padding: 9px 14px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--border); }
+  .field-item {
+    display: flex; align-items: center; gap: 9px; padding: 10px 14px; cursor: pointer;
+    font-size: 13.5px; border-bottom: 1px solid #f0f3f6; user-select: none;
+  }
+  .field-item input { accent-color: var(--accent); width: 15px; height: 15px; }
+  .field-item.checked { background: var(--accent-soft); font-weight: 600; }
+  .batch-right { flex: 1; padding: 18px 20px; background: #fff; }
+  .toast {
+    position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%) translateY(20px);
+    background: #fff8c5; color: #665500; border: 1px solid #e3d341; box-shadow: 0 6px 20px rgba(0,0,0,.12);
+    padding: 10px 18px; border-radius: 8px; font-size: 13.5px; opacity: 0; pointer-events: none;
+    transition: all .25s ease; z-index: 99; max-width: 560px;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .legend { color: var(--muted); font-size: 12.5px; margin: 10px 2px 0; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="mark">LB</span>
+  <b>openLiBing</b>
+  <span class="path">/ 代码仓管理（原型演示：不参与运营备注）</span>
+</div>
+
+<div class="wrap">
+
+  <div class="scene">
+    <div class="head">
+      <h2>场景一：代码仓列表（新列展示）</h2>
+      <span class="tip">「不参与运营备注」列位于「是否参与运营」之后；空值 --；不参与筛选 / 排序</span>
+    </div>
+    <div class="body">
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>代码仓名</th><th>描述</th><th>是否参与运营</th><th>不参与运营备注（新增）</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>repo-alpha</td><td>核心调度服务</td>
+            <td><span class="pill yes">是</span></td><td>--</td>
+            <td><button class="btn link" onclick="openEdit('repo-alpha', true, '')">编辑</button></td>
+          </tr>
+          <tr>
+            <td>repo-beta</td><td>外部合作仓库</td>
+            <td><span class="pill no">否</span></td><td>外部仓库，由合作方维护，暂不纳入运营统计</td>
+            <td><button class="btn link" onclick="openEdit('repo-beta', false, '外部仓库，由合作方维护，暂不纳入运营统计')">编辑</button></td>
+          </tr>
+          <tr>
+            <td>repo-gamma</td><td>停止维护的历史服务</td>
+            <td><span class="pill no">否</span></td><td>--</td>
+            <td><button class="btn link" onclick="openEdit('repo-gamma', false, '')">编辑（存量：否且无备注）</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="legend">说明：第三行模拟存量「否且无备注」仓库——编辑保存时会被必填校验拦截，提示补充备注。</p>
+    </div>
+  </div>
+
+  <div class="scene">
+    <div class="head">
+      <h2>场景二：批量编辑属性弹窗</h2>
+      <span class="tip">左侧仅「是否参与运营」一个编辑维度；备注为附属输入，不进入 schema / 全选</span>
+    </div>
+    <div class="body">
+      <button class="btn primary" onclick="openBatch()">打开批量编辑弹窗（已选 5 个仓库）</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- 新增/编辑弹窗 -->
+<div class="mask" id="editMask">
+  <div class="dialog">
+    <div class="dlg-head"><span id="editTitle">编辑代码仓</span><button class="x" onclick="closeMask('editMask')">✕</button></div>
+    <div class="dlg-body">
+      <div class="form-item">
+        <label>代码仓名</label>
+        <div class="ctl"><input class="ipt" id="fName" readonly /></div>
+      </div>
+      <div class="form-item">
+        <label>是否参与运营</label>
+        <div class="ctl radios">
+          <label class="radio"><input type="radio" name="p" value="yes" onchange="onSwitch(true)" />是</label>
+          <label class="radio"><input type="radio" name="p" value="no" onchange="onSwitch(false)" />否</label>
+        </div>
+      </div>
+      <div class="form-item sub-item" id="remarkItem" style="display:none">
+        <label>不参与运营备注</label>
+        <div class="ctl">
+          <textarea class="ipt" id="fRemark" maxlength="200" placeholder="请输入不参与运营备注"
+            oninput="document.getElementById('c1').textContent=this.value.length+' / 200'"></textarea>
+          <div class="counter" id="c1">0 / 200</div>
+          <div class="err" id="remarkErr">请填写不参与运营备注（纯空白串同样拦截：whitespace: true）</div>
+        </div>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn" onclick="closeMask('editMask')">取消</button>
+      <button class="btn primary" onclick="saveEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 批量编辑弹窗 -->
+<div class="mask" id="batchMask">
+  <div class="dialog" style="width:760px">
+    <div class="dlg-head"><span>批量编辑属性（已选 5 个仓库）</span><button class="x" onclick="closeMask('batchMask')">✕</button></div>
+    <div class="dlg-body">
+      <div class="batch-layout">
+        <div class="batch-left">
+          <div class="cap">可编辑字段</div>
+          <label class="field-item checked" id="fieldToggle">
+            <input type="checkbox" id="ckSwitch" checked onchange="onBatchCheck(this.checked)" />
+            是否参与运营
+          </label>
+          <div class="cap" style="border-bottom:0">（备注为附属输入，不单列）</div>
+        </div>
+        <div class="batch-right" id="batchRight">
+          <div class="form-item">
+            <label>是否参与运营</label>
+            <div class="ctl radios">
+              <label class="radio"><input type="radio" name="bp" value="yes" checked onchange="onBatchSwitch(true)" />是</label>
+              <label class="radio"><input type="radio" name="bp" value="no" onchange="onBatchSwitch(false)" />否</label>
+            </div>
+          </div>
+          <div class="form-item" id="bRemarkItem" style="display:none">
+            <label>不参与运营备注</label>
+            <div class="ctl">
+              <textarea class="ipt" id="bRemark" maxlength="200" placeholder="请输入不参与运营备注"
+                oninput="document.getElementById('c2').textContent=this.value.length+' / 200'"></textarea>
+              <div class="counter" id="c2">0 / 200</div>
+              <div class="err" id="bRemarkErr">选择不参与运营时，请填写不参与运营备注（whitespace: true）</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn" onclick="closeMask('batchMask')">取消</button>
+      <button class="btn primary" onclick="saveBatch()">确认</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // —— 场景一：新增/编辑弹窗（开关联动 + whitespace 校验演示）——
+  var editState = { isNo: false };
+
+  function openEdit(name, isYes, remark) {
+    document.getElementById('editTitle').textContent = '编辑代码仓 - ' + name +
+      (name === 'repo-gamma' ? '（存量：否且无备注）' : '');
+    document.getElementById('fName').value = name;
+    document.querySelector('input[name=p][value=' + (isYes ? 'yes' : 'no') + ']').checked = true;
+    onSwitch(isYes, remark);
+    show('editMask');
+  }
+
+  function onSwitch(isNo, presetRemark) {
+    editState.isNo = isNo;
+    var item = document.getElementById('remarkItem');
+    var remark = document.getElementById('fRemark');
+    var err = document.getElementById('remarkErr');
+    err.classList.remove('show');
+    if (isNo) {
+      item.style.display = 'flex';
+      remark.value = presetRemark !== undefined ? presetRemark : remark.value;
+      document.getElementById('c1').textContent = remark.value.length + ' / 200';
+    } else {
+      // 开关为「是」：清空备注并清除校验态（watch 联动）
+      remark.value = '';
+      document.getElementById('c1').textContent = '0 / 200';
+      item.style.display = 'none';
+    }
+  }
+
+  function saveEdit() {
+    var remark = document.getElementById('fRemark');
+    if (editState.isNo && remark.value.trim() === '') {
+      document.getElementById('remarkErr').classList.add('show');
+      return;
+    }
+    closeMask('editMask');
+    toast('保存成功：operationRemark = ' + (editState.isNo ? '"' + remark.value.trim() + '"' : '""（开关为是，提交空串）'));
+  }
+
+  // —— 场景二：批量编辑弹窗 ——
+  var batchState = { checked: true, isNo: false };
+
+  function openBatch() {
+    batchState = { checked: true, isNo: false };
+    document.getElementById('ckSwitch').checked = true;
+    document.getElementById('fieldToggle').classList.add('checked');
+    document.querySelector('input[name=bp][value=yes]').checked = true;
+    onBatchSwitch(true, true);
+    show('batchMask');
+  }
+
+  function onBatchCheck(checked) {
+    batchState.checked = checked;
+    document.getElementById('fieldToggle').classList.toggle('checked', checked);
+    document.getElementById('batchRight').style.opacity = checked ? '1' : '.55';
+    onBatchSwitch(batchState.isNo, true);
+    if (!checked) toast('未勾选开关：不上送开关与备注；保存前校验所选行是否存在「否且无备注」');
+  }
+
+  function onBatchSwitch(isNo, reset) {
+    batchState.isNo = isNo;
+    var item = document.getElementById('bRemarkItem');
+    var remark = document.getElementById('bRemark');
+    document.getElementById('bRemarkErr').classList.remove('show');
+    if (batchState.checked && isNo) {
+      item.style.display = 'flex';
+      if (reset) { remark.value = ''; document.getElementById('c2').textContent = '0 / 200'; }
+    } else {
+      remark.value = '';
+      document.getElementById('c2').textContent = '0 / 200';
+      item.style.display = 'none';
+    }
+  }
+
+  function saveBatch() {
+    var remark = document.getElementById('bRemark');
+    if (batchState.checked && batchState.isNo && remark.value.trim() === '') {
+      document.getElementById('bRemarkErr').classList.add('show');
+      return;
+    }
+    if (!batchState.checked) {
+      // 前置拦截：与后端「整批拒绝」口径一致（后端 SPEC §2.4）
+      toast('所选仓库中存在不参与运营但未填写备注的仓库，请先勾选「是否参与运营」并选择「否」补充备注');
+      return;
+    }
+    closeMask('batchMask');
+    toast('提交成功：repoDTO.operationRemark = ' + (batchState.isNo ? '"' + remark.value.trim() + '"' : '""'));
+  }
+
+  function show(id) { document.getElementById(id).classList.add('show'); }
+  function closeMask(id) { document.getElementById(id).classList.remove('show'); }
+  var toastTimer = null;
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 4200);
+  }
+</script>
+</body>
+</html>
