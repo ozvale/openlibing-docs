@@ -96,8 +96,8 @@ record PlatformTag(
     String commitSha,
     RepoTagType type,
     String message,
-    String creatorName,
-    Instant tagCreatedAt) {}
+    String platformCreateBy,
+    Instant platformCreateTime) {}
 ```
 
 - `type` 仅允许 `ANNOTATED`、`LIGHTWEIGHT`。
@@ -122,7 +122,7 @@ record PlatformTag(
   "platforms": ["gitcode", "gitee"],
   "repoIds": [20001],
   "tagNameLike": "v1.2",
-  "creatorNames": ["release-bot"],
+  "platformCreateBys": ["release-bot"],
   "pageNum": 1,
   "pageSize": 20,
   "sortOrder": "desc"
@@ -144,8 +144,8 @@ record PlatformTag(
       "commitSha": "0123456789abcdef0123456789abcdef01234567",
       "tagType": "ANNOTATED",
       "tagMessage": "release 1.2.0",
-      "creatorName": "user",
-      "tagCreatedAt": "2026-12-02T10:00:00+08:00"
+      "platformCreateBy": "user",
+      "platformCreateTime": "2026-12-02T10:00:00+08:00"
     }
   ],
   "total": 1,
@@ -157,10 +157,10 @@ record PlatformTag(
 ### 2.3 筛选元数据查询
 
 1. 新增 `POST /repo/tag/filter-meta`，整体契约对齐现有 `query-repo-filter-meta`，请求复用列表筛选 DTO，并通过 `filterMetaDimensions` 声明本次需要的平台、代码仓或创建人维度。
-2. 白名单维度仅允许 `platform`、`repoId`、`creatorName`；Tag 名称继续使用模糊文本输入，不枚举高基数候选值。
+2. 白名单维度仅允许 `platform`、`repoId`、`platformCreateBy`；Tag 名称继续使用模糊文本输入，不枚举高基数候选值。
 3. 点击某一筛选维度时，前端按需请求该维度；响应项统一包含 `value`、`label`、`count`。代码仓的 `value` 为 repoId、`label` 为仓库展示名，避免同名仓库无法区分。
 4. 候选项必须限定在当前用户对 `projectId` 可访问的仓库范围内；其他已选维度和 Tag 名称参与计数，当前维度自身的已选值不参与该维度候选查询，保证用户可以继续增选。
-5. `creator_name IS NULL` 或空字符串不返回候选项；结果按 `count DESC, label ASC` 排序，单维度最多返回 100 项并通过 `truncated` 标识是否截断。
+5. `platform_create_by IS NULL` 或空字符串不返回候选项；结果按 `count DESC, label ASC` 排序，单维度最多返回 100 项并通过 `truncated` 标识是否截断。
 6. 候选值和预览计数在 SQL 侧 `GROUP BY + LIMIT`，不得加载全部 Tag 到内存聚合；列表、导出、筛选元数据共用筛选条件和授权范围构造。
 
 建议请求：
@@ -171,8 +171,8 @@ record PlatformTag(
   "platforms": ["gitcode"],
   "repoIds": [20001],
   "tagNameLike": "v1",
-  "creatorNames": [],
-  "filterMetaDimensions": ["creatorName"]
+  "platformCreateBys": [],
+  "filterMetaDimensions": ["platformCreateBy"]
 }
 ```
 
@@ -181,7 +181,7 @@ record PlatformTag(
 ```json
 {
   "filterMeta": {
-    "creatorName": {
+    "platformCreateBy": {
       "items": [
         { "value": "release-bot", "label": "release-bot", "count": 9 },
         { "value": "chenning", "label": "chenning", "count": 4 }
@@ -241,7 +241,7 @@ record PlatformTag(
 ### 2.8 前端交付边界（本轮不实现）
 
 - 新增 `Tag 管理` 页签和独立组件，不在 `branches.vue` 中堆叠逻辑。
-- 筛选：平台、代码仓、Tag 名称、创建人；平台、代码仓和创建人点击后按需调用 `/repo/tag/filter-meta` 展示候选项及数量，Tag 名称使用模糊输入。状态写入独立 URL Query，并与 branchFilter 隔离。
+- 筛选：复用现有 `CategorySearch` 两阶段交互。点击筛选框先展示平台、代码仓、Tag 名称、创建人四个可筛选字段，选中字段后再进入对应值编辑器；平台、代码仓和创建人按需调用 `/repo/tag/filter-meta` 展示候选项及数量，Tag 名称使用模糊输入。确认后生成条件标签并可继续添加，状态写入独立 URL Query，并与 branchFilter 隔离。
 - Commit 显示短 SHA，悬浮完整值并可复制；说明超长省略；空字段显示 `--`。
 - 默认创建时间降序；切换升/降序时空值均置底。
 - 区分「仓库确实无 Tag」与「筛选无结果」空态。
@@ -301,26 +301,28 @@ Controller → Service → SyncService/Mapper；SyncService → Adapter + Mapper
 
 ### 4.1 `repo_tag` 表
 
-| 列               | 类型            | 空值 | 说明                                                      |
-| ---------------- | --------------- | ---- | --------------------------------------------------------- |
-| `id`             | `BIGINT`        | 否   | Java 雪花算法生成；接口按字符串返回                       |
-| `repo_id`        | `INT`           | 否   | 关联 `repo_info.id`，沿用现有仓库 ID 类型                 |
-| `tag_name`       | `VARCHAR(255)`  | 否   | 原始 Tag 名称                                             |
-| `commit_sha`     | `VARCHAR(64)`   | 否   | 兼容 SHA-1/SHA-256                                        |
-| `tag_type`       | `VARCHAR(16)`   | 否   | `ANNOTATED` / `LIGHTWEIGHT`                               |
-| `tag_message`    | `VARCHAR(2000)` | 是   | 附注说明；轻量 Tag 为 NULL                                |
-| `creator_name`   | `VARCHAR(255)`  | 是   | Tag 创建人展示名；轻量 Tag 为 NULL                        |
-| `tag_created_at` | `DATETIME(3)`   | 是   | Tag 创建时间；轻量 Tag 为 NULL，统一存 UTC/按项目惯例转换 |
-| `sync_time`      | `DATETIME(3)`   | 否   | 最近成功同步时间                                          |
-| `create_time`    | `DATETIME(3)`   | 否   | 本地创建时间                                              |
-| `update_time`    | `DATETIME(3)`   | 否   | 本地更新时间                                              |
+| 列                     | 类型            | 空值 | 说明                                                  |
+| ---------------------- | --------------- | ---- | ----------------------------------------------------- |
+| `id`                   | `BIGINT`        | 否   | Java 雪花算法生成；接口按字符串返回                   |
+| `repo_id`              | `INT`           | 否   | 关联 `repo_info.id`，沿用现有仓库 ID 类型             |
+| `tag_name`             | `VARCHAR(255)`  | 否   | 原始 Tag 名称                                         |
+| `commit_sha`           | `VARCHAR(64)`   | 否   | 兼容 SHA-1/SHA-256                                    |
+| `tag_type`             | `VARCHAR(16)`   | 否   | `ANNOTATED` / `LIGHTWEIGHT`                           |
+| `tag_message`          | `VARCHAR(2000)` | 是   | 附注说明；轻量 Tag 为 NULL                            |
+| `platform_create_by`   | `VARCHAR(255)`  | 是   | 托管平台侧 Tag 创建人；轻量 Tag 为 NULL               |
+| `platform_create_time` | `DATETIME(3)`   | 是   | 托管平台侧 Tag 创建时间；轻量 Tag 为 NULL，统一存 UTC |
+| `sync_time`            | `DATETIME(3)`   | 否   | 最近成功同步时间                                      |
+| `create_time`          | `DATETIME(3)`   | 否   | 本地记录创建时间；由数据库或持久化层写入              |
+| `update_time`          | `DATETIME(3)`   | 否   | 本地更新时间                                          |
+
+命名口径：`platform_*` 专门承载代码托管平台返回的业务元数据；无前缀的 `create_time/update_time` 仅表示 openLiBing 本地记录生命周期。该口径与现有 `repo_info.platform_create_by/platform_create_time` 一致，避免同一字段同时表达“远端 Tag 创建时间”和“本地落库时间”。本表由同步任务写入，不额外保存本地 `create_by`；触发人通过同步任务和操作日志追踪。
 
 约束与索引：
 
 ```text
 PRIMARY KEY (id)
 UNIQUE KEY uk_repo_tag_name (repo_id, tag_name)
-KEY idx_repo_tag_created (repo_id, tag_created_at, id)
+KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 ```
 
 - `repo_id + tag_name` 的 utf8mb4 索引长度在设计范围内；无需哈希列。
@@ -331,7 +333,7 @@ KEY idx_repo_tag_created (repo_id, tag_created_at, id)
 ### 4.2 upsert 语义
 
 - 插入：生成雪花 ID，写入全部平台字段和时间戳。
-- 更新：保留原 ID/create_time，更新 commit、类型、元数据、sync_time/update_time。
+- 更新：保留原 ID 和本地 `create_time`，更新 commit、类型、`platform_create_by/platform_create_time`、sync_time/update_time。
 - 平台字段从有值变空时必须写 `NULL`，避免 Tag 从附注/平台变更后残留旧说明。
 - 差集删除在完整拉取成功事务内或使用同步批次标记实现；不得使用“先全删再插入”。
 
@@ -352,7 +354,7 @@ KEY idx_repo_tag_created (repo_id, tag_created_at, id)
 - 用途：项目维度 Tag 分页列表。
 - 身份：`userId` 由网关注入；前端不传。
 - 请求：见 2.2；`projectId` 必填，`pageNum >= 1`，`1 <= pageSize <= 100`。
-- 排序：仅 `sortOrder=asc|desc`，字段固定 `tagCreatedAt`。
+- 排序：仅 `sortOrder=asc|desc`，字段固定 `platformCreateTime`。
 - 响应：`DataResult<Page<RepoTagVO>>` 或仓内等价分页结构。
 
 ### 6.2 `POST /repo/tag/export`
@@ -364,7 +366,7 @@ KEY idx_repo_tag_created (repo_id, tag_created_at, id)
 ### 6.3 `POST /repo/tag/filter-meta`
 
 - 用途：按需查询平台、代码仓、创建人筛选候选项和当前组合条件下的预览计数。
-- 请求：复用列表筛选字段，忽略分页和排序；`filterMetaDimensions` 仅允许 `platform`、`repoId`、`creatorName`。
+- 请求：复用列表筛选字段，忽略分页和排序；`filterMetaDimensions` 仅允许 `platform`、`repoId`、`platformCreateBy`。
 - 响应：`data.filterMeta.<dimension>.items[]`，每项包含 `value`、`label`、`count`；同时返回 `truncated`。
 - 语义：计算某维度候选项时排除该维度自身已选值，保留其他维度和 `tagNameLike`；创建人空值不进入候选项。
 - 权限与容量：复用列表可访问 repoIds；单维度最多 100 项，SQL 侧聚合、计数、排序和截断。

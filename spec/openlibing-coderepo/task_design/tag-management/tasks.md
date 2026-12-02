@@ -20,7 +20,7 @@
 ## Task 3：Mapper 与查询契约
 
 - [ ] 新增 `RepoTagInfoMapper` 与 XML：批量 upsert、按仓删除差集、按唯一键幂等删除、权限范围内分页查询和 count。
-- [ ] 查询使用稳定排序：`tag_created_at IS NULL`、创建时间、`id`；空值始终置底。
+- [ ] 查询使用稳定排序：`platform_create_time IS NULL`、`platform_create_time`、`id`；空值始终置底。
 - [ ] 为列表和导出复用同一条件构造，避免权限和筛选口径漂移。
 
 ## Task 4：三平台 Tag API 适配
@@ -40,7 +40,7 @@
 - [ ] 新增 `POST /repo/tag/list`，由网关注入 `userId`。
 - [ ] 复用现有项目/仓库权限解析，生成可访问 `repoIds`，同一范围用于列表和 count。
 - [ ] 支持平台、代码仓、Tag 名称、创建人组合筛选，增加分页上限、排序白名单、空值置底和统一无权限/不存在错误口径测试。
-- [ ] 新增 `POST /repo/tag/filter-meta`：白名单维度 `platform/repoId/creatorName`，按需返回 `value/label/count` 和 `truncated`；当前维度排除自身已选值，其他筛选条件参与计数。
+- [ ] 新增 `POST /repo/tag/filter-meta`：白名单维度 `platform/repoId/platformCreateBy`，按需返回 `value/label/count` 和 `truncated`；当前维度排除自身已选值，其他筛选条件参与计数。
 - [ ] Mapper 使用 SQL `GROUP BY + LIMIT` 查询候选项和数量，创建人排除空值，单维度最多 100 项；验证授权范围与列表一致、组合筛选计数、截断和稳定排序。
 
 ## Task 7：手动同步接口
