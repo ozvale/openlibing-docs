@@ -115,7 +115,7 @@ POST /projects/quality-assessment/quality-requirements/sync?reportId=QA202611210
 - 遍历所有未删除的质量评估报告，逐个报告同步；单个报告失败记录错误日志，不阻断其他报告。
 - 定时任务通过 `QualityAssessmentSyncTask` 扩展点聚合，`QaQualityRequirementSyncTask` 实现该接口并注册为 Bean 自动接入。
 - 每次同步（手动或定时）写入一条 `qa_sync_log` 同步日志：开始时状态为「同步中」，结束后回填结束时间、耗时（秒）和最终状态。
-- 创建报告时同样复用上述同步逻辑：`QaReportDomainService.create` 在报告入库后调用 `QaPlanningSyncDomainService.syncAll`，依次同步质量目标、质量要求、交付件、度量指标四张策划表并刷新各自评估项灯色，保证报告创建完成即可查询到本模块数据。
+- 创建报告时同样复用上述同步逻辑：创建报告流程先完成目录与各评估项业务表明细数据初始化，再由应用服务调用 `QaPlanningSyncDomainService.syncAll`，依次同步质量目标、质量要求、交付件、度量指标四张策划表并刷新各自评估项灯色，保证报告创建完成即可查询到本模块数据。
 
 ## 4. 查询接口
 
