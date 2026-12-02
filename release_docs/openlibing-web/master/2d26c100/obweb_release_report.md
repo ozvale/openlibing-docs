@@ -1,0 +1,5 @@
+| issueID                                                                                  | issue名称                                                                          | 责任人          | 评审结果 | 发布日期   |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | --------------- | -------- | ---------- |
+| [openlibing-coderepo#329](https://gitcode.com/openlibing/openlibing-coderepo/issues/329) | 代码仓管理--代码仓类型需要新增：样例仓                                             | weixin_45521051 | 通过     | 2026-12-02 |
+| [openlibing-coderepo#330](https://gitcode.com/openlibing/openlibing-coderepo/issues/330) | feat(code-metrics): 分支列表指标时间原样透出并新增 serverTime                      | weixin_45521051 | 通过     | 2026-12-02 |
+| [openlibing-web#439](https://gitcode.com/openlibing/openlibing-web/issues/439)           | fix: 修复开源依赖漏洞 CVE-2026-137199 (cross-spawn) 与 CVE-2026-140008 (minimatch) | weixin_45521051 | 通过     | 2026-12-02 |
