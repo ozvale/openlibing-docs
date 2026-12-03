@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>设计串讲 · 代码仓不参与运营备注能力（前端）</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --panel: #ffffff;
+    --border: #d8dee6;
+    --text: #1f2733;
+    --muted: #5c6a7e;
+    --accent: #2563eb;
+    --accent-soft: #e8f0fe;
+    --green: #15803d;
+    --green-soft: #e7f6ec;
+    --orange: #b45309;
+    --orange-soft: #fdf1e0;
+    --red: #b91c1c;
+    --red-soft: #fdeaea;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    color: var(--text);
+    background: var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
+    line-height: 1.65;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+  header.hero {
+    background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    color: #fff;
+    border-radius: var(--radius);
+    padding: 36px 40px;
+    margin-bottom: 28px;
+  }
+  header.hero h1 { margin: 0 0 10px; font-size: 26px; }
+  header.hero p { margin: 4px 0; color: #dbeafe; font-size: 14px; }
+  header.hero .tag {
+    display: inline-block; margin-right: 8px; padding: 2px 10px;
+    background: rgba(255,255,255,.16); border-radius: 999px; font-size: 12.5px;
+  }
+  section.card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 26px 30px; margin-bottom: 24px;
+  }
+  section.card h2 {
+    margin: 0 0 16px; font-size: 19px; padding-left: 12px;
+    border-left: 4px solid var(--accent);
+  }
+  section.card h3 { margin: 20px 0 10px; font-size: 15.5px; color: #334155; }
+  p.desc { color: var(--muted); margin: 0 0 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; white-space: nowrap; }
+  tr:nth-child(even) td { background: #fafcfe; }
+  code {
+    background: #eef2f7; border: 1px solid #dde5ee; border-radius: 4px;
+    padding: 0 5px; font-size: 12.5px; font-family: Consolas, "Courier New", monospace;
+  }
+  .flow { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; margin: 12px 0 4px; }
+  .flow .node {
+    background: var(--accent-soft); border: 1px solid #bcd0f7; color: #1e40af;
+    border-radius: 8px; padding: 10px 14px; font-size: 13.5px; flex: 1 1 150px; min-width: 140px;
+  }
+  .flow .node b { display: block; margin-bottom: 3px; font-size: 13.5px; }
+  .flow .arrow { align-self: center; color: #94a3b8; font-size: 18px; font-weight: 700; }
+  .flow .node.warn { background: var(--orange-soft); border-color: #f3d5a7; color: #92400e; }
+  .flow .node.ok { background: var(--green-soft); border-color: #b5e0c3; color: #166534; }
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 860px) { .duo { grid-template-columns: 1fr; } }
+  .mock {
+    border: 1px solid var(--border); border-radius: 8px; overflow: hidden; font-size: 13px;
+  }
+  .mock .bar {
+    background: #334155; color: #e2e8f0; padding: 7px 12px; font-size: 12.5px;
+    display: flex; justify-content: space-between;
+  }
+  .mock .body { padding: 14px 16px; background: #fbfdff; }
+  .form-row { display: flex; align-items: flex-start; margin-bottom: 10px; }
+  .form-row label { width: 150px; flex-shrink: 0; color: #475569; padding-top: 4px; font-size: 13px; }
+  .form-row .ctl { flex: 1; }
+  .ipt {
+    width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px;
+    background: #fff; font-size: 13px; color: #334155;
+  }
+  .ipt.area { height: 64px; resize: none; }
+  .radio { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; font-size: 13px; }
+  .radio .dot {
+    width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #94a3b8; display: inline-block;
+  }
+  .radio.on .dot { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 42%, #fff 46%); }
+  .hint { color: var(--red); font-size: 12px; margin-top: 4px; }
+  .counter { color: #94a3b8; font-size: 11.5px; text-align: right; margin-top: 2px; }
+  .tbl-demo { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+  .tbl-demo th, .tbl-demo td { border: 1px solid #e2e8f0; padding: 6px 10px; }
+  .tbl-demo th { background: #f8fafc; }
+  .new-col { background: #e8f0fe !important; }
+  .legend { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .legend i {
+    display: inline-block; width: 12px; height: 12px; background: #e8f0fe;
+    border: 1px solid #bcd0f7; vertical-align: -1px; margin-right: 4px; border-radius: 2px;
+  }
+  .decision td:first-child { font-weight: 600; white-space: nowrap; }
+  .note {
+    background: var(--orange-soft); border: 1px solid #f0d9b5; border-radius: 8px;
+    padding: 10px 14px; font-size: 13px; color: #92400e; margin-top: 14px;
+  }
+  .checklist { list-style: none; padding: 0; margin: 0; columns: 2; column-gap: 28px; }
+  .checklist li { margin: 0 0 8px; padding-left: 26px; position: relative; font-size: 13.5px; break-inside: avoid; }
+  .checklist li::before {
+    content: "✓"; position: absolute; left: 0; top: 1px; width: 18px; height: 18px;
+    background: var(--green-soft); color: var(--green); border: 1px solid #b5e0c3;
+    border-radius: 4px; font-size: 12px; text-align: center; line-height: 17px;
+  }
+  footer { text-align: center; color: #94a3b8; font-size: 12.5px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <h1>代码仓不参与运营备注能力（前端）· 设计串讲</h1>
+    <p>
+      <span class="tag">SPEC Phase 1.5 设计基线</span>
+      <span class="tag">目标仓 openlibing-web</span>
+      <span class="tag">流程模式 Standard</span>
+    </p>
+    <p>关联 Issue：openlibing/openlibing-coderepo#301 ｜ 关联后端 SPEC：spec/openlibing-coderepo/task_design/repo-operation-remark ｜ 设计文档：design.md（本页为其串讲提炼）</p>
+  </header>
+
+  <section class="card">
+    <h2>1. 需求背景与目标</h2>
+    <p class="desc">
+      代码仓「是否参与运营」开关关闭后无任何说明，运营人员无法追溯仓库被排除的原因（外部仓库 / 停止维护 / 临时排除 / 误操作）。
+      后端已在同迭代落库 <code>operation_remark</code> 并完成接口支持，本 SPEC 约定前端交互口径。
+    </p>
+    <table>
+      <tr><th style="width:180px">目标</th><th>口径</th></tr>
+      <tr><td>可追溯</td><td>不参与运营必须留备注（≤200 字），新增 / 编辑 / 批量编辑三条路径口径一致</td></tr>
+      <tr><td>可展示</td><td>列表在「是否参与运营」后新增「不参与运营备注」列，空值 <code>--</code>，超长悬浮</td></tr>
+      <tr><td>可持久</td><td>老用户自动补选新列仅一次，取消勾选后刷新不回弹</td></tr>
+      <tr><td>不扩散</td><td>不新增接口 / 页面 / 权限锚点；备注列不参与筛选、排序</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>2. 总体流程设计</h2>
+
+    <h3>2.1 新增 / 编辑代码仓（单仓）</h3>
+    <div class="flow">
+      <div class="node"><b>打开弹窗</b>开关默认「是」，备注空串（编辑时反显行数据）</div>
+      <div class="arrow">→</div>
+      <div class="node"><b>开关 = 否</b>展示备注 textarea（maxlength=200 / 字数统计）</div>
+      <div class="arrow">→</div>
+      <div class="node warn"><b>校验</b>required + whitespace:true，空白串按空拦截</div>
+      <div class="arrow">→</div>
+      <div class="node"><b>getSavePayload 收口</b>否 → trim 值；是 → 固定空串</div>
+      <div class="arrow">→</div>
+      <div class="node ok"><b>后端落库</b>否 → 备注必填；是 → 置 NULL</div>
+    </div>
+    <p class="desc" style="margin-top:10px">
+      开关切回「是」时：清空备注值 + <code>clearValidate</code>，隐藏表单项——杜绝「是」开关携带脏备注提交。
+    </p>
+
+    <h3>2.2 批量编辑代码仓</h3>
+    <div class="flow">
+      <div class="node"><b>勾选「是否参与运营」</b>左侧仅此一个编辑维度，默认「是」</div>
+      <div class="arrow">→</div>
+      <div class="node"><b>开关 = 否</b>同容器内追加备注 textarea，必填（同口径 whitespace）</div>
+      <div class="arrow">→</div>
+      <div class="node warn"><b>confirm 前置拦截</b>未勾选开关且所选行存在「否且无备注」→ warning 并 return</div>
+      <div class="arrow">→</div>
+      <div class="node"><b>提交</b>勾选：repoDTO.operationRemark = 否 ? trim : ''；未勾选：不上送</div>
+    </div>
+    <div class="note">
+      <b>口径说明：</b>「未勾选开关且所选行存在否且无备注 → 拦截」与已归档后端 SPEC §2.4 的<b>整批拒绝</b>一致——后端本就会拒绝该请求，
+      前端拦截只是把失败响应提前为可操作提示（提示用户勾选开关并选「否」补充备注）。Issue #301 扩展场景中
+      「未勾选时不校验所选仓库原有备注状态」为需求早期描述，与后端归档基线不一致，<b>以后端归档基线为准</b>。
+    </div>
+
+    <h3>2.3 列表展示与列配置</h3>
+    <div class="flow">
+      <div class="node"><b>query-repo</b>响应新增 operationRemark（前端 api 层函数 queryRepo，同一接口）</div>
+      <div class="arrow">→</div>
+      <div class="node"><b>新列渲染</b>「是否参与运营」之后；空值 --、show-overflow-tooltip</div>
+      <div class="arrow">→</div>
+      <div class="node"><b>老用户迁移</b>newKeys 自动补选一次 → 写回 known 基线</div>
+      <div class="arrow">→</div>
+      <div class="node ok"><b>持久化</b>用户取消勾选后刷新不再回弹</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. UI 交互设计（原型示意）</h2>
+    <div class="duo">
+      <div>
+        <h3>3.1 新增 / 编辑弹窗（开关为「否」时）</h3>
+        <div class="mock">
+          <div class="bar"><span>编辑代码仓</span><span>✕</span></div>
+          <div class="body">
+            <div class="form-row">
+              <label>是否参与运营</label>
+              <div class="ctl">
+                <span class="radio"><span class="dot"></span>是</span>
+                <span class="radio on"><span class="dot"></span>否</span>
+              </div>
+            </div>
+            <div class="form-row">
+              <label>不参与运营备注</label>
+              <div class="ctl">
+                <textarea class="ipt area" placeholder="请输入不参与运营备注"></textarea>
+                <div class="counter">18 / 200</div>
+                <div class="hint">（空白串校验不通过）请填写不参与运营备注</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="desc" style="margin-top:8px">开关切「是」：本表单项隐藏、值清空、校验态清除。</p>
+      </div>
+      <div>
+        <h3>3.2 批量编辑弹窗（勾选开关 + 选「否」）</h3>
+        <div class="mock">
+          <div class="bar"><span>批量编辑属性</span><span>已选 5 个仓库</span></div>
+          <div class="body">
+            <div class="form-row">
+              <label>是否参与运营</label>
+              <div class="ctl">
+                <span class="radio"><span class="dot"></span>是</span>
+                <span class="radio on"><span class="dot"></span>否</span>
+              </div>
+            </div>
+            <div class="form-row">
+              <label>不参与运营备注</label>
+              <div class="ctl">
+                <textarea class="ipt area" placeholder="请输入不参与运营备注"></textarea>
+                <div class="counter">0 / 200</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="desc" style="margin-top:8px">
+          备注不进入 schema / selectedKeys，「全选」语义不变；未勾选开关时不展示备注且不上送。
+        </p>
+      </div>
+    </div>
+
+    <h3>3.3 列表新列（自动补选 + 取消持久）</h3>
+    <table class="tbl-demo">
+      <tr><th>代码仓名</th><th>是否参与运营</th><th class="new-col">不参与运营备注（新增）</th><th>创建人</th></tr>
+      <tr><td>repo-alpha</td><td>是</td><td class="new-col">--</td><td>zhangSan</td></tr>
+      <tr><td>repo-beta</td><td>否</td><td class="new-col">外部仓库，由合作方维护，暂不纳入统计</td><td>liSi</td></tr>
+      <tr><td>repo-gamma</td><td>否</td><td class="new-col">停止维护，2026-11 归档</td><td>wangWu</td></tr>
+    </table>
+    <p class="legend"><i></i>本次新增列：位于「是否参与运营」之后；空值显示 <code>--</code>；不接入 ColumnFilter、不排序。</p>
+  </section>
+
+  <section class="card">
+    <h2>4. 关键决策点</h2>
+    <table class="decision">
+      <tr><th style="width:150px">决策</th><th>结论</th><th>理由</th></tr>
+      <tr>
+        <td>校验方式</td>
+        <td><code>el-form-item :rules</code> 绑定 computed 规则，不动全局静态 rules</td>
+        <td>与 <code>accessTokenFormRules</code> 现有写法一致；规则需随开关值变化</td>
+      </tr>
+      <tr>
+        <td>空白串拦截</td>
+        <td>必填规则显式加 <code>whitespace: true</code></td>
+        <td>async-validator 的 required 默认放行纯空白串，否则「否 + 空格」trim 后以空串提交</td>
+      </tr>
+      <tr>
+        <td>开关为「是」的备注</td>
+        <td>前端清空并提交空串</td>
+        <td>与后端「是 → 置 NULL」口径一致，避免脏值回显</td>
+      </tr>
+      <tr>
+        <td>批量编辑维度</td>
+        <td>复用「是否参与运营」一个维度，备注为附属输入</td>
+        <td>后端仅提供 <code>isEditIsParticipateOperation</code> 标记；避免两个备注编辑入口</td>
+      </tr>
+      <tr>
+        <td>「否且无备注」拦截</td>
+        <td>未勾选开关时前端前置拦截，覆盖全部批量请求</td>
+        <td>后端本就整批拒绝（后端 SPEC §2.4），前端提前给出可操作提示；删除拦截不会解除限制</td>
+      </tr>
+      <tr>
+        <td>列基线写回</td>
+        <td>newKeys 补选后写回 <code>repo_column_known_v3_&lt;userId&gt;</code></td>
+        <td>不写回则取消勾选的新列每次加载被自动补回，验收标准「可取消勾选」无法满足</td>
+      </tr>
+      <tr>
+        <td>表单快照比对</td>
+        <td><code>buildFormConfig</code> 不纳入备注</td>
+        <td>备注属仓库个体信息，与令牌 / remark 的现有排除口径一致</td>
+      </tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>5. 边界场景与验收要点</h2>
+    <ul class="checklist">
+      <li>新增仓选「否」：备注必填，空 / 纯空白串保存被拦截</li>
+      <li>新增仓选「是」：不展示备注，提交空串，保存成功</li>
+      <li>备注 ≤200 字且有字数统计，超长无法输入</li>
+      <li>编辑存量「否」无备注仓：改任意字段保存均被拦截，补填后成功</li>
+      <li>开关「否」→「是」：备注清空、校验清除、隐藏</li>
+      <li>批量勾选开关选「否」未填备注：保存拦截；填后提交，所选仓备注一致</li>
+      <li>批量选「是」：提交空串，后端清空所选仓备注</li>
+      <li>批量未勾选开关且存在「否且无备注」行：前置 warning 拦截</li>
+      <li>批量未勾选开关且备注完整：保存成功，开关与备注不变</li>
+      <li>取消勾选开关：备注值清空，重新勾选回到默认「是」</li>
+      <li>列表空备注显示 <code>--</code>，超长省略悬浮可读</li>
+      <li>老用户新列自动补选一次；取消勾选刷新后保持取消</li>
+      <li>备注列无筛选、无排序，查询入参不变</li>
+      <li>XSS：文本插值渲染，不使用 v-html；后端为最终校验闸门</li>
+    </ul>
+  </section>
+
+  <footer>spec/openlibing-web/task_design/2026-11-17-repo-operation-remark · design-review.html · 供团队串讲评审使用</footer>
+</div>
+</body>
+</html>
