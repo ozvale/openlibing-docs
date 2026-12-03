@@ -1,0 +1,36 @@
+name: url-scan
+
+# 最短接入示例：PR 与手动触发时扫描硬编码 URL，命中达到阈值即阻断。
+on:
+  pull_request:
+  workflow_dispatch:
+
+stages:
+  scan:
+    name: url-scan
+    jobs:
+      url-scan:
+        name: url-scan
+        runs-on: ["self-hosted", "default"]
+        steps:
+          - name: Checkout
+            uses: checkout
+
+          - name: Scan hardcoded URLs
+            id: url-scan
+            uses: sky140/hardcoded-url-scan-action@main
+            with:
+              scan-dirs: "src,scripts,config"
+              exclude-patterns: "test/**,**/*.min.js,docs/**"
+              allowlist: "https://example.com;http://localhost:8080"
+              severity-threshold: medium
+              report-file: "reports/url-scan.json"
+
+          # 即使扫描步骤因 blocked 失败，也把结果打印出来，便于定位
+          - name: Show result
+            if: ${{ always() }}
+            run: |
+              echo "status=${{ steps.url-scan.outputs.status }}"
+              echo "total-findings=${{ steps.url-scan.outputs['total-findings'] }}"
+              echo "blocking-findings=${{ steps.url-scan.outputs['blocking-findings'] }}"
+              echo "scanned-files=${{ steps.url-scan.outputs['scanned-files'] }}"

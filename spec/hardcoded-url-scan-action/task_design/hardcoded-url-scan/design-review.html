@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>硬编码 URL 扫描插件 — 设计串讲</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
+    background: #f5f7fa; color: #24292f; line-height: 1.65; padding-bottom: 60px;
+  }
+  .header { background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%); color: #fff; padding: 32px 40px; }
+  .header h1 { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+  .header p { font-size: 14px; opacity: .92; max-width: 920px; }
+  .header .meta { margin-top: 12px; font-size: 12px; opacity: .78; }
+  .container { max-width: 1120px; margin: 0 auto; padding: 24px 40px; }
+  .section { margin-bottom: 30px; }
+  .section-title {
+    font-size: 16px; font-weight: 600; color: #1e3a8a; margin-bottom: 4px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section-title::before { content: ""; width: 4px; height: 16px; background: #2563eb; border-radius: 2px; }
+  .section-desc { font-size: 13px; color: #6b7280; margin-bottom: 14px; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 9px 12px; background: #f9fafb; color: #4b5563; font-weight: 600; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+  td { padding: 9px 12px; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
+  tr:hover td { background: #f8faff; }
+  code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 12.5px; }
+  .badge {
+    display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 12px; font-size: 12px; white-space: nowrap;
+  }
+  .badge.pass { background: #dcfce7; color: #15803d; }
+  .badge.blocked { background: #fee2e2; color: #b91c1c; }
+  .badge.skipped { background: #fef3c7; color: #92400e; }
+  .badge.error { background: #ede9fe; color: #6d28d9; }
+  .badge.must { background: #eff6ff; color: #1d4ed8; }
+  .flow { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+  .flow-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .flow .node { background: #fff; border: 1px solid #d1d5db; border-radius: 6px; padding: 6px 12px; font-size: 12px; color: #374151; }
+  .flow .node.hl { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; font-weight: 600; }
+  .flow .node.exit { border-color: #f59e0b; background: #fffbeb; color: #92400e; }
+  .flow .arrow { color: #9ca3af; font-size: 13px; }
+  .note { background: #eff6ff; border-left: 3px solid #2563eb; padding: 10px 14px; font-size: 12.5px; color: #1e40af; border-radius: 0 6px 6px 0; margin-top: 12px; }
+  .note.warn { background: #fffbeb; border-color: #f59e0b; color: #92400e; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; font-size: 13px; }
+  .kv .k { color: #6b7280; }
+  .evidence { font-family: Consolas, monospace; font-size: 12px; background: #0f172a; color: #94a3b8; border-radius: 8px; padding: 14px; white-space: pre-wrap; }
+  .evidence .ok { color: #4ade80; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>硬编码 URL 扫描插件（hardcoded-url-scan-action）— 设计串讲</h1>
+  <p>面向 PR / Nightly 场景的零依赖扫描插件：逐条打印工作区中的硬编码 URL，按严重级别阈值阻断流水线。本材料为详细设计的评审摘要，实现细节以 design.md 为准。</p>
+  <div class="meta">仓库：sky140/hardcoded-url-scan-action ｜ 版本：0.1.0（tag v0.1.0 / 浮标 v0）｜ 运行基线：Node 16+，零运行时依赖</div>
+</div>
+
+<div class="container">
+
+  <div class="section">
+    <div class="section-title">1. 需求与定位</div>
+    <div class="section-desc">解决“地址直接写死在代码/配置里”难以发现的问题，推动地址收敛到配置或环境变量。</div>
+    <div class="card">
+      <div class="kv">
+        <span class="k">做什么</span><span>遍历工作区指定目录，用内置正则规则提取 <code>scheme://</code> 形态 URL，逐条打印命中位置，并按阈值决定是否阻断。</span>
+        <span class="k">不做什么</span><span>不扫 Git 历史、不封装 Semgrep 等外部工具、不自动修复、不上传 SARIF、不做行内注释豁免、不识别 <code>mailto:</code>/<code>tel:</code> 与无协议裸域名。</span>
+        <span class="k">工程形态</span><span>手写源码 <code>src/index.js</code>（单文件自包含），ncc 构建 <code>dist/index.js</code>，<code>runs.main</code> 指向产物；<code>dist</code> 不手改。</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">2. 总体流程</div>
+    <div class="section-desc">校验 → 遍历 → 匹配 → 过滤 → 判定 → 输出，四态退出码贯穿全链路。</div>
+    <div class="card">
+      <div class="flow">
+        <div class="flow-row">
+          <span class="node">读取参数（argv &gt; INPUT_* &gt; 默认值）</span><span class="arrow">→</span>
+          <span class="node hl">参数校验（非法阈值 → error/3）</span><span class="arrow">→</span>
+          <span class="node">解析 scan-dirs（相对工作区根）</span>
+        </div>
+        <div class="flow-row">
+          <span class="node">递归遍历（默认排除 .git / node_modules，跳过符号链接）</span><span class="arrow">→</span>
+          <span class="node">逐文件读取（&gt;2MB 或二进制 → skipped）</span>
+        </div>
+        <div class="flow-row">
+          <span class="node">逐行规则匹配（2 条规则，同行按 ruleId+url 去重）</span><span class="arrow">→</span>
+          <span class="node">allowlist 前缀豁免（大小写不敏感）</span><span class="arrow">→</span>
+          <span class="node hl">阈值判定（severity ≥ threshold 即阻断）</span>
+        </div>
+        <div class="flow-row">
+          <span class="node exit">blocked → exit 1</span>
+          <span class="node exit">pass → exit 0</span>
+          <span class="node exit">skipped → exit 2</span>
+          <span class="node exit">error → exit 3</span>
+          <span class="arrow">＋</span>
+          <span class="node">控制台逐条打印 / 可选 JSON 报告 / ATOMGIT_OUTPUT step 输出</span>
+        </div>
+      </div>
+      <div class="note">失败隔离：单文件读取异常只计入 <code>failed-files</code> 并继续；扫描目录缺失只记入 <code>missing</code>，全部缺失才返回 <code>skipped</code>。</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">3. 对外契约</div>
+    <div class="section-desc">5 个输入、7 个输出、4 种 status / 退出码。</div>
+    <div class="grid2">
+      <div class="card">
+        <h4 style="font-size:14px;margin-bottom:10px;color:#1f2937;">输入</h4>
+        <table>
+          <tr><th>输入</th><th>默认</th><th>语义</th></tr>
+          <tr><td class="mono">scan-dirs</td><td class="mono">.</td><td>逗号分隔，相对工作区根</td></tr>
+          <tr><td class="mono">exclude-patterns</td><td>空</td><td>逗号分隔，.gitignore 心智；内置排除 .git / node_modules</td></tr>
+          <tr><td class="mono">allowlist</td><td>空</td><td>分号分隔 URL 前缀，命中即豁免</td></tr>
+          <tr><td class="mono">severity-threshold</td><td class="mono">medium</td><td>high / medium / low；设 high 即“仅打印不阻断”</td></tr>
+          <tr><td class="mono">report-file</td><td>空</td><td>可选 JSON 报告路径</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h4 style="font-size:14px;margin-bottom:10px;color:#1f2937;">输出与退出码</h4>
+        <table>
+          <tr><th>status</th><th>退出码</th><th>语义</th></tr>
+          <tr><td><span class="badge pass">pass</span></td><td class="mono">0</td><td>扫描完成且无达到阈值的命中</td></tr>
+          <tr><td><span class="badge blocked">blocked</span></td><td class="mono">1</td><td>存在达到阈值的命中，阻断流水线</td></tr>
+          <tr><td><span class="badge skipped">skipped</span></td><td class="mono">2</td><td>未完成有效扫描（目录全缺失 / 0 文件 / 报告写入失败）</td></tr>
+          <tr><td><span class="badge error">error</span></td><td class="mono">3</td><td>输入非法（如 severity-threshold 取值错误）</td></tr>
+        </table>
+        <div class="note warn" style="margin-top:10px;"><code>skipped</code> 刻意用非零退出码：避免“未扫描”被误当作通过。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">4. 规则与匹配语义</div>
+    <div class="card">
+      <table>
+        <tr><th>规则</th><th>级别</th><th>匹配内容</th><th>默认是否阻断（threshold=medium）</th></tr>
+        <tr><td class="mono">http-url</td><td><span class="badge must">medium</span></td><td><code>http://</code> / <code>https://</code></td><td>是</td></tr>
+        <tr><td class="mono">other-scheme-url</td><td>low</td><td>ftp / ws / wss / git / ssh / file / jdbc / mongodb / redis 等协议 URL</td><td>否，仅打印</td></tr>
+      </table>
+      <div class="kv" style="margin-top:14px;">
+        <span class="k">尾部标点</span><span><code>trimUrl()</code> 反复剥离结尾 <code>, ; . : ! ? ) ] } &gt; " '</code> 等非 URL 字符。</span>
+        <span class="k">去重口径</span><span>同一文件同一行以 <code>ruleId|url</code> 为键去重；同行不同规则分别计数。</span>
+        <span class="k">exclude 语义</span><span>裸名称任意层级匹配；含 <code>/</code> 的路径从工作区根锚定；不支持 <code>!</code> 反向规则。</span>
+        <span class="k">allowlist 语义</span><span>纯字符串前缀匹配，不解析 URL、不做 glob；空条目自动忽略。</span>
+        <span class="k">打印策略</span><span>URL 完整打印、不脱敏（URL 非凭证，脱敏会破坏逐条定位用途）。</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">5. 关键决策点</div>
+    <div class="section-desc">供评审确认的取舍，逐条可在 design.md「关键决策」找到依据。</div>
+    <div class="card">
+      <table>
+        <tr><th>决策</th><th>选择</th><th>理由</th></tr>
+        <tr><td>扫描引擎</td><td>内置正则规则</td><td>零下载、Node16 直接运行、结果可复现</td></tr>
+        <tr><td>输入数量</td><td>5 个（4 业务 + 1 可选报告）</td><td>与团队既有 secret-scan 契约一致，不额外膨胀</td></tr>
+        <tr><td>豁免语义</td><td>URL 前缀匹配</td><td>URL 本身即定位锚点，比指纹直观；前缀精确匹配避免隐式模糊</td></tr>
+        <tr><td>阈值与开关</td><td>只保留 severity-threshold</td><td>high 即“仅打印”，不再引入 fail-on-found 造成语义重叠</td></tr>
+        <tr><td>未扫描的表示</td><td>skipped / exit 2</td><td>与“已扫描且通过”显式区分，防止假通过</td></tr>
+        <tr><td>报告路径</td><td>相对工作区根</td><td>下游按路径关联时不带 CI 临时目录前缀</td></tr>
+        <tr><td>双平台</td><td>ATOMGIT_* 优先，回退 GITHUB_*</td><td>同一份 dist 可在 GitCode / GitHub 运行</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">6. 验证与发布结果</div>
+    <div class="section-desc">本地质量门禁、真实流水线端到端、tag 引用核对。</div>
+    <div class="grid2">
+      <div class="card">
+        <table>
+          <tr><th>项</th><th>结果</th></tr>
+          <tr><td>单元测试</td><td>39 / 39 通过（<code>node --test</code>）</td></tr>
+          <tr><td>行覆盖率</td><td>100%（<code>-action</code> 仓门槛）</td></tr>
+          <tr><td>dist 构建</td><td>ncc 产物 13KB，<code>node -c</code> 语法通过</td></tr>
+          <tr><td>端到端（公仓）</td><td>公共执行机 + 自定义执行机全部通过</td></tr>
+          <tr><td>退出码实测</td><td>pass=0 / blocked=1 / skipped=2 / error=3</td></tr>
+          <tr><td>私仓场景</td><td>私仓 × 公共执行机通过；私仓 × 自定义执行机因执行机未接单未覆盖（环境限制）</td></tr>
+          <tr><td>tag 核对（C67）</td><td><code>@v0.1.0</code> 引用跑通正向用例，并通过 tag 克隆验证 dist 契约</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div class="evidence">run #5  self-test-hardcoded-url-scan
+  public-runner   <span class="ok">COMPLETED</span>
+    uses: sky140/hardcoded-url-scan-action@v0.1.0
+  custom-runner   <span class="ok">COMPLETED</span>
+    uses: ...@v0.1.0
+    clone -b v0.1.0 → assert exit codes
+    pass=0 blocked=1 skipped=2 error=3</div>
+        <div class="note">GitHub 真机回归未执行（无 GitHub 仓与凭据），目前为代码级双平台适配 + 单测覆盖，作为已知限制记录。</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
