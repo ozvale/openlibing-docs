@@ -26,7 +26,7 @@
 - **预期结果**:
 在线开发的宿主机和harbo仓相关指标采集优化，界面显示正常，数据采集准确
 - **测试结果**：Passed
-- **证明截图**: https://devcloud.cn-southwest-2.huaweicloud.com/cloudtestportal/project/709968f4a69145deba5559c5faf4eca8/testsuite?branch_id=vb1o00011nuvu9v9&suite_id=vb2100011q4n774b&detail=base
+- **证明截图**: https://devcloud.cn-southwest-2.huaweicloud.com/cloudtestportal/project/709968f4a69145deba5559c5faf4eca8/testcase?type=0&branch_id=vb1o00011nuvu9v9
 
 ---
 
