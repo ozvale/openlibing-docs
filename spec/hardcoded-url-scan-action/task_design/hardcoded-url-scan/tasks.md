@@ -38,9 +38,9 @@
 
 - [x] `README.md`：输入参数表 / 输出参数表 / 匹配语义 / 退出码 / 使用示例（C24 / C68）
 - [x] `design-review.html` 串讲材料（与 design.md 一致）
-- [ ] docs 归档 docs PR（待用户确认）
-- [ ] ai_memory 沉淀（本地已产出，随 docs PR 提交）
-- [ ] 交付条款逐条核销（C11、C24、C68-C78）
+- [x] docs 归档 docs PR：https://gitcode.com/openlibing/openlibing-docs/merge_requests/1512（已提交，待评审合入）
+- [x] ai_memory 沉淀（随 docs PR #1512 提交）
+- [x] 交付条款逐条核销（C11、C24、C68-C78）
 
 ## 交付记录
 
@@ -51,4 +51,5 @@
 | 发布 tag             | `v0.1.0`（附注）+ `v0`（浮标）                                                             |
 | 自测 run（分支引用） | openlibing-test/openlibing-cicd-test run #4，全绿                                          |
 | 自测 run（tag 引用） | openlibing-test/openlibing-cicd-test run #5，全绿（C67）                                   |
+| docs 归档 PR         | https://gitcode.com/openlibing/openlibing-docs/merge_requests/1512（已提交，待评审合入）   |
 | 已知限制             | 私仓 × 自定义执行机（执行机未接单）、GitHub 真机回归（无仓/凭据）                          |
