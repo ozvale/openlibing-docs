@@ -15,6 +15,7 @@
 `gunicorn_config.py` 的 `timeout`（当前为 120s）是硬上限。worker 超时会被 master SIGKILL，日志只记 `[ERROR] Error handling request <path>`，**不带 traceback**。
 
 长耗时操作（远程安装、大文件下载、SSH 慢连接）要么：
+
 - 调大 `timeout`（治标），或
 - 异步化（治本，可参考 `service/docker_manager.py` 的 `async_install_agent` 模式）
 
@@ -25,6 +26,7 @@
 ### body 解析用 `ast.literal_eval` 而非 JSON
 
 本仓所有 POST 接口用 `ast.literal_eval(str(request.get_data(), "utf-8"))` 解析 body，**不是标准 JSON**。调用方需传 Python 字面量格式：
+
 - dict 用 `{}`，字符串必须加引号
 - 数字可直接写，不需要引号
 
@@ -35,6 +37,7 @@
 ### PXE 刚装完系统的机器可能缺 tar
 
 通过 SSH 在 PXE 新机上执行解压前，必须先确保 tar 可用：
+
 - 检测：`command -v tar`
 - 安装：ubuntu/debian 用 `apt-get`，openeuler/centos 用 `dnf`
 - 安装命令本身也要加重试（`apt-get -o Acquire::Retries=3` / `dnf --setopt=retries=5`）
@@ -44,3 +47,81 @@
 ### 目标机器被释放会导致 SSH 不通
 
 远端机器被释放后，SSH 连接会卡在握手阶段直到超时。`get_ssh_connection` 自带 3 次重试，但每次握手慢时累积耗时可能撞上 gunicorn timeout。排查 SSH 不通时，先确认机器是否还在运行。
+
+## 共享状态与长驻脚本
+
+### 单一写方优先
+
+同一个共享文件有多个写方时，清理/加锁/降级逻辑要维护多份，修复必然漏一侧。能收敛成一个写方（通常放在有完整 SSH 路径的控制面）时优先收敛，其余角色只读。
+
+### 「有界等待」的三要素
+
+只加超时不等于有界，必须同时满足：
+
+1. **子进程不继承写端与锁 fd**：`$( … )`、管道、后台子 shell 都会继承，统一用 `{ …; } 9>&-` 或 `cmd 9>&-`；否则主进程被杀后 D 状态子进程仍持锁/攥着调用方的 stdout 管道。
+2. **判活读 `/proc/<pid>/stat` 的 state**：`kill -0` 对僵尸进程同样返回成功。
+3. **超时后不追加不可回收的孤儿**：记录 `pid + starttime` 做去重，下个周期先看旧进程是否仍卡着，再决定要不要重试。
+
+### `exec 9>file` 失败不会中止脚本
+
+非交互 shell 在重定向失败后仍会继续执行，后续 `flock` 会报 EBADF 并被误判成「已有实例在跑」。必须显式判断：`if ! exec 9>"$lock"; then log …; exit 1; fi`。
+
+### 锁要可重入，但 held 标记只适用于 flock
+
+mkdir 锁用 `pid` 文件自检（锁可能被他方租约回收，不能凭内存标记认为持锁）；flock 路径可用显式 held 标记做重入短路。
+
+### 原子替换要注意权限与「读失败 ≠ 文件不存在」
+
+- `mktemp` 建的是 0600，替换共享文件前要对 tmp 做 `chmod 0644` 再 `mv`（放在 `mv` 之后会留下「已替换但仍 0600」的窗口）；且 0644 只适用于非敏感共享状态，凭据类文件必须 0600。
+- `cat file 2>/dev/null` 失败不能当空内容继续合并，否则会用本机行覆盖整份文件；先区分「不存在」与「读失败」（目录可读 → 首写），读失败直接放弃本次写。
+- 清陈旧 tmp 用 `find <dir> -maxdepth 1 -type f -name '<目标名>.tmp.*' -mmin +10 -delete`，必须写全 `-type f -name` 过滤，禁止无 `-name` 的 `-delete`；清扫放在锁外；目录项 `stat` 失败（EIO/ESTALE）时 `find` 静默无效，需要 `ls -a` 之类的正证明。
+
+### 升级路径必须在读侧保留旧数据
+
+格式演进（如给凭据加 `ts`）时，读路径要把旧条目保留并补默认值；否则升级首启的第一次剪枝会把存量清空，唯一写方随之失去全部凭据。改完必须有「旧格式 → 新格式」的单元测试。
+
+## 探测与限流
+
+### 并发探测共享同一份网络预算
+
+高并发会把单次超时吃满，导致可达目标被记成 `000`。做法：短超时、低并发的粗筛，再对少量候选做多次确认（多数 200 才算可用）；当前值仍可用时优先 sticky 复用，避免每小时重扫。
+
+### 未认证 GitHub API 是 60 次/h/出口 IP
+
+多实例部署必须跨进程单飞（flock）+ 缓存 + TTL 抖动（按主机名散列）；`403/429` 不重试，按 `x-ratelimit-reset` 退避，缓存有值时继续用。
+
+## GitCode 与交付流程
+
+### fork 跨仓 PR 的创建
+
+`gitcode pr create --fork` 在部分仓库返回 `403 apig token has not permission`。改用 API `POST /repos/<upstream>/pulls`，body 为 `{"title","body","head":"<fork-owner>:<branch>","base":"master"}`；创建后用 `gitcode pr view <n> --json` 校验 `head.repo.full_name` 是否为 fork。
+
+### 逐条回复与解决审查意见
+
+`gitcode pr reply` 在部分仓库返回成功但不落地。改用 `gitcode pr comment <n> --body-file <f>` 发说明，再用 `gitcode pr comment resolve <n> <discussion-id>` 标记；`discussion_id` 从评论列表 API 取。
+
+### PR 内容边界
+
+PR 描述与评论**不得**出现内部部署信息（环境代号、主机 IP/主机名、目录路径、部署方式、凭据相关内容）与测试实测数据。测试结论只进本地报告；需要清理历史评论时用 `gitcode pr comment delete <id> --yes`，描述用 `gitcode pr edit --body-file` 覆盖。
+
+### 作者不能自合
+
+仓库开启 `disable_merge_by_self`，`merge_by_self_passed=false` 是权限问题（需要 Committer 的 MERGE 权限），不是代码问题；不要为此反复改代码或重跑流水线。
+
+## 测试
+
+### 真实命令不可少
+
+语法类错误（如 awk 程序拼接）只有把生成物喂给真实 `awk` 才能测出；`cat`/`mv` 用 stub 会把「失败」测成「通过」。只有环境依赖（flock/setsid/pgrep）才 stub。
+
+### pytest 采集期的模块替换
+
+其他 `conftest.py` 可能把 `sys.modules[...]` 换成桩（如把 `service.github_accel` 换成假模块）。需要真实模块时，用 `importlib.util.spec_from_file_location` 按文件加载，或在更早收集的目录里先 import 真实模块。
+
+### diff coverage 门禁
+
+只统计被测试导入的文件；`diff-cover.exe` 可能被执行策略拦截，改用 `python -m diff_cover.diff_cover_tool`。
+
+### Windows/Git Bash 限制
+
+无 `flock`/`setsid`/`pgrep`，`ps` 不支持 `-eo`；路径型环境变量会被转成 `D:/…`，断言时需转回 MSYS 形式；`python -c` 与 heredoc 在 pwsh 下容易被拆坏，脚本一律落盘再执行。
