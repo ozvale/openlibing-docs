@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>分支导出 — 前端页面原型（目标态）</title>
+<style>
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; margin: 0; background: #f0f2f5; color: #2c3e50; font-size: 13px; }
+  .page { max-width: 1200px; margin: 20px auto; background: #fff; border-radius: 8px; padding: 20px 24px; box-shadow: 0 1px 6px rgba(0,0,0,.1); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 15px; color: #3472ef; margin: 18px 0 8px; }
+  .sub { color: #8492a6; font-size: 12px; margin-bottom: 14px; }
+  .header-btns { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+  .btn { padding: 6px 16px; border-radius: 4px; border: 1px solid #d0d7e2; background: #fff; cursor: pointer; }
+  .btn-primary { background: #3472ef; color: #fff; border-color: #3472ef; }
+  .btn-new { outline: 2px dashed #2e7d32; outline-offset: 2px; }
+  .spacer { flex: 1; }
+  .tag { display: inline-block; background: #e8f5e9; color: #2e7d32; border-radius: 10px; font-size: 11px; padding: 1px 8px; margin-left: 8px; vertical-align: 1px; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+  th, td { border: 1px solid #dce3ec; padding: 6px 9px; text-align: left; font-size: 12.5px; }
+  th { background: #f4f7fb; white-space: nowrap; }
+  td.dim { color: #a0aec0; }
+  .overlay-wrap { position: relative; height: 320px; }
+  .overlay { position: absolute; right: 0; top: 0; width: 420px; border: 1px solid #d0d7e2; border-radius: 8px; background: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.18); z-index: 5; }
+  .overlay .bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid #eef1f6; font-weight: bold; }
+  .task { padding: 10px 14px; border-bottom: 1px solid #f2f5fa; display: flex; align-items: center; gap: 10px; }
+  .icon { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #fff; flex: none; }
+  .i-ok { background: #2e7d32; } .i-run { background: #3472ef; } .i-fail { background: #c62828; }
+  .task .name { font-weight: 600; }
+  .task .msg { color: #8492a6; font-size: 12px; }
+  .link { color: #3472ef; margin-left: auto; }
+  .note { background: #fff8e6; border-left: 4px solid #f5a623; padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 10px 0; }
+  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .vs .cell { border: 1px solid #dce3ec; border-radius: 6px; padding: 12px 14px; }
+  .vs h3 { margin: 0 0 6px; font-size: 13px; }
+  .old h3 { color: #8492a6; } .new h3 { color: #2e7d32; }
+  .strike { text-decoration: line-through; color: #a0aec0; }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <h1>原型一：分支管理列表页（项目模式）<span class="tag">本次新增「导出分支」</span></h1>
+  <div class="sub">路由 /apps/repos/branch ｜ 查询条件与列表接口 /repo/branch/list 一致 ｜ 按钮仅在项目模式显示（单仓模式不提供）</div>
+
+  <div class="header-btns">
+    <button class="btn btn-primary">同步分支</button>
+    <button class="btn btn-new">导出分支</button>
+    <span class="spacer"></span>
+    <button class="btn">刷新</button>
+    <button class="btn">列配置</button>
+  </div>
+
+  <div class="note"><b>「导出分支」交互</b>：点击 → 按钮 loading → 提交 <code>POST /openlibing-coderepo/repo/branch/export</code>（body 为当前筛选条件，与列表一致）→ 返回任务 ID → <b>打开全局「导出任务」浮层</b>（见原型二）。<br>悬停提示文案：「按当前查询条件导出分支数据，如果无查询条件，则导出所有分支数据。」</div>
+
+  <h2>列表（导出内容与下列列一致，13 列全含）</h2>
+  <table>
+    <tr><th>代码托管平台</th><th>代码仓</th><th>分支名称</th><th>是否默认分支</th><th>未处理告警数</th><th>代码规模</th><th>平均函数代码行数</th><th>平均圈复杂度</th><th>总代码重复率</th><th>总文件重复率</th><th>UT行覆盖率</th><th>更新人</th><th>更新时间</th></tr>
+    <tr><td>gitcode</td><td>openlibing/openlibing-cicd</td><td>master</td><td>是</td><td>3</td><td>125,600</td><td>28.5</td><td>3.2</td><td>4.1%</td><td>6.3%</td><td>72.5%</td><td>zhangsan</td><td>2026-12-02 18:20:11</td></tr>
+    <tr><td>gitcode</td><td>openlibing/openlibing-cicd</td><td>feat-branch-export</td><td>否</td><td class="dim">--</td><td class="dim">--</td><td class="dim">--</td><td class="dim">--</td><td class="dim">--</td><td class="dim">--</td><td class="dim">--</td><td>zhangsan</td><td>2026-12-03 10:02:47</td></tr>
+    <tr><td>gitee</td><td>openlibing/openlibing-common</td><td>dev</td><td>否</td><td>0</td><td>88,300</td><td>22.1</td><td>2.8</td><td>3.5%</td><td>5.0%</td><td class="dim">--</td><td>lisi</td><td>2026-12-01 09:15:33</td></tr>
+  </table>
+  <div class="sub">空值（无快照/未接入）导出为 --，与列表展示一致。</div>
+</div>
+
+<div class="page">
+  <h1>原型二：全局「导出任务」浮层（既有组件，目标态效果）</h1>
+  <div class="sub">点击任一导出按钮后弹出；轮询 framework 导出详情接口；本浮层为平台既有能力，本次无前端新开发量（两处导出接入即可）</div>
+  <div class="overlay-wrap">
+    <div class="overlay">
+      <div class="bar"><span>导出任务</span><span style="cursor:pointer">✕</span></div>
+      <div class="task">
+        <div class="icon i-ok">✓</div>
+        <div><div class="name">分支列表20261203103021.xlsx</div><div class="msg">导出成功 · 2026-12-03 10:30:24</div></div>
+        <span class="link">下载</span>
+      </div>
+      <div class="task">
+        <div class="icon i-run">↻</div>
+        <div><div class="name">代码仓列表20261203103105.xlsx</div><div class="msg">导出文件生成中…</div></div>
+      </div>
+      <div class="task">
+        <div class="icon i-fail">!</div>
+        <div><div class="name">分支列表20261203102918.xlsx</div><div class="msg">导出失败：当前筛选条件下无数据</div></div>
+        <span class="link">重新导出</span>
+      </div>
+      <div class="task">
+        <div class="icon i-fail">!</div>
+        <div><div class="name">分支列表20261203102800.xlsx</div><div class="msg">导出失败：无权限</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+  <h1>原型三：仓库管理页「导出仓库」按钮交互变化</h1>
+  <div class="sub">按钮位置与外观不变；仅点击行为变化（响应契约由文件流改为任务 ID）</div>
+  <div class="vs">
+    <div class="cell old">
+      <h3>现状（同步直下发）</h3>
+      <ul>
+        <li class="strike">responseType: 'blob' 请求 /project-repo/export-repo</li>
+        <li class="strike">成功 → exportFile 直接下载 xlsx</li>
+        <li class="strike">失败 → 错误文本藏在假 xlsx 文件里</li>
+      </ul>
+    </div>
+    <div class="cell new">
+      <h3>目标态（异步导出中心）</h3>
+      <ul>
+        <li>JSON 请求 /project-repo/export-repo → 返回任务 ID</li>
+        <li>打开导出浮层 → 轮询进度</li>
+        <li>成功自动下载；无数据/失败在浮层展示明确原因</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
