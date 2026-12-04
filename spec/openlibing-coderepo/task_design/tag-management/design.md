@@ -11,33 +11,32 @@
 
 - `openlibing-web/apps/web-openlibing/src/views/Repos/index.vue` 的「分支管理」是项目维度页签，并非单仓详情。因此 Tag 管理同样按项目展示用户可访问的全部仓库，补充平台、仓库名称和仓库地址列。
 - `BranchController` 已提供 `/repo/branch/list`、`/repo/branch/filter-meta`；Tag 使用独立 Controller/DTO/Mapper，避免污染承载代码度量、UT 覆盖率和告警字段的分支模型。
-- `PushEventHandler` 当前明确只处理 `refs/heads/`，排除 `refs/tags/`；`GithubBranchChangeEventHandler` 当前只处理 `ref_type=branch`。两者是 Tag Webhook 扩展的主要入口。
+- `PushEventHandler` 当前明确只处理 `refs/heads/`，排除 `refs/tags/`；`GithubBranchChangeEventHandler` 当前只处理 `ref_type=branch`。GitCode/Gitee 的 Tag 推送是独立事件类型 `Tag Push Hook`（GitCode 官方文档证实 payload `ref` 形如 `refs/tags/test2`），事件分发按 `eventType` 精确匹配 `supportedEventTypes()`，`Tag Push Hook` 不会进入现有 `PushEventHandler`，因此 GitCode/Gitee 必须新增 `TagPushEventHandler`；`PushEventHandler` 仅对 GitHub `push` 事件的 `refs/tags/` 做扩展（兜底强制移动）。
 - `RepoWebhook` 已存在 `tag_push_events` 字段；`refreshWebhookHandler` 已具备存量 webhook 检查与原地 PATCH 能力，可扩展订阅补齐而不删除重建 webhook。
 - `XxlJobHandler`、`RepoSyncSubtaskExecutor` 已具备项目/仓库同步任务编排与单仓失败隔离基础，可复用其并发和结果汇总模式。
-- 现有导出通过后端生成 Excel；Tag 导出必须复用列表授权和查询条件，不能从前端当前页数据拼装。
 
 ### 1.2 方案对比与结论
 
-| 方案                                            | 优点                                                       | 缺点                                                    | 结论     |
-| ----------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------- | -------- |
-| 独立 `repo_tag` 表 + 平台适配器 + 增量/全量同步 | 查询稳定、统一分页排序、可导出、可最终一致；不影响分支领域 | 增加表和同步链路                                        | **采用** |
-| 页面实时调用三方 Tag API                        | 初始代码少、数据实时                                       | 受三方限流/分页影响；统一搜索、排序、导出和定时同步困难 | 不采用   |
-| 将 `repo_branch` 改为通用 ref 表                | 长期模型表面统一                                           | 分支表已有大量分支专属字段，迁移风险和改动范围过大      | 不采用   |
+| 方案                                            | 优点                                               | 缺点                                               | 结论     |
+| ----------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------- |
+| 独立 `repo_tag` 表 + 平台适配器 + 增量/全量同步 | 查询稳定、统一分页排序、可最终一致；不影响分支领域 | 增加表和同步链路                                   | **采用** |
+| 页面实时调用三方 Tag API                        | 初始代码少、数据实时                               | 受三方限流/分页影响；统一搜索、排序和定时同步困难  | 不采用   |
+| 将 `repo_branch` 改为通用 ref 表                | 长期模型表面统一                                   | 分支表已有大量分支专属字段，迁移风险和改动范围过大 | 不采用   |
 
 ### 1.3 影响仓与组件
 
 | 仓 / 组件              | 结论                     | 依据与交付                                                                    |
 | ---------------------- | ------------------------ | ----------------------------------------------------------------------------- |
-| `openlibing-coderepo`  | 需代码改动               | 新表、三平台适配、列表、同步、Webhook、定时任务、导出、测试                   |
+| `openlibing-coderepo`  | 需代码改动               | 新表、三平台适配、列表、同步、Webhook、定时任务、测试                         |
 | `openlibing-web`       | 需后续前端实现，本轮不改 | 依据原型新增 Tag 页签；消费本文 API 契约                                      |
-| `openlibing-framework` | 仅配置或数据             | `menu_url_info` 登记列表、导出、手动同步权限锚点；不改 Java 公共能力          |
+| `openlibing-framework` | 仅配置或数据             | `menu_url_info` 登记列表、筛选元数据、手动同步权限锚点；不改 Java 公共能力    |
 | `openlibing-gateway`   | 依赖但无需改动           | 复用 `/gateway/openlibing-coderepo/**` 路由、登录鉴权、CSRF 和 `userId` 注入  |
 | `openlibing-common`    | 依赖但无需改动           | 复用 `DataResult`、校验、操作日志能力；不下沉单服务 Tag 逻辑                  |
 | RDS MySQL              | 需数据变更               | coderepo Liquibase 创建 `repo_tag`                                            |
 | RabbitMQ               | 复用，无新队列           | Tag Webhook 继续走现有持久化 Webhook 事件链路                                 |
 | xxl-job                | 需任务编排               | 增加 Tag 全量对账执行步骤或独立 handler；最终实现按现有任务耗时评估确定       |
 | Nacos                  | 原则上无新增配置         | 若新增同步并发/批量上限配置，必须登记 `coderepo` dataId 的 beta/gamma/prod 值 |
-| APIG / OBS             | 不涉及                   | 面向登录用户的页面接口；导出直接响应文件，不新增公网机机接口或 OBS 对象       |
+| APIG / OBS             | 不涉及                   | 面向登录用户的页面接口；不新增公网机机接口或 OBS 对象                         |
 | LTS / CCE              | 依赖但无需部署改动       | 日志增加 traceId/repoId；容量按 coderepo 2–4 副本评估                         |
 
 ### 1.4 总体架构
@@ -46,7 +45,6 @@
 openlibing-web Tag 管理页
   ├─ POST /repo/tag/list
   ├─ POST /repo/tag/filter-meta
-  ├─ POST /repo/tag/export
   └─ POST /project-repo/sync-repo-tag
            │
 gateway：登录、CSRF、菜单权限、userId 注入
@@ -66,16 +64,17 @@ openlibing-coderepo
 
 ### 1.5 关键决策
 
-| 决策            | 结论                                   | 理由                                               |
-| --------------- | -------------------------------------- | -------------------------------------------------- |
-| Tag 类型        | 同时支持附注 Tag 与轻量 Tag            | Git 原生允许两类 Tag；不能漏掉真实发布标记         |
-| 轻量 Tag 元数据 | 缺失字段保存 `NULL`                    | Commit 作者/时间不是 Tag 创建人/时间，禁止语义冒充 |
-| 唯一键          | `repo_id + tag_name`                   | Tag 名称在单仓唯一；支持强制移动时更新 Commit      |
-| Webhook 策略    | 单 Tag 增量同步                        | 降低每次事件的平台 API 请求和 DB 写入规模          |
-| 手动/定时策略   | 全量分页对账                           | 修复 Webhook 丢失、乱序和平台字段变化              |
-| 删除策略        | 全量拉取完整成功后才能差集删除         | 防止超时、限流、分页中断造成误删                   |
-| 排序            | 创建时间 + ID 稳定排序，空时间固定置底 | 分页稳定，并兼容轻量 Tag                           |
-| 页面范围        | 项目维度全部可访问仓库                 | 与现有分支管理信息架构一致                         |
+| 决策             | 结论                                                                                       | 理由                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| 平台元数据缺失   | 缺失字段保存 `NULL`                                                                        | Commit 作者/时间不是 Tag 创建人/时间，禁止语义冒充                                                                      |
+| 唯一键           | `repo_id + tag_name`                                                                       | Tag 名称在单仓唯一；支持强制移动时更新 Commit                                                                           |
+| Webhook 策略     | 单 Tag 增量同步                                                                            | 降低每次事件的平台 API 请求和 DB 写入规模                                                                               |
+| Webhook 事件路由 | GitCode/Gitee 新增 `TagPushEventHandler`（`Tag Push Hook`）；GitHub 扩展 push `refs/tags/` | `Tag Push Hook` 是独立事件类型，按 eventType 精确分发进不了现有 `PushEventHandler`；GitHub 强制移动只产生 push 事件     |
+| 手动/定时策略    | 全量分页对账                                                                               | 修复 Webhook 丢失、乱序和平台字段变化                                                                                   |
+| 删除策略         | 全量拉取完整成功后才能差集删除                                                             | 防止超时、限流、分页中断造成误删                                                                                        |
+| 排序             | 代码仓、名称（Tag 名称）或创建时间白名单排序，追加稳定键                                   | 满足页面交互，并避免翻页重复或遗漏                                                                                      |
+| 页面范围         | 项目维度全部可访问仓库                                                                     | 与现有分支管理信息架构一致                                                                                              |
+| 列表跳转         | 代码仓名称、名称（Tag 名称）、Commit 均跳转托管平台对应页面                                | 服务端按平台 URL 规则基于 `repoUrl` 组装 `tagUrl`/`commitUrl`（规则实测后固化），前端新窗口打开，禁止伪造或使用失效链接 |
 
 ### 1.6 发布顺序与回滚
 
@@ -94,25 +93,22 @@ openlibing-coderepo
 record PlatformTag(
     String name,
     String commitSha,
-    RepoTagType type,
     String message,
     String platformCreateBy,
     Instant platformCreateTime) {}
 ```
 
-- `type` 仅允许 `ANNOTATED`、`LIGHTWEIGHT`。
-- 适配器无法可靠判定时不得猜测：按平台 API 明确字段判定；若平台只返回扁平结构，需通过详情接口或实测结果建立平台专属映射。
-- `commitSha` 取 Tag 最终 peel 后指向的 Commit；平台返回非 Commit 对象时记录告警并跳过该条，不把未知对象伪装成 Commit。
-- 字符串统一 trim；空串转 `NULL`；超长字段按契约拒绝/跳过并记录异常，不静默截断。
+- `commitSha` 取 Tag 引用或对象递归解析后最终指向的 Commit；平台返回内容无法解析到 Commit 时记录告警并跳过该条，不把未知对象伪装成 Commit。
+- 字符串统一 trim；空串转 `NULL`；超长字段按契约拒绝/跳过并记录异常，不静默截断。例外：`tag_message` 落库为 `TEXT`，仅极端超过 65535 字节上限时置 NULL 并告警，不因说明超长丢弃整条 Tag 记录。
 
 ### 2.2 列表查询流程
 
 1. Controller 接收 `QueryProjectTagDTO`，`userId` 由网关注入，前端不传。
 2. 校验 `projectId`、分页范围、平台枚举、排序方向和文本长度。
 3. 复用现有项目权限服务解析用户可访问的 `repoIds`；无可访问仓库直接返回空页。
-4. Mapper 在 `repoIds` 范围内应用平台、代码仓、Tag 名称、创建人过滤。
+4. 列表、count 与筛选元数据共用 `repo_tag JOIN repo_info`（`repo_tag.repo_id = repo_info.id`）：平台过滤与展示取 `repo_info.platform`，项目隔离取 `repo_info.project_id`，代码仓名称/地址/跳转取 `repo_info` 展示名与仓库 URL；`repo_tag` 不冗余 `platform/project_id/repo_name` 列。Mapper 在授权 `repoIds` 范围内应用平台、代码仓、Tag 名称、创建人过滤。
 5. count 与列表使用同一条件构造；排序固定白名单，禁止客户端传 SQL 字段名。
-6. Entity 转 VO 时 ID 序列化为字符串；空元数据保持 `null`。
+6. Entity 转 VO 时 ID 序列化为字符串；空元数据保持 `null`；`tagUrl`/`commitUrl` 由服务端按平台 URL 规则基于 `repoUrl` 与 `tagName`/`commitSha` 组装（组装规则见 10.7 实测项），并对 URL 做编码处理。
 
 建议请求：
 
@@ -120,11 +116,12 @@ record PlatformTag(
 {
   "projectId": 10001,
   "platforms": ["gitcode", "gitee"],
-  "repoIds": [20001],
+  "repoNameLike": "coderepo",
   "tagNameLike": "v1.2",
   "platformCreateBys": ["release-bot"],
   "pageNum": 1,
   "pageSize": 20,
+  "sortField": "platformCreateTime",
   "sortOrder": "desc"
 }
 ```
@@ -141,8 +138,9 @@ record PlatformTag(
       "repoName": "openlibing-coderepo",
       "repoUrl": "https://gitcode.com/openlibing/openlibing-coderepo",
       "tagName": "v1.2.0",
+      "tagUrl": "https://gitcode.com/openlibing/openlibing-coderepo/tree/v1.2.0",
       "commitSha": "0123456789abcdef0123456789abcdef01234567",
-      "tagType": "ANNOTATED",
+      "commitUrl": "https://gitcode.com/openlibing/openlibing-coderepo/commit/0123456789abcdef0123456789abcdef01234567",
       "tagMessage": "release 1.2.0",
       "platformCreateBy": "user",
       "platformCreateTime": "2026-12-02T10:00:00+08:00"
@@ -156,12 +154,12 @@ record PlatformTag(
 
 ### 2.3 筛选元数据查询
 
-1. 新增 `POST /repo/tag/filter-meta`，整体契约对齐现有 `query-repo-filter-meta`，请求复用列表筛选 DTO，并通过 `filterMetaDimensions` 声明本次需要的平台、代码仓或创建人维度。
-2. 白名单维度仅允许 `platform`、`repoId`、`platformCreateBy`；Tag 名称继续使用模糊文本输入，不枚举高基数候选值。
-3. 点击某一筛选维度时，前端按需请求该维度；响应项统一包含 `value`、`label`、`count`。代码仓的 `value` 为 repoId、`label` 为仓库展示名，避免同名仓库无法区分。
-4. 候选项必须限定在当前用户对 `projectId` 可访问的仓库范围内；其他已选维度和 Tag 名称参与计数，当前维度自身的已选值不参与该维度候选查询，保证用户可以继续增选。
+1. 新增 `POST /repo/tag/filter-meta`，整体契约对齐现有 `query-repo-filter-meta`，请求复用列表筛选 DTO，并通过 `filterMetaDimensions` 声明本次需要的平台或创建人维度。
+2. 白名单维度仅允许 `platform`、`platformCreateBy`；代码仓和名称均使用模糊文本输入，不枚举高基数候选值。
+3. 点击平台或创建人筛选维度时，前端按需请求该维度；响应项统一包含 `value`、`label`、`count`。
+4. 候选项必须限定在当前用户对 `projectId` 可访问的仓库范围内；其他已选维度、代码仓关键字和 Tag 名称参与计数，当前维度自身的已选值不参与该维度候选查询，保证用户可以继续增选。
 5. `platform_create_by IS NULL` 或空字符串不返回候选项；结果按 `count DESC, label ASC` 排序，单维度最多返回 100 项并通过 `truncated` 标识是否截断。
-6. 候选值和预览计数在 SQL 侧 `GROUP BY + LIMIT`，不得加载全部 Tag 到内存聚合；列表、导出、筛选元数据共用筛选条件和授权范围构造。
+6. 候选值和预览计数在 SQL 侧 `GROUP BY + LIMIT`，不得加载全部 Tag 到内存聚合；列表、count、筛选元数据共用筛选条件和授权范围构造。
 
 建议请求：
 
@@ -169,7 +167,7 @@ record PlatformTag(
 {
   "projectId": 10001,
   "platforms": ["gitcode"],
-  "repoIds": [20001],
+  "repoNameLike": "coderepo",
   "tagNameLike": "v1",
   "platformCreateBys": [],
   "filterMetaDimensions": ["platformCreateBy"]
@@ -194,7 +192,7 @@ record PlatformTag(
 
 ### 2.4 手动全量同步
 
-1. 校验用户对 projectId 的写权限，解析可操作仓库范围；传入 repoIds 时必须是该范围的子集。
+1. 校验用户对 projectId 的写权限，以该用户在项目内全部可访问仓库作为同步范围。
 2. 按仓库提交同步子任务；同一 repoId 使用现有分布式任务/锁机制防并发。
 3. 服务端按「仓库私有 Token → 项目级 Token → 全局公共 Token」现有顺序解析令牌，令牌不进入 DTO、日志、MQ 正文或响应。
 4. 适配器逐页拉取直至完整结束；每页数量、next page/cursor 和总条数口径按平台实测实现。
@@ -204,18 +202,25 @@ record PlatformTag(
 
 ### 2.5 Webhook 增量同步
 
-#### GitCode / Gitee
+#### GitCode / Gitee（新增 `TagPushEventHandler`）
 
-- `ref` 以 `refs/tags/` 开头时进入 Tag 分支，与现有 `refs/heads/` 分支逻辑隔离。
-- 删除事件按平台已实测字段或全零 SHA 判定，按 `repo_id + tag_name` 幂等删除。
-- 新建或强制移动不能只信任 payload 的不完整元数据：使用服务端令牌按 Tag 名称查询平台详情，标准化后 upsert。
+- GitCode/Gitee 的 Tag 推送是独立事件类型 `Tag Push Hook`，事件分发按 `eventType` 精确匹配，不会进入现有 `PushEventHandler`；新增 `TagPushEventHandler`（supportedEventTypes 含 `Tag Push Hook`，两平台共用），与分支逻辑隔离。
+- payload `ref` 格式：GitCode 官方文档证实带 `refs/tags/` 前缀（如 `refs/tags/test2`）；Gitee 官方文档未给 payload 示例。Handler 对 `ref` 归一化（有前缀则剥离，无前缀按裸名处理），两种实测结果都不改架构。
+- 判定不依赖 `created/deleted` 标志（GitCode/Gitee payload 无该字段）：`before` 全零视为新建；删除判定推定为 `after` 全零（官方文档未写明，见 10.2 实测项）；其余视为强制移动。
+- 新建或强制移动不能只信任 payload 的不完整元数据：使用服务端令牌按 Tag 名称查询平台详情，标准化后 upsert；删除按 `repo_id + tag_name` 幂等删除。
 - webhook 创建和刷新必须启用 `tag_push_events`，原地 PATCH 保留 URL、secret 和其他事件订阅。
 
-#### GitHub
+#### GitHub（事件路径矩阵）
 
-- `create/delete` 事件中仅处理 `ref_type=tag`；`ref` 为 Tag 名称。
-- create 查询 Tag ref/object 并 peel 到 Commit；delete 幂等删除。
-- GitHub create/delete 与 push 可能重复投递，唯一约束和 upsert 保证幂等。
+| 事件                                     | 场景           | 处理              |
+| ---------------------------------------- | -------------- | ----------------- |
+| `create` + `ref_type=tag`                | 新建           | 查询详情并 upsert |
+| `delete` + `ref_type=tag`                | 删除           | 幂等删除          |
+| `push` + `refs/tags/*` + `deleted=false` | 新建或强制移动 | 查询详情并 upsert |
+| `push` + `refs/tags/*` + `deleted=true`  | 删除           | 幂等删除          |
+
+- Tag 强制移动（不删重建）只产生 `push` 事件，不触发 `create`，因此 `PushEventHandler` 必须扩展 `refs/tags/` 路由，且仅此扩展，分支逻辑保持不变。
+- GitHub `create/delete` 与 `push` 可能重复投递，由唯一约束、upsert 和幂等删除消化重复事件。
 
 #### 多行命中与失败隔离
 
@@ -225,30 +230,24 @@ record PlatformTag(
 
 ### 2.6 定时全量对账
 
+- 执行周期固化为每天 00:00、12:00 各一次，全量同步所有项目仓库；分批限并发，单仓失败不阻断其他仓库，失败仓由下一轮继续校正。
 - 优先复用现有仓库同步任务编排，将 Tag 作为独立子任务；若会显著拉长既有任务窗口，则实现独立 `repoTagSyncHandler`。开发前用仓库数、Tag 数和平台限流数据做选择，禁止无数据拍板。
 - 多实例下通过 xxl-job 分片/现有锁保证同一目标只执行一次。
 - 仓库批次和平台请求并发设置硬上限；默认值若配置化，进入 Nacos `coderepo` dataId，并给出 beta/gamma/prod 数值。
 - 失败仓进入下次重试候选，不把失败状态作为永久排除条件。
 
-### 2.7 导出
-
-- `POST /repo/tag/export` 请求字段与列表一致，忽略 `pageNum/pageSize`，仍校验其他字段。
-- 授权范围、筛选条件和排序构造复用列表逻辑。
-- 列顺序：平台、代码仓名称、代码仓地址、Tag 名称、对应 Commit、Tag 类型、Tag 说明、创建人、创建时间。
-- 使用 SXSSF/现有流式导出底座；字符串通过现有 `escapeFormulaInjection` 防 Excel 公式注入。
-- 单次导出设置上限（实现前按现有导出基线确认，建议 50,000 行）；超限返回明确错误，禁止截断。
-
-### 2.8 前端交付边界（本轮不实现）
+### 2.7 前端交付边界（本轮不实现）
 
 - 新增 `Tag 管理` 页签和独立组件，不在 `branches.vue` 中堆叠逻辑。
-- 筛选：复用现有 `CategorySearch` 两阶段交互。点击筛选框先展示平台、代码仓、Tag 名称、创建人四个可筛选字段，选中字段后再进入对应值编辑器；平台、代码仓和创建人按需调用 `/repo/tag/filter-meta` 展示候选项及数量，Tag 名称使用模糊输入。确认后生成条件标签并可继续添加，状态写入独立 URL Query，并与 branchFilter 隔离。
-- Commit 显示短 SHA，悬浮完整值并可复制；说明超长省略；空字段显示 `--`。
-- 默认创建时间降序；切换升/降序时空值均置底。
-- 区分「仓库确实无 Tag」与「筛选无结果」空态。
-- 同步展示全成功/部分成功/全部失败摘要；导出使用当前筛选与排序。
+- 筛选：复用现有 `CategorySearch` 两阶段交互。点击筛选框先展示平台、代码仓、名称、创建人四个可筛选字段，选中字段后再进入对应值编辑器；平台和创建人按需调用 `/repo/tag/filter-meta` 展示候选项及数量，代码仓和名称使用模糊输入。代码仓关键字匹配用户授权范围内的仓库展示名称，确认后生成条件标签并可继续添加；状态写入独立 URL Query，并与 branchFilter 隔离。
+- Commit 列显示短 SHA，点击跳转对应托管平台 Commit 页，悬浮展示完整 SHA 并可复制；说明按固定列宽省略并以悬浮展示完整内容；空字段显示 `--`。
+- 代码仓名称沿用现有蓝色链接样式并跳转对应托管平台仓库；名称（Tag 名称）与 Commit 均以链接样式跳转对应托管平台 Tag 页与 Commit 页，链接地址使用服务端返回的 `tagUrl`/`commitUrl` 并新窗口打开，不得使用前端自行拼接或不可信来源的链接。
+- 支持代码仓、名称（Tag 名称）和创建时间升降序；默认按创建时间降序。代码仓按页面展示的仓库名称排序，并追加 `repo_id、id` 保证稳定；名称按 `tag_name` 排序并追加 `id`；创建时间排序时空值无论升降序均置底，并追加 `id`。
+- 无筛选条件且列表为空时显示“暂无 Tag 数据”；存在筛选条件且无命中时显示“未找到符合条件的 Tag”。
+- 同步展示全成功/部分成功/全部失败摘要。
 - 目标态布局、筛选交互和文案以 `design-review.html` 的“页面效果演示”模式为准，接口字段以本文为准。
 
-### 2.9 异常矩阵
+### 2.8 异常矩阵
 
 | 场景                | 处理                                               |
 | ------------------- | -------------------------------------------------- |
@@ -261,37 +260,44 @@ record PlatformTag(
 | 单条平台字段非法    | 记录平台、repoId、Tag 名称和原因；不得截断后入库   |
 | 全量结果为空        | 只有确认平台请求完整成功且仓库确实为空时才清空本地 |
 | 用户跨项目传 repoId | 统一无权限/资源不存在口径，禁止存在性探测          |
-| 导出超限            | 明确提示缩小范围，不生成不完整文件                 |
+
+### 2.9 同步结果记录
+
+- `repo_tag` 保存同步后的 Tag 数据，以及本地 `create_time/update_time`，不增加逐 Tag `sync_time`。
+- 手动同步复用 `SyncProgressService`（Redis 临时进度）反馈执行中状态，并在完成后返回全成功、部分成功或全部失败摘要；列表页面不新增持久化同步状态字段，不新建同步状态表。
+- 同步触发人、触发方式、开始/结束时间及结果写入现有操作日志；定时任务的详细执行结果同时进入现有任务日志和告警链路。
+- 列表接口只查询 Tag 业务数据，不依赖操作日志或任务日志。
 
 ## 3. 类设计
 
 ### 3.1 新增类
 
-| 类                                              | 职责                                                         |
-| ----------------------------------------------- | ------------------------------------------------------------ |
-| `RepoTagController`                             | 列表、导出入口；或列表/导出拆分 Controller，遵循仓内现有结构 |
-| `RepoTagService` / `RepoTagServiceImpl`         | 授权范围、查询、导出编排                                     |
-| `RepoTagSyncService` / `RepoTagSyncServiceImpl` | 单仓全量、单 Tag 增量、差集删除和结果汇总                    |
-| `RepoTagPlatformAdapter`                        | 三平台统一 Tag 契约                                          |
-| `GitCodeRepoTagAdapter`                         | GitCode API 字段与分页适配                                   |
-| `GiteeRepoTagAdapter`                           | Gitee API 字段与分页适配                                     |
-| `GithubRepoTagAdapter`                          | GitHub ref/tag object/commit peel 适配                       |
-| `RepoTagInfoEntity`                             | `repo_tag` 映射                                              |
-| `RepoTagInfoMapper` + XML                       | 查询、upsert、删除、count                                    |
-| `QueryProjectTagDTO`                            | 列表/导出请求参数                                            |
-| `RepoTagVO`                                     | 页面返回模型                                                 |
-| `TagSyncResultDTO`                              | 手动/定时同步摘要                                            |
+| 类                                              | 职责                                                                                              |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `TagPushEventHandler`                           | GitCode/Gitee `Tag Push Hook` 事件解析、`ref` 归一化与仓库定位，业务写入委托 `RepoTagSyncService` |
+| `RepoTagController`                             | 列表和筛选元数据入口                                                                              |
+| `RepoTagService` / `RepoTagServiceImpl`         | 授权范围和查询编排                                                                                |
+| `RepoTagSyncService` / `RepoTagSyncServiceImpl` | 单仓全量、单 Tag 增量、差集删除和结果汇总                                                         |
+| `RepoTagPlatformAdapter`                        | 三平台统一 Tag 契约                                                                               |
+| `GitCodeRepoTagAdapter`                         | GitCode API 字段与分页适配                                                                        |
+| `GiteeRepoTagAdapter`                           | Gitee API 字段与分页适配                                                                          |
+| `GithubRepoTagAdapter`                          | GitHub ref/tag object/commit 递归解析适配                                                         |
+| `RepoTagInfoEntity`                             | `repo_tag` 映射                                                                                   |
+| `RepoTagInfoMapper` + XML                       | 查询、upsert、删除、count                                                                         |
+| `QueryProjectTagDTO`                            | 列表请求参数                                                                                      |
+| `RepoTagVO`                                     | 页面返回模型                                                                                      |
+| `TagSyncResultDTO`                              | 手动/定时同步摘要                                                                                 |
 
 ### 3.2 修改类
 
-| 类                                                  | 修改点                                                                        |
-| --------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `PushEventHandler`                                  | 增加 `refs/tags/` 事件路由，保留分支逻辑                                      |
-| `GithubBranchChangeEventHandler` 或新增并列 handler | 处理 `ref_type=tag`；若为保持单一职责，推荐新增 `GithubTagChangeEventHandler` |
-| `RepoServiceImpl`                                   | webhook 订阅创建/刷新补齐 tag 事件；避免承载 Tag 查询业务                     |
-| `XxlJobHandler`                                     | 接入 Tag 全量对账任务或新增 handler 方法                                      |
-| `RepoWebhook`                                       | 核对/复用 `tag_push_events` 序列化字段                                        |
-| `db.changelog.xml`                                  | include 新 changeSet                                                          |
+| 类                                                  | 修改点                                                                                    |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `PushEventHandler`                                  | 仅对 GitHub `push` 事件扩展 `refs/tags/` 路由（新建/强制移动/删除兜底），分支逻辑保持不变 |
+| `GithubBranchChangeEventHandler` 或新增并列 handler | 处理 `ref_type=tag`；若为保持单一职责，推荐新增 `GithubTagChangeEventHandler`             |
+| `RepoServiceImpl`                                   | webhook 订阅创建/刷新补齐 tag 事件；避免承载 Tag 查询业务                                 |
+| `XxlJobHandler`                                     | 接入 Tag 全量对账任务或新增 handler 方法                                                  |
+| `RepoWebhook`                                       | 核对/复用 `tag_push_events` 序列化字段                                                    |
+| `db.changelog.xml`                                  | include 新 changeSet                                                                      |
 
 ### 3.3 依赖方向
 
@@ -301,21 +307,19 @@ Controller → Service → SyncService/Mapper；SyncService → Adapter + Mapper
 
 ### 4.1 `repo_tag` 表
 
-| 列                     | 类型            | 空值 | 说明                                                  |
-| ---------------------- | --------------- | ---- | ----------------------------------------------------- |
-| `id`                   | `BIGINT`        | 否   | Java 雪花算法生成；接口按字符串返回                   |
-| `repo_id`              | `INT`           | 否   | 关联 `repo_info.id`，沿用现有仓库 ID 类型             |
-| `tag_name`             | `VARCHAR(255)`  | 否   | 原始 Tag 名称                                         |
-| `commit_sha`           | `VARCHAR(64)`   | 否   | 兼容 SHA-1/SHA-256                                    |
-| `tag_type`             | `VARCHAR(16)`   | 否   | `ANNOTATED` / `LIGHTWEIGHT`                           |
-| `tag_message`          | `VARCHAR(2000)` | 是   | 附注说明；轻量 Tag 为 NULL                            |
-| `platform_create_by`   | `VARCHAR(255)`  | 是   | 托管平台侧 Tag 创建人；轻量 Tag 为 NULL               |
-| `platform_create_time` | `DATETIME(3)`   | 是   | 托管平台侧 Tag 创建时间；轻量 Tag 为 NULL，统一存 UTC |
-| `sync_time`            | `DATETIME(3)`   | 否   | 最近成功同步时间                                      |
-| `create_time`          | `DATETIME(3)`   | 否   | 本地记录创建时间；由数据库或持久化层写入              |
-| `update_time`          | `DATETIME(3)`   | 否   | 本地更新时间                                          |
+| 列                     | 类型           | 空值 | 说明                                                                                                                                                                              |
+| ---------------------- | -------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                   | `BIGINT`       | 否   | Java 雪花算法生成；接口按字符串返回                                                                                                                                               |
+| `repo_id`              | `INT`          | 否   | 关联 `repo_info.id`，沿用现有仓库 ID 类型                                                                                                                                         |
+| `tag_name`             | `VARCHAR(255)` | 否   | 原始 Tag 名称                                                                                                                                                                     |
+| `commit_sha`           | `VARCHAR(64)`  | 否   | 兼容 SHA-1/SHA-256                                                                                                                                                                |
+| `tag_message`          | `TEXT`         | 是   | 托管平台返回的 Tag 说明；未返回时为 NULL；对齐仓内自由长文本用 `TEXT` 的惯例；不建索引、不参与筛选排序；极端超过 TEXT 上限（65535 字节）时置 NULL 并记录告警，不丢弃整条 Tag 记录 |
+| `platform_create_by`   | `VARCHAR(255)` | 是   | 托管平台侧 Tag 创建人；未返回时为 NULL                                                                                                                                            |
+| `platform_create_time` | `DATETIME(3)`  | 是   | 托管平台侧 Tag 创建时间；未返回时为 NULL；统一存 UTC，接口序列化为带时区偏移的 ISO-8601（如 `2026-12-02T10:00:00+08:00`），页面展示时区由前端按平台统一策略处理                   |
+| `create_time`          | `DATETIME(3)`  | 否   | Tag 首次同步至 openLiBing 的本地落库时间                                                                                                                                          |
+| `update_time`          | `DATETIME(3)`  | 否   | Tag 内容在 openLiBing 的最近变更时间                                                                                                                                              |
 
-命名口径：`platform_*` 专门承载代码托管平台返回的业务元数据；无前缀的 `create_time/update_time` 仅表示 openLiBing 本地记录生命周期。该口径与现有 `repo_info.platform_create_by/platform_create_time` 一致，避免同一字段同时表达“远端 Tag 创建时间”和“本地落库时间”。本表由同步任务写入，不额外保存本地 `create_by`；触发人通过同步任务和操作日志追踪。
+命名口径：借鉴 `repo_info` 对平台元数据和本地审计字段的分层，`platform_*` 专门承载代码托管平台返回的 Tag 元数据；无前缀的 `create_time/update_time` 仅表示 openLiBing 本地记录生命周期。页面“Tag 创建人/Tag 创建时间”分别映射 `platform_create_by/platform_create_time`，不展示本地落库时间。本表由 Webhook、手动同步或定时同步批量写入，不存在稳定的逐 Tag 人工录入人和更新人语义，因此不保存本地 `create_by/update_by`；同步触发人、触发方式、开始/结束时间及结果统一通过同步任务记录和操作日志追踪。逐行 `sync_time` 不参与当前完整拉取后的集合差集对账，且会与更新时间形成重复写入，因此不保存。
 
 约束与索引：
 
@@ -326,26 +330,26 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 ```
 
 - `repo_id + tag_name` 的 utf8mb4 索引长度在设计范围内；无需哈希列。
-- `%tagName%`、`%repoUrl%` 无法命中普通 B-Tree，不为其添加无效索引；查询先用权限范围/repoId 缩小集合。
+- `repoNameLike`、`tagNameLike` 的包含匹配无法命中普通 B-Tree，不为其添加无效索引；查询必须先用当前用户有权访问的 repoIds 缩小集合，再匹配仓库展示名称或 Tag 名称。
 - 不建物理外键，保持与既有领域表一致；仓库删除链路必须显式删除 Tag，另以定时孤儿清理/测试兜底。
-- 新表无存量默认值迁移；首次全量同步产生数据。轻量 Tag 空字段是业务语义，不做回填。
+- 新表无存量默认值迁移；首次全量同步产生数据。平台未返回的可空字段不做回填。
 
 ### 4.2 upsert 语义
 
-- 插入：生成雪花 ID，写入全部平台字段和时间戳。
-- 更新：保留原 ID 和本地 `create_time`，更新 commit、类型、`platform_create_by/platform_create_time`、sync_time/update_time。
-- 平台字段从有值变空时必须写 `NULL`，避免 Tag 从附注/平台变更后残留旧说明。
+- 插入：生成雪花 ID，写入全部平台字段，并设置本地 `create_time/update_time`。
+- 更新：保留原 ID 和本地 `create_time`；仅当 commit、说明或 `platform_create_by/platform_create_time` 等内容发生变化时更新业务字段和 `update_time`，无变化的定时对账不执行无意义更新。
+- 平台字段从有值变空时必须写 `NULL`，避免平台数据变更后残留旧说明或创建元数据。
 - 差集删除在完整拉取成功事务内或使用同步批次标记实现；不得使用“先全删再插入”。
 
 ## 5. 性能设计
 
-- 列表 `pageSize` 最大 100，禁止无界查询；稳定排序追加 `id`。
+- 列表 `pageSize` 最大 100，禁止无界查询。`sortField` 仅允许 `repoName/tagName/platformCreateTime`：代码仓排序映射为受控的仓库名称列并追加 `repo_id、id`，名称排序映射 `tag_name` 并追加 `id`，创建时间排序追加 `id`；禁止直接拼接客户端字段名。
 - 全量同步逐页消费，单仓 Tag 名称集合需设置容量保护；若平台 Tag 数超过硬上限，任务失败并保留旧数据，不截断后差集删除。
 - 批量 upsert 分批执行（建议每批 200–500，最终以 JDBC/SQL 实测为准）。
 - 平台请求设置连接/读取超时、有限重试和指数退避；429 尊重 `Retry-After`。
 - 手动/定时同步共享仓库级互斥，避免重复请求平台和 DB 写放大。
 - coderepo prod 为 2–4 副本，容量按最多 4 副本估算；全局并发上限必须跨实例可控，不能只使用无界本地线程池。
-- 上线前对典型权限范围、Tag 模糊搜索和创建时间排序 SQL 执行 `EXPLAIN`；记录数据量和 P95 响应时间。
+- 上线前对典型权限范围、Tag 模糊搜索、Tag 名称/创建时间排序和代码仓名称排序（含 `repo_tag JOIN repo_info`）SQL 执行 `EXPLAIN`；授权 repoIds 为大 IN 列表时重点评估跨仓 `ORDER BY` 的 filesort 影响；记录数据量和 P95 响应时间。
 
 ## 6. API 接口设计
 
@@ -354,31 +358,25 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 - 用途：项目维度 Tag 分页列表。
 - 身份：`userId` 由网关注入；前端不传。
 - 请求：见 2.2；`projectId` 必填，`pageNum >= 1`，`1 <= pageSize <= 100`。
-- 排序：仅 `sortOrder=asc|desc`，字段固定 `platformCreateTime`。
-- 响应：`DataResult<Page<RepoTagVO>>` 或仓内等价分页结构。
+- 排序：`sortField` 仅允许 `repoName/tagName/platformCreateTime`，`sortOrder` 仅允许 `asc/desc`；默认 `platformCreateTime desc`。`repoName` 映射仓库展示名，追加 `repo_id、id` 稳定排序；`tagName` 映射 `tag_name`，追加 `id` 稳定排序；`platformCreateTime` 的 NULL 无论升降序都置底并追加 `id`。
+- 响应：`DataResult<Page<RepoTagVO>>` 或仓内等价分页结构；每条记录含 `tagUrl`/`commitUrl`（服务端按平台 URL 规则组装）。
 
-### 6.2 `POST /repo/tag/export`
+### 6.2 `POST /repo/tag/filter-meta`
 
-- 用途：按列表相同条件导出全部命中项。
-- 请求：与列表相同但忽略分页；仍禁止任意排序字段。
-- 响应：xlsx 文件；超限返回明确业务错误。
-
-### 6.3 `POST /repo/tag/filter-meta`
-
-- 用途：按需查询平台、代码仓、创建人筛选候选项和当前组合条件下的预览计数。
-- 请求：复用列表筛选字段，忽略分页和排序；`filterMetaDimensions` 仅允许 `platform`、`repoId`、`platformCreateBy`。
+- 用途：按需查询平台、创建人筛选候选项和当前组合条件下的预览计数。
+- 请求：复用列表筛选字段，忽略分页和排序；`filterMetaDimensions` 仅允许 `platform`、`platformCreateBy`。代码仓通过 `repoNameLike` 模糊筛选，不属于候选项维度。
 - 响应：`data.filterMeta.<dimension>.items[]`，每项包含 `value`、`label`、`count`；同时返回 `truncated`。
 - 语义：计算某维度候选项时排除该维度自身已选值，保留其他维度和 `tagNameLike`；创建人空值不进入候选项。
 - 权限与容量：复用列表可访问 repoIds；单维度最多 100 项，SQL 侧聚合、计数、排序和截断。
 
-### 6.4 `POST /project-repo/sync-repo-tag`
+### 6.3 `POST /project-repo/sync-repo-tag`
 
-- 用途：手动触发项目或指定仓库 Tag 全量同步。
-- 请求：`projectId` 必填，`repoIds` 可选且有集合上限（建议 100）；`userId/userName` 均由网关或服务端上下文提供，前端不伪造身份。
+- 用途：手动触发项目维度 Tag 全量同步，覆盖当前项目全部可访问仓库。
+- 请求：`projectId` 必填；`userId/userName` 均由网关或服务端上下文提供，前端不伪造身份。
 - 响应：总数、成功数、失败数、失败仓库脱敏摘要、任务标识（若沿用异步任务）。
 - 权限：独立写权限；全部数据出口按同一可操作范围过滤。
 
-### 6.5 错误码口径
+### 6.4 错误码口径
 
 | 类型          | 口径                                                    |
 | ------------- | ------------------------------------------------------- |
@@ -386,16 +384,16 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 | 无权限/不存在 | 统一信息，避免资源探测                                  |
 | 同步进行中    | 返回可识别业务状态，不重复启动                          |
 | 平台失败      | 返回平台类型、仓库展示名、错误分类；不返回 Token/header |
-| 导出超限      | 提示缩小筛选条件                                        |
 
 ## 7. 安全设计
 
 - 所有页面接口经 gateway 登录、CSRF、菜单权限；新增 URL 写入 `menu_url_info`，手动同步使用写权限锚点。
-- 对 projectId/repoIds 做对象级授权；列表、count、筛选元数据、导出、同步使用同一范围解析结果。
+- 对 projectId/repoIds 做对象级授权；列表、count、筛选元数据、同步使用同一范围解析结果。
 - 后端只使用网关注入 userId，不信任前端身份字段；直连缺失身份参数时拒绝。
 - 平台 Token 只在服务端解析和调用，禁止进入返回体、Tag 表、MQ 正文和日志。
 - Webhook 继续复用现有验签、防重放、入口/消费幂等和失败重试机制；Tag handler 不降低安全标准。
-- Tag 名称、说明、创建人属于外部不可信文本：限制长度、拒绝非法控制字符；HTML 展示依赖前端转义；Excel 导出做公式注入转义。
+- Tag 名称、说明、创建人属于外部不可信文本：限制长度、拒绝非法控制字符；HTML 展示依赖前端转义。
+- `tagUrl`/`commitUrl` 由服务端按固化规则从 `repoUrl` 与名称/SHA 组装并做 URL 编码，页面链接新窗口打开并带 `rel="noopener"`；禁止前端自行拼接或使用不可信来源的链接。
 - 日志使用参数化记录，异常 URL 去除 query/凭据；关键链路记录 traceId、repoId、平台、Tag 名称和结果。
 - 本需求不新增内部/机机接口、Feign、APIG 或 Nacos 内部鉴权前缀。
 
@@ -403,19 +401,18 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 
 ### 8.1 自动化测试
 
-| 层级       | 重点                                                       |
-| ---------- | ---------------------------------------------------------- |
-| Adapter    | 三平台分页和字段归一；附注/轻量；非 Commit 对象；限流/超时 |
-| Mapper     | 唯一约束、upsert 清空旧字段、差集删除、权限范围、稳定分页  |
-| Service    | 授权、完整成功才删除、并发互斥、部分失败摘要、容量上限     |
-| Webhook    | 三平台新增/删除/移动、重投、乱序、多行命中、失败隔离       |
-| Job        | 空目标、分批、重试、单仓失败、失败终态可再次同步           |
-| Export     | 列/排序/筛选一致、空值、公式注入、超限、越权               |
-| Controller | 参数校验、网关注入参数、统一错误口径                       |
+| 层级       | 重点                                                          |
+| ---------- | ------------------------------------------------------------- |
+| Adapter    | 三平台分页和字段归一；最终 Commit 解析；缺失元数据；限流/超时 |
+| Mapper     | 唯一约束、upsert 清空旧字段、差集删除、权限范围、稳定分页     |
+| Service    | 授权、完整成功才删除、并发互斥、部分失败摘要、容量上限        |
+| Webhook    | 三平台新增/删除/移动、重投、乱序、多行命中、失败隔离          |
+| Job        | 空目标、分批、重试、单仓失败、失败终态可再次同步              |
+| Controller | 参数校验、网关注入参数、统一错误口径                          |
 
 ### 8.2 联调与验收
 
-按 `local-env/verify/tag-management-selftest.md` 执行。GitCode、Gitee、GitHub 各至少覆盖一个附注 Tag、一个轻量 Tag，以及新增、删除、强制移动。Webhook 场景之外必须验证手动和定时全量兜底。
+按 `local-env/verify/tag-management-selftest.md` 执行。GitCode、Gitee、GitHub 各至少覆盖有说明和创建元数据、无说明或创建元数据的 Tag，以及新增、删除、强制移动。Webhook 场景之外必须验证手动和定时全量兜底。
 
 ### 8.3 质量闸门
 
@@ -428,34 +425,36 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 
 ## 9. 需求设计自检核对表
 
-| 检查项           | 结论   | 依据或原因                                                                     |
-| ---------------- | ------ | ------------------------------------------------------------------------------ |
-| 架构与跨仓影响面 | 符合   | 已判定 coderepo/web/framework/gateway/common 及 RDS/MQ/xxl-job/Nacos/LTS       |
-| 筛选/排序/分页   | 符合   | 平台/仓库/创建人候选项按需聚合，Tag 名称模糊，创建时间白名单排序，分页上限 100 |
-| URL 直达         | 符合   | Tag 页签状态通过独立 query 恢复；不以多字段复合标识单条记录                    |
-| 主键与 ID        | 符合   | 雪花 ID；接口字符串传递                                                        |
-| 表结构与索引     | 符合   | 唯一键长度可控；创建时间索引对应真实查询；不建无效模糊索引                     |
-| 存量数据         | 符合   | 新表无默认值迁移；首次全量同步；轻量 Tag 空值不回填                            |
-| 接口精简         | 符合   | 四个页面明确接口；筛选元数据按现有模式独立承载候选项查询；同步逻辑共用核心服务 |
-| 批量能力         | 符合   | 手动 repoIds 集合设置上限；单仓核心逻辑复用                                    |
-| 身份参数         | 符合   | userId 网关注入，前端不传，后端必填                                            |
-| 展示/筛选口径    | 符合   | 列表与导出复用条件；轻量 Tag 统一 null/`--`                                    |
-| 跨入口一致性     | 符合   | Webhook 增量与手动/定时全量统一落 RepoTagSyncService                           |
-| 接口授权         | 符合   | 对象级授权；列表/count/筛选元数据/导出/同步同范围；同步独立写权限              |
-| 敏感数据         | 符合   | Token 仅服务端使用，不入库/消息/日志/响应                                      |
-| Webhook 与幂等   | 符合   | 复用验签防重放；唯一约束/upsert/delete 幂等；多行全处理                        |
-| 资源上限         | 符合   | pageSize、repoIds、候选项、导出量、平台 Tag 数、并发与批次均设硬上限           |
-| 内部/机机接口    | 不适用 | 本需求无新增 Feign/APIG/internal 接口                                          |
-| Nacos 鉴权前缀   | 不适用 | 无新增内部路径；如同步并发配置化仅新增非敏感运行参数                           |
-| 状态自愈         | 符合   | 失败仓不会永久排除；下次手动/定时继续复核；失败不覆盖旧数据                    |
-| 发布顺序与回滚   | 符合   | DB/后端先行、同步初始化、前端后发；任务可停、独立表可保留                      |
+| 检查项           | 结论   | 依据或原因                                                                               |
+| ---------------- | ------ | ---------------------------------------------------------------------------------------- |
+| 架构与跨仓影响面 | 符合   | 已判定 coderepo/web/framework/gateway/common 及 RDS/MQ/xxl-job/Nacos/LTS                 |
+| 筛选/排序/分页   | 符合   | 平台/创建人候选项按需聚合，代码仓/名称模糊，代码仓/名称/创建时间白名单排序，分页上限 100 |
+| URL 直达         | 符合   | Tag 页签状态通过独立 query 恢复；不以多字段复合标识单条记录                              |
+| 主键与 ID        | 符合   | 雪花 ID；接口字符串传递                                                                  |
+| 表结构与索引     | 符合   | 唯一键长度可控；创建时间索引对应真实查询；不建无效模糊索引                               |
+| 存量数据         | 符合   | 新表无默认值迁移；首次全量同步；平台缺失字段不回填                                       |
+| 接口精简         | 符合   | 三个页面明确接口；筛选元数据按现有模式独立承载候选项查询；同步逻辑共用核心服务           |
+| 批量能力         | 符合   | 手动同步范围为项目全部可访问仓库；单仓核心逻辑复用                                       |
+| 身份参数         | 符合   | userId 网关注入，前端不传，后端必填                                                      |
+| 展示/筛选口径    | 符合   | 列表与 count 复用条件；平台未返回的元数据统一 null/`--`                                  |
+| 跨入口一致性     | 符合   | Webhook 增量与手动/定时全量统一落 RepoTagSyncService                                     |
+| 接口授权         | 符合   | 对象级授权；列表/count/筛选元数据/同步同范围；同步独立写权限                             |
+| 敏感数据         | 符合   | Token 仅服务端使用，不入库/消息/日志/响应                                                |
+| Webhook 与幂等   | 符合   | 复用验签防重放；唯一约束/upsert/delete 幂等；多行全处理                                  |
+| 资源上限         | 符合   | pageSize、repoIds、候选项、平台 Tag 数、并发与批次均设硬上限                             |
+| 内部/机机接口    | 不适用 | 本需求无新增 Feign/APIG/internal 接口                                                    |
+| Nacos 鉴权前缀   | 不适用 | 无新增内部路径；如同步并发配置化仅新增非敏感运行参数                                     |
+| 状态自愈         | 符合   | 失败仓不会永久排除；下次手动/定时继续复核；失败不覆盖旧数据                              |
+| 发布顺序与回滚   | 符合   | DB/后端先行、同步初始化、前端后发；任务可停、独立表可保留                                |
 
 ## 10. 待实现前实测项
 
 以下内容不能凭经验写死，编码前必须对三个平台各取样验证并把结果回填到代码测试夹具或本文增量修订：
 
-1. Tag 列表/详情 API 的分页方式、最大页大小、轻量/附注字段差异。
-2. GitCode/Gitee Tag 新增、删除、强制移动 webhook 的事件头、`ref`、before/after 与 Tag 详情可查询时序。
-3. GitHub annotated tag object peel 到 Commit 的响应结构，以及 create/delete 是否与 push 重复投递。
-4. 三个平台 webhook 订阅创建/更新参数，确保原地 PATCH 不清空 URL、secret 或其他事件。
-5. 现有权限菜单中 Tag 查询、导出和同步应绑定的具体 `menu_info.identification`；禁止未经数据核对自行新造权限码。
+1. Tag 列表/详情 API 的分页方式、最大页大小，以及说明、创建人、创建时间等字段的返回差异。
+2. GitCode/Gitee `Tag Push Hook` 删除事件判定字段（payload 无 `created/deleted` 标志，推定 `after` 全零为删除，需实测）；Gitee payload `ref` 是否带 `refs/tags/` 前缀（GitCode 官方文档已证实带前缀，Gitee 文档未给 payload 示例）；强制移动（同名 Tag 改指新 Commit）是否触发 `Tag Push Hook` 及其 `before/after` 取值形态（推定均为非零，需实测）；Tag 详情可查询时序。
+3. 三个平台 Tag 名称的最大允许长度，核对是否超出 `repo_tag.tag_name VARCHAR(255)` 列宽；超出则调整列宽并回填本文，行为口径（超长拒绝/跳过 + 告警，列表不静默缺 Tag）不变。
+4. GitHub Tag 引用或对象递归解析到最终 Commit 的响应结构，以及 create/delete 是否与 push 重复投递。
+5. 三个平台 webhook 订阅创建/更新参数，确保原地 PATCH 不清空 URL、secret 或其他事件。
+6. 现有权限菜单中 Tag 查询和同步应绑定的具体 `menu_info.identification`；禁止未经数据核对自行新造权限码。
+7. 三个平台 Tag 页与 Commit 页的 URL 形态（如 GitCode/Gitee 用 `/tree/{tag}` 等、GitHub 用 `/releases/tag/{tag}` 等），以及 `tagName`/`commitSha` 中需转义的字符；`tagUrl`/`commitUrl` 组装规则实测后固化到适配器并回填本文。
