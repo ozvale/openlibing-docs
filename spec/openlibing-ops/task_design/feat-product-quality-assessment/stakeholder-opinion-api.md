@@ -64,7 +64,7 @@
 | `representative`       | String  | 是              | 代表，最大 128 字符                                                  |
 | `conclusion`           | String  | 是              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
 | `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是                                 |
-| `editFlag`             | Integer | 否              | 是否可编辑：`0`-可编辑，`1`-不能编辑（初始化生成的意见为 `1`）       |
+| `deleteFlag`           | Integer | 否              | 是否可删除：`0`-可删除，`1`-不能删除（初始化生成的意见为 `1`）       |
 | `evaluationOpinion`    | String  | 是              | 评估意见，最大 65535 字符                                            |
 | `createBy`             | String  | 否              | 创建人（操作人中文名称）                                             |
 | `createTime`           | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                                 |
@@ -151,7 +151,7 @@ Query 参数：
 - 新增前校验报告存在且未删除。
 - `communityRole` 统一去除首尾空白；`conclusion` 传入空白字符串时按未评估（`null`）保存。
 - 新增时 `conclusionModifyFlag` 固定为 `0`。
-- 新增时 `editFlag` 固定为 `0`（可编辑），页面新增的意见允许编辑。
+- 新增时 `deleteFlag` 固定为 `0`（可删除），页面新增的意见允许删除。
 - 新增成功后立即重新卷积，刷新 `qa_assessment_summary` 中 `surrounding_assessment_opinion_item` 对应的整体结论，并联动刷新 `qa_report.conclusion`（报告整体评估结论）；定时任务由任务在全部模块完成后统一刷新报告结论。
 - 新增不写操作日志。
 
@@ -170,7 +170,7 @@ Query 参数：
     "representative": "李四",
     "conclusion": "Go With Risk",
     "conclusionModifyFlag": 0,
-    "editFlag": 0,
+    "deleteFlag": 0,
     "evaluationOpinion": "整体可交付，需关注遗留性能问题",
     "createBy": "张三",
     "createTime": "2026-11-23 16:00:00",
@@ -202,7 +202,7 @@ GET /projects/quality-assessment/stakeholder-opinions/getPage?reportId=QA2026111
 | `internalRole` 等 | 留空，视为未评估                                                                               |
 
 - 业务表已有有效数据或映射表无该评估项数据时不做任何写入。
-- 初始化写入的意见 `editFlag` 固定为 `1`（不能编辑），页面新增的意见 `editFlag` 固定为 `0`（可编辑）；前端应根据 `editFlag` 控制意见的可编辑状态。
+- 初始化写入的意见 `deleteFlag` 固定为 `1`（不能删除），页面新增的意见 `deleteFlag` 固定为 `0`（可删除）；前端应根据 `deleteFlag` 控制意见的可删除状态。
 - 初始化成功后按最新意见数据重新卷积整体灯色（规则同 2.5）。
 
 ### 3.3 查询评估意见详情
@@ -236,7 +236,7 @@ Content-Type: application/json
 | `reportId` | Query | String | 是   | 质量评估报告编号    |
 | `id`       | Query | Long   | 是   | 意见 ID，须为正整数 |
 
-请求体字段同“新增评估意见”，为全量覆盖。修改会保留原 `conclusionModifyFlag` 值；`editFlag` 为系统维护字段，不允许通过修改接口变更（修改保留原值）。前端在发起修改前应依据记录的 `editFlag` 判断是否允许编辑（`1`-不能编辑的记录不发起修改）。记录 `qa_stakeholder_opinion_log`（`resourceType=OPINION`、`operationType=UPDATE`，包含修改前/后完整快照），并重新卷积。
+请求体字段同“新增评估意见”，为全量覆盖。修改会保留原 `conclusionModifyFlag` 值；`deleteFlag` 为系统维护字段，不允许通过修改接口变更（修改保留原值）。前端在发起删除前应依据记录的 `deleteFlag` 判断是否允许删除（`1`-不能删除的记录不发起删除）。记录 `qa_stakeholder_opinion_log`（`resourceType=OPINION`、`operationType=UPDATE`，包含修改前/后完整快照），并重新卷积。
 
 ### 3.5 批量删除评估意见
 
