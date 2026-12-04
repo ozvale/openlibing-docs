@@ -412,7 +412,17 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 
 ### 8.2 联调与验收
 
-按 `local-env/verify/tag-management-selftest.md` 执行。GitCode、Gitee、GitHub 各至少覆盖有说明和创建元数据、无说明或创建元数据的 Tag，以及新增、删除、强制移动。Webhook 场景之外必须验证手动和定时全量兜底。
+对 GitCode、Gitee、GitHub 各执行以下联调用例矩阵：
+
+- 有说明、有创建元数据的 Tag；
+- 无说明或无创建元数据的 Tag；
+- Tag 新建；
+- Tag 删除；
+- 同名 Tag 强制移动；
+- 手动全量同步；
+- 定时全量兜底。
+
+Webhook 场景之外必须验证手动和定时全量兜底，确保 Webhook 丢失或乱序时仍可最终一致。
 
 ### 8.3 质量闸门
 

@@ -14,13 +14,13 @@
 ## Task 2：Tag 领域对象
 
 - [ ] 新增 `RepoTagInfoEntity`、`RepoTagDTO/VO`、`QueryProjectTagDTO`、`TagSyncResultDTO`。
-- [ ] ID 出入参使用字符串；`platformCreateTime` 序列化为带时区偏移的 ISO-8601（存储为 UTC）；`pageSize <= 100`；排序字段仅允许 `repoName/tagName/platformCreateTime`，排序方向仅允许 `asc/desc`。
+- [ ] ID 出入参使用字符串；`platformCreateTime` 序列化为带时区偏移的 ISO-8601（存储为 UTC）；分页参数 `pageNo >= 1`、`1 <= pageSize <= 100`，越界返回参数错误；排序字段仅允许 `repoName/tagName/platformCreateTime`，排序方向仅允许 `asc/desc`。
 - [ ] 对 Tag 名称、Commit SHA、创建人设置长度上限并拒绝非法控制字符；Tag 说明落库为 `TEXT`，不设长度上限，仅拒绝非法控制字符，极端超过 TEXT 65535 字节上限时置 NULL 并记录告警，不丢弃整条 Tag 记录。
 
 ## Task 3：Mapper 与查询契约
 
 - [ ] 新增 `RepoTagInfoMapper` 与 XML：批量 upsert、按仓删除差集、按唯一键幂等删除、权限范围内分页查询和 count；查询基于 `repo_tag JOIN repo_info`（平台、项目隔离、仓库名称/地址均取自 `repo_info`），`repo_tag` 不冗余这些列。
-- [ ] 查询使用白名单稳定排序：代码仓按仓库展示名、`repo_id`、`id` 排序；创建时间按 `platform_create_time IS NULL`、`platform_create_time`、`id` 排序且空值始终置底。
+- [ ] 查询使用白名单稳定排序：代码仓按仓库展示名、`repo_id`、`id` 排序；创建时间按 `platform_create_time IS NULL`（该标志位固定 ASC，不随升/降序翻转）、`platform_create_time`、`id` 排序且空值始终置底。
 - [ ] 列表与 count 复用同一条件构造，避免权限和筛选口径漂移。
 
 ## Task 4：三平台 Tag API 适配
@@ -39,7 +39,7 @@
 
 - [ ] 新增 `POST /repo/tag/list`，由网关注入 `userId`。
 - [ ] 复用现有项目/仓库权限解析，生成可访问 `repoIds`，同一范围用于列表和 count。
-- [ ] 支持平台、代码仓、Tag 名称、创建人组合筛选，其中代码仓使用 `repoNameLike`、Tag 名称使用 `tagNameLike` 模糊匹配；增加分页上限、代码仓/名称/创建时间排序白名单、空值置底、稳定翻页和统一无权限/不存在错误口径测试。
+- [ ] 支持平台、代码仓、Tag 名称、创建人组合筛选，其中代码仓使用 `repoNameLike`、Tag 名称使用 `tagNameLike` 模糊匹配；增加分页边界（`pageNo >= 1`、`1 <= pageSize <= 100`）、代码仓/名称/创建时间排序白名单、空值置底、稳定翻页和统一无权限/不存在错误口径测试。
 - [ ] 明确列表交互契约：代码仓名称、Tag 名称、Commit 均跳转托管平台对应页面；服务端基于 `repoUrl` 组装返回 `tagUrl`/`commitUrl`（URL 编码处理），前端新窗口打开。
 - [ ] 新增 `POST /repo/tag/filter-meta`：白名单维度 `platform/platformCreateBy`，按需返回 `value/label/count` 和 `truncated`；当前维度排除自身已选值，代码仓与 Tag 名称模糊条件及其他筛选条件参与计数。
 - [ ] Mapper 使用 SQL `GROUP BY + LIMIT` 查询平台和创建人候选项及数量，创建人排除空值，单维度最多 100 项；代码仓通过 `repoNameLike` 在授权范围内模糊匹配；验证授权范围与列表一致、组合筛选计数、截断和稳定排序。
@@ -88,6 +88,7 @@
 - [ ] 按 TDD 补齐 Mapper、Service、Controller、三平台适配、Webhook、xxl-job 测试。
 - [ ] 覆盖 `proposal.md` 全部验收标准和 `design.md` 的异常矩阵。
 - [ ] 验证 Tag 无变化时不更新 `update_time`；验证空列表响应不携带“平台无 Tag”或“最近同步成功”等无法由当前模型证明的状态。
+- [ ] 断言创建时间排序在升序、降序两种方向下，`platform_create_time IS NULL` 的记录均置底。
 - [ ] 行为变化代码增量行覆盖率实测不低于 80%。
 
 ## Task 14：本地质量闸门
@@ -98,7 +99,7 @@
 
 ## Task 15：本地联调
 
-- [ ] 按 `local-env/verify/tag-management-selftest.md` 对 GitCode、Gitee、GitHub 各执行有/无说明及创建元数据的 Tag、新建、删除、移动、手动/定时兜底场景。
+- [ ] 对 GitCode、Gitee、GitHub 各执行以下联调用例矩阵：有说明 / 无说明及创建元数据的 Tag；Tag 新建；Tag 删除；同名 Tag 强制移动；手动全量同步；定时全量兜底。
 - [ ] 核验列表、count、筛选元数据和权限范围一致；保存截图、请求响应和日志证据路径。
 
 ## Task 16：交付前覆盖度比对
