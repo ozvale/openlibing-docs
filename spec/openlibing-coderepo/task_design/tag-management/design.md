@@ -108,7 +108,7 @@ record PlatformTag(
 3. 复用现有项目权限服务解析用户可访问的 `repoIds`；无可访问仓库直接返回空页。
 4. 列表、count 与筛选元数据共用 `repo_tag JOIN repo_info`（`repo_tag.repo_id = repo_info.id`）：平台过滤与展示取 `repo_info.platform`，项目隔离取 `repo_info.project_id`，代码仓名称/地址/跳转取 `repo_info` 展示名与仓库 URL；`repo_tag` 不冗余 `platform/project_id/repo_name` 列。Mapper 在授权 `repoIds` 范围内应用平台、代码仓、Tag 名称、创建人过滤。
 5. count 与列表使用同一条件构造；排序固定白名单，禁止客户端传 SQL 字段名。
-6. Entity 转 VO 时 ID 序列化为字符串；空元数据保持 `null`；`tagUrl`/`commitUrl` 由服务端按平台 URL 规则基于 `repoUrl` 与 `tagName`/`commitSha` 组装（组装规则见 10.7 实测项），并对 URL 做编码处理。
+6. Entity 转 VO 时 ID 序列化为字符串；空元数据保持 `null`；`tagUrl`/`commitUrl` 由服务端按平台 URL 规则基于 `repoUrl` 与 `tagName`/`commitSha` 组装（组装规则见第 10 章实测项 7），并对 URL 做编码处理。
 
 建议请求：
 
@@ -206,7 +206,7 @@ record PlatformTag(
 
 - GitCode/Gitee 的 Tag 推送是独立事件类型 `Tag Push Hook`，事件分发按 `eventType` 精确匹配，不会进入现有 `PushEventHandler`；新增 `TagPushEventHandler`（supportedEventTypes 含 `Tag Push Hook`，两平台共用），与分支逻辑隔离。
 - payload `ref` 格式：GitCode 官方文档证实带 `refs/tags/` 前缀（如 `refs/tags/test2`）；Gitee 官方文档未给 payload 示例。Handler 对 `ref` 归一化（有前缀则剥离，无前缀按裸名处理），两种实测结果都不改架构。
-- 判定不依赖 `created/deleted` 标志（GitCode/Gitee payload 无该字段）：`before` 全零视为新建；删除判定推定为 `after` 全零（官方文档未写明，见 10.2 实测项）；其余视为强制移动。
+- 判定不依赖 `created/deleted` 标志（GitCode/Gitee payload 无该字段）：`before` 全零视为新建；删除判定推定为 `after` 全零（官方文档未写明，见第 10 章实测项 2）；其余视为强制移动。
 - 新建或强制移动不能只信任 payload 的不完整元数据：使用服务端令牌按 Tag 名称查询平台详情，标准化后 upsert；删除按 `repo_id + tag_name` 幂等删除。
 - webhook 创建和刷新必须启用 `tag_push_events`，原地 PATCH 保留 URL、secret 和其他事件订阅。
 
@@ -272,21 +272,21 @@ record PlatformTag(
 
 ### 3.1 新增类
 
-| 类                                              | 职责                                                                                              |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `TagPushEventHandler`                           | GitCode/Gitee `Tag Push Hook` 事件解析、`ref` 归一化与仓库定位，业务写入委托 `RepoTagSyncService` |
-| `RepoTagController`                             | 列表和筛选元数据入口                                                                              |
-| `RepoTagService` / `RepoTagServiceImpl`         | 授权范围和查询编排                                                                                |
-| `RepoTagSyncService` / `RepoTagSyncServiceImpl` | 单仓全量、单 Tag 增量、差集删除和结果汇总                                                         |
-| `RepoTagPlatformAdapter`                        | 三平台统一 Tag 契约                                                                               |
-| `GitCodeRepoTagAdapter`                         | GitCode API 字段与分页适配                                                                        |
-| `GiteeRepoTagAdapter`                           | Gitee API 字段与分页适配                                                                          |
-| `GithubRepoTagAdapter`                          | GitHub ref/tag object/commit 递归解析适配                                                         |
-| `RepoTagInfoEntity`                             | `repo_tag` 映射                                                                                   |
-| `RepoTagInfoMapper` + XML                       | 查询、upsert、删除、count                                                                         |
-| `QueryProjectTagDTO`                            | 列表请求参数                                                                                      |
-| `RepoTagVO`                                     | 页面返回模型                                                                                      |
-| `TagSyncResultDTO`                              | 手动/定时同步摘要                                                                                 |
+| 类                                              | 职责                                                                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `TagPushEventHandler`                           | GitCode/Gitee `Tag Push Hook` 事件解析、`ref` 归一化与仓库定位，业务写入委托 `RepoTagSyncService`                        |
+| `RepoTagController`                             | 列表、筛选元数据与手动同步三个接口的统一入口（`/repo/tag/list`、`/repo/tag/filter-meta`、`/project-repo/sync-repo-tag`） |
+| `RepoTagService` / `RepoTagServiceImpl`         | 授权范围和查询编排                                                                                                       |
+| `RepoTagSyncService` / `RepoTagSyncServiceImpl` | 单仓全量、单 Tag 增量、差集删除和结果汇总                                                                                |
+| `RepoTagPlatformAdapter`                        | 三平台统一 Tag 契约                                                                                                      |
+| `GitCodeRepoTagAdapter`                         | GitCode API 字段与分页适配                                                                                               |
+| `GiteeRepoTagAdapter`                           | Gitee API 字段与分页适配                                                                                                 |
+| `GithubRepoTagAdapter`                          | GitHub ref/tag object/commit 递归解析适配                                                                                |
+| `RepoTagInfoEntity`                             | `repo_tag` 映射                                                                                                          |
+| `RepoTagInfoMapper` + XML                       | 查询、upsert、删除、count                                                                                                |
+| `QueryProjectTagDTO`                            | 列表请求参数                                                                                                             |
+| `RepoTagVO`                                     | 页面返回模型                                                                                                             |
+| `TagSyncResultDTO`                              | 手动/定时同步摘要                                                                                                        |
 
 ### 3.2 修改类
 
@@ -320,6 +320,8 @@ Controller → Service → SyncService/Mapper；SyncService → Adapter + Mapper
 | `update_time`          | `DATETIME(3)`  | 否   | Tag 内容在 openLiBing 的最近变更时间                                                                                                                                              |
 
 命名口径：借鉴 `repo_info` 对平台元数据和本地审计字段的分层，`platform_*` 专门承载代码托管平台返回的 Tag 元数据；无前缀的 `create_time/update_time` 仅表示 openLiBing 本地记录生命周期。页面“Tag 创建人/Tag 创建时间”分别映射 `platform_create_by/platform_create_time`，不展示本地落库时间。本表由 Webhook、手动同步或定时同步批量写入，不存在稳定的逐 Tag 人工录入人和更新人语义，因此不保存本地 `create_by/update_by`；同步触发人、触发方式、开始/结束时间及结果统一通过同步任务记录和操作日志追踪。逐行 `sync_time` 不参与当前完整拉取后的集合差集对账，且会与更新时间形成重复写入，因此不保存。
+
+字段命名分层约定：数据库列名统一 snake_case（如 `tag_name`、`commit_sha`、`platform_create_time`），Java 实体/DTO/VO 字段与接口 JSON 字段统一 camelCase（如 `tagName`、`commitSha`、`platformCreateTime`），文中按所在层书写、不在同层混用，二者是对同一字段的分层表示而非不一致。空值表述同样分层：SQL 字面量、DDL 说明与 SQL 语句使用 `NULL`，Java/JSON 空值使用 `null`。
 
 约束与索引：
 

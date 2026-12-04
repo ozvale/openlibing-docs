@@ -14,7 +14,7 @@
 ## Task 2：Tag 领域对象
 
 - [ ] 新增 `RepoTagInfoEntity`、`RepoTagDTO/VO`、`QueryProjectTagDTO`、`TagSyncResultDTO`。
-- [ ] ID 出入参使用字符串；`platformCreateTime` 序列化为带时区偏移的 ISO-8601（存储为 UTC）；分页参数 `pageNo >= 1`、`1 <= pageSize <= 100`，越界返回参数错误；排序字段仅允许 `repoName/tagName/platformCreateTime`，排序方向仅允许 `asc/desc`。
+- [ ] ID 出入参使用字符串；`platformCreateTime` 序列化为带时区偏移的 ISO-8601（存储为 UTC）；分页参数 `pageNum >= 1`、`1 <= pageSize <= 100`，越界返回参数错误；排序字段仅允许 `repoName/tagName/platformCreateTime`，排序方向仅允许 `asc/desc`。
 - [ ] 对 Tag 名称、Commit SHA、创建人设置长度上限并拒绝非法控制字符；Tag 说明落库为 `TEXT`，不设长度上限，仅拒绝非法控制字符，极端超过 TEXT 65535 字节上限时置 NULL 并记录告警，不丢弃整条 Tag 记录。
 
 ## Task 3：Mapper 与查询契约
@@ -39,7 +39,7 @@
 
 - [ ] 新增 `POST /repo/tag/list`，由网关注入 `userId`。
 - [ ] 复用现有项目/仓库权限解析，生成可访问 `repoIds`，同一范围用于列表和 count。
-- [ ] 支持平台、代码仓、Tag 名称、创建人组合筛选，其中代码仓使用 `repoNameLike`、Tag 名称使用 `tagNameLike` 模糊匹配；增加分页边界（`pageNo >= 1`、`1 <= pageSize <= 100`）、代码仓/名称/创建时间排序白名单、空值置底、稳定翻页和统一无权限/不存在错误口径测试。
+- [ ] 支持平台、代码仓、Tag 名称、创建人组合筛选，其中代码仓使用 `repoNameLike`、Tag 名称使用 `tagNameLike` 模糊匹配；增加分页边界（`pageNum >= 1`、`1 <= pageSize <= 100`）、代码仓/名称/创建时间排序白名单、空值置底、稳定翻页和统一无权限/不存在错误口径测试。
 - [ ] 明确列表交互契约：代码仓名称、Tag 名称、Commit 均跳转托管平台对应页面；服务端基于 `repoUrl` 组装返回 `tagUrl`/`commitUrl`（URL 编码处理），前端新窗口打开。
 - [ ] 新增 `POST /repo/tag/filter-meta`：白名单维度 `platform/platformCreateBy`，按需返回 `value/label/count` 和 `truncated`；当前维度排除自身已选值，代码仓与 Tag 名称模糊条件及其他筛选条件参与计数。
 - [ ] Mapper 使用 SQL `GROUP BY + LIMIT` 查询平台和创建人候选项及数量，创建人排除空值，单维度最多 100 项；代码仓通过 `repoNameLike` 在授权范围内模糊匹配；验证授权范围与列表一致、组合筛选计数、截断和稳定排序。
