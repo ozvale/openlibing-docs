@@ -1,6 +1,6 @@
 # 代码仓管理（openlibing-repos-web）Tag 管理 — 设计
 
-> 前端设计文档，对应后端 `openlibing-coderepo` 的 [tag-management 设计](../../openlibing-coderepo/task_design/tag-management/design.md)，以及页面效果原型 `design-review.html`（目标态布局、筛选交互、文案、列配置均以原型「页面效果演示」模式为准）。
+> 前端设计文档，对应后端 `openlibing-coderepo` 的 [tag-management 设计](../../../openlibing-coderepo/task_design/tag-management/design.md)，以及页面效果原型 `design-review.html`（目标态布局、筛选交互、文案、列配置均以原型「页面效果演示」模式为准）。
 >
 > - 承载仓库：`openlibing-repos-web`（代码仓管理子应用）
 > - 交付物：Tag 管理页签（项目管理维度）列表 / 筛选 / 排序 / 分页 / 手动同步

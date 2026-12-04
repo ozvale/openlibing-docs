@@ -1,6 +1,6 @@
 # 代码仓管理（openlibing-repos-web）Tag 管理 — proposal
 
-> 前端需求提案，对应后端 `openlibing-coderepo` 的 [tag-management proposal](../../openlibing-coderepo/task_design/tag-management/proposal.md)。
+> 前端需求提案，对应后端 `openlibing-coderepo` 的 [tag-management proposal](../../../openlibing-coderepo/task_design/tag-management/proposal.md)。
 >
 > - 承载仓库：`openlibing-repos-web`（代码仓管理子应用，微前端由 `openlibing-web` 宿主承载）
 > - 宿主仓库：`openlibing-web`

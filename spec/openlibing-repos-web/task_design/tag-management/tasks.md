@@ -28,7 +28,7 @@
 - [ ] 2.1 新增 `src/views/repo/components/Tags.vue`，骨架对齐 `Branches.vue` 项目维度：工具栏（同步 Tag + 提示）、筛选工具栏（`CategorySearch` + 刷新 + 列配置）、表格、分页、空态。
 - [ ] 2.2 props：`project`、`initialFilter`；emits：`filter-change`；分类编辑面板打开经 `CategorySearch` 的 `category-open` 事件按需拉 filter-meta。
 - [ ] 2.3 表格列定义：平台 / 代码仓 / 名称 / Commit / 说明 / 创建人 / 创建时间；`row-key="id"`。
-- [ ] 2.4 列渲染：平台 pill（空值 `--`）；代码仓链接（`dealRepoUrl` 去协议展示，新窗口 `repoUrl`）；名称链接（`tagUrl`）；Commit 等宽字体 SHÁ 前 7 位链接 `commitUrl`；说明 `show-overflow-tooltip`；创建人 / 创建时间空值 `--`，时间 `formatTime`。
+- [ ] 2.4 列渲染：平台 pill（空值 `--`）；代码仓链接（`dealRepoUrl` 去协议展示，新窗口 `repoUrl`）；名称链接（`tagUrl`）；Commit 等宽字体 SHA 前 7 位链接 `commitUrl`；说明 `show-overflow-tooltip`；创建人 / 创建时间空值 `--`，时间 `formatTime`。
 - [ ] 2.5 所有外链 `target="_blank" rel="noopener noreferrer"`。
 - [ ] 2.6 排序：三列 `sortable="custom"` + `:sort-orders`（升序→降序→取消循环），文案 toast「代码仓/名称/创建时间已按升序/降序排列」；默认创建时间降序。
 - [ ] 2.7 分页：`el-pagination`，默认 10，支持 10 / 20 / 50 / 100；分页 / 排序变化写 `tag*` Query 并从第 1 页重查（排序）或保留筛选（分页）。
