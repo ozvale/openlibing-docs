@@ -203,6 +203,7 @@ Tag 页新增独立键（统一 `tag` 前缀，避免与分支 `platforms`、`re
 
 - 进入页面 **不请求** filter-meta。
 - 用户点开「代码托管平台」或「创建人」的编辑面板时，仅请求该维度：`POST /repo/tag/filter-meta`，body 携带 `filterMetaDimensions: ['platform' | 'platformCreateBy']`。
+- 表头 `ColumnFilter` 打开「代码托管平台」或「创建人」筛选面板时，走与 `CategorySearch` 相同的按维度请求路径；两处共用候选数据、缓存与竞态控制，不允许表头长期使用静态候选。
 - 实现方式（向后兼容增强）：`CategorySearch.vue` 在 `pendingCategory` 进入编辑态时（对应现有 `panel.value = 'pending'`、`pendingCategory.value = ...` 位置）新增可选 emit `category-open`（携带 `field`）；`Tags.vue` 监听后触发该维度 filter-meta。既有使用方不监听则行为不变。
 - 请求竞态：`latestTagFilterMetaRequestId` 单调递增，仅应用最新响应；失败时平台维度回退静态三平台选项（GitCode / Gitee / GitHub，无 count），创建人维度展示空列表，不阻塞页面。
 - 筛选条件变化（`change` 事件，含 `add/remove/update/clear`）后，对当前已选中的维度刷新一次 count（与分支页语义一致，保证「当前筛选下的候选数量」准确）。
@@ -266,14 +267,16 @@ POST / repo / tag / list;
 
 - 列显隐：列配置面板（对齐分支页 `列配置`），受 `visibleColumns` 控制，`平台/代码仓/名称` 为固定列（`fixed="left"`）。
 - 行点击/链接均为 `target="_blank" rel="noopener noreferrer"`（安全要求见第 7 章）。
+- `repoUrl` / `tagUrl` / `commitUrl` 作为 href 前必须通过 `safeExternalUrl` 的 `http:` / `https:` 白名单校验；`dealRepoUrl` 只用于生成展示文本，不能替代链接校验。
 
 ### 2.6 手动同步
 
 #### 2.6.1 交互流程
 
 1. 点击「同步 Tag」→ 校验写权限（见 2.7）→ `POST /project-repo/sync-repo-tag`（body 仅 `{ projectId }`）。
-2. 返回 `{ taskId, total, successCount, failCount, failReasons }`：
-   - **发起成功**：toast「同步任务已提交：N 个仓库，后台执行中」，随后复用现有同步进度反馈（`querySyncProgress` 轮询 + 进度 popover，与仓库列表页同步进度展示一致）。
+2. 启动接口立即返回 `{ taskId, total? }`；`total` 尚未完成任务初始化时可省略：
+   - **发起成功**：有 `total` 时 toast「同步任务已提交：N 个仓库，后台执行中」，无 `total` 时 toast「同步任务已提交，后台执行中」；随后复用现有同步进度反馈（`querySyncProgress` 轮询 + 进度 popover，与仓库列表页同步进度展示一致）。
+   - `successCount`、`failCount`、`failReasons` 只从 `querySyncProgress` 的终态响应读取，启动接口不返回尚未产生的终态统计。
    - **全部成功**：进度完成态展示「同步完成：N 个仓库全部成功」。
    - **部分成功**：展示「同步完成：成功 X 个 / 失败 Y 个」，失败原因列表（`failReasons`）逐条展示（仓库名 + 原因）。
    - **全部失败**：展示「同步失败：共 N 个仓库，全部失败」，原因列表逐条展示。
@@ -291,7 +294,7 @@ POST / repo / tag / list;
 | 页面访问（Tag 管理 tab / `reposTag` 路由） | 菜单权限（宿主菜单控制路由可见性） | 无权限则菜单不展示、路由不可达（宿主既有机制）                                              |
 | 「同步 Tag」按钮                           | 后端登记的**独立写权限锚点**       | 未授权时按钮禁用 + hover 展示无权限提示（复用 `NoPermissionPopover` 或等价的禁用+提示交互） |
 
-> ⚠️ 实测依赖：后端实测项 6 —— 「现有权限菜单中 Tag 查询和同步应绑定的具体 `menu_info.identification`；禁止未经数据核对自行新造权限码」。前端在 `permissions-meta.ts` 中登记对应权限常量（命名对齐 `repo_branch_manage:sync` 风格，如 `REPO_TAG_MANAGE_SYNC`），**具体 identification 以核对结果为准**，联调前由后端给出。若核对后确认沿用既有 `repo_manage:sync`，则直接复用现有常量，不新增。
+> ⚠️ 实测依赖：后端实测项 6 —— 「现有权限菜单中 Tag 查询和同步应绑定的具体 `menu_info.identification`；禁止未经数据核对自行新造权限码」。**具体 identification 以核对结果为准**：若后端确认沿用既有权限，直接复用对应常量；若后端确认是新锚点，再在 `permissions-meta.ts` 登记映射。设计阶段不猜测具体权限码。
 
 ### 2.8 API 封装与类型
 
@@ -315,7 +318,7 @@ export const SYNC_REPO_TAG = CODE_REPO + "/project-repo/sync-repo-tag";
 ```ts
 export function queryTagList(data: TagListParams): Promise<PageResult<TagInfo>> { ... }        // POST TAG_LIST
 export function queryTagFilterMeta(data: TagFilterMetaParams): Promise<TagFilterMetaResult> { ... } // POST TAG_FILTER_META
-export function syncRepoTag(data: { projectId: string }): Promise<TagSyncResult> { ... }         // POST SYNC_REPO_TAG
+export function syncRepoTag(data: { projectId: number }): Promise<TagSyncStartResult> { ... }   // POST SYNC_REPO_TAG
 ```
 
 - 函数签名沿用 `api/repo/api.ts` 中既有 `RequestFunc` 泛型与错误处理风格。
@@ -427,7 +430,7 @@ const syncProgressVisible = ref(false);
 
 ```ts
 // 平台取值（后端契约小写枚举）
-type TagPlatform = "gitcode" | "gitee" | "github" | string;
+type TagPlatform = "gitcode" | "gitee" | "github";
 
 // 列表项（对应后端 RepoTagVO）—— 字段与后端 design.md 2.2 建议响应逐一对应
 export interface TagInfo {
@@ -449,7 +452,7 @@ export interface TagInfo {
 
 // 列表请求（QueryProjectTagDTO 前端侧）—— 对应后端 design.md 2.2 建议请求
 export interface TagListParams {
-  projectId: string; // 必填，当前项目 ID
+  projectId: number; // 必填，当前项目 ID（与请求 JSON 数字口径一致）
   platforms?: TagPlatform[]; // 平台过滤（如 ["gitcode", "gitee"]）
   repoNameLike?: string; // 仓库展示名模糊（LIKE 包含匹配）
   tagNameLike?: string; // Tag 名称模糊（LIKE 包含匹配）
@@ -490,14 +493,20 @@ export interface TagFilterMetaResult {
   >;
 }
 
-// 同步结果（TagSyncResultDTO）—— 对应后端 design.md 2.4 失败摘要口径
+// 同步启动结果：终态统计不在启动响应中返回
+export interface TagSyncStartResult {
+  taskId: string; // 异步任务标识（前端复用 querySyncProgress 轮询进度）
+  total?: number; // 任务初始化完成时可返回，否则由进度接口补齐
+}
+
+// querySyncProgress 终态结果—— 对应后端 design.md 2.4 失败摘要口径
 export interface TagSyncFailReason {
   repoId: number;
   repoName: string; // 仓库展示名
   reason: string; // 脱敏错误分类，不回显 Token/header
 }
-export interface TagSyncResult {
-  taskId: string; // 异步任务标识（前端复用 querySyncProgress 轮询进度）
+export interface TagSyncProgressResult {
+  taskId: string;
   total: number;
   successCount: number;
   failCount: number;
@@ -511,6 +520,8 @@ export interface DataResult<T> {
   data: T;
 }
 ```
+
+> `commitSha` / `tagUrl` / `commitUrl` 保持非空：后端设计已约定无法解析 Commit 的 Tag 记录日志后跳过入库，因此列表 VO 只返回可解析且链接完整的记录；前端不再定义与该约定冲突的 nullable 类型。
 
 > 字段映射口径：
 >
@@ -631,7 +642,16 @@ export interface DataResult<T> {
 { "projectId": 10001 }
 ```
 
-- 响应 `data`（TagSyncResult）：
+- 启动响应 `data`（TagSyncStartResult）：
+
+```json
+{
+  "taskId": "1934512999999999999",
+  "total": 12
+}
+```
+
+`total` 可省略。终态由 `querySyncProgress` 返回（字段映射到 `TagSyncProgressResult`）：
 
 ```json
 {
@@ -645,7 +665,7 @@ export interface DataResult<T> {
 }
 ```
 
-- 后端异步执行：接口返回摘要与 `taskId` 后，前端复用 `querySyncProgress` 轮询获取执行中进度与终态（2.6）。`failReasons` 使用 `repoId`、仓库名和脱敏错误分类，不回显 Token/header。
+- 后端异步执行：启动接口返回 `taskId`（以及可选 `total`）后，前端复用 `querySyncProgress` 轮询获取执行中进度与终态（2.6）。`successCount`、`failCount`、`failReasons` 仅在进度接口终态中使用；`failReasons` 使用 `repoId`、仓库名和脱敏错误分类，不回显 Token/header。
 
 ### 6.4 错误码口径（前端统一展示）
 
@@ -660,13 +680,13 @@ export interface DataResult<T> {
 
 ## 7. 安全设计
 
-| 项       | 措施                                                                                                                                                                         |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 权限     | 页面访问走菜单权限；同步按钮绑定写权限锚点（identification 待实测项 6），未授权禁用+提示                                                                                     |
-| 跳转链接 | `repoUrl` / `tagUrl` / `commitUrl` 均为外部链接：`target="_blank" rel="noopener noreferrer"`，且仅使用 `dealRepoUrl` 处理后展示（避免 `javascript:` 等危险协议注入展示文本） |
-| XSS      | 表格单元格一律走 Vue 插值渲染，不拼接 `v-html`；说明列使用 `show-overflow-tooltip` 原生展示                                                                                  |
-| CSRF     | 同步为写操作，沿用子应用统一的 `apiClient` 鉴权头与 CSRF 防护，不额外开放匿名访问                                                                                            |
-| 敏感信息 | 列表仅返回 Tag 元数据，不含仓库凭据；前端不做任何 Token/密钥存储                                                                                                             |
+| 项       | 措施                                                                                                                                                                                                                                            |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 权限     | 页面访问走菜单权限；同步按钮绑定写权限锚点（identification 待实测项 6），未授权禁用+提示                                                                                                                                                        |
+| 跳转链接 | `repoUrl` / `tagUrl` / `commitUrl` 均先经统一 `safeExternalUrl` 校验，仅允许 `http:` / `https:`；不合法时渲染 `--` 且不生成 `<a>`。合法链接使用 `target="_blank" rel="noopener noreferrer"`；`dealRepoUrl` 仅负责展示文本，不作为 href 安全校验 |
+| XSS      | 表格单元格一律走 Vue 插值渲染，不拼接 `v-html`；说明列使用 `show-overflow-tooltip` 原生展示                                                                                                                                                     |
+| CSRF     | 同步为写操作，沿用子应用统一的 `apiClient` 鉴权头与 CSRF 防护，不额外开放匿名访问                                                                                                                                                               |
+| 敏感信息 | 列表仅返回 Tag 元数据，不含仓库凭据；前端不做任何 Token/密钥存储                                                                                                                                                                                |
 
 ---
 

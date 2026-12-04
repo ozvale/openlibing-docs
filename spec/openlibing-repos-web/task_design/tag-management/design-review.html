@@ -132,7 +132,7 @@
     <div class="filter-panel-head"><strong>筛选条件</strong><small>支持模糊匹配</small></div>
     <div class="category-search">
       <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <input id="categoryInput" placeholder="搜索筛选项">
+      <input id="categoryInput" aria-label="搜索筛选项" placeholder="搜索筛选项">
     </div>
     <div id="categoryListView">
       <div class="category-list">
@@ -142,6 +142,7 @@
         <div class="category-group">Tag 信息</div>
         <button class="category-item" data-cat="tag">Tag 名称<span class="category-arrow">›</span></button>
         <button class="category-item" data-cat="creator">创建人<span class="category-arrow">›</span></button>
+        <div class="editor-hint" id="categoryNoMatch" style="display:none;padding:12px">未找到匹配的筛选项</div>
       </div>
       <div class="pop-foot"><button class="text-btn" id="clearAllFilter">清除全部</button><span class="editor-hint">点击某一项继续添加</span></div>
     </div>
@@ -157,7 +158,7 @@
         </div>
         <div id="editorText" style="display:none">
           <div class="pop-title">输入关键字</div>
-          <input class="pop-input" id="textInput" placeholder="支持模糊匹配">
+          <input class="pop-input" id="textInput" aria-label="筛选关键字" placeholder="支持模糊匹配">
         </div>
       </div>
       <div class="pop-foot">
@@ -258,7 +259,7 @@
                 <tr><td><span class="kbd">POST /project-repo/sync-repo-tag</span></td><td>手动同步，body 仅 projectId</td></tr>
               </tbody>
             </table>
-            <p class="lead" style="margin:12px 0 0">同步返回 <span class="kbd">taskId / total / successCount / failCount / failReasons</span>；执行中通过 <span class="kbd">querySyncProgress</span> 轮询。</p>
+            <p class="lead" style="margin:12px 0 0">启动接口返回 <span class="kbd">taskId / total?</span>；通过 <span class="kbd">querySyncProgress</span> 轮询，并只从终态读取 successCount / failCount / failReasons。</p>
           </div>
         </div>
       </div>
@@ -284,10 +285,9 @@
             <tr><td>querySyncProgress 对 Tag 任务的入参/字段</td><td>前后端</td><td>联调确认，复用现有进度展示</td></tr>
             <tr><td>filter-meta 的 count 口径</td><td>后端</td><td>按返回渲染</td></tr>
             <tr><td>网关前缀 openlibing-coderepo 与超时</td><td>前后端</td><td>以 urls.ts CODE_REPO 为准</td></tr>
-            <tr><td>tagMessage / commitSha 空值语义</td><td>后端</td><td>统一按 -- 展示</td></tr>
           </tbody>
         </table>
-        <p class="lead" style="margin-top:14px"><span class="ok">✓ 已覆盖</span>：页签 / 路由 / URL 隔离 / 列表 / 排序 / 分页 / 筛选 / 同步 / 空态 / 权限 / 状态保留。<span class="warn">⚠ 联调前确认</span>：上表 5 项。</p>
+        <p class="lead" style="margin-top:14px"><span class="ok">✓ 已覆盖</span>：页签 / 路由 / URL 隔离 / 列表 / 排序 / 分页 / 筛选 / 同步 / 空态 / 权限 / 状态保留。<span class="warn">⚠ 联调前确认</span>：上表 4 项。</p>
       </div>
     </div>
   </div>
@@ -371,9 +371,12 @@
       document.getElementById('emptyDesc').textContent = isFiltered
         ? '请调整或清除筛选条件后重试。'
         : '当前项目本地还没有 Tag 数据，可点击「同步 Tag」从托管平台同步。';
+      document.getElementById('pagerTotal').textContent = '共 0 条';
+      document.querySelectorAll('.pager .page').forEach(function(page){ page.disabled = true; });
       return;
     }
     empty.style.display = 'none';
+    document.querySelectorAll('.pager .page').forEach(function(page){ page.disabled = false; });
     body.innerHTML = data.map(function(r){
       return '<tr>'
         + '<td>' + fmtPlatform(r.platform) + '</td>'
@@ -465,6 +468,26 @@
   }
   builder.addEventListener('click', function(e){ e.stopPropagation(); openPop(gpf, builder); catList.style.display=''; catEditor.style.display='none'; });
 
+  document.getElementById('categoryInput').addEventListener('input', function(e){
+    var keyword = e.target.value.trim().toLowerCase();
+    var matched = 0;
+    document.querySelectorAll('.category-item').forEach(function(item){
+      var visible = !keyword || item.textContent.toLowerCase().indexOf(keyword) >= 0;
+      item.style.display = visible ? '' : 'none';
+      if (visible) matched += 1;
+    });
+    document.querySelectorAll('.category-group').forEach(function(group){
+      var sibling = group.nextElementSibling;
+      var hasVisibleItem = false;
+      while (sibling && !sibling.classList.contains('category-group')) {
+        if (sibling.classList.contains('category-item') && sibling.style.display !== 'none') hasVisibleItem = true;
+        sibling = sibling.nextElementSibling;
+      }
+      group.style.display = hasVisibleItem ? '' : 'none';
+    });
+    document.getElementById('categoryNoMatch').style.display = matched ? 'none' : '';
+  });
+
   document.querySelectorAll('.category-item').forEach(function(item){
     item.addEventListener('click', function(){
       currentCat = item.dataset.cat;
@@ -515,8 +538,21 @@
       if (Array.isArray(v) && v.length) tokens.push({k:k, text:labelMap[k]+'：'+v.join('、')});
       if (!Array.isArray(v) && v) tokens.push({k:k, text:labelMap[k]+'：'+v});
     });
-    if (!tokens.length) { sum.innerHTML = '点击添加筛选条件'; return; }
-    sum.innerHTML = tokens.map(function(t){ return '<span class="filter-token">'+t.text+'<button class="token-close" data-rm="'+t.k+'">×</button></span>'; }).join('');
+    sum.replaceChildren();
+    if (!tokens.length) { sum.textContent = '点击添加筛选条件'; return; }
+    tokens.forEach(function(t){
+      var token = document.createElement('span');
+      token.className = 'filter-token';
+      token.appendChild(document.createTextNode(t.text));
+      var close = document.createElement('button');
+      close.className = 'token-close';
+      close.dataset.rm = t.k;
+      close.type = 'button';
+      close.setAttribute('aria-label', '删除筛选条件 ' + t.text);
+      close.textContent = '×';
+      token.appendChild(close);
+      sum.appendChild(token);
+    });
     sum.querySelectorAll('[data-rm]').forEach(function(b){
       b.addEventListener('click', function(e){
         e.stopPropagation();
@@ -551,7 +587,8 @@
           return '<label><span><input type="checkbox" value="'+o.v+'"'+(filters[cfCat]&&filters[cfCat].indexOf(o.v)>=0?' checked':'')+'> '+o.v+'</span><b>'+o.c+'</b></label>';
         }).join('');
       } else {
-        list.innerHTML = '<input class="pop-input" id="cfText" placeholder="支持模糊匹配" value="'+(filters[cfCat]||'')+'">';
+        list.innerHTML = '<input class="pop-input" id="cfText" aria-label="列筛选关键字" placeholder="支持模糊匹配">';
+        document.getElementById('cfText').value = filters[cfCat] || '';
       }
       openPop(cfPop, btn);
     });
