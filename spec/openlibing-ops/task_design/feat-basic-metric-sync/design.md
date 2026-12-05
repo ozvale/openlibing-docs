@@ -49,7 +49,7 @@
 | 文件 | 操作 | 说明 |
 |------|------|------|
 | `api/request/productquality/BasicMetricSyncReq.java` | 新增 | startDate/endDate（默认昨天）+ page/pageSize |
-| `api/controller/productquality/ProductQualityBasicMetricSyncController.java` | 新增 | `POST /projects/product-quality/basic-metrics/sync` |
+| `api/controller/qualityschedule/QualityPlanningTaskController.java` | 重命名并迁入 | `POST /projects/product-quality/basic-metrics/sync`（归入质量管理定时任务包统一管理，可由 DolphinScheduler 编排或人工触发） |
 | `app/service/productquality/ProductQualityBasicMetricSyncService.java` | 新增 | 翻页取数 + 映射 + 点灯 + 落库 |
 | `domain/model/productquality/PqBasicMetric.java` | 新增 | 实体 |
 | `domain/mapper/productquality/PqBasicMetricMapper.java` | 新增 | selectBasicDefinitions / batchInsertOrUpdate |
