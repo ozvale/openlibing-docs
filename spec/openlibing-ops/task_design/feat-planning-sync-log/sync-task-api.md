@@ -1,0 +1,140 @@
+# sync-task-api.md — 质量管理同步任务接口文档
+
+> 面向前端/调度平台的同步任务接口说明。对应业务仓 commit：`28295dfe`（基础指标同步）、
+> `75e3d2fe`（定时任务改造）、`38c62250`（度量指标手动同步）。
+
+## 通用约定
+
+- **Base Path**：接口部署于 openlibing-ops 服务。
+- **响应包装**（`Result<T>`）：
+
+```json
+{
+  "code": 200,
+  "messageCn": "成功",
+  "messageEn": "success",
+  "data": {}
+}
+```
+
+| code | 含义 |
+|------|------|
+| 200 | 成功 |
+| 40001 | 请求参数异常 |
+| 50001 | 查询异常 |
+
+- **认证**：携带系统统一登录态（Cookie/Header token）。
+- **权限**：标注"写权限"的接口要求当前用户在目标项目具有 `project_manager` 角色，无权限返回 `PermissionDeniedException` 错误响应。
+
+---
+
+## 1. 同步质量策划基础指标（系统级）
+
+质量策划基础指标的定时同步入口，可由 DolphinScheduler 编排调用，也可人工触发。
+按项目维度从运营总览取数，写入 `pq_basic_metric`（实际值 + 点灯状态），并记录同步日志 `pq_sync_log`。
+
+```
+POST /projects/product-quality/basic-metrics/sync
+Content-Type: application/json
+```
+
+### 请求体（全部字段可缺省）
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| startDate | String（yyyy-MM-dd） | 否 | 昨天 | 统计开始日期 |
+| endDate | String（yyyy-MM-dd） | 否 | 昨天 | 统计结束日期 |
+| page | int | 否 | 1 | 运营总览取数起始页码 |
+| pageSize | int | 否 | 100 | 每页大小，最大 100 |
+
+请求示例：
+
+```json
+{ "startDate": "2026-12-01", "endDate": "2026-12-01", "page": 1, "pageSize": 100 }
+```
+
+空请求体 `{}` 表示同步昨天全量项目。
+
+### 响应
+
+`data`：`int`，写入行数（项目数 × 16 个指标）。
+
+```json
+{ "code": 200, "messageCn": "成功", "messageEn": "success", "data": 320 }
+```
+
+### 说明
+
+- 同步执行期间会先写入一条"同步中"日志，成功回填完成状态，失败回填失败状态（`pq_sync_log`）。
+- PR 执行时长[P90]（prDurationP90）目标阈值取接口返回的 `targetMinutes`，缺省 60 分钟。
+
+---
+
+## 2. 质量评估定时同步（DolphinScheduler 专用）
+
+原每日 02:00 `@Scheduled` 定时任务已移除，改为本接口，由 DolphinScheduler 定时编排以 HTTP 形式调用。
+遍历所有有效质量评估报告，执行已注册的同步任务并统一卷积报告整体评估结论。
+
+```
+POST /schedule/quality-assessment/sync
+```
+
+无请求参数。
+
+### 响应
+
+`data`：`String`，同步结果汇总描述。
+
+```json
+{ "code": 200, "messageCn": "成功", "messageEn": "success", "data": "质量评估同步完成，成功 12 个，失败 0 个" }
+```
+
+### 特殊行为
+
+- **灰度实例跳过**：`APP_VERSION` 非空且不等于 `stable` 的实例直接返回提示，不执行同步：
+  `data = "当前实例为灰度版本，跳过质量评估同步"`。
+- **无有效报告**：`data = "不存在有效质量评估报告，同步跳过"`。
+- 单个报告/任务失败只记录错误日志并计入失败数，不影响其他报告继续同步。
+
+---
+
+## 3. 手动同步度量指标策划（前端用）
+
+前端"刷新"按钮入口。按里程碑所属项目从 `pq_basic_metric` 刷新度量指标策划（`pq_metric_plan`）：
+- 仅刷新**非自定义**指标（`custom_flag = 0`）；人工新增的自定义指标整行跳过；
+- 人工修改过的**目标值**（`manual_target_flag = 1`）与**实际值**（`manual_actual_flag = 1`）不会被覆盖；
+- 同时刷新指标定义字段（名称/评估项/定义/算法/点灯算法/单位/可编辑/可裁剪标志）。
+
+```
+POST /projects/product-quality/metric-plans/sync?milestoneId={milestoneId}
+```
+
+### 请求参数（Query）
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| milestoneId | Long | 是 | 里程碑 ID |
+
+### 权限
+
+写权限（项目 `project_manager` 角色）。
+
+### 响应
+
+`data`：`int`，本次实际更新的指标条数。
+
+```json
+{ "code": 200, "messageCn": "成功", "messageEn": "success", "data": 16 }
+```
+
+### 前端配套行为变更（同轮交付）
+
+- **GET /projects/product-quality/metric-plans/getPage**：里程碑下无指标数据时自动初始化
+  （项目维度基础指标行优先，缺失回退 basic 定义行），前端首次进入无需额外调用初始化接口。
+- **POST /projects/product-quality/catalogs/init**：目录初始化时同步初始化度量指标策划，行为不变、返回值仍为目录条数。
+- **POST /projects/product-quality/metric-plans/update**：
+  - 修改目标值/实际值后，人工修改标志（manual_target_flag / manual_actual_flag）由服务端自动置位，无需前端传递；
+  - 非自定义指标修改实际值时，服务端自动按点灯规则重算 `status`；
+  - `MetricPlanSaveReq` 已删除 `metricAttribute`、`itActualValue` 字段，前端表单请同步移除。
+- **MetricPlanResp** 新增字段：`metricCode`、`lightAlgorithm`、`unit`、`manualTargetFlag`、
+  `manualActualFlag`、`customFlag`、`editableFlag`、`trimmableFlag`（前端可用于控制编辑态与同步标识展示）。
