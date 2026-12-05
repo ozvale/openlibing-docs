@@ -54,6 +54,7 @@
 | `domain/model/productquality/PqBasicMetric.java` | 新增 | 实体 |
 | `domain/mapper/productquality/PqBasicMetricMapper.java` | 新增 | selectBasicDefinitions / batchInsertOrUpdate |
 | `resources/mapper/productquality/PqBasicMetricMapper.xml` | 新增 | SQL（表名带 `openlibing_quality.` 前缀，显式 MyBatis 结构） |
+| `domain/model/productquality/PqSyncLog.java` + Mapper/XML + `PqSyncLogDomainService` | 新增（feat-planning-sync-log） | 同步日志表 `pq_sync_log`（DDL 并入 V20261203__quality_basic.sql），sync() 开始写"同步中"、完成回填耗时、失败独立事务回填 |
 | `src/test/java/.../ProductQualityBasicMetricSyncServiceTest.java` | 新增 | 点灯规则与格式化单测 |
 
 ## 风险 & 缓解
