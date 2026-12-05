@@ -1,0 +1,66 @@
+# feat-basic-metric-sync — 技术设计
+
+## 方案概述
+
+通过 feign 自调用（Nacos 服务发现 `name = "openlibing-ops"`，`contextId = "opsOverviewSelfClient"`）调用 `POST /ops-overview/main` 取数（HTTP 边界天然隔离数据源上下文，服务端请求默认 DORIS），把 `OpsOverviewMainResp` 的 16 个指标字段按 `metric_code` 映射到 `pq_basic_metric` 的项目维度行，通过 `INSERT ... ON DUPLICATE KEY UPDATE` 落库。
+
+## 关键决策
+
+| 决策 | 内容 | 原因 |
+|------|------|------|
+| 取数方式 | feign 自调用 `/ops-overview/main`（`OpsOverviewFeignClient` + 专用响应 DTO `OpsOverviewFeignResult`） | 直调 `queryMain` 会因 Controller 级 `@DataSource(MYSQL)` 的 ThreadLocal 切换把 Doris SQL 路由到 MySQL 导致失败；且质量管理后续迁出本项目，feign 预留跨项目切换点 |
+| feign 响应承接 | 专用 DTO 而非 `Result` | `Result` 仅有私有构造器，feign/Jackson 反序列化不可靠 |
+| feign 超时 | `opsOverviewSelfClient` connect 3s / read 60s | `queryMain` 多表聚合查询耗时较长 |
+|------|------|------|
+| 目标表 | `openlibing_quality.pq_basic_metric` | 需求第 2/3/6 条指向该表；`basic` 行为定义源 |
+| 重复策略 | `ON DUPLICATE KEY UPDATE` 仅更新 `project_name/target_value/light_algorithm/actual_value/status` | 不 DELETE，上游缺失不误删本地数据；不覆盖指标定义字段，避免冲掉人工编辑 |
+| status 取值 | 中文 `绿灯`/`黄灯`/`红灯` | 与点灯算法文案一致 |
+| actual_value 格式 | 比率类：`85.5%`（0-1 转百分比）；分钟时长类：`12.5min`；`incBuild`（手动配置展示值）原样保留 | 与 basic 定义目标值展示风格一致 |
+| prDurationP90 阈值 | 接口 `targetMinutes` 优先；缺失时从 basic 定义行 `target_value` 解析数字作为默认阈值（basic 未配置则保留 basic 原目标值与点灯文案、状态置空）；`target_value` 存数字字符串（如 `90`）；`light_algorithm` 重写为含实际阈值的文案 | 默认阈值配置化到 basic 数据，改默认值无需改代码 |
+| ttfhw 两指标目标值 | 从 `basic` 行 `target_value` 解析数字（如 `60min`→60），解析失败时 status 置 null 不点灯 | 目标值由人工维护 |
+| incBuild 点灯 | 解析 `数字+单位(s/min)`，秒为单位×1 换算；解析失败 status 置 null | 接口返回的是展示字符串 |
+| 翻页 | 按传入 pageSize（默认 100）循环取数直至覆盖 total | 需求"有多少个项目就插入多少条" |
+| create_by | 固定 `system`，create_time `yyyy-MM-dd HH:mm:ss` | 表结构 VARCHAR(20) |
+| 权限 | 同步为运营任务接口，不做产品质量读写白名单校验 | 参照 qualityassessment `/sync` 模式 |
+
+## 点灯规则（16 条）
+
+| metric_code | 字段 | 规则（阈值单位随指标） |
+|---|---|---|
+| ttfhwDurationMin | ttfhwDurationMin | <= 目标值(basic) 绿 |
+| ttfhwPassRate | ttfhwPassRate | >= 目标值(basic) 绿，否则红 |
+| envPrepare | envPrepare | <=30min 绿；<=36min 黄；>36min 红 |
+| styleVisibleRate | styleVisibleRate | =100% 绿；>=50% 黄；<50% 红 |
+| precommitRate | precommitRate | 同上 |
+| incBuild | incBuild | <=30s 绿；<=36s 黄；>36s 红 |
+| fullBuild | fullBuild | <=30min 绿；<=36min 黄；>36min 红 |
+| fullUtExecP90 | fullUtExecP90 | <=10min 绿；<=12min 黄；>12min 红 |
+| autoFixRate | autoFixRate | 同 styleVisibleRate |
+| exceptionReviewRate | exceptionReviewRate | 同上 |
+| prDurationP90 | prDurationP90 | <=N 绿；<=N*1.2 黄；>N*1.2 红（N=targetMinutes||60） |
+| buildQueueP90 | buildQueueP90 | <=5min 绿；<=15min 黄；>15min 红 |
+| dtQueueP90 | dtQueueP90 | 同上 |
+| npuAssignedRate | npuAssignedRate | >=30% 绿；>=15% 黄；<15% 红 |
+| nightlyBuildSuccessRate | nightlyBuildSuccessRate | =100% 绿；>=95% 黄；<95% 红 |
+| nightlyVersionAvailabilityRate | nightlyVersionAvailabilityRate | >=90% 绿；>=80% 黄；<80% 红 |
+
+## 涉及文件
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `api/request/productquality/BasicMetricSyncReq.java` | 新增 | startDate/endDate（默认昨天）+ page/pageSize |
+| `api/controller/productquality/ProductQualityBasicMetricSyncController.java` | 新增 | `POST /projects/product-quality/basic-metrics/sync` |
+| `app/service/productquality/ProductQualityBasicMetricSyncService.java` | 新增 | 翻页取数 + 映射 + 点灯 + 落库 |
+| `domain/model/productquality/PqBasicMetric.java` | 新增 | 实体 |
+| `domain/mapper/productquality/PqBasicMetricMapper.java` | 新增 | selectBasicDefinitions / batchInsertOrUpdate |
+| `resources/mapper/productquality/PqBasicMetricMapper.xml` | 新增 | SQL（表名带 `openlibing_quality.` 前缀，显式 MyBatis 结构） |
+| `src/test/java/.../ProductQualityBasicMetricSyncServiceTest.java` | 新增 | 点灯规则与格式化单测 |
+
+## 风险 & 缓解
+
+- `basic` 行 `target_value` 格式不受控 → 解析失败时该指标 status 置 null，不阻断整体同步。
+- 项目量大时单批插入行数多 → 按项目分批 insert（每批 ≤ 500 行）。
+
+## 跨仓影响
+
+无。

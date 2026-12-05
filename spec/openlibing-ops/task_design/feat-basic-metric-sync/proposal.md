@@ -1,0 +1,30 @@
+# feat-basic-metric-sync（质量策划基础指标同步任务）
+
+## 需求背景
+
+质量策划基础指标表 `pq_basic_metric` 已由人工录入 16 个指标定义（`project_id='basic'`）。需要一个同步任务接口，从运营总览接口 `/ops-overview/main` 取数，按项目把实际值落到各项目名下的基础指标行中，实现指标实际值与点灯状态的自动回填。
+
+## 功能描述
+
+- 新增同步接口：`POST /projects/product-quality/basic-metrics/sync`，入参 `{"startDate":"2026-12-01","endDate":"2026-12-01","page":1,"pageSize":100}`，`startDate`/`endDate` 缺省默认为昨天。
+- 内部复用 `OpsOverviewService.queryMain`，自动翻页取回时间范围内全部项目。
+- 对每个项目 × 16 个 `basic` 指标定义，按 `metric_code` 匹配：
+  - 复制指标定义字段（metric_name/evaluation_item/metric_definition/metric_algorithm/unit 等）；
+  - 回填 `actual_value`（按指标类型格式化）；
+  - 按 16 条点灯规则计算 `status`；
+  - `prDurationP90` 特殊处理：目标值取接口 `targetMinutes`（null 默认 60），并重写 `light_algorithm` 为 `<= Nmin 绿灯；> Nmin & <= Nmin * 1.2 黄灯；> Nmin * 1.2 红灯`。
+- 写入策略：`INSERT INTO ... ON DUPLICATE KEY UPDATE`，只更新 `project_name/target_value/light_algorithm/actual_value/status`，不 DELETE、不覆盖指标定义字段（避免覆盖人工编辑、上游缺失不误删本地数据）。
+
+## 验收标准
+
+- [ ] 同步接口可按默认昨天取数并覆盖全部项目（自动翻页）
+- [ ] 每个项目插入/更新 16 行，`metric_code` 与 `basic` 定义一一对应
+- [ ] 16 条点灯规则按需求表格实现（含 prDurationP90 动态阈值）
+- [ ] 重复执行同步不产生重复行、不删除本地数据
+- [ ] 单元测试覆盖点灯规则与实际值格式化
+- [ ] 构建、单测、门禁（spotless/checkstyle/spotbugs/pmd）通过
+
+## 影响范围
+
+- 业务仓 `openlibing-ops`：新增 1 个 Controller + 1 个 Req + 1 个实体 + 1 个 Mapper + 1 个 Mapper XML + 1 个 Service + 单测，不改现有文件行为。
+- 数据表：`openlibing_quality.pq_basic_metric`（已存在，无 schema 变更）。
