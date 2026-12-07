@@ -2,6 +2,12 @@
 
 仅沉淀经过验证且会复用的规则。
 
+## 冗余清理判定（#573）
+
+- 冗余日志删除前必须确认链路终点（GlobalExceptionHandler / MQ 消费者顶层 catch / 吞异常 catch）已有同堆栈日志；`throw` 不写日志，删的只是 log 语句；本地参数是守卫日志独有信息时，先写入异常 message/cause 再删（异常对象是参数载体）。
+- 接口下线五步法：消费方枚举 → 代码级零引用核查 → CCE 运行时证据终审（**观察窗口 ≥3 个月**，月频调用方短窗口漏检——recordPipelineInfo 旧路径曾以「近一月零流量」误判，3 个月窗口发现 3 条真实调用后回退闭环）→ 功能去留确认（零流量 ≠ 可删）→ 用户终审 + 每端点独立删除单元（可单点回退）。
+- 方法学全文：`spec/openlibing-cicd/task_design/clean-redundant-log/`（design.md 第 6 章五步法、design-review.html 判定链路、analysis/ 端点矩阵）。
+
 ## Liquibase
 
 - 已执行（history 表有记录）的 changeset **严禁修改内容**（checksum 校验失败会阻断服务启动）；结构变更必须另起新 changeset + preConditions 幂等守卫。

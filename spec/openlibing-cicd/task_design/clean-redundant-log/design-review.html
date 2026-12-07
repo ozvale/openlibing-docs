@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>clean-redundant-log 设计串讲（冗余清理：异常日志 + 冗余接口）</title>
+<style>
+:root { color-scheme: light; --surface:#F7F7F8; --text:#171717; --muted:#52525B; --border:rgba(23,23,23,.12); --brand:#02743B; --brandsoft:#E5FFF2; }
+body { font: 14px/20px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--text); background:#fff; margin:0; padding:32px; }
+.wrap { max-width: 960px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 17px; margin: 32px 0 12px; border-left: 4px solid var(--brand); padding-left: 10px; }
+.sub { color: var(--muted); margin-bottom: 8px; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; background: var(--surface); }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+th { background: var(--brandsoft); font-weight: 600; }
+code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-family: Consolas, monospace; font-size: 13px; }
+.flow { display: flex; gap: 12px; align-items: stretch; margin: 14px 0; }
+.flowbox { flex: 1; border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; background: var(--surface); }
+.flowbox b { display:block; margin-bottom:6px; }
+.before code { color:#B00020; }
+.after code { color: var(--brand); }
+.arrow { align-self: center; color: var(--muted); font-size: 18px; }
+.tag { display:inline-block; background: var(--brandsoft); color:#004D26; border-radius:999px; padding:1px 10px; font-size:12px; margin-right:6px; }
+.chain { display: flex; gap: 8px; align-items: stretch; margin: 14px 0; }
+.chainbox { flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--surface); }
+.chainbox b { display: block; margin-bottom: 6px; color: var(--brand); }
+.note { background: var(--brandsoft); border-radius: 8px; padding: 10px 14px; margin: 14px 0; }
+.note b { color: var(--brand); }
+.update { color: var(--muted); font-size: 12px; border-top: 1px dashed var(--border); margin-top: 24px; padding-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>clean-redundant-log · 设计串讲</h1>
+<p class="sub">openlibing-cicd 冗余清理（异常日志 + 冗余接口）｜关联 Issue <a href="https://gitcode.com/openlibing/openlibing-cicd/issues/573">#573</a>｜基线 master 0d14df3｜PR #725 四 commit：5f4693c3 + 16392f9c + 39ca2caf + e9bd08b5（分支 clean-redundant-log-573）</p>
+
+<div class="note"><b>冗余的判定定义</b>：一次异常在传播链路上被记录两次以上，且删掉这条后，链路终点日志仍能完整还原现场（消息、cause 链、堆栈）。<b>throw 本身从不写日志</b>——全部清理仅删除 log 语句，throw 一律保留（交付 commit 中 5 处 throw 均为一一对应替换，无一处被删除）。</div>
+
+<h2>一、总体目标：两类冗余，一套判定哲学</h2>
+
+本需求清理同一仓的两类冗余——<b>冗余异常日志</b>（同一异常在链路上被重复记录）与<b>冗余接口调用</b>（无消费方的死端点），判定哲学相同：删除前证明信息/功能无损，证据不足则保留。日志侧链路现状与目标态：
+
+<div class="flow">
+  <div class="flowbox before"><b>现状（最多 3 条重复）</b>
+    <code>① service 层 catch → log.error（全栈）<br>→ throw 包装异常<br>② GlobalExceptionHandler → log.error（全栈）<br>③ 同处再打首帧行号一条</code>
+  </div>
+  <div class="arrow">➜</div>
+  <div class="flowbox after"><b>目标（链路上仅 1 条）</b>
+    <code>service 层 catch → 直接 throw（带 cause）<br>→ GlobalExceptionHandler → log.error 单条（全栈）</code>
+  </div>
+</div>
+
+<p><span class="tag">MQ 路径</span>终点不是全局处理器，而是消费者顶层 catch（如 PrOpEventConsumer:86 转 30s 延迟队列、PipelineStatusUpdateConsumer:80 转 60s 延迟队列），已在顶层打全栈日志——中间层删除同理。MQ 死信/重试告警 4 处（PipelineEventConsumer:352/369/378、WebHookEventConsumer:187）是唯一记录，<b>保留</b>。</p>
+
+<p><span class="tag">接口侧</span>同类目标：删除无消费方的死端点，接口面与实际消费方对齐。判定走五步法（消费方枚举 → 代码级零引用核查 → CCE 运行时证据终审（窗口 ≥3 个月）→ 功能去留确认 → 终审与独立回退，见 design.md 第 6 章），删除/暂缓/保留的完整结论见第三、四节。</p>
+
+<h2>二、日志判定链路（每条日志的判定步骤）</h2>
+
+<div class="chain">
+  <div class="chainbox"><b>① 静态扫描定位</b>catch → log → throw 与守卫 log → throw 两种形态；本轮命中 23 处，仅「疑似」</div>
+  <div class="arrow">➜</div>
+  <div class="chainbox"><b>② 范围闸门</b>分工边界（PR 域归黄蓝协同）、刻意脱敏日志、需运行时证据的接口候选 → 排除</div>
+  <div class="arrow">➜</div>
+  <div class="chainbox"><b>③ 追传播终点</b>throw 之后异常最终落到哪，决定判定结果（见下表四类终点）</div>
+  <div class="arrow">➜</div>
+  <div class="chainbox"><b>④ 信息无损校验</b>逐个核对被删日志的参数在终点是否可得，决定删除方式</div>
+</div>
+
+<p><b>③ 终点类型 → 判定结果</b>：</p>
+<table>
+<tr><th>终点类型</th><th>终点行为</th><th>判定</th><th>本轮实例</th></tr>
+<tr><td>Controller 全局兜底</td><td>GlobalExceptionHandler 打 1 条带堆栈 error</td><td>中间层 log+throw 纯重复 → 删</td><td>PipelineStatusThirdPartyApiClient ×7、getPipelineRunDetail ×2、ImageServiceImpl、WorkflowCoverage</td></tr>
+<tr><td>Service 外层 catch</td><td>同链路外层 catch 打带堆栈 error 后吞掉</td><td>守卫日志重复 → 信息并入异常消息后删</td><td>RepoServiceImpl ×2、PipelineServiceImpl DUPLICATE 守卫</td></tr>
+<tr><td>MQ 容器</td><td>重试/死信，链路上无人打堆栈</td><td>告警日志保留</td><td>PipelineEventConsumer ×3（死信）、WebHookEventConsumer ×1（重试）</td></tr>
+<tr><td>鉴权专路 handler</td><td>handlePermissionException 原仅单行 warn（无堆栈）</td><td>先补 cause + 终端补 cause 分支，再删</td><td>AuthInterceptor:201</td></tr>
+</table>
+
+<p><b>④ 信息无损校验 → 删除方式</b>（异常对象是参数载体：本地参数离开作用域前写入 message/cause，终点日志即完整还原）：</p>
+<table>
+<tr><th>被删日志的参数在哪</th><th>处置</th><th>本轮实例</th></tr>
+<tr><td>已在异常消息 / cause 里</td><td>直接删</td><td>PipelineStatusThirdPartyApiClient ×7（pipelineRunId、掩码 url 均已在消息）</td></tr>
+<tr><td>可由终点上下文恢复（URI 含 projectId、堆栈首帧定位方法）</td><td>直接删（已知取舍：getPipelineRunDetail 的 cost 耗时不再记录）</td><td>PipelineServiceImpl:3836/3846</td></tr>
+<tr><td>只在被删日志里（本地变量，终点拿不到）</td><td>离开作用域前并入异常消息，再删</td><td>deleteRepoWebhook（statusCode/responseBody）、DUPLICATE（count/ids）、createRepoWebhook（sign 账号）</td></tr>
+</table>
+
+<p><b>前端影响核对（第 ④ 步的契约面检查）</b>：会向用户回显异常消息的通道只有 <code>handlePermissionException</code> / <code>handleThirdPartyParameterException</code>，本次对其异常消息零改动；<code>globalException</code> 从不回显原始异常消息（ErrorCode 映射/通用文案防线，逻辑未动）；丰富的 3 条消息终点均为吞点（deleteRepoWebhook 异常死于 updatePipelineRepoWebhooks 的 catch、DUPLICATE 死于 updateWhitelistStatus 的 catch 转固定文案），只进日志不进响应。全量单测中 Controller 契约测试零改动原样通过。</p>
+
+<p><b>接口侧判定链路（五步，与日志判定链路对称）</b>：① 消费方枚举（前端两仓 / Feign / 权限种子 / 机机通道交叉比对）→ ② 代码级零引用核查（多模式检索，共享方法与 DTO 保留）→ ③ CCE 运行时证据终审（<b>窗口 ≥3 个月</b>——月频调用方短窗口漏检，recordPipelineInfo 即为实例）→ ④ 功能去留确认（零流量 ≠ 可删）→ ⑤ 用户终审与独立回退（每端点独立删除单元）。实例与证据强度分级见 design.md 第 6 章。</p>
+
+<h2>三、改动范围（日志：17 处删除 + 2 处合并 / 接口：2 条端点删除，其中一处经证据闭环）</h2>
+
+<table>
+<tr><th>类别</th><th>点位</th><th>动作</th></tr>
+<tr><td>全局处理器双打合并</td><td><code>GlobalExceptionHandler.globalException / handlePermissionException</code></td><td>2 条 → 1 条（保留完整堆栈/首帧定位信息，不丢信息）</td></tr>
+<tr><td>cause 缺失修复 + 删日志</td><td><code>SecOptionScanServiceImpl:640</code>、<code>SSLCipherSuiteUtil:170</code>、<code>AuthInterceptor:201</code>（第二轮恢复）</td><td>rethrow 补 cause；AuthInterceptor 为三文件联动：<code>PermissionException</code> 新增 cause 构造器（additive）+ <code>handlePermissionException</code> 新增 cause 分支（error 级全栈单条）后删原日志；SSLCipherSuiteUtil 顺带修正打错变量（内层 ex 此前从未记录）</td></tr>
+<tr><td>中间层冗余日志删除</td><td><code>PipelineServiceImpl:3836/3846</code>、<code>WorkflowCoverageServiceImpl:546</code>、<code>ImageServiceImpl:1117</code>、<code>PipelineStatusThirdPartyApiClient ×7</code></td><td>删 log.error，保留 throw（cause 链完整）；addPrLabel/deletePrLabel 的 429 catch 为方法内自噬双打</td></tr>
+<tr><td>守卫日志信息并入异常消息（第二轮新增）</td><td><code>RepoServiceImpl</code> createRepoWebhook / deleteRepoWebhook、<code>PipelineServiceImpl</code> DUPLICATE HwProjectInfo 守卫</td><td>本地参数写入异常消息后删守卫日志；终点（updatePipelineRepoWebhooks / updateWhitelistStatus 的 catch）单条日志信息无损</td></tr>
+<tr><td>冗余接口删除（接口清理板块，独立 commit 序列）</td><td><code>POST /build/v1/job/status</code> 死链（Controller+Service+Impl+VO+9 测试）、<code>POST /project/recordPipelineInfo</code> 旧路径端点</td><td>job/status：用户终审（前端零引用、功能由 /job/detail 覆盖）；recordPipelineInfo 旧路径经「删除 → CCE 3 个月窗口发现 3 条真实调用 → 回退（39ca2caf）→ 调用方 YangPan 终审确认流量来源流水线将禁用 → 恢复删除（e9bd08b5）」闭环；两个端点的 service 方法均保留（HwApigController / MQ 链路仍调 recordPipelineInfo）</td></tr>
+</table>
+
+<h2>四、决策点</h2>
+<table>
+<tr><th>决策</th><th>选择</th><th>理由 / 不选原因</th></tr>
+<tr><td>中间层日志：删 vs 降 debug</td><td>直接删</td><td>终点已有同堆栈日志，降级为 debug 仍是无信息量的噪音；仓库现状无依赖该层级日志的告警/排查口径</td></tr>
+<tr><td>handlePermissionException 合并后是否保留首帧定位</td><td>保留（并入单条 warn）</td><td>权限拒绝高频，原设计刻意不打全栈只打首帧位置；合并保留全部既有信息，零信息损失</td></tr>
+<tr><td>AuthInterceptor:201 的处理</td><td><b>第二轮恢复修复</b>（初版 2026-12-04 曾回退）</td><td>回退理由是专路 handler 不打 cause 链、删日志丢堆栈；第二轮在 handlePermissionException 补 cause 分支（带 cause 的权限异常打单条 error 含完整堆栈）后删除无损，内部错误从「拦截器 error + 处理器 warn 双打」收敛为「处理器单条 error 全栈」，同时履行 issue 原始要求；PermissionException cause 构造器为 additive，不影响既有调用方</td></tr>
+<tr><td>sendMqRequest:522 与 MQ 死信/重试告警 4 处</td><td>保留</td><td>前者异常被消化为 ApiResponse(500)，是原始堆栈唯一记录；后者不走全局处理器，是 MQ 告警唯一记录——删了会真丢排障信息</td></tr>
+<tr><td>守卫日志的本地参数处置（第二轮新增）</td><td>并入异常消息</td><td>终点 catch 拿不到本地变量（如 response 对象），异常对象是唯一参数载体；参数随 message 传播到终点日志</td></tr>
+<tr><td>79 处 log.error 未传异常对象</td><td>定性修正后<b>移出范围</b></td><td>经确认其中部分为刻意脱敏设计（固定文案代替堆栈，防敏感信息进入日志），不能按「信息不足」一刀切补传异常对象；如需处理须先逐条甄别「刻意脱敏 vs 真丢堆栈」。Issue #573 描述已于 2026-12-07 同步修正</td></tr>
+</table>
+
+<h2>五、验证与风险</h2>
+<table>
+<tr><th>项</th><th>口径</th></tr>
+<tr><td>单测</td><td>最终 2197/2197 通过（第一批时点 2207/2207，接口删除共删 10 个失效用例）；新增 GlobalExceptionHandler 单条日志断言（ListAppender）×2、cause 链断言、AuthInterceptor FailClosed cause 断言、SSLCipherSuiteUtil 兜底分支、DUPLICATE 终点日志断言；Controller 契约测试零改动原样通过</td></tr>
+<tr><td>覆盖率</td><td>增量行覆盖率 100%（12/12 可测行，incremental_coverage.py 实测；<code>--ignore-absent</code> 口径：pom jacoco 排除 <code>**/exception/**</code>，该包由 GlobalExceptionHandlerTest 直测覆盖）</td></tr>
+<tr><td>pre-commit</td><td>gitleaks / spotless / checkstyle / spotbugs / pmd 全部 Passed</td></tr>
+<tr><td>风险</td><td>低：日志层为纯删减/合并；接口删除的 2 个端点均无活跃消费方（job/status 零引用、recordPipelineInfo 旧路径经调用方终审确认无后续调用）；无数据、契约变化；回滚按 commit 粒度独立 revert</td></tr>
+<tr><td>后续批次</td><td>接口侧甲板块已指派黄蓝协同开发（cuishiying），不阻塞本侧；79 处丢堆栈点位待逐条甄别刻意脱敏后再定</td></tr>
+</table>
+
+<p class="update">更新记录：2026-12-03 初版（第一批方案）→ 2026-12-04 实现阶段回退 AuthInterceptor（点位 16→14）→ 2026-12-07 第二轮更新：恢复 AuthInterceptor 修复并补终端 cause 分支、新增 3 处守卫点位、79 处定性修正移出范围、补录判定链路；同日接口删除（16392f9c：job/status + recordPipelineInfo 旧路径）并入同一 PR，recordPipelineInfo 旧路径经「CCE 流量证据回退（39ca2caf）→ 调用方 YangPan 终审确认 → 恢复删除（e9bd08b5）」闭环，保留接口清单 CCE 搜证闭环。最终交付：日志 17 处删除 + 2 处合并，接口 2 个端点删除，PR #725 共 4 commit。</p>
+
+</div>
+</body>
+</html>
