@@ -1,4 +1,4 @@
-﻿controller,call_type,http,path,java_method,cicd_web,portal,codecheck,seed,verdict,file,line
+controller,call_type,http,path,java_method,cicd_web,portal,codecheck,seed,verdict,file,line
 ApigWebhookController,APIG-webhook,POST,/apig/webhook/gitee/pipeline/cross-region,handleGiteeHooksForApig,,,,,机机面-外部核对,ApigWebhookController.java,67
 ApigWebhookController,APIG-webhook,POST,/apig/webhook/gitee/pipeline/cross-region/pr/comment/jump-openlibing,handleGiteeHooksPrCommentForApig,,,,,机机面-外部核对,ApigWebhookController.java,85
 ApigWebhookController,APIG-webhook,POST,/apig/webhook/gitee/pipeline/cross-region/pr/comment/jump-openlibing/detail,handleGiteeHooksPrCommentDetailForApig,,,,,机机面-外部核对,ApigWebhookController.java,103
@@ -71,7 +71,7 @@ PipelineControllerV2,user,POST,/project/pipeline/pipeline-run/summary,getPipelin
 PipelineControllerV2,user,POST,/project/pipeline/whitelist,getWhitelist,Y,Y,,Y,在用,PipelineControllerV2.java,512
 PipelineControllerV2,user,POST,/project/pipeline/whitelist/status,updateWhitelistStatus,Y,Y,,Y,在用,PipelineControllerV2.java,528
 PipelineControllerV2,user,POST,/project/pipeline/updatePipelineConfig,updatePipelineConfig,Y,Y,,Y,在用,PipelineControllerV2.java,544
-PipelineControllerV2,user,POST,/project/pipeline/batchUpdatePipelineConfig,updatePipelineConfig,Y,Y,,Y,在用,PipelineControllerV2.java,560
+PipelineControllerV2,user,POST,/project/pipeline/batchUpdatePipelineConfig,updatePipelineConfig (BatchPipelineRelationDTO 重载),Y,Y,,Y,在用,PipelineControllerV2.java,560
 PipelineControllerV2,user,POST,/project/pipeline/queuedPipeline,getQueuedPipeline,Y,Y,,Y,在用,PipelineControllerV2.java,579
 PipelineControllerV2,user,POST,/project/pipeline/cancelPipelineQueue,cancelPipelineQueue,Y,Y,,Y,在用,PipelineControllerV2.java,594
 PipelineControllerV2,user,POST,/project/pipeline/ut/list,getUtList,Y,Y,,Y,在用,PipelineControllerV2.java,620

@@ -15,7 +15,7 @@
 **总体方案**：
 
 - 日志侧：全局处理器双打合并（首帧行号可由完整堆栈推导，删第二条）；中间层 catch→log→rethrow 且终点已有同堆栈日志的删除；cause 缺失的先补 cause 再删；守卫日志信息并入异常消息后删。
-- 接口侧：删除零引用死链（job/status）；保留清单逐项证据闭环（CCE 搜证 + 功能决策）；recordPipelineInfo 旧路径因 CCE 流量证据暂缓删除。
+- 接口侧：删除零引用死链（job/status）；保留清单逐项证据闭环（CCE 搜证 + 功能决策）；recordPipelineInfo 旧路径经 CCE 3 个月窗口流量证据回退后，由调用方（APIG 迁移负责人）终审确认删除。
 
 **鉴权拦截器的设计联动**：AuthInterceptor 兜底包装的 PermissionException 需携带原始 cause，且终点 handlePermissionException 对带 cause 的权限异常打单条 error（完整 cause 链），拦截器原日志方可删除且信息无损。为此 PermissionException 新增 cause 构造器（additive），handlePermissionException 新增 cause 分支。
 

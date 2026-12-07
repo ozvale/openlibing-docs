@@ -57,7 +57,7 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <h2>二、日志判定链路（每条日志的判定步骤）</h2>
 
 <div class="chain">
-  <div class="chainbox"><b>① 静态扫描定位</b>catch → log → throw 与守卫 log → throw 两种形态；本轮命中 23 处，仅「疑似」</div>
+  <div class="chainbox"><b>① 静态扫描定位</b>catch → log → throw 与守卫 log → throw 两种形态；本轮命中 23 个点位（规则 1 去重 19 + 守卫型 4；SSLCipherSuiteUtil:170 因 e/ex 双变量记 2 行），仅「疑似」</div>
   <div class="arrow">➜</div>
   <div class="chainbox"><b>② 范围闸门</b>分工边界（PR 域归黄蓝协同）、刻意脱敏日志、需运行时证据的接口候选 → 排除</div>
   <div class="arrow">➜</div>

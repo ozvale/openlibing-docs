@@ -28,7 +28,7 @@ openlibing-cicd 仓经全量静态分析（基线 master `0d14df3`，2026-12-03�
 
 ## 接口清理决策与证据闭环（2026-12-03 用户终审，2026-12-07 CCE 搜证闭环）
 
-本需求接口侧的完整决策记录。完整明细见本地分析产物 `.temp/cleanup-analysis/cicd-redundancy-report.md` + `endpoint-matrix.csv`（141 端点矩阵，待 Phase 5 归档）；判定方法见 design.md 第 6 章（五步法）。
+本需求接口侧的完整决策记录。完整明细见同目录分析产物 `analysis/cicd-redundancy-report.md` + `analysis/endpoint-matrix.csv`（141 端点矩阵）+ `analysis/log-sites.csv`（日志点位清单）；判定方法见 design.md 第 6 章（五步法）。
 
 **已删除（用户/调用方终审确认；本 PR 已实施）**：
 
@@ -41,8 +41,8 @@ openlibing-cicd 仓经全量静态分析（基线 master `0d14df3`，2026-12-03�
 
 | 端点                                                              | 保留原因                                                       | 证据                     | CCE 复核结论（2026-12-07）                                                                      |
 | ----------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------- |
-| `/internal/prStartPipeline`                                       | openlibing-codecheck Feign 在调                                | 代码级（跨仓代码可查证） | 不需要                                                                                          |
-| `/health-check`                                                   | 网关/探活                                                      | 结构性（永久保留）       | 不需要                                                                                          |
+| `/internal/prStartPipeline`                                       | openlibing-codecheck Feign 在调                                | 代码级（跨仓代码可查证） | **无需 CCE 复核（跨仓代码级证据：codecheck Feign 在调），必须保留**                             |
+| `/health-check`                                                   | 网关/探活                                                      | 结构性（永久保留）       | **无需 CCE 复核（结构性探活入口），永久保留**                                                   |
 | `/apig/webhook/gitcode/pipeline/event/{pipelineId}`               | 华为云流水线 webhook 主入口                                    | CCE 实测                 | **有流量**                                                                                      |
 | `/apig/webhook/gitee/pipeline/event/{pipelineId}`                 | CCE 实测零流量，但与 gitcode 入口同属华为云流水线 webhook 体系 | 用户决策                 | **零流量，本次不动**：等彻底切换 gitcode 代码化后与 gitcode 入口统一下线                        |
 | `/apig/v1/project/recordPipelineInfo`                             | APIG 迁移后主路径（监控等调用方）                              | CCE 实测                 | **有流量**                                                                                      |
