@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>代码仓管理（openlibing-repos-web）Tag 管理 · 前端评审演示</title>
+  <style>
+    :root{--blue:#1677ff;--line:#dfe4eb;--head:#eef2f7;--text:#253044;--muted:#6b778c;--green:#18a058;--red:#d4380d}
+    *{box-sizing:border-box}body{margin:0;color:var(--text);background:#f4f6f9;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}button,input,select{font:inherit}button{cursor:pointer}
+    .modebar{position:sticky;top:0;z-index:50;height:58px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;color:#fff;background:#17233d;box-shadow:0 2px 10px #0002}.mode-title{font-weight:700}.modes{display:flex;gap:6px;padding:4px;border-radius:7px;background:#ffffff18}.mode-btn{padding:7px 18px;color:#dce6f8;border:0;border-radius:5px;background:transparent}.mode-btn.active{color:#17233d;background:#fff}.view{display:none}.view.active{display:block}
+    .demo-note{padding:8px 24px;color:#42526e;background:#fffbe6;border-bottom:1px solid #ffe58f;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.demo-note button{padding:3px 10px;color:#42526e;border:1px solid #e6d08a;border-radius:4px;background:#fff}.demo-note button.active{color:#fff;background:var(--blue);border-color:var(--blue)}
+    .app{min-width:1180px;min-height:760px;background:#fff}.app-top{height:64px;display:flex;align-items:center;border-bottom:1px solid var(--line)}.brand{width:180px;height:64px;padding:0 18px;display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;border-right:1px solid var(--line)}.brand-mark{width:24px;height:24px;background:linear-gradient(145deg,#4cb8dc,#2176d2);clip-path:polygon(0 18%,100% 0,62% 100%,45% 53%)}.top-context{flex:1;padding:0 20px;display:flex;gap:18px}.top-chip{padding:5px 10px;color:#356ad2;border-radius:5px;background:#e7f0ff}.app-body{display:flex;min-height:696px}.sidebar{width:180px;flex:none;padding:12px 8px;border-right:1px solid var(--line)}.side-item{padding:9px 12px;border-radius:6px;color:#354052}.side-child{padding-left:28px;font-size:13px}.side-item.active{color:var(--blue);background:#dcecff}.workspace{flex:1;min-width:0}.breadcrumb{height:42px;padding:10px 20px;color:#65738a;border-bottom:1px solid var(--line)}.tabs{height:48px;padding-left:20px;display:flex;align-items:flex-end;background:#f5f6f8;border-bottom:1px solid var(--line)}.tab{height:48px;padding:14px 22px 10px;border:0;color:#48556a;background:transparent}.tab.active{color:var(--blue);font-weight:700;background:#fff;border-top:2px solid var(--blue)}
+    .content{position:relative;padding:16px 20px 28px}.toolbar{margin-bottom:10px}.primary,.ghost{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:4px}.primary{color:#fff;border:1px solid #0c69dc;background:#1677e8}.ghost{border:1px solid var(--line);background:#fff}.icon{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.help-wrap{position:relative;display:inline-flex}.help-icon{width:14px;height:14px;fill:#fff;opacity:.94}.help-tip{position:absolute;z-index:20;bottom:25px;left:0;display:none;width:max-content;max-width:520px;padding:8px 10px;color:#fff;font-size:12px;line-height:1.5;border-radius:4px;background:#303133;box-shadow:0 4px 12px #0003}.help-wrap:hover .help-tip{display:block}.filter-row{display:flex;gap:10px;margin-bottom:10px}.filter-builder{flex:1;min-height:36px;padding:3px 12px;display:flex;align-items:center;gap:8px;color:#9099a8;text-align:left;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:pointer}.filter-builder.active,.filter-builder:hover{border-color:#409eff}.filter-summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.filter-token{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;color:#305ea8;border:1px solid #c9ddfb;border-radius:3px;background:#edf5ff}.token-close{padding:0;color:#7893bd;border:0;background:transparent}.table-wrap{position:relative;border:1px solid var(--line)}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{height:38px;padding:7px 10px;overflow:hidden;text-align:left;text-overflow:ellipsis;white-space:nowrap;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}th{color:#2f3a4d;font-size:13px;background:var(--head)}th:last-child,td:last-child{border-right:0}.filter-icon,.sort-icon{float:right;width:22px;height:22px;padding:3px;color:#8491a5;border:0;background:transparent}.filter-icon:hover,.sort-icon:hover,.sort-icon.active{color:var(--blue)}.link{color:#4f82e8}.link a{color:#4f82e8;text-decoration:none}.link a:hover{text-decoration:underline}.mono{font-family:Consolas,monospace}.pager{margin-top:12px;display:flex;align-items:center;gap:12px;color:#536279}.page{min-width:28px;height:28px;border:0;border-radius:4px;background:transparent}.page.active{color:#2b66c7;background:#e9f1ff}.empty{padding:48px 0;text-align:center;color:#7b8798}.empty b{display:block;margin-bottom:6px;color:#3a4556;font-size:15px}.empty .pic{width:56px;height:56px;margin:0 auto 10px;border-radius:50%;background:#eef2f7}
+    .popover{position:absolute;z-index:10;display:none;width:250px;padding:12px;border:1px solid var(--line);border-radius:4px;background:#fff;box-shadow:0 7px 22px #24324b30}.popover.open{display:block}#globalFilter{top:100px;left:20px;width:300px;padding:0}#columns{top:100px;right:20px;width:220px}.filter-panel-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 8px}.filter-panel-head strong{font-size:14px}.filter-panel-head small{color:#a2aab6;font-size:11px}.category-search{margin:0 12px 8px;position:relative}.category-search .icon{position:absolute;top:9px;left:9px;color:#9aa5b3}.category-search input{height:34px;padding-left:31px;width:100%;border:1px solid var(--line);border-radius:4px}.category-list{max-height:270px;padding:0 7px 10px;overflow:auto}.category-group{padding:6px 8px 3px;color:#8a95a5;font-size:12px}.category-item{width:100%;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;color:#344054;text-align:left;border:0;border-radius:4px;background:#fff}.category-item:hover{color:var(--blue);background:#f2f7ff}.category-arrow{color:#a1a9b5}.editor-head{padding:10px 12px;display:flex;align-items:center;gap:7px;border-bottom:1px solid #edf0f4}.back-btn{width:26px;height:26px;padding:4px;color:#65738a;border:0;border-radius:3px;background:transparent}.back-btn:hover{color:var(--blue);background:#f1f6fd}.editor-body{padding:12px}.choice-list{max-height:190px;margin-top:8px;overflow:auto;border:1px solid #e4e8ee;border-radius:4px}.choice-list label{display:flex;align-items:center;justify-content:space-between;padding:8px 10px}.choice-list label:hover{background:#f6f9fd}.choice-list b{color:#8d99aa;font-size:12px}.pop-title{margin-bottom:8px;font-weight:700}.pop-input{width:100%;height:34px;padding:6px 9px;border:1px solid var(--line);border-radius:3px;outline:none}.pop-input:focus{border-color:#409eff}.editor-hint{margin-top:7px;color:#8a95a5;font-size:12px}.pop-foot{padding:9px 12px;display:flex;justify-content:space-between;gap:8px;border-top:1px solid #edf0f4}.pop-actions{display:flex;gap:8px}.text-btn{color:#59677c;border:0;background:transparent}.small-primary{padding:5px 12px;color:#fff;border:0;border-radius:3px;background:var(--blue)}.checks label{display:block;padding:5px 0}.toast{position:fixed;z-index:80;right:24px;top:72px;display:none;padding:11px 16px;color:#176b3a;border:1px solid #b7ebc6;border-radius:5px;background:#f0fff4;box-shadow:0 5px 18px #0001}.toast.show{display:block}.toast.err{color:#8c2f14;border-color:#ffc7b0;background:#fff5f0}
+    .review{min-height:100vh;background:#f4f7fb}.review-hero{padding:42px max(5vw,40px) 60px;color:#fff;background:#17325f}.review-hero h1{margin:5px 0 10px;font-size:34px}.review-hero p{max-width:900px;margin:0;color:#dce8fa;font-size:16px}.review-main{max-width:1480px;margin:auto;padding:24px}.headline-grid{margin-top:-62px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.headline{min-height:126px;padding:18px;border-top:4px solid var(--blue);border-radius:7px;background:#fff;box-shadow:0 5px 20px #20304a14}.headline b{display:block;margin-bottom:7px;color:#1f4f99;font-size:17px}.headline span{color:#5c6b80;font-size:13px}.section{margin-top:20px;padding:24px;border:1px solid #e0e6ef;border-radius:8px;background:#fff}.section h2{margin:0 0 6px;font-size:23px}.lead{margin:0 0 18px;color:var(--muted)}.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1.2fr auto 1fr;gap:10px}.flow-card{padding:16px;border:1px solid #cfe0f8;border-radius:6px;background:#f7fbff}.flow-card b{display:block;color:#225b9f}.arrow{align-self:center;color:#6c8fbd;font-size:22px}.schema-layout{display:grid;grid-template-columns:1.2fr 1fr;gap:18px}.schema-table th{background:#eaf2fc}.schema-table td,.schema-table th{white-space:normal}.decisions{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.decision{padding:14px 16px;border-left:3px solid var(--blue);border-radius:5px;background:#f7faff}.decision b{display:block;margin-bottom:4px;color:#1f4f99}.decision span{color:#5c6b80;font-size:13px}.kbd{display:inline-block;padding:1px 6px;color:#31537d;border:1px solid #c9ddfb;border-radius:3px;background:#edf5ff;font-family:Consolas,monospace;font-size:12px}.ok{color:var(--green);font-weight:700}.warn{color:#ad6800;font-weight:700}
+  </style>
+</head>
+<body>
+
+<div class="modebar">
+  <div class="mode-title">代码仓管理（openlibing-repos-web）Tag 管理 · 前端评审</div>
+  <div class="modes">
+    <button class="mode-btn active" data-mode="demo">页面效果演示</button>
+    <button class="mode-btn" data-mode="review">方案设计串讲</button>
+  </div>
+</div>
+
+<!-- ================= 页面效果演示 ================= -->
+<section class="view active" id="view-demo">
+  <div class="demo-note">
+    演示数据与交互为前端目标态原型；列表/筛选/同步的契约以 `design.md` 第 4、6 章为准。
+    <span>演示状态：</span>
+    <button class="active" data-state="normal">有数据</button>
+    <button data-state="empty">空列表（无筛选）</button>
+    <button data-state="nofilter">空列表（筛选无命中）</button>
+  </div>
+
+  <div class="app">
+    <div class="app-top">
+      <div class="brand"><span class="brand-mark"></span>openLiBing</div>
+      <div class="top-context">
+        <span class="top-chip">当前项目：openLiBing</span>
+      </div>
+    </div>
+    <div class="app-body">
+      <aside class="sidebar">
+        <div class="side-item">工作台</div>
+        <div class="side-item active">代码仓管理</div>
+        <div class="side-item side-child">仓库管理</div>
+        <div class="side-item side-child">分支管理</div>
+        <div class="side-item side-child active">Tag 管理</div>
+      </aside>
+      <div class="workspace">
+        <div class="breadcrumb">代码仓管理 / Tag 管理</div>
+        <div class="tabs">
+          <button class="tab" data-tab="repo">仓库管理</button>
+          <button class="tab" data-tab="branch">分支管理</button>
+          <button class="tab active" data-tab="tag">Tag 管理</button>
+        </div>
+
+        <div class="content" id="tab-tag">
+          <!-- 工具栏 -->
+          <div class="toolbar">
+            <div class="help-wrap">
+              <button class="primary" id="syncBtn">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+                同步 Tag
+                <svg class="help-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .9-1 1.7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="17" r="1" fill="currentColor"/></svg>
+              </button>
+              <div class="help-tip">为保证数据一致性，代码托管平台新增、删除或修改 Tag 后，需同步至 openLiBing。系统支持手动同步；除手动同步外，每天 12:00 和 00:00 定时同步所有项目仓库的 Tag。</div>
+            </div>
+          </div>
+
+          <!-- 筛选工具栏 -->
+          <div class="filter-row">
+            <div class="filter-builder" id="filterBuilder">
+              <svg class="icon" viewBox="0 0 24 24" style="color:#9aa5b3"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>
+              <span class="filter-summary" id="filterSummary">点击添加筛选条件</span>
+            </div>
+            <button class="ghost" id="refreshBtn">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+              刷新
+            </button>
+            <button class="ghost" id="colBtn">
+              <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16M15 4v16"/></svg>
+              列配置
+            </button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:150px">代码托管平台<button class="filter-icon" data-colfilter="platform">▾</button></th>
+                  <th style="width:290px">代码仓<button class="filter-icon" data-colfilter="repo">▾</button><button class="sort-icon" data-sort="repoName">↕</button></th>
+                  <th style="width:190px">名称<button class="filter-icon" data-colfilter="tag">▾</button><button class="sort-icon" data-sort="tagName">↕</button></th>
+                  <th style="width:150px">Commit</th>
+                  <th style="width:180px">说明</th>
+                  <th style="width:120px">创建人<button class="filter-icon" data-colfilter="creator">▾</button></th>
+                  <th style="width:190px">创建时间<button class="sort-icon active" data-sort="platformCreateTime">↓</button></th>
+                </tr>
+              </thead>
+              <tbody id="tagBody"></tbody>
+            </table>
+            <div id="tagEmpty" class="empty" style="display:none">
+              <div class="pic"></div>
+              <b id="emptyTitle">暂无 Tag 数据</b>
+              <span id="emptyDesc">当前项目本地还没有 Tag 数据，可点击「同步 Tag」从托管平台同步。</span>
+            </div>
+          </div>
+
+          <div class="pager">
+            <span id="pagerTotal">共 12 条</span>
+            <span>10 条/页</span>
+            <button class="page active">1</button>
+            <button class="page" id="page2">2</button>
+          </div>
+        </div>
+
+        <div class="content" id="tab-repo" style="display:none">
+          <div class="empty"><div class="pic"></div><b>仓库管理页（原型不含）</b><span>本原型聚焦 Tag 管理页签，仓库管理 / 分支管理沿用既有实现。</span></div>
+        </div>
+        <div class="content" id="tab-branch" style="display:none">
+          <div class="empty"><div class="pic"></div><b>分支管理页（原型不含）</b><span>本原型聚焦 Tag 管理页签，仓库管理 / 分支管理沿用既有实现。</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局筛选 popover -->
+  <div class="popover" id="globalFilter">
+    <div class="filter-panel-head"><strong>筛选条件</strong><small>支持模糊匹配</small></div>
+    <div class="category-search">
+      <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="categoryInput" aria-label="搜索筛选项" placeholder="搜索筛选项">
+    </div>
+    <div id="categoryListView">
+      <div class="category-list">
+        <div class="category-group">仓库信息</div>
+        <button class="category-item" data-cat="platform">代码托管平台<span class="category-arrow">›</span></button>
+        <button class="category-item" data-cat="repo">代码仓<span class="category-arrow">›</span></button>
+        <div class="category-group">Tag 信息</div>
+        <button class="category-item" data-cat="tag">Tag 名称<span class="category-arrow">›</span></button>
+        <button class="category-item" data-cat="creator">创建人<span class="category-arrow">›</span></button>
+        <div class="editor-hint" id="categoryNoMatch" style="display:none;padding:12px">未找到匹配的筛选项</div>
+      </div>
+      <div class="pop-foot"><button class="text-btn" id="clearAllFilter">清除全部</button><span class="editor-hint">点击某一项继续添加</span></div>
+    </div>
+    <div id="categoryEditorView" style="display:none">
+      <div class="editor-head">
+        <button class="back-btn" id="editorBack">‹</button>
+        <strong id="editorTitle">代码托管平台</strong>
+      </div>
+      <div class="editor-body">
+        <div id="editorCheckbox" style="display:none">
+          <div class="pop-title">选择值</div>
+          <div class="choice-list" id="choiceList"></div>
+        </div>
+        <div id="editorText" style="display:none">
+          <div class="pop-title">输入关键字</div>
+          <input class="pop-input" id="textInput" aria-label="筛选关键字" placeholder="支持模糊匹配">
+        </div>
+      </div>
+      <div class="pop-foot">
+        <button class="text-btn" id="editorReset">重置</button>
+        <div class="pop-actions">
+          <button class="text-btn" id="editorCancel">取消</button>
+          <button class="small-primary" id="editorConfirm">确定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 列配置 popover -->
+  <div class="popover" id="columns">
+    <div class="pop-title">列配置</div>
+    <div class="checks">
+      <label><input type="checkbox" checked disabled> 代码托管平台（固定）</label>
+      <label><input type="checkbox" checked disabled> 代码仓（固定）</label>
+      <label><input type="checkbox" checked disabled> 名称（固定）</label>
+      <label><input type="checkbox" checked> Commit</label>
+      <label><input type="checkbox" checked> 说明</label>
+      <label><input type="checkbox" checked> 创建人</label>
+      <label><input type="checkbox" checked> 创建时间</label>
+    </div>
+  </div>
+
+  <!-- 表头列筛选 popover -->
+  <div class="popover" id="colFilterPop">
+    <div class="pop-title" id="colFilterTitle">代码托管平台</div>
+    <div id="colFilterCheckbox">
+      <div class="choice-list" id="colFilterList"></div>
+    </div>
+    <div class="pop-foot">
+      <button class="text-btn" id="colFilterReset">重置</button>
+      <div class="pop-actions">
+        <button class="text-btn" id="colFilterCancel">取消</button>
+        <button class="small-primary" id="colFilterConfirm">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</section>
+
+<!-- ================= 方案设计串讲 ================= -->
+<section class="view" id="view-review">
+  <div class="review">
+    <div class="review-hero">
+      <div style="font-size:13px;letter-spacing:2px;color:#9fc0f0">FRONTEND DESIGN REVIEW</div>
+      <h1>代码仓管理（openlibing-repos-web）Tag 管理 · 前端方案</h1>
+      <p>在代码仓管理子应用新增「Tag 管理」页签，对齐分支管理页范式，承接后端 openlibing-coderepo 的列表 / 筛选元数据 / 手动同步三接口；独立 tag* URL 状态、按需 filter-meta、同步进度复用。</p>
+    </div>
+    <div class="review-main">
+      <div class="headline-grid">
+        <div class="headline"><b>页签承载</b><span>index.vue 三态 activeTab（repo / branch / tag），v-show 保留详情返回状态</span></div>
+        <div class="headline"><b>URL 状态隔离</b><span>tag* 前缀 Query 与 branchFilter 互不清空、互不串键</span></div>
+        <div class="headline"><b>按需 filter-meta</b><span>平台 / 创建人维度打开编辑器才请求，候选带 count、防竞态</span></div>
+        <div class="headline"><b>同步复用</b><span>syncRepoTag 发起 + querySyncProgress 轮询 + 三终态摘要</span></div>
+      </div>
+
+      <div class="section">
+        <h2>总体流程</h2>
+        <p class="lead">宿主菜单 → 子应用页签 → 组件 → API 封装 → 后端三接口，浏览器侧不新增独立服务。</p>
+        <div class="flow">
+          <div class="flow-card"><b>宿主 openlibing-web</b>菜单/路由登记 reposTag（path /apps/repos/tag），参照 reposBranch</div>
+          <div class="arrow">→</div>
+          <div class="flow-card"><b>index.vue 页签</b>el-tabs 新增 name="tag"，activeTab / handleTabChange 三态，tag* URL 隔离</div>
+          <div class="arrow">→</div>
+          <div class="flow-card"><b>Tags.vue</b>工具栏（同步 + CategorySearch + 刷新 + 列配置）+ 表格（列筛选/排序）+ 分页 + 空态</div>
+          <div class="arrow">→</div>
+          <div class="flow-card"><b>api/repo/tag.ts</b>queryTagList / queryTagFilterMeta / syncRepoTag → CODE_REPO 常量 → coderepo</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>数据模型与契约</h2>
+        <p class="lead">前端 TS 类型对齐后端 VO；列表项主键 id 为字符串，时间字段由后端返回 ISO-8601。</p>
+        <div class="schema-layout">
+          <div>
+            <table class="schema-table">
+              <thead><tr><th>TagInfo（列表项）</th><th>说明</th></tr></thead>
+              <tbody>
+                <tr><td>id</td><td>String，row-key</td></tr>
+                <tr><td>platform / repoName / repoUrl</td><td>平台与代码仓</td></tr>
+                <tr><td>tagName / tagUrl</td><td>Tag 名称与跳转</td></tr>
+                <tr><td>commitSha / commitUrl</td><td>展示前 7 位</td></tr>
+                <tr><td>tagMessage</td><td>说明，空值 --</td></tr>
+                <tr><td>platformCreateBy / platformCreateTime</td><td>平台侧元数据</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <table class="schema-table">
+              <thead><tr><th>接口</th><th>用途</th></tr></thead>
+              <tbody>
+                <tr><td><span class="kbd">POST /repo/tag/list</span></td><td>分页列表 + 排序</td></tr>
+                <tr><td><span class="kbd">POST /repo/tag/filter-meta</span></td><td>平台/创建人候选 + count（按需）</td></tr>
+                <tr><td><span class="kbd">POST /project-repo/sync-repo-tag</span></td><td>手动同步，body 仅 projectId</td></tr>
+              </tbody>
+            </table>
+            <p class="lead" style="margin:12px 0 0">启动接口返回 <span class="kbd">taskId / total?</span>；通过 <span class="kbd">querySyncProgress</span> 轮询，并只从终态读取 successCount / failCount / failReasons。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>关键决策</h2>
+        <div class="decisions">
+          <div class="decision"><b>独立组件 Tags.vue</b><span>不改造孤儿组件 TagManagement.vue（误用分支接口、未被引用），与本轮解耦。</span></div>
+          <div class="decision"><b>tag* URL 隔离</b><span>tagPlatforms / tagRepoNameLike / tagNameLike / tagPlatformCreateBys / tagSort* / tagPage* 独立键，切换页签互不清空。</span></div>
+          <div class="decision"><b>filter-meta 按需</b><span>CategorySearch 增强可选 emit category-open，单维度请求；失败平台回退静态三平台、创建人空列表。</span></div>
+          <div class="decision"><b>状态保留</b><span>页签内容 v-show + tagPaneKey，从代码度量 / UT 覆盖率详情返回时保留筛选与分页。</span></div>
+          <div class="decision"><b>同步三终态</b><span>全成功 / 部分成功（成功 X 失败 Y + 原因）/ 全失败（原因列表）；同步中按钮禁用。</span></div>
+          <div class="decision"><b>权限锚点待实测</b><span>同步按钮绑定后端登记写权限，identification 以实测项 6 核对，禁止前端自行造码。</span></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>自检与待实测项</h2>
+        <table class="schema-table">
+          <thead><tr><th>待实测项</th><th>责任方</th><th>前端处置</th></tr></thead>
+          <tbody>
+            <tr><td>同步权限 menu_info.identification</td><td>后端</td><td>核对后登记 permissions-meta.ts，未授权禁用 + 提示</td></tr>
+            <tr><td>querySyncProgress 对 Tag 任务的入参/字段</td><td>前后端</td><td>联调确认，复用现有进度展示</td></tr>
+            <tr><td>filter-meta 的 count 口径</td><td>后端</td><td>按返回渲染</td></tr>
+            <tr><td>网关前缀 openlibing-coderepo 与超时</td><td>前后端</td><td>以 urls.ts CODE_REPO 为准</td></tr>
+          </tbody>
+        </table>
+        <p class="lead" style="margin-top:14px"><span class="ok">✓ 已覆盖</span>：页签 / 路由 / URL 隔离 / 列表 / 排序 / 分页 / 筛选 / 同步 / 空态 / 权限 / 状态保留。<span class="warn">⚠ 联调前确认</span>：上表 4 项。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function(){
+  // ---------- 模式切换 ----------
+  document.querySelectorAll('.mode-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.mode-btn').forEach(function(b){ b.classList.remove('active'); });
+      btn.classList.add('active');
+      document.querySelectorAll('.view').forEach(function(v){ v.classList.remove('active'); });
+      document.getElementById('view-' + btn.dataset.mode).classList.add('active');
+      window.scrollTo(0,0);
+    });
+  });
+
+  // ---------- 页签切换 ----------
+  document.querySelectorAll('.tab').forEach(function(t){
+    t.addEventListener('click', function(){
+      document.querySelectorAll('.tab').forEach(function(x){ x.classList.remove('active'); });
+      t.classList.add('active');
+      ['repo','branch','tag'].forEach(function(k){
+        document.getElementById('tab-' + k).style.display = (k === t.dataset.tab) ? '' : 'none';
+      });
+    });
+  });
+
+  // ---------- 演示数据 ----------
+  var rows = [
+    {platform:'GitCode', repoName:'openlibing/openlibing-web', tagName:'v2.3.0', sha:'a1b2c3d4e5f6a7b8c9d0', msg:'发布 2.3.0 版本', by:'zhangsan', time:'2026-11-20 12:00:00'},
+    {platform:'GitCode', repoName:'openlibing/openlibing-coderepo', tagName:'v1.8.2', sha:'b2c3d4e5f6a7b8c9d0e1', msg:'', by:'lisi', time:'2026-11-18 09:30:00'},
+    {platform:'Gitee', repoName:'openlibing/openlibing-cicd', tagName:'release-2026.11', sha:'c3d4e5f6a7b8c9d0e1f2', msg:'月度交付基线', by:'wangwu', time:'2026-11-15 18:20:00'},
+    {platform:'GitHub', repoName:'openlibing/openlibing-docs', tagName:'v0.9.0', sha:'d4e5f6a7b8c9d0e1f2a3', msg:'文档站重构', by:'zhaoliu', time:''},
+    {platform:'GitCode', repoName:'openlibing/openlibing-web', tagName:'v2.2.1', sha:'e5f6a7b8c9d0e1f2a3b4', msg:'修复筛选记忆', by:'zhangsan', time:'2026-11-10 10:05:00'},
+    {platform:'Gitee', repoName:'openlibing/openlibing-coderepo', tagName:'v1.8.1', sha:'f6a7b8c9d0e1f2a3b4c5', msg:'', by:'', time:'2026-11-06 16:40:00'},
+    {platform:'GitHub', repoName:'openlibing/openlibing-web', tagName:'v2.2.0', sha:'a7b8c9d0e1f2a3b4c5d6', msg:'子应用拆分', by:'lisi', time:'2026-11-01 11:11:00'},
+    {platform:'GitCode', repoName:'openlibing/openlibing-cicd', tagName:'v3.0.0-rc1', sha:'b8c9d0e1f2a3b4c5d6e7', msg:'候选版本', by:'wangwu', time:'2026-10-28 14:00:00'},
+    {platform:'Gitee', repoName:'openlibing/openlibing-docs', tagName:'v0.8.5', sha:'c9d0e1f2a3b4c5d6e7f8', msg:'', by:'zhaoliu', time:'2026-10-20 09:00:00'},
+    {platform:'GitHub', repoName:'openlibing/openlibing-coderepo', tagName:'v1.8.0', sha:'d0e1f2a3b4c5d6e7f8a9', msg:'Tag 管理能力', by:'lisi', time:'2026-10-12 20:30:00'}
+  ];
+
+  var state = 'normal'; // normal | empty | nofilter
+  var filters = {};     // {platform:[], repo:'', tag:'', creator:[]}
+  var sortField = 'platformCreateTime', sortOrder = 'desc';
+
+  function fmtPlatform(p){
+    var color = p === 'GitCode' ? '#2f80ed' : (p === 'Gitee' ? '#c0392b' : '#24292f');
+    return '<span style="display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid '+color+'33;color:'+color+';background:'+color+'0f">'+p+'</span>';
+  }
+  function dash(v){ return (v === '' || v === null || v === undefined) ? '--' : v; }
+
+  function render(){
+    var body = document.getElementById('tagBody');
+    var empty = document.getElementById('tagEmpty');
+    var hasFilter = (filters.platform && filters.platform.length) || filters.repo || filters.tag || (filters.creator && filters.creator.length);
+
+    var data = rows.slice();
+    if (filters.platform && filters.platform.length) data = data.filter(function(r){ return filters.platform.indexOf(r.platform) >= 0; });
+    if (filters.creator && filters.creator.length) data = data.filter(function(r){ return filters.creator.indexOf(r.by) >= 0; });
+    if (filters.tag) data = data.filter(function(r){ return (r.tagName||'').toLowerCase().indexOf(filters.tag.toLowerCase()) >= 0; });
+    if (filters.repo) data = data.filter(function(r){ return (r.repoName||'').toLowerCase().indexOf(filters.repo.toLowerCase()) >= 0; });
+
+    data.sort(function(a,b){
+      var va = a[sortField] || '', vb = b[sortField] || '';
+      if (sortField === 'platformCreateTime') {
+        if (!va && !vb) return 0; if (!va) return 1; if (!vb) return -1; // 空值置底
+      }
+      if (va < vb) return sortOrder === 'asc' ? -1 : 1;
+      if (va > vb) return sortOrder === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    var showEmpty = state === 'empty' || (state === 'nofilter') || (hasFilter && data.length === 0);
+    if (showEmpty) {
+      body.innerHTML = '';
+      empty.style.display = '';
+      var isFiltered = state === 'nofilter' || (hasFilter && data.length === 0);
+      document.getElementById('emptyTitle').textContent = isFiltered ? '未找到符合条件的 Tag' : '暂无 Tag 数据';
+      document.getElementById('emptyDesc').textContent = isFiltered
+        ? '请调整或清除筛选条件后重试。'
+        : '当前项目本地还没有 Tag 数据，可点击「同步 Tag」从托管平台同步。';
+      document.getElementById('pagerTotal').textContent = '共 0 条';
+      document.querySelectorAll('.pager .page').forEach(function(page){ page.disabled = true; });
+      return;
+    }
+    empty.style.display = 'none';
+    document.querySelectorAll('.pager .page').forEach(function(page){ page.disabled = false; });
+    body.innerHTML = data.map(function(r){
+      return '<tr>'
+        + '<td>' + fmtPlatform(r.platform) + '</td>'
+        + '<td class="link"><a href="#">' + r.repoName + '</a></td>'
+        + '<td class="link"><a href="#">' + r.tagName + '</a></td>'
+        + '<td class="mono link"><a href="#">' + r.sha.slice(0,7) + '</a></td>'
+        + '<td title="' + (r.msg||'--') + '">' + dash(r.msg) + '</td>'
+        + '<td>' + dash(r.by) + '</td>'
+        + '<td>' + dash(r.time) + '</td>'
+        + '</tr>';
+    }).join('');
+    document.getElementById('pagerTotal').textContent = '共 ' + (state === 'normal' ? 12 : data.length) + ' 条';
+  }
+
+  // ---------- 演示状态 ----------
+  document.querySelectorAll('.demo-note [data-state]').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.demo-note [data-state]').forEach(function(x){ x.classList.remove('active'); });
+      b.classList.add('active');
+      state = b.dataset.state;
+      render();
+    });
+  });
+
+  // ---------- toast ----------
+  var toastTimer;
+  function toast(msg, isErr){
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (isErr ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.className = 'toast'; }, 2600);
+  }
+
+  // ---------- 同步 ----------
+  document.getElementById('syncBtn').addEventListener('click', function(){
+    toast('同步任务已提交：12 个仓库，后台执行中');
+    setTimeout(function(){ toast('同步完成：成功 10 个 / 失败 2 个（部分仓库平台限流，已保留旧数据）', true); }, 1800);
+  });
+  document.getElementById('refreshBtn').addEventListener('click', function(){
+    toast('列表已刷新，当前筛选条件保持不变');
+  });
+
+  // ---------- 排序（升序→降序→取消循环） ----------
+  document.querySelectorAll('[data-sort]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var field = btn.dataset.sort;
+      var order = btn.dataset.order || '';
+      if (field !== sortField) { sortField = field; order = 'asc'; }
+      else if (order === 'asc') { order = 'desc'; }
+      else if (order === 'desc') { order = ''; }
+      else { order = 'asc'; }
+      btn.dataset.order = order;
+
+      document.querySelectorAll('[data-sort]').forEach(function(x){ x.classList.remove('active'); x.textContent = '↕'; x.dataset.order = ''; });
+      if (field === sortField && order) {
+        btn.classList.add('active');
+        btn.textContent = order === 'asc' ? '↑' : '↓';
+        btn.dataset.order = order;
+        sortOrder = order;
+      }
+      var label = {repoName:'代码仓', tagName:'名称', platformCreateTime:'创建时间'}[field];
+      if (!order) { toast(label + '排序已取消（默认创建时间降序）'); sortField = 'platformCreateTime'; sortOrder = 'desc'; }
+      else { toast(label + '已按' + (order === 'asc' ? '升序' : '降序') + '排列'); }
+      render();
+    });
+  });
+
+  // ---------- 全局筛选 popover ----------
+  var gpf = document.getElementById('globalFilter');
+  var builder = document.getElementById('filterBuilder');
+  var catList = document.getElementById('categoryListView');
+  var catEditor = document.getElementById('categoryEditorView');
+  var currentCat = '';
+  var catMeta = {
+    platform: {title:'代码托管平台', type:'checkbox', options:[{v:'GitCode',c:5},{v:'Gitee',c:3},{v:'GitHub',c:2}]},
+    repo:     {title:'代码仓', type:'text'},
+    tag:      {title:'Tag 名称', type:'text'},
+    creator:  {title:'创建人', type:'checkbox', options:[{v:'zhangsan',c:3},{v:'lisi',c:3},{v:'wangwu',c:2},{v:'zhaoliu',c:2}]}
+  };
+  function openPop(pop, anchor){
+    document.querySelectorAll('.popover').forEach(function(p){ if(p!==pop) p.classList.remove('open'); });
+    pop.classList.add('open');
+    var r = anchor.getBoundingClientRect();
+    pop.style.top = (r.bottom + 4) + 'px';
+    var left = Math.max(12, Math.min(r.left, window.innerWidth - pop.offsetWidth - 12));
+    pop.style.left = left + 'px';
+    pop.style.right = 'auto';
+  }
+  builder.addEventListener('click', function(e){ e.stopPropagation(); openPop(gpf, builder); catList.style.display=''; catEditor.style.display='none'; });
+
+  document.getElementById('categoryInput').addEventListener('input', function(e){
+    var keyword = e.target.value.trim().toLowerCase();
+    var matched = 0;
+    document.querySelectorAll('.category-item').forEach(function(item){
+      var visible = !keyword || item.textContent.toLowerCase().indexOf(keyword) >= 0;
+      item.style.display = visible ? '' : 'none';
+      if (visible) matched += 1;
+    });
+    document.querySelectorAll('.category-group').forEach(function(group){
+      var sibling = group.nextElementSibling;
+      var hasVisibleItem = false;
+      while (sibling && !sibling.classList.contains('category-group')) {
+        if (sibling.classList.contains('category-item') && sibling.style.display !== 'none') hasVisibleItem = true;
+        sibling = sibling.nextElementSibling;
+      }
+      group.style.display = hasVisibleItem ? '' : 'none';
+    });
+    document.getElementById('categoryNoMatch').style.display = matched ? 'none' : '';
+  });
+
+  document.querySelectorAll('.category-item').forEach(function(item){
+    item.addEventListener('click', function(){
+      currentCat = item.dataset.cat;
+      var meta = catMeta[currentCat];
+      document.getElementById('editorTitle').textContent = meta.title;
+      if (meta.type === 'checkbox') {
+        document.getElementById('editorCheckbox').style.display = '';
+        document.getElementById('editorText').style.display = 'none';
+        document.getElementById('choiceList').innerHTML = meta.options.map(function(o){
+          return '<label><span><input type="checkbox" value="'+o.v+'"'+(filters[currentCat]&&filters[currentCat].indexOf(o.v)>=0?' checked':'')+'> '+o.v+'</span><b>'+o.c+'</b></label>';
+        }).join('');
+      } else {
+        document.getElementById('editorCheckbox').style.display = 'none';
+        document.getElementById('editorText').style.display = '';
+        document.getElementById('textInput').value = filters[currentCat] || '';
+      }
+      catList.style.display = 'none';
+      catEditor.style.display = '';
+    });
+  });
+  document.getElementById('editorBack').addEventListener('click', function(){ catEditor.style.display='none'; catList.style.display=''; });
+  document.getElementById('editorCancel').addEventListener('click', function(){ gpf.classList.remove('open'); });
+  document.getElementById('editorReset').addEventListener('click', function(){
+    if (catMeta[currentCat].type === 'checkbox') { document.querySelectorAll('#choiceList input').forEach(function(i){ i.checked=false; }); }
+    else { document.getElementById('textInput').value = ''; }
+  });
+  document.getElementById('editorConfirm').addEventListener('click', function(){
+    if (catMeta[currentCat].type === 'checkbox') {
+      filters[currentCat] = [];
+      document.querySelectorAll('#choiceList input:checked').forEach(function(i){ filters[currentCat].push(i.value); });
+    } else {
+      filters[currentCat] = document.getElementById('textInput').value.trim();
+    }
+    gpf.classList.remove('open');
+    syncSummary();
+    render();
+  });
+  document.getElementById('clearAllFilter').addEventListener('click', function(){
+    filters = {}; gpf.classList.remove('open'); syncSummary(); render();
+  });
+
+  function syncSummary(){
+    var sum = document.getElementById('filterSummary');
+    var tokens = [];
+    var labelMap = {platform:'代码托管平台', repo:'代码仓', tag:'Tag 名称', creator:'创建人'};
+    Object.keys(filters).forEach(function(k){
+      var v = filters[k];
+      if (Array.isArray(v) && v.length) tokens.push({k:k, text:labelMap[k]+'：'+v.join('、')});
+      if (!Array.isArray(v) && v) tokens.push({k:k, text:labelMap[k]+'：'+v});
+    });
+    sum.replaceChildren();
+    if (!tokens.length) { sum.textContent = '点击添加筛选条件'; return; }
+    tokens.forEach(function(t){
+      var token = document.createElement('span');
+      token.className = 'filter-token';
+      token.appendChild(document.createTextNode(t.text));
+      var close = document.createElement('button');
+      close.className = 'token-close';
+      close.dataset.rm = t.k;
+      close.type = 'button';
+      close.setAttribute('aria-label', '删除筛选条件 ' + t.text);
+      close.textContent = '×';
+      token.appendChild(close);
+      sum.appendChild(token);
+    });
+    sum.querySelectorAll('[data-rm]').forEach(function(b){
+      b.addEventListener('click', function(e){
+        e.stopPropagation();
+        delete filters[b.dataset.rm];
+        syncSummary(); render();
+      });
+    });
+  }
+
+  // ---------- 列配置 ----------
+  var colBtn = document.getElementById('colBtn'), colPop = document.getElementById('columns');
+  colBtn.addEventListener('click', function(e){ e.stopPropagation(); openPop(colPop, colBtn); });
+
+  // ---------- 表头列筛选 ----------
+  var cfPop = document.getElementById('colFilterPop');
+  var cfMeta = {
+    platform: {title:'代码托管平台', options:[{v:'GitCode',c:5},{v:'Gitee',c:3},{v:'GitHub',c:2}]},
+    repo: {title:'代码仓（模糊）', type:'text'},
+    tag: {title:'Tag 名称（模糊）', type:'text'},
+    creator: {title:'创建人', options:[{v:'zhangsan',c:3},{v:'lisi',c:3},{v:'wangwu',c:2},{v:'zhaoliu',c:2}]}
+  };
+  var cfCat = '';
+  document.querySelectorAll('[data-colfilter]').forEach(function(btn){
+    btn.addEventListener('click', function(e){
+      e.stopPropagation();
+      cfCat = btn.dataset.colfilter;
+      var meta = cfMeta[cfCat];
+      document.getElementById('colFilterTitle').textContent = meta.title;
+      var list = document.getElementById('colFilterList');
+      if (meta.options) {
+        list.innerHTML = meta.options.map(function(o){
+          return '<label><span><input type="checkbox" value="'+o.v+'"'+(filters[cfCat]&&filters[cfCat].indexOf(o.v)>=0?' checked':'')+'> '+o.v+'</span><b>'+o.c+'</b></label>';
+        }).join('');
+      } else {
+        list.innerHTML = '<input class="pop-input" id="cfText" aria-label="列筛选关键字" placeholder="支持模糊匹配">';
+        document.getElementById('cfText').value = filters[cfCat] || '';
+      }
+      openPop(cfPop, btn);
+    });
+  });
+  document.getElementById('colFilterCancel').addEventListener('click', function(){ cfPop.classList.remove('open'); });
+  document.getElementById('colFilterReset').addEventListener('click', function(){
+    document.querySelectorAll('#colFilterList input[type=checkbox]').forEach(function(i){ i.checked=false; });
+    var t = document.getElementById('cfText'); if (t) t.value='';
+  });
+  document.getElementById('colFilterConfirm').addEventListener('click', function(){
+    var meta = cfMeta[cfCat];
+    if (meta.options) {
+      filters[cfCat] = [];
+      document.querySelectorAll('#colFilterList input:checked').forEach(function(i){ filters[cfCat].push(i.value); });
+    } else {
+      filters[cfCat] = (document.getElementById('cfText')||{}).value || '';
+    }
+    cfPop.classList.remove('open');
+    syncSummary(); render();
+  });
+
+  // 点击空白关闭 popover
+  document.addEventListener('click', function(){
+    document.querySelectorAll('.popover').forEach(function(p){ p.classList.remove('open'); });
+  });
+  document.querySelectorAll('.popover').forEach(function(p){ p.addEventListener('click', function(e){ e.stopPropagation(); }); });
+
+  render();
+})();
+</script>
+</body>
+</html>
