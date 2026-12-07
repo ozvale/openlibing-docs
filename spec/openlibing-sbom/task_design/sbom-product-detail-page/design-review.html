@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Design Review — SBOM制品详情页提为单独页面</title>
+<style>
+:root{
+  --primary:#4a6ef5;--primary-light:#eef2ff;--green:#22a06b;--green-light:#e8f7f0;
+  --orange:#d97706;--orange-light:#fef3e2;--red:#dc2626;--red-light:#fee2e2;
+  --text:#1f2937;--text-sub:#6b7280;--border:#e5e7eb;--bg:#f5f6fa;--card:#fff;
+  --el-blue:#1a66e8;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);line-height:1.65}
+.wrap{max-width:1140px;margin:0 auto;padding:24px 20px 80px}
+header{background:linear-gradient(135deg,#4a6ef5,#7c3aed);border-radius:12px;padding:28px 32px;color:#fff;margin-bottom:24px}
+header h1{font-size:21px;font-weight:600}
+header .meta{margin-top:8px;font-size:13px;opacity:.88}
+h2{font-size:16px;font-weight:600;margin:32px 0 12px;padding-left:10px;border-left:4px solid var(--primary)}
+h3{font-size:14px;font-weight:600;margin:16px 0 8px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:20px 24px;margin-bottom:8px}
+ul.tight{margin-left:18px;font-size:13.5px}
+ul.tight li{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:#f9fafb;font-weight:600;white-space:nowrap}
+code{background:#f3f4f6;border-radius:4px;padding:0 5px;font-size:12.5px}
+.tag{display:inline-block;font-size:12px;padding:2px 10px;border-radius:999px;margin-right:6px}
+.tag.new{background:var(--green-light);color:var(--green)}
+.tag.keep{background:var(--primary-light);color:var(--primary)}
+.tag.del{background:var(--red-light);color:var(--red)}
+.badge{font-size:11px;padding:1px 8px;border-radius:4px}
+.b-low{background:var(--green-light);color:var(--green)}
+.b-mid{background:var(--orange-light);color:var(--orange)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:800px){.cols{grid-template-columns:1fr}}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.flow .node{background:#fff;border:1px solid var(--border);border-radius:8px;padding:6px 12px}
+.flow .node.blue{border-color:#c3d0fb;background:var(--primary-light);color:var(--primary)}
+.flow .arrow{color:var(--text-sub)}
+/* mockup */
+.mock{border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-top:12px;background:#fff}
+.mock-bar{background:#f9fafb;border-bottom:1px solid var(--border);padding:7px 14px;font-size:12px;color:var(--text-sub);display:flex;gap:8px;align-items:center;font-family:Consolas,monospace}
+.mock-bar .dot{width:9px;height:9px;border-radius:50%;background:#e5e7eb}
+.mock-body{padding:16px 18px 20px;min-height:330px}
+.mock-title{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.mock-title .ico{width:13px;height:13px;border-radius:3px;background:linear-gradient(135deg,#4a6ef5,#9333ea);display:inline-block}
+.filter-strip{border:1px solid var(--border);border-radius:6px;padding:6px 12px;font-size:12px;color:#9aa0aa;margin-bottom:10px}
+.sb-table{width:100%;font-size:12.5px;border-collapse:collapse}
+.sb-table th{background:#f4f6fa;font-weight:600;padding:7px 10px;border:1px solid #eef0f4;white-space:nowrap}
+.sb-table td{padding:7px 10px;border:1px solid #eef0f4;white-space:nowrap}
+tr.selected td{background:#e8f1ff}
+tr.selected td:first-child{box-shadow:inset 3px 0 0 var(--el-blue)}
+tr.selected .name-link{color:var(--el-blue);font-weight:600}
+.name-link{color:var(--text)}
+.btn{border:1px solid var(--border);background:#fff;border-radius:5px;padding:3px 10px;font-size:12px;cursor:pointer;color:var(--text)}
+.btn:hover{border-color:var(--primary);color:var(--primary)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.link{border:none;background:none;color:var(--primary);padding:0 2px}
+.crumb{font-size:12.5px;color:#777;margin-bottom:10px}
+.crumb .cur{color:#191919}
+.back-row{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.back{width:26px;height:26px;border-radius:50%;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#555}
+.back:hover{border-color:var(--primary);color:var(--primary)}
+.detail-title{font-size:15px;font-weight:600}
+.toolbar{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:12px}
+.tab{padding:7px 14px;font-size:12.5px;color:var(--text-sub);cursor:default}
+.tab.active{background:#f1f3f6;color:#191a35;font-weight:600}
+.empty{border:1px dashed var(--border);border-radius:8px;padding:40px 20px;text-align:center;color:var(--text-sub);font-size:13px}
+.note{font-size:12px;color:var(--text-sub);margin-top:10px}
+.hint{background:var(--primary-light);border:1px solid #c3d0fb;border-radius:8px;padding:10px 14px;font-size:12.5px;color:#334155;margin-top:10px}
+.tabbar{display:flex;gap:4px;padding:8px 12px 0;background:#f9fafb;border-bottom:1px solid var(--border);font-size:12.5px}
+.tb-item{padding:6px 14px;border-radius:6px 6px 0 0;color:var(--text-sub);background:#eef0f4;margin-bottom:-1px;cursor:default}
+.tb-item.active{background:#fff;color:#191a35;font-weight:600;border:1px solid var(--border);border-bottom-color:#fff}
+.tb-item[onclick]{cursor:pointer}
+.ov-card{margin:10px 16px 0;border:1px solid var(--border);border-radius:8px;padding:10px 14px;background:#fafbfd;font-size:12.5px}
+.ov-fixed{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 24px}
+.ov-flow{display:flex;flex-wrap:wrap;gap:6px 24px}
+.ov-k{color:var(--text-sub);margin-right:6px;flex:none}
+.ov-flow>div{display:flex;min-width:0;max-width:100%}
+.ov-v{min-width:0;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.ov-vul{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px dashed var(--border)}
+.ov-attrs{margin-top:10px;padding-top:8px;border-top:1px dashed var(--border)}
+.ov-attrs-title{font-weight:600;margin-bottom:6px}
+.ov-attrs-title .sub{font-weight:400;color:var(--text-sub);font-size:11.5px;margin-left:6px}
+.pkg-info{display:flex;flex-wrap:wrap;gap:6px 24px;margin-top:6px}
+.pill[onclick]{cursor:pointer}
+.pill.zero{opacity:.45;cursor:default}
+.pill.active{outline:2px solid var(--primary)}
+.scheme-switch{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px;flex-wrap:wrap}
+.hidden{display:none}
+.pill{display:inline-flex;align-items:center;border-radius:999px;padding:0 8px;font-size:11px;margin-right:4px;line-height:18px}
+.pill i{font-style:normal;margin-left:4px}
+.p-total{background:#eef2ff;color:#4a6ef5}
+.p-fatal{background:#fee2e2;color:#dc2626}
+.p-high{background:#ffedd5;color:#ea580c}
+.p-mid{background:#fef3c7;color:#d97706}
+.p-low{background:#d1fae5;color:#059669}
+.p-none{background:#f3f4f6;color:#6b7280}
+#toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:8px 18px;border-radius:8px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:99}
+#toast.show{opacity:1}
+.status-ok{color:var(--green)}
+.filter-tag{font-size:12px;color:var(--primary);background:var(--primary-light);border-radius:999px;padding:1px 8px}
+.filter-tag .x{margin-left:4px;cursor:pointer;color:var(--text-sub)}
+.filter-tag .x:hover{color:var(--red)}
+.ov-menu{display:none;position:absolute;right:0;top:36px;background:#fff;border:1px solid #e4e6eb;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.12);padding:6px;z-index:60;min-width:210px;text-align:left}
+.ov-menu.show{display:block}
+.ov-menu-item{padding:8px 10px;border-radius:6px;font-size:13px;color:#1f2329;cursor:pointer;white-space:nowrap}
+.ov-menu-item:hover{background:#f3f6ff;color:#2f5bff}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Design Review：SBOM 制品详情页提为单独页面</h1>
+  <div class="meta">openlibing/openlibing-sbom#199 · 变更名 sbom-product-detail-page · 影响仓：openlibing-web / openlibing-sbom · 2026-12-04</div>
+</header>
+
+<h2>一、需求背景与目标</h2>
+<div class="card">
+  <ul class="tight">
+    <li>现状：<code>/apps/sbomManage</code> 一个页面内用「制品信息 / 软件成分数据」两个板块互斥展开，详情无独立 URL，不能分享、刷新、收藏。</li>
+    <li>目标：详情独立成页（独立 URL、左上角返回）；已对外输出的历史链接保留但只落到概览；后端对外链接切换为新的详情地址。</li>
+    <li>参照：「代码检查 → 代码检查详情」交互（顶部页签栏新开详情页签 + 左上角返回）；页签形态另有「同页签切换」备选方案，对比见第五节 D7。</li>
+  <li>详情页顶部保留制品概览信息（与概览列表行字段一致：名称、动态属性、发布 / 完成时间、扫描状态、待闭环漏洞数块）；漏洞级别块可点击，自动筛选下方软件成分数据（D8）。</li>
+  </ul>
+</div>
+
+<h2>二、改造前后对比</h2>
+<div class="cols">
+  <div class="card">
+    <h3><span class="tag del">改造前</span></h3>
+    <ul class="tight">
+      <li>一个路由 <code>/apps/sbomManage</code> 承载概览 + 详情</li>
+      <li>行内「详情」页面内下钻，无 URL 变化</li>
+      <li>旧的 <code>name</code> 参数会自动选中并展开详情</li>
+      <li>后端 <code>detailLink</code> 指向概览页</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3><span class="tag new">改造后</span></h3>
+    <ul class="tight">
+      <li>概览 <code>/apps/sbomManage</code> + 详情 <code>/apps/sbomManage/sbomProductDetail</code> 两个路由</li>
+      <li>行内「详情」打开独立详情页；页签形态（方案 A 新页签 / 方案 B 同页签切换）待评审确认，见 D7；左上角返回回概览</li>
+      <li>详情页顶部展示制品概览信息，漏洞块可点击联动筛选下方成分数据；成分板块工具条（导出 / 列配置 / 分页 / 漏洞刷新）原样保留</li>
+      <li>旧 <code>name</code> 参数只做过滤 + 高亮，不再展开详情</li>
+      <li>后端 <code>detailLink</code> / <code>sbomRef</code> 指向新详情页</li>
+      <li>概览工具条「导出声明文档」改为 <code>导出 ▾</code> 下拉：<code>导出概览信息（.xlsx）</code>（后端异步导出，范围 = 当前筛选/排序的全部制品）+ <code>导出声明文档</code>（保持现状）</li>
+    </ul>
+  </div>
+</div>
+
+<h2>三、总体流程设计</h2>
+<div class="card">
+  <div class="flow">
+    <span class="node blue">后端 detailLink / sbomRef</span>
+    <span class="arrow">→</span>
+    <span class="node">/apps/sbomManage/sbomProductDetail?projectId=&amp;name=</span>
+    <span class="arrow">→</span>
+    <span class="node">制品详情页</span>
+    <span class="arrow">→ 返回 →</span>
+    <span class="node">/apps/sbomManage（离开时筛选 URL）</span>
+    <span class="arrow">→</span>
+    <span class="node">筛选原样 + 高亮该制品</span>
+  </div>
+  <table style="margin-top:14px">
+    <tr><th>链接来源</th><th>URL 形态</th><th>打开后行为</th></tr>
+    <tr><td>后端新 <code>detailLink</code> / <code>sbomRef</code></td><td><code>/apps/sbomManage/sbomProductDetail?projectId=&amp;name=</code></td><td><span class="tag new">直达详情页</span></td></tr>
+    <tr><td>概览行内「详情」</td><td><code>/apps/sbomManage/sbomProductDetail?projectId=&amp;name=</code></td><td><span class="tag new">直达详情页</span></td></tr>
+    <tr><td>详情页成分表行内「详情」（软件包）</td><td><code>/apps/sbomManageDetail?packageId=&amp;productName=&amp;projectId=</code></td><td><span class="tag keep">沿用现有实现：新增「软件包详情」页签</span></td></tr>
+    <tr><td>历史 sbom-action 输出</td><td><code>/apps/sbomManage?projectId=&amp;name=</code></td><td><span class="tag keep">概览过滤 + 高亮，不下钻</span></td></tr>
+    <tr><td>详情页返回（有来源记录）</td><td>概览离开时的完整 URL（含筛选参数）</td><td><span class="tag keep">筛选原样保留（不重查）+ 高亮该制品行</span></td></tr>
+    <tr><td>详情页返回（直链 / 刷新进入）</td><td><code>/apps/sbomManage?projectId=&amp;name=</code></td><td><span class="tag keep">降级：概览过滤 + 高亮</span></td></tr>
+  </table>
+</div>
+
+<h2>四、UI 交互演示</h2>
+<div class="card">
+  <div class="scheme-switch">
+    页签形态：
+    <button class="btn primary" id="btn-scheme-a" onclick="setScheme('A')">方案 A：新页签（代码检查详情模式）</button>
+    <button class="btn" id="btn-scheme-b" onclick="setScheme('B')">方案 B：同页签切换</button>
+  </div>
+  <div class="hint" id="scheme-note">方案 A：点击「详情」后顶部页签栏新增「制品详情」页签，SBOM 页签保留；左上角「← 返回」或点击 SBOM 页签切回概览，「制品详情」页签保留可再次进入。</div>
+  <div class="hint">点击表格行内的「详情」进入详情页；点击详情页左上角返回箭头回到概览，筛选条件与离开时一致并高亮刚才那行（不再重新请求）。详情页成分表每行「详情」按现有逻辑（<code>goDetail(row)</code> → <code>/apps/sbomManageDetail</code>）新增「软件包详情」页签，返回后回到制品详情页。地址栏文本随交互变化。</div>
+
+  <!-- 概览 -->
+  <div id="view-overview">
+    <div class="mock">
+      <div class="tabbar">
+        <span class="tb-item active" id="tab-sbom" onclick="showOverview()">SBOM</span>
+        <span class="tb-item hidden" id="tab-detail" onclick="showDetail()">制品详情</span>
+        <span class="tb-item hidden" id="tab-pkg" onclick="showPkgDetail()">软件包详情</span>
+      </div>
+      <div class="mock-bar"><span class="dot"></span><span id="url-overview">/apps/sbomManage?projectId=3&amp;name=openEuler-24.03</span></div>
+      <div class="mock-body">
+        <div class="mock-title"><span class="ico"></span>制品信息
+          <span style="margin-left:auto;position:relative">
+            <button class="btn">列配置</button>
+            <button class="btn" onclick="toggleOvExport(event)">导出 ▾</button>
+            <div class="ov-menu" id="ov-export-menu">
+              <div class="ov-menu-item" onclick="ovExport('xlsx', event)">导出概览信息（.xlsx）</div>
+              <div class="ov-menu-item" onclick="ovExport('notice', event)">导出声明文档</div>
+            </div>
+          </span>
+        </div>
+        <div class="filter-strip">点击添加筛选条件 · 制品名称：openEuler-24.03 ×</div>
+        <table class="sb-table">
+          <tr><th>制品名称</th><th>版本</th><th>扫描状态</th><th>漏洞</th><th>操作</th></tr>
+          <tr class="selected">
+            <td><span class="name-link">openEuler-24.03</span></td><td>1.0</td><td>已完成</td>
+            <td title="点击漏洞块 → 进入详情并按该级别筛选成分数据"><span class="pill p-total" onclick="showDetail('all','openEuler-24.03')">总数 12</span><span class="pill p-high" onclick="showDetail('HIGH','openEuler-24.03')">高危 2</span><span class="pill p-mid" onclick="showDetail('MEDIUM','openEuler-24.03')">中危 10</span></td>
+            <td><button class="btn link" onclick="showDetail(null,'openEuler-24.03')">详情</button></td>
+          </tr>
+          <tr>
+            <td><span class="name-link">openEuler-22.03</span></td><td>1.0</td><td>已完成</td>
+            <td><span class="pill p-total" onclick="showDetail('all','openEuler-22.03')">总数 8</span><span class="pill p-low" onclick="showDetail('LOW','openEuler-22.03')">低危 8</span></td>
+            <td><button class="btn link" onclick="showDetail(null,'openEuler-22.03')">详情</button></td>
+          </tr>
+        </table>
+        <div class="note">概览页只保留制品信息板块；该行因 URL 带 <code>name</code> 而被过滤并高亮，但不再自动展开软件成分数据。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 详情 -->
+  <div id="view-detail" class="hidden">
+    <div class="mock">
+      <div class="tabbar">
+        <span class="tb-item" id="tab-sbom-d" onclick="showOverview()">SBOM</span>
+        <span class="tb-item" id="tab-detail-d" onclick="showDetail()">制品详情</span>
+        <span class="tb-item hidden" id="tab-pkg-d" onclick="showPkgDetail()">软件包详情</span>
+      </div>
+      <div class="mock-bar"><span class="dot"></span><span id="url-detail">/apps/sbomManage/sbomProductDetail?projectId=3&amp;name=openEuler-24.03</span></div>
+      <div class="mock-body">
+        <div class="crumb">SBOM <span style="padding:0 6px">/</span><span class="cur">制品详情</span></div>
+        <div class="back-row">
+          <div class="back" title="返回" onclick="showOverview()">←</div>
+          <div class="detail-title">制品信息 | <span id="detail-name">openEuler-24.03</span></div>
+        </div>
+        <div class="ov-card">
+          <div class="ov-fixed">
+            <div><span class="ov-k">制品名称</span><span class="ov-v" id="ov-product-name">openEuler-24.03</span></div>
+            <div><span class="ov-k">扫描状态</span><span class="ov-v status-ok">已完成</span></div>
+            <div><span class="ov-k">制品发布时间</span><span class="ov-v">2026-12-01 10:20</span></div>
+            <div><span class="ov-k">任务完成时间</span><span class="ov-v">2026-12-01 10:35</span></div>
+          </div>
+          <div class="ov-attrs">
+            <div class="ov-attrs-title">动态属性<span class="sub">跟随概览表动态属性列 · 本例为配置满 15 项时的效果</span></div>
+            <div class="ov-fixed">
+              <div><span class="ov-k">版本</span><span class="ov-v">1.0</span></div>
+              <div><span class="ov-k">镜像格式</span><span class="ov-v">docker</span></div>
+              <div><span class="ov-k">镜像类型</span><span class="ov-v">基础镜像</span></div>
+              <div><span class="ov-k">架构</span><span class="ov-v">x86_64</span></div>
+              <div><span class="ov-k">产品名称</span><span class="ov-v">openEuler</span></div>
+              <div><span class="ov-k">平台</span><span class="ov-v">Linux</span></div>
+              <div><span class="ov-k">操作系统</span><span class="ov-v">openEuler 24.03 LTS</span></div>
+              <div><span class="ov-k">语言</span><span class="ov-v">多语言</span></div>
+              <div><span class="ov-k">构建类型</span><span class="ov-v">release</span></div>
+              <div><span class="ov-k">构建来源</span><span class="ov-v">CI 流水线</span></div>
+              <div><span class="ov-k">项目名称</span><span class="ov-v">openEuler</span></div>
+              <div><span class="ov-k">分支</span><span class="ov-v">master</span></div>
+              <div><span class="ov-k">仓库名称</span><span class="ov-v">openEuler-24.03</span></div>
+              <div><span class="ov-k">PyTorch 版本</span><span class="ov-v">-</span></div>
+              <div><span class="ov-k">Python 版本</span><span class="ov-v">3.11</span></div>
+            </div>
+          </div>
+          <div class="ov-vul">
+            <span class="ov-k">待闭环漏洞数</span>
+            <span class="pill p-total" data-sev="all" title="全部 12 · 待闭环 10" onclick="filterBySeverity('all')">总数 10</span>
+            <span class="pill p-fatal" data-sev="CRITICAL" onclick="filterBySeverity('CRITICAL')">严重<i>1</i></span>
+            <span class="pill p-high" data-sev="HIGH" onclick="filterBySeverity('HIGH')">高危<i>2</i></span>
+            <span class="pill p-mid" data-sev="MEDIUM" onclick="filterBySeverity('MEDIUM')">中危<i>4</i></span>
+            <span class="pill p-low" data-sev="LOW" onclick="filterBySeverity('LOW')">低危<i>3</i></span>
+            <span class="pill p-none zero">无<i>0</i></span>
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="filter-strip" style="margin-bottom:0">点击添加筛选条件<span class="filter-tag" id="sev-tag"></span></div>
+          <span style="margin-left:auto;display:flex;gap:6px">
+            <button class="btn" onclick="toast('已触发漏洞刷新，解析完成后更新待闭环数')">漏洞刷新</button>
+            <button class="btn" onclick="toast('导出：SPDX / CycloneDX 全量制品数据、Excel 软件成分数据、声明文档明细')">导出 ▾</button>
+            <button class="btn" onclick="toast('打开成分数据表列配置')">列配置</button>
+          </span>
+        </div>
+        <table class="sb-table" id="comp-table">
+          <tr><th>软件包</th><th>版本</th><th>License</th><th>漏洞级别</th><th>操作</th></tr>
+          <tr data-sev="HIGH"><td>kernel</td><td>6.6</td><td>GPL-2.0</td><td><span class="badge b-mid">HIGH 2</span></td><td><button class="btn link" onclick="showPkgDetail('kernel','6.6',1024)">详情</button></td></tr>
+          <tr data-sev="CRITICAL"><td>bash</td><td>5.2</td><td>GPL-3.0</td><td><span class="badge b-mid">CRITICAL 1</span></td><td><button class="btn link" onclick="showPkgDetail('bash','5.2',1025)">详情</button></td></tr>
+          <tr data-sev="MEDIUM"><td>curl</td><td>8.5</td><td>MIT</td><td><span class="badge b-mid">MEDIUM 3</span></td><td><button class="btn link" onclick="showPkgDetail('curl','8.5',1026)">详情</button></td></tr>
+          <tr data-sev="MEDIUM"><td>zlib</td><td>1.3</td><td>Zlib</td><td><span class="badge b-mid">MEDIUM 1</span></td><td><button class="btn link" onclick="showPkgDetail('zlib','1.3',1027)">详情</button></td></tr>
+          <tr data-sev="LOW"><td>openssl</td><td>3.2</td><td>Apache-2.0</td><td><span class="badge b-low">LOW 1</span></td><td><button class="btn link" onclick="showPkgDetail('openssl','3.2',1028)">详情</button></td></tr>
+          <tr data-sev="LOW"><td>libxml2</td><td>2.12</td><td>MIT</td><td><span class="badge b-low">LOW 2</span></td><td><button class="btn link" onclick="showPkgDetail('libxml2','2.12',1029)">详情</button></td></tr>
+          <tr data-sev="NONE"><td>glibc</td><td>2.38</td><td>LGPL-2.1</td><td><span class="badge b-low">无</span></td><td><button class="btn link" onclick="showPkgDetail('glibc','2.38',1030)">详情</button></td></tr>
+        </table>
+        <div class="note">成分表操作列沿用现有实现：每行「详情」调用 <code>goDetail(row)</code> → <code>router.push({ name: 'sbomManageDetail', query: { packageId, productName, projectId } })</code>；该路由未设 <code>hideInTab</code>，进入即新增「软件包详情」页签（<code>noKeepAlive: true</code>），本页逻辑不改。</div>
+        <div class="note">软件成分数据板块整体迁入本页，工具条原样保留：筛选、<b>导出 ▾</b>（SPDX / CycloneDX 全量制品数据、Excel 软件成分数据、声明文档明细）、<b>列配置</b>（成分数据表）、分页、排序、漏洞刷新、扫描状态轮询、依赖图与导出弹窗均不改逻辑；概览信息卡漏洞块点击等同于在板块内选择「漏洞级别 = X」。从概览页漏洞块进入时 URL 临时带 <code>vulSeverity</code>，详情页套用筛选后通过 <code>router.replace</code> 移除（地址栏不再显示）。</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+  <!-- 软件包详情（现有页面，本次不改造） -->
+  <div id="view-pkg" class="hidden">
+    <div class="mock">
+      <div class="tabbar">
+        <span class="tb-item" id="tab-sbom-p" onclick="showOverview()">SBOM</span>
+        <span class="tb-item" id="tab-detail-p" onclick="showDetail()">制品详情</span>
+        <span class="tb-item" id="tab-pkg-p" onclick="showPkgDetail()">软件包详情</span>
+      </div>
+      <div class="mock-bar"><span class="dot"></span><span id="url-pkg">/apps/sbomManageDetail?packageId=1024&amp;productName=openEuler-24.03&amp;projectId=3</span></div>
+      <div class="mock-body">
+        <div class="crumb">SBOM <span style="padding:0 6px">/</span><span class="cur">制品详情</span> <span style="padding:0 6px">/</span><span class="cur">软件包详情</span></div>
+        <div class="back-row">
+          <div class="back" title="返回" onclick="showDetail()">←</div>
+          <div class="detail-title">软件包信息 | <span id="pkg-name">kernel</span></div>
+        </div>
+        <div class="ov-card">
+          <div class="ov-fixed">
+            <div><span class="ov-k">软件包名称</span><span class="ov-v" id="pkg-name2">kernel</span></div>
+            <div><span class="ov-k">版本</span><span class="ov-v" id="pkg-ver">6.6</span></div>
+            <div><span class="ov-k">License</span><span class="ov-v" id="pkg-license">GPL-2.0</span></div>
+            <div><span class="ov-k">所属制品</span><span class="ov-v">openEuler-24.03</span></div>
+          </div>
+          <div class="note">该页为现有「软件包详情」页面（路由 <code>sbomManageDetail</code>，<code>noKeepAlive: true</code>，未设 <code>hideInTab</code>），本次需求不改造；仅作为详情页成分表「详情」按钮的落点，用于验证导航链路：新增页签 → 返回制品详情页签时，制品详情页的漏洞筛选与列表状态保持不变。因制品详情路由同为 <code>noKeepAlive</code>，返回时组件重新挂载，筛选/排序/分页由 <code>sessionStorage</code> 快照恢复。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<h2>五、关键决策点</h2>
+<div class="card">
+  <table>
+    <tr><th>#</th><th>决策</th><th>结论</th><th>依据</th></tr>
+    <tr>
+      <td>D1</td><td>新详情路由</td>
+      <td><code>/apps/sbomManage/sbomProductDetail</code>，隐藏菜单、<code>noKeepAlive</code>、<code>auth: sbom_manage</code>；<code>noKeepAlive</code> 重新挂载时筛选/排序/分页由 <code>sessionStorage</code> 快照恢复</td>
+      <td>与现有 <code>/apps/sbomManageDetail</code>（软件包详情）区分；权限与 SBOM 菜单一致</td>
+    </tr>
+    <tr>
+      <td>D2</td><td>旧链接行为</td>
+      <td>保留路由；按 <code>name</code> 过滤 + 选中高亮，不再自动下钻</td>
+      <td>满足「已对外提供的链接依旧保留，只路由到概览页面」</td>
+    </tr>
+    <tr>
+      <td>D3</td><td>后端链接适配</td>
+      <td><code>detailLink</code> 与 <code>sbomRef</code> 统一改为新 pattern，仅改变量值与测试期望</td>
+      <td>链接由 <code>SBOM_DETAIL_PAGE_URL_PATTERN</code> 单点驱动，业务逻辑无需改动</td>
+    </tr>
+    <tr>
+      <td>D4</td><td>前端拆分方式</td>
+      <td>抽出 <code>ProductCompositionDetail</code> 组件，详情页只传 <code>productName</code></td>
+      <td>降低原 135KB 单文件的耦合，概览页首屏不再加载成分数据</td>
+    </tr>
+    <tr>
+      <td>D5</td><td>返回行为</td>
+      <td>返回概览时还原离开时的筛选 URL（sessionStorage 记录），并标记高亮该制品；无来源记录（直链/刷新）降级为 <code>?projectId=&amp;name=</code> 过滤 + 高亮</td>
+      <td>筛选状态不丢、不重复请求；返回后仍定位在原制品，符合列表页 → 详情页 → 返回的交互</td>
+    </tr>
+    <tr>
+      <td>D6</td><td>sbom-action</td>
+      <td>零改动，继续透传服务端 <code>detailLink</code></td>
+      <td>插件只消费响应字段，无需重新打包</td>
+    </tr>
+    <tr>
+      <td>D7</td><td>详情页页签形态</td>
+      <td>方案 A「新页签」（代码检查详情模式）与方案 B「同页签切换」均保留，评审二选一（当前推荐 A）</td>
+      <td>两方案仅差路由 <code>hideInTab</code> 开关；A 与平台详情页惯例一致且直连链接可辨识</td>
+    </tr>
+    <tr>
+      <td>D8</td><td>详情页顶部制品概览信息卡</td>
+      <td>字段与概览列表行一致，复用 <code>queryProductListMultiFilter</code> 按名称取 1 条；<b>动态属性跟随概览表动态属性列（<code>productDynamicFields</code>，随项目配置，最多 15 项）</b>，未填写显示 <code>-</code>；漏洞块点击 → 子组件 <code>applyVulSeverityFilter</code> 联动筛选；概览页漏洞块点击 → 跳转携带 <code>vulSeverity</code></td>
+      <td>无新增接口、统计口径与概览一致；动态属性列在概览表为锁定常显列，详情卡直接复用同一集合与顺序；15 项上限来自 sbom-action 属性入参（<code>ATTRIBUTE_INPUT_TO_FIELD</code>）；保留原「点漏洞块下钻并筛选」能力的跨页版本</td>
+    </tr>
+    <tr>
+      <td>D9</td><td>详情页成分表行内「详情」（软件包）</td>
+      <td>沿用现有实现 <code>goDetail(row)</code> → <code>/apps/sbomManageDetail?packageId=&amp;productName=&amp;projectId=</code>，进入即新增「软件包详情」页签，本次不改造该页</td>
+      <td>现状路由未设 <code>hideInTab</code>，与平台页签规则一致；返回后制品详情页漏洞筛选保持</td>
+    </tr>
+    <tr>
+      <td>D10</td><td>概览导出入口</td>
+      <td>「导出声明文档」改为 <code>导出 ▾</code> 下拉：<code>导出概览信息（.xlsx）</code> + <code>导出声明文档</code>；xlsx 走 <b>后端新增异步导出接口</b> <code>POST /sbom-api/exportProductList</code>，范围 = 当前筛选/排序的全部制品（忽略分页）</td>
+      <td>概览数据量大且需与筛选一致，后端导出更稳；复用现有导出任务/文件通道与「我的导出」下载，前端不本地拼装</td>
+    </tr>
+  </table>
+  <h3 style="margin-top:18px">D7 展开：两种页签方案对比</h3>
+  <table>
+    <tr><th style="width:110px">维度</th><th>方案 A：新页签（参考「代码检查详情」）</th><th>方案 B：同页签切换</th></tr>
+    <tr><td>点击「详情」</td><td>顶部页签栏新增「制品详情」页签，SBOM 页签保留</td><td>不新增页签，SBOM 页签内容切换为详情</td></tr>
+    <tr><td>左上角返回</td><td>切回 SBOM 页签，还原离开时筛选 + 高亮该制品，不重新请求；「制品详情」页签保留可再次进入</td><td>同左，切回概览内容</td></tr>
+    <tr><td>路由配置</td><td>不设 <code>hideInTab</code></td><td>追加 <code>hideInTab: true</code></td></tr>
+    <tr><td>平台先例</td><td>代码检查详情、软件包详情、流水线详情</td><td>PR 详情-过渡（<code>transitionPrDetail</code>）</td></tr>
+    <tr><td>优点</td><td>与平台详情页一致；概览页签独立保留，返回稳定；直连 / 刷新链接时有「制品详情」页签可辨识</td><td>页签栏不增加页签；始终停留在 SBOM 页签内</td></tr>
+    <tr><td>缺点</td><td>页签栏多一个常驻页签（同一页签复用，不堆积，可手动关闭）；页签标题固定为「制品详情」，不支持同时打开多个制品</td><td>页签标题仍为 SBOM，直连 / 刷新时当前页签与内容不一致；切到其他页签再回来显示的是概览，详情无页签可回；与平台多数详情页形态不一致</td></tr>
+  </table>
+  <div class="hint">软件包详情页签（成分表行内「详情」）不受 A/B 方案影响：现有路由 <code>sbomManageDetail</code> 始终新增页签。</div>
+</div>
+
+<h2>六、影响范围与发布顺序</h2>
+<div class="card">
+  <table>
+    <tr><th>仓库</th><th>改动</th><th>说明</th></tr>
+    <tr><td>openlibing-web</td><td>新增详情页与路由、概览页精简、旧链接行为调整</td><td>主要工作量与回归面</td></tr>
+    <tr><td>openlibing-sbom</td><td><code>SBOM_DETAIL_PAGE_URL_PATTERN</code> 值 + 单测期望</td><td>无数据库、无接口结构变化</td></tr>
+    <tr><td>sbom-action</td><td>无</td><td>输出链接随服务端变化</td></tr>
+  </table>
+  <div class="hint">发布顺序：<strong>前端先发或与后端同批发布</strong>。后端先发会产生指向未上线路由的链接。</div>
+</div>
+
+<h2>七、验收要点与风险</h2>
+<div class="card">
+  <ul class="tight">
+    <li>旧链接打开：项目上下文恢复、列表过滤 + 高亮、停留在概览。</li>
+    <li>行内「详情」进入新详情页，成分数据、筛选、分页、漏洞刷新正常；「导出 ▾」（SPDX/CycloneDX、Excel、声明文档明细）与「列配置」均可正常使用。</li>
+    <li>返回箭头回到概览：筛选 / 分页与离开时完全一致（不重新请求），并高亮上次进入详情的制品行；直链进入详情后返回降级为过滤 + 高亮。</li>
+    <li>页签形态按评审结论验证：方案 A 新增「制品详情」页签并可切回 SBOM 页签；方案 B 无新页签。</li>
+    <li>详情页顶部概览信息卡：固定字段与概览行一致，<b>动态属性跟随概览表动态属性列（随项目配置，最多 15 项）</b>、未填写显示 <code>-</code>；配置满 15 项时信息卡换行布局仍合理；点击漏洞级别块后成分数据按该级别筛选（总数块 = 全部类型，0 值块不可点击）；概览页漏洞块点击跳转详情并套用筛选，套用后 URL 不再带 <code>vulSeverity</code>。</li>
+    <li>成分表每行「详情」新增「软件包详情」页签（现有 <code>sbomManageDetail</code>，本次不改造）；返回制品详情页签后漏洞筛选与列表状态不变（组件重新挂载后由 <code>sessionStorage</code> 快照恢复筛选/排序/分页）。</li>
+    <li>后端 <code>detailLink</code> / <code>sbomRef</code> 均为新 detail URL，软降级行为不变。</li>
+    <li>概览「导出 ▾」→「导出概览信息（.xlsx）」：按当前筛选/排序导出全部制品（忽略分页），列含固定列 + 全部动态属性列；提交后可在「我的导出」看到任务并下载；筛选结果为空时该项置灰。</li>
+    <li>风险：大文件拆分回归（中）、前后端发布顺序（中）、概览 keep-alive 下的 query 重放（中）。</li>
+  </ul>
+</div>
+</div>
+
+<div id="toast"></div>
+<script>
+let toastTimer;
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 1600);
+}
+// 概览工具条「导出 ▾」下拉（导出概览信息 .xlsx / 导出声明文档）
+function toggleOvExport(e){
+  e.stopPropagation();
+  document.getElementById('ov-export-menu').classList.toggle('show');
+}
+function ovExport(kind, e){
+  e.stopPropagation();
+  document.getElementById('ov-export-menu').classList.remove('show');
+  toast(kind === 'xlsx' ? '已提交导出任务：导出概览信息（.xlsx），请到「我的导出」下载' : '打开导出声明文档弹窗');
+}
+document.addEventListener('click', function(){
+  const menu = document.getElementById('ov-export-menu');
+  if (menu) menu.classList.remove('show');
+});
+let scheme = 'A';
+let visitedDetail = false;
+let visitedPkg = false;
+let currentView = 'overview';
+let currentSev = 'all';
+let detailName = 'openEuler-24.03';
+let pkgMeta = { name: 'kernel', ver: '6.6', id: 1024 };
+const PKG_LICENSE = { kernel: 'GPL-2.0', bash: 'GPL-3.0', curl: 'MIT', zlib: 'Zlib', openssl: 'Apache-2.0', libxml2: 'MIT', glibc: 'LGPL-2.1' };
+const SEV_LABEL = { CRITICAL: '严重', HIGH: '高危', MEDIUM: '中危', LOW: '低危' };
+
+function showView(view){
+  currentView = view;
+  ['overview', 'detail', 'pkg'].forEach(function(v){
+    document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
+  });
+  renderTabbar();
+}
+function showDetail(sev, name){
+  visitedDetail = true;
+  showView('detail');
+  if (typeof name === 'string') detailName = name;
+  document.getElementById('url-detail').textContent = '/apps/sbomManage/sbomProductDetail?projectId=3&name=' + detailName;
+  document.getElementById('detail-name').textContent = detailName;
+  document.getElementById('ov-product-name').textContent = detailName;
+  filterBySeverity(typeof sev === 'string' ? sev : 'all', typeof sev !== 'string');
+}
+function showPkgDetail(name, ver, id){
+  visitedPkg = true;
+  if (typeof name === 'string') {
+    pkgMeta = { name: name, ver: ver || '-', id: id || 1024 };
+  }
+  showView('pkg');
+  document.getElementById('url-pkg').textContent =
+    '/apps/sbomManageDetail?packageId=' + pkgMeta.id + '&productName=openEuler-24.03&projectId=3';
+  document.getElementById('pkg-name').textContent = pkgMeta.name;
+  document.getElementById('pkg-name2').textContent = pkgMeta.name;
+  document.getElementById('pkg-ver').textContent = pkgMeta.ver;
+  document.getElementById('pkg-license').textContent = PKG_LICENSE[pkgMeta.name] || '-';
+  syncOvTitles();
+}
+function filterBySeverity(sev, silent){
+  currentSev = sev;
+  document.querySelectorAll('#comp-table tr[data-sev]').forEach(function(r){
+    r.classList.toggle('hidden', sev !== 'all' && r.getAttribute('data-sev') !== sev);
+  });
+  document.getElementById('sev-tag').innerHTML = sev === 'all' ? '' : '漏洞级别：' + SEV_LABEL[sev] + '<span class="x" onclick="clearSeverity()">×</span>';
+  document.querySelectorAll('.ov-vul .pill[data-sev]').forEach(function(p){
+    p.classList.toggle('active', sev !== 'all' && p.getAttribute('data-sev') === sev);
+  });
+  if (!silent) toast(sev === 'all' ? '已按全部类型筛选' : '已按' + SEV_LABEL[sev] + '类型筛选');
+}
+function clearSeverity(){ filterBySeverity('all', true); }
+function showOverview(){ showView('overview'); }
+function setScheme(s){
+  scheme = s;
+  document.getElementById('btn-scheme-a').classList.toggle('primary', s === 'A');
+  document.getElementById('btn-scheme-b').classList.toggle('primary', s === 'B');
+  document.getElementById('scheme-note').textContent = s === 'A'
+    ? '方案 A：点击「详情」后顶部页签栏新增「制品详情」页签，SBOM 页签保留；左上角「← 返回」或点击 SBOM 页签切回概览，「制品详情」页签保留可再次进入。'
+    : '方案 B：点击「详情」不新增页签，SBOM 页签内直接切换为详情内容，页签标题仍为 SBOM；左上角「← 返回」切回概览。';
+  renderTabbar();
+}
+function renderTabbar(){
+  const showDetailTab = scheme === 'A' && visitedDetail;
+  const showPkgTab = visitedPkg;
+  setTabbar('tab-sbom', 'tab-detail', 'tab-pkg');
+  setTabbar('tab-sbom-d', 'tab-detail-d', 'tab-pkg-d');
+  setTabbar('tab-sbom-p', 'tab-detail-p', 'tab-pkg-p');
+
+  function setTabbar(sbomId, detailId, pkgId){
+    const det = document.getElementById(detailId);
+    const pkg = document.getElementById(pkgId);
+    det.classList.toggle('hidden', !showDetailTab);
+    pkg.classList.toggle('hidden', !showPkgTab);
+    const pkgActive = currentView === 'pkg';
+    const detailActive = currentView === 'detail' && showDetailTab;
+    document.getElementById(sbomId).classList.toggle('active', !pkgActive && !detailActive);
+    det.classList.toggle('active', detailActive);
+    pkg.classList.toggle('active', pkgActive);
+  }
+}
+// 概览信息卡属性值溢出省略时，悬浮显示完整值
+function syncOvTitles(){
+  document.querySelectorAll('.ov-v').forEach(function(el){
+    el.title = el.textContent.trim();
+  });
+}
+syncOvTitles();
+</script>
+</body>
+</html>
