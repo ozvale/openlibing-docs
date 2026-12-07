@@ -1,19 +1,19 @@
 # clean-redundant-log 归档
 
 > 关联 Issue：https://gitcode.com/openlibing/openlibing-cicd/issues/573
-> 业务 PR：https://gitcode.com/openlibing/openlibing-cicd/merge_requests/725（4 commit：5f4693c3 / 16392f9c / 39ca2caf / e9bd08b5）
+> 业务 PR：https://gitcode.com/openlibing/openlibing-cicd/merge_requests/725（5 commit：5f4693c3 / 16392f9c / 39ca2caf / e9bd08b5 / 8cededcb）
 > 分支：clean-redundant-log-573（基线 master 0d14df3）
 
 ## 交付总结
 
 两类冗余清理，一套判定哲学（删除前证明信息/功能无损，证据不足则保留）：
 
-- **日志（5f4693c3）**：17 处冗余日志删除 + 2 处全局处理器合并，10 个主文件 + 6 个测试文件。判定链路（静态扫描 → 范围闸门 → 追异常传播终点 → 信息无损校验）与决策记录见 design-review.html。
+- **日志（5f4693c3 + 评审修复 8cededcb）**：17 处冗余日志删除 + 2 处全局处理器合并，10 个主文件 + 6 个以上测试文件。判定链路（静态扫描 → 范围闸门 → 追异常传播终点 → 信息无损校验）与决策记录见 design-review.html；评审复核发现 4 处被删日志的独有排障字段（pipelineId、cost、imageIds）无法从终点恢复，已并入异常消息并有用例锁定。
 - **接口（16392f9c + 39ca2caf + e9bd08b5）**：删除 `POST /build/v1/job/status` 零引用死链（连带 BuildService/BuildServiceImpl/BuildTaskStatusVO 与 9 个测试用例）；`POST /project/recordPipelineInfo` 旧路径经「删除 → CCE 3 个月窗口发现 3 条真实流量 → 证据回退 → 调用方 YangPan 终审确认 → 恢复删除」闭环。判定五步法与证据强度分级见 design.md 第 6 章。
 
 ## 验证
 
-- 全量单测 2197/2197 通过；增量行覆盖率 100%（incremental_coverage.py 实测，--ignore-absent 口径）
+- 全量单测 2201/2201 通过；增量行覆盖率 100%（incremental_coverage.py 实测，--ignore-absent 口径）
 - pre-commit 全过（gitleaks / spotless / checkstyle / spotbugs / pmd）
 - Issue #573 描述两轮修正：79 处未传异常对象定性为含刻意脱敏、移出范围；接口决策证据闭环
 

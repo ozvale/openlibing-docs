@@ -11,7 +11,7 @@ openlibing-cicd 仓经全量静态分析（基线 master `0d14df3`，2026-12-03�
 
 ## 功能描述
 
-本 PR（#725，分支 clean-redundant-log-573）交付两批改动，经一次证据回退与调用方终审闭环，共 4 个 commit：
+本 PR（#725，分支 clean-redundant-log-573）交付两批改动，经证据回退、调用方终审与评审意见修复，共 5 个 commit：
 
 **第一批 · 异常日志清理（5f4693c3）**：17 处日志删除 + 2 处全局处理器合并，10 个主文件 + 6 个测试文件：
 
@@ -23,6 +23,8 @@ openlibing-cicd 仓经全量静态分析（基线 master `0d14df3`，2026-12-03�
 **第二批 · 冗余接口删除（16392f9c）**：删除 `POST /build/v1/job/status` 零引用死链与 `POST /project/recordPipelineInfo` 旧路径端点（后者经下述闭环）。
 
 **证据闭环（39ca2caf → e9bd08b5）**：recordPipelineInfo 旧路径删除因 CCE 3 个月窗口发现 3 条真实调用一度回退；APIG 迁移负责人 YangPan 终审确认该流量来源的流水线将禁用、后续不再调用后，恢复删除。
+
+**评审意见修复（8cededcb）**：4 处被删日志的独有排障字段（getPipelineRunDetail 的 pipelineId/cost ×2、getExecLogs 的 cost、deleteImage 的 imageIds）并入异常消息，由链路终点统一输出，并新增用例锁定字段不丢失。
 
 不做：79 处丢堆栈 log.error 的顺带修复（定性修正：其中部分为刻意脱敏设计，移出范围）、MQ 死信/重试告警 4 处与 sendMqRequest:522（判定保留）。
 
@@ -66,8 +68,9 @@ openlibing-cicd 仓经全量静态分析（基线 master `0d14df3`，2026-12-03�
 - [x] AuthInterceptor / SecOptionScanServiceImpl / SSLCipherSuiteUtil rethrow 后异常链含原始 cause（终点日志可打印完整 cause 链）
 - [x] 被删除的 17 处日志，其链路终点（GlobalExceptionHandler、MQ 消费者顶层、上层吞异常 catch）均已有同堆栈或同信息日志；3 处守卫日志信息已并入异常消息
 - [x] MQ 死信/重试告警 4 处与 sendMqRequest:522 日志保持不变
-- [x] 全量单元测试通过（最终 2197/2197）；增量行覆盖率 ≥80%（实测 100%）
+- [x] 全量单元测试通过（最终 2201/2201）；增量行覆盖率 ≥80%（实测 100%）
 - [x] 不新增任何接口、DTO、表结构；删除的 job/status（零引用）与 recordPipelineInfo 旧路径（调用方终审确认无后续调用）均无活跃消费方受影响
+- [x] 被删日志的排障信息无损：3 处守卫日志信息并入异常消息；评审修复将 4 处超时/回滚异常的独有字段（pipelineId、cost、imageIds）一并并入消息并有用例锁定
 
 ## 影响范围
 
