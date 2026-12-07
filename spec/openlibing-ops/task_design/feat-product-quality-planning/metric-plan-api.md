@@ -225,10 +225,13 @@ POST /projects/product-quality/metric-plans/sync?milestoneId=7
 ## 10. 裁剪
 
 ```http
-POST /projects/product-quality/metric-plans/trim?milestoneId=7&id=1&trimReason=灰度验证不通过
+POST /projects/product-quality/metric-plans/trim?milestoneId=7
+Content-Type: application/json
+
+{"id": 1, "trimReason": "灰度验证不通过"}
 ```
 
-请求参数：`milestoneId`、`id` 为正整数，`trimReason` 裁剪原因必填且不超过 255 字符（空白时返回参数校验失败）。
+请求参数：`milestoneId` 为正整数查询参数；请求体 JSON 携带 `id`（指标数据 ID，正整数必填）与 `trimReason`（裁剪原因，必填且不超过 255 字符，空白时返回参数校验失败）。
 
 仅可裁剪指标（`trimmableFlag=1`，如 NPU使用(占用)率）允许裁剪；其余指标返回业务失败提示。裁剪成功后将目标记录 `trim_flag` 置为 `1`，分页查询不再返回该指标；记录本身未删除，可通过恢复接口回退。同时写入已裁剪指标记录表 `pq_metric_plan_trim_record`（里程碑 ID、指标编码、指标名称、裁剪原因、操作人、操作时间）。裁剪更新、日志写入与裁剪记录写入处于同一事务。成功时 `data` 为裁剪后的 `MetricPlanResp`（`trimFlag=1`）。
 
