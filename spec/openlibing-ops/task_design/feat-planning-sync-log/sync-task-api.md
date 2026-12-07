@@ -146,9 +146,11 @@ POST /projects/product-quality/metric-plans/sync?milestoneId={milestoneId}
   `manualStatusFlag`（原 `manualActualFlag`，已更名）、`customFlag`、`editableFlag`、
   `trimmableFlag`、`trimFlag`（前端可用于控制编辑态、裁剪态与同步标识展示）。
 - **裁剪与恢复**：NPU使用(占用)率（`npuAssignedRate`）等可裁剪指标由基础指标数据维护 `trimmable_flag = 1`；
-  裁剪通过 `POST /projects/product-quality/metric-plans/trim`（仅 `trimmable_flag = 1` 允许），
-  裁剪后 `trim_flag = 1`，分页查询不再返回该指标；
-  恢复通过 `POST /projects/product-quality/metric-plans/restore` 将 `trim_flag` 回退为 `0`；
+  裁剪通过 `POST /projects/product-quality/metric-plans/trim`（仅 `trimmable_flag = 1` 允许，
+  裁剪原因 `trimReason` 必填），裁剪后 `trim_flag = 1`，分页查询不再返回该指标，
+  并写入裁剪记录表 `pq_metric_plan_trim_record`（裁剪原因、操作人与操作时间）；
+  恢复通过 `POST /projects/product-quality/metric-plans/restore` 将 `trim_flag` 回退为 `0`，
+  并物理删除对应裁剪记录；
   已裁剪指标列表通过 `GET /projects/product-quality/metric-plans/trimmed` 查询（供前端展示恢复入口）；
   其余非自定义指标（`trimmable_flag = 0` 且非自定义）后端拒绝删除；
   自定义指标删除不受裁剪标志限制。

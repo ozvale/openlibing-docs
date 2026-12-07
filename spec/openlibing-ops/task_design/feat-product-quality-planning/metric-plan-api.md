@@ -102,6 +102,9 @@
 | `editableFlag`       | Integer     | 是否可编辑：0-否，1-是                   |
 | `trimmableFlag`      | Integer     | 是否可裁剪：0-否，1-是                   |
 | `trimFlag`           | Integer     | 裁剪状态：0-未裁剪，1-裁剪               |
+| `trimReason`         | String/null | 裁剪原因（仅已裁剪列表返回）             |
+| `trimOperator`       | String/null | 裁剪操作人（仅已裁剪列表返回）           |
+| `trimTime`           | String/null | 裁剪操作时间（仅已裁剪列表返回）         |
 | `createBy`           | String      | 创建人用户 ID                            |
 | `createTime`         | String      | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
 | `updateBy`           | String/null | 最后修改人用户 ID                        |
@@ -136,6 +139,9 @@
     "editableFlag": 0,
     "trimmableFlag": 1,
     "trimFlag": 0,
+    "trimReason": null,
+    "trimOperator": null,
+    "trimTime": null,
     "createBy": "user-1",
     "createTime": "2026-11-09 10:00:00",
     "updateBy": "user-1",
@@ -219,10 +225,12 @@ POST /projects/product-quality/metric-plans/sync?milestoneId=7
 ## 10. 裁剪
 
 ```http
-POST /projects/product-quality/metric-plans/trim?milestoneId=7&id=1
+POST /projects/product-quality/metric-plans/trim?milestoneId=7&id=1&trimReason=灰度验证不通过
 ```
 
-仅可裁剪指标（`trimmableFlag=1`，如 NPU使用(占用)率）允许裁剪；其余指标返回业务失败提示。裁剪成功后将目标记录 `trim_flag` 置为 `1`，分页查询不再返回该指标；记录本身未删除，可通过恢复接口回退。裁剪和日志写入处于同一事务，日志保存裁剪前后的完整 JSON 快照。成功时 `data` 为裁剪后的 `MetricPlanResp`（`trimFlag=1`）。
+请求参数：`milestoneId`、`id` 为正整数，`trimReason` 裁剪原因必填且不超过 255 字符（空白时返回参数校验失败）。
+
+仅可裁剪指标（`trimmableFlag=1`，如 NPU使用(占用)率）允许裁剪；其余指标返回业务失败提示。裁剪成功后将目标记录 `trim_flag` 置为 `1`，分页查询不再返回该指标；记录本身未删除，可通过恢复接口回退。同时写入已裁剪指标记录表 `pq_metric_plan_trim_record`（里程碑 ID、指标编码、指标名称、裁剪原因、操作人、操作时间）。裁剪更新、日志写入与裁剪记录写入处于同一事务。成功时 `data` 为裁剪后的 `MetricPlanResp`（`trimFlag=1`）。
 
 ## 11. 恢复
 
@@ -230,7 +238,7 @@ POST /projects/product-quality/metric-plans/trim?milestoneId=7&id=1
 POST /projects/product-quality/metric-plans/restore?milestoneId=7&id=1
 ```
 
-将被裁剪（`trim_flag=1`）的指标恢复为正常状态（`trim_flag=0`），恢复后分页查询重新可见；目标不存在、已删除或未被裁剪时返回业务失败提示。恢复和日志写入处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`（`trimFlag=0`）。
+将被裁剪（`trim_flag=1`）的指标恢复为正常状态（`trim_flag=0`），恢复后分页查询重新可见；目标不存在、已删除或未被裁剪时返回业务失败提示。恢复成功后按"里程碑 ID + 指标编码"**物理删除** `pq_metric_plan_trim_record` 中对应的裁剪记录。恢复更新、日志写入与记录删除处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`（`trimFlag=0`）。
 
 ## 12. 已裁剪指标查询
 
@@ -238,7 +246,7 @@ POST /projects/product-quality/metric-plans/restore?milestoneId=7&id=1
 GET /projects/product-quality/metric-plans/trimmed?milestoneId=7
 ```
 
-返回里程碑内已裁剪（`trim_flag=1`）的指标列表，按 `evaluation_item`（指标评估项）升序、`id` 升序排序，不分页（裁剪指标数量有限）。已逻辑删除的指标不返回。供前端展示"已裁剪指标"区域并提供恢复入口。成功时 `data` 为 `MetricPlanResp` 数组。
+返回里程碑内已裁剪（`trim_flag=1`）的指标列表，按 `evaluation_item`（指标评估项）升序、`id` 升序排序，不分页（裁剪指标数量有限）。已逻辑删除的指标不返回。响应联查裁剪记录表，每条数据额外携带 `trimReason`（裁剪原因）、`trimOperator`（裁剪操作人）与 `trimTime`（裁剪操作时间），供前端展示"已裁剪指标"区域并提供恢复入口。成功时 `data` 为 `MetricPlanResp` 数组。
 
 ## 13. 独立操作日志
 
