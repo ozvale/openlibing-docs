@@ -103,11 +103,11 @@
 | `trimmableFlag`      | Integer     | 是否可裁剪：0-否，1-是                   |
 | `trimFlag`           | Integer     | 裁剪状态：0-未裁剪，1-裁剪               |
 | `trimReason`         | String/null | 裁剪原因（仅已裁剪列表返回）             |
-| `trimOperator`       | String/null | 裁剪操作人（仅已裁剪列表返回）           |
+| `trimOperator`       | String/null | 裁剪操作人名称（仅已裁剪列表返回）       |
 | `trimTime`           | String/null | 裁剪操作时间（仅已裁剪列表返回）         |
-| `createBy`           | String      | 创建人用户 ID                            |
+| `createBy`           | String      | 创建人名称（解析自登录用户，查不到回退用户 ID） |
 | `createTime`         | String      | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
-| `updateBy`           | String/null | 最后修改人用户 ID                        |
+| `updateBy`           | String/null | 最后修改人名称（解析自登录用户，查不到回退用户 ID） |
 | `updateTime`         | String/null | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss` |
 
 单条成功响应示例：
@@ -261,7 +261,7 @@ GET /projects/product-quality/metric-plans/trimmed?milestoneId=7
 | `metric_plan_id` | 业务记录主键                     |
 | `old_data`       | 修改或删除前完整 JSON，非空      |
 | `new_data`       | 修改后完整 JSON；删除时为 `null` |
-| `update_by`      | 操作人用户 ID                    |
+| `update_by`      | 操作人名称（解析自登录用户，查不到回退用户 ID） |
 | `update_time`    | 操作时间                         |
 
 新增和查询不写该日志表；修改、单条删除、批量删除、裁剪和恢复会写入。

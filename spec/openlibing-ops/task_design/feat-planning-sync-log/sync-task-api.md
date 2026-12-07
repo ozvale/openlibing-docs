@@ -34,26 +34,10 @@
 按项目维度从运营总览取数，写入 `pq_basic_metric`（实际值 + 点灯状态），并记录同步日志 `pq_sync_log`。
 
 ```
-POST /projects/product-quality/basic-metrics/sync
-Content-Type: application/json
+GET /projects/product-quality/basic-metrics/sync
 ```
 
-### 请求体（全部字段可缺省）
-
-| 字段 | 类型 | 必填 | 默认值 | 说明 |
-|------|------|------|--------|------|
-| startDate | String（yyyy-MM-dd） | 否 | 昨天 | 统计开始日期 |
-| endDate | String（yyyy-MM-dd） | 否 | 昨天 | 统计结束日期 |
-| page | int | 否 | 1 | 运营总览取数起始页码 |
-| pageSize | int | 否 | 100 | 每页大小，最大 100 |
-
-请求示例：
-
-```json
-{ "startDate": "2026-12-01", "endDate": "2026-12-01", "page": 1, "pageSize": 100 }
-```
-
-空请求体 `{}` 表示同步昨天全量项目。
+GET 请求无入参，统计区间默认昨天、起始页码 1、页大小 100，由服务内部组装。
 
 ### 响应
 
@@ -76,7 +60,7 @@ Content-Type: application/json
 遍历所有有效质量评估报告，执行已注册的同步任务并统一卷积报告整体评估结论。
 
 ```
-POST /schedule/quality-assessment/sync
+GET /schedule/quality-assessment/sync
 ```
 
 无请求参数。
