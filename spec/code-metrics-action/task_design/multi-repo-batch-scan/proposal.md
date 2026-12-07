@@ -25,7 +25,7 @@ code-metrics-action 当前只支持「在目标仓自己配置 workflow、扫描
 
 1. **并发**：统一 CI 仓单次运行可并发扫描配置清单中的全部仓库（100 仓量级不串行）；`fail-fast: false`，单仓失败不中断其余仓。
 2. **归因**：每个仓的上报记录中 `gitUrl`/`branchName`/`commitId` 均为该目标仓的真实值（非 CI 仓）；后端详情链接按目标仓拼接。
-3. **可读**：任一 job 的日志可明确识别对应仓库（GitHub job 名 `scan-<仓名>`；GitCode 网页 job 名拼矩阵值——矩阵只存短名（`owner/name`/branch/path），URL 由 `format()` 构造不进矩阵，job 名不再带 URL——2026-12-07 用户确认去除 marker 与 job 名去 URL）。
+3. **可读**：任一 job 的日志可明确识别对应仓库（GitHub job 名 `scan-<仓名>`；GitCode 网页 job 名拼矩阵值——`matrix.include` 直存完整 `.git` URL，job 名会带出 URL，2026-12-07 用户已确认接受；两平台均不设 marker 步骤）。
 4. **兼容**：三个新增输入全部缺省时，插件行为与 v1.0.6 完全一致；存量单仓工作流零改动可用。
 5. **双平台**：GitCode Actions 与 GitHub Actions 均可用（按平台各用最优形态，2026-12-03 用户确认：GitCode 静态 matrix 直接维护 / GitHub repos.json + setup job + fromJSON 动态 matrix）。
 

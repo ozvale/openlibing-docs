@@ -106,7 +106,7 @@
     <tr><td>引用私有 action 仓</td><td><b>远程 uses 不可解析私有仓</b>（Set up job 直接 failure，2026-12-07 实测）→ checkout 插件仓 + 本地 <code>uses: ./&lt;path&gt;</code></td><td><code>uses: yanzhaohong/xxx@branch</code> 私有 fork 引用可行（runner 持平台凭证）</td></tr>
     <tr><td>action.yml default 运行期语义（2026-12-07 实测）</td><td>runner 不注入 default（未传=INPUT 缺失→getInput 空）</td><td><b>runner 把 default 注入 INPUT_* env</b>：带回退值的 default 会以字面量覆盖姿态短路插件内派生链（scan-root './' 陷阱实证，1fcdf07 修复）→ 可选输入 default 留空 + 实现归一化回退值</td></tr>
   </table>
-  <div class="note">结论：100 仓量级双平台并发能力实测无阻塞；配置形态按平台各用最优（GitCode 静态 / GitHub 动态），<b>GitCode include 的 repository 直存完整 .git URL（2026-12-07 用户定稿，job 名带 URL 已接受；短名+format() 为中间态）</b>，GitHub repos.json 的 repo 存完整 URL（setup 派生 owner/name 短写字段）。E2E 状态（2026-12-07）：GitCode run b0a1f8a3 全绿（真实度量值+recordId）+ 中间形态 run 1a97dd6b 全绿；GitHub run 47734343069 / 47738777218 / 47745666035 全 job success；<b>五点修订最终形态（URL 直存+零 path+全推断）、tag/commitId 扫描、GitCode checkout path 缺省落点三项 E2E 待执行（design.md 附录 D 用例 ①-④）</b>。</div>
+  <div class="note">结论：100 仓量级双平台并发能力实测无阻塞；配置形态按平台各用最优（GitCode 静态 / GitHub 动态），<b>GitCode include 的 repository 直存完整 .git URL（2026-12-07 用户定稿，job 名带 URL 已接受；短名+format() 为中间态）</b>，GitHub repos.json 的 repo 存完整 URL（setup 派生 owner/name 短写字段）。E2E 状态（2026-12-07 终态）：GitCode run b0a1f8a3 全绿（真实度量值+recordId）+ 中间形态 run 1a97dd6b 全绿；GitHub run 47734343069 / 47738777218 / 47745666035 全 job success；<b>五点修订最终形态（URL 直存+零 path+全推断）、tag/commitId 扫描、GitCode checkout path 缺省落点三项均已执行通过（GitCode run 17a2b71d/233e63eb、GitHub run 47791622359，结论见 design.md 附录 D 3a/3b）</b>。</div>
 </div>
 
 <div class="slide">
@@ -114,14 +114,14 @@
   <table>
     <tr><th>风险</th><th>缓解</th></tr>
     <tr><td>后端对 gitUrl ≠ CI 仓的接受度</td><td>payload 契约不变、gitUrl 本是数据字段；E2E 上报成功返回 recordId+detailLink（生产端点）；BETA 只读核验不适用（记录落生产库），证据=插件日志字段级输出+服务端回执</td></tr>
-    <tr><td>GitHub actions/checkout@v4 detached HEAD</td><td>ref 显式传值短路推断链；缺省推断链含 describe --tags / rev-parse HEAD 兜底（tag/commit 形态，E2E 验证中）</td></tr>
+    <tr><td>GitHub actions/checkout@v4 detached HEAD</td><td>ref 显式传值短路推断链；缺省推断链含 describe --tags / rev-parse HEAD 兜底（tag/commit 形态，E2E 已验证：GitCode run 233e63eb / GitHub run 47791622359）</td></tr>
     <tr><td>setup job JSON 解析注入（GitHub）</td><td>repo/branch 白名单正则；repos.json 由 CI 仓主干保护约束维护权限</td></tr>
     <tr><td>100 仓墙钟（GitCode 236s+扫描）</td><td>可接受（换算 40-50 分钟内完成，远优于串行）</td></tr>
     <tr><td>checkout repository 裸仓名 fetch 失败</td><td>已实证规避：矩阵直存完整 .git URL 直传（run 1a97dd6b 实证 URL 传 with 可用）；列表含私有仓时统一写 token 行</td></tr>
     <tr><td>网页 job 名带 URL（GitCode 拼 matrix 值）</td><td>用户 2026-12-07 已知悉并接受（matrix 直存完整 URL 定稿）；checkout 日志与插件 Source directory 行仍可精确定位</td></tr>
-    <tr><td>tag/commitId 扫描、GitCode checkout path 缺省落点</td><td>E2E 待执行（design.md 附录 D 用例 ①-④）；走不通则模板限定 ref 取分支 / 显式回填 path，结论回写设计</td></tr>
+    <tr><td>tag/commitId 扫描、GitCode checkout path 缺省落点</td><td>已解除（GitCode run 17a2b71d/233e63eb、GitHub run 47791622359：checkout 三形态双平台走通，path 缺省落点 = 工作区根）；残余约束仅为服务端按分支归档（非分支 ref 需先建立分支视图），见 design.md 附录 C</td></tr>
   </table>
-  <p class="small">依据：spec/code-metrics-action/task_design/multi-repo-batch-scan/design.md（v6，2026-12-07 五点修订：matrix 直存完整 URL、输入名对齐 checkout（repository/ref/path）、推断优先缺省、path 缺省 ./、tag/commitId 与 path 缺省落点 E2E 待执行）；预调研报告 .temp/ci-concurrency-research-report.md；姊妹变更：security-compilation-options-action 同名变更（共用 Issue #89）。</p>
+  <p class="small">依据：spec/code-metrics-action/task_design/multi-repo-batch-scan/design.md（v6 终态，2026-12-07 五点修订：matrix 直存完整 URL、输入名对齐 checkout（repository/ref/path）、推断优先缺省、path 缺省 ./、tag/commitId 与 path 缺省落点 E2E 已验证）；预调研报告 .temp/ci-concurrency-research-report.md；姊妹变更：security-compilation-options-action 同名变更（共用 Issue #89）。</p>
 </div>
 
 </body>

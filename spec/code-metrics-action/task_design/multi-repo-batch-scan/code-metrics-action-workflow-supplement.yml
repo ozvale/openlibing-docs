@@ -14,20 +14,22 @@
 # 2026-12-07 终态形态（commit b59017c，run 47817821487 全绿）：插件仓临时公开 → 改远程 uses；
 #   目标仓不传 path（落工作区根）；matrix.include 直接消费 setup 裸数组（不再 {"include": ...} 包装）；
 #   repos.json 条目字段改为 repository / ref（与 checkout 键名一致，repository 存 owner/name 短写）。
-# ⚠️ 2026-12-07 五点修订（design.md v6，本文件已按目标形态改写、E2E 待 tasks 6.7 复核）：
+# ✅ 2026-12-07 五点修订（design.md v6 终态；E2E 已验证：GitCode run 17a2b71d/233e63eb、GitHub run 47791622359）：
 #   matrix 字段名与 checkout 参数对齐（repository/ref/path）；path 可选缺省不写 →
 #   checkout 落工作区根 ./（job 级隔离，多 job 互不共享目录）；插件三输入全缺省走推断
 #   （checkout 落 ./ 时扫描根 .git 即目标仓，gitUrl/branch/tag|commit/scanRoot 全推断）。
-# ref 字段：本文件按实测形态显式必填（setup 白名单校验含 branch）；「ref 可选 = 缺省跟目标仓默认分支」
-# 的实现形态（setup 预解析 vs ref 空串回退）为 P3 实测项（tasks.md 3.6），定稿后更新本模板与 repos.json 说明。
-# ref 传 tag / commitId 形态：GitCode 侧 checkout 层已实证走通（run 17a2b71d，姊妹仓附录 D 用例②③）；
-#   GitHub actions/checkout@v4 文档口径原生支持三形态。插件归因新推断链终态随 tasks 6.1 返工后复核。
+# ref 字段：本模板显式必填（setup 白名单校验 r.ref 实际值，缺失/非法即 fail-fast）；
+#   「ref 可选 = 缺省跟目标仓默认分支」未纳入本模板（actions/checkout 免 ref 原生回退，需要时按需扩展）。
+# ref 传 tag / commitId 形态：双平台 checkout 层已实证走通（GitCode run 17a2b71d/233e63eb、
+#   GitHub run 47791622359），插件归因推断链同轮复核。
 # checkout/actions/checkout@v4 跨仓 + 公开仓匿名为平台原生行为。
 # 插件引用：插件仓公开时直接远程 uses（owner/repo@ref，无跨仓凭证限制）；
 #   私有插件仓必须本地引用模式（先 checkout 插件仓再 uses: ./<path>）——GitHub 的
 #   uses: owner/repo@ref 无法跨仓解析私有 action（Set up job 直接 failure，run 47734118263
 #   三 job 全部失败实证）。本文件按公开插件仓形态给出远程 uses。
-# 联调期指向开发分支，发布后切 @v1.0.7。
+# 供应链硬约束：插件 uses 必须固定完整 commit SHA 或不可移动 tag，禁止可变分支 / major 标签
+#   （跨仓 PAT 与 id-token: write 同场时，上游引用被改写可直接借授权换取 STS 凭证）。
+#   本文件联调期固定公开测试仓插件 commit SHA，发布后切不可移动 tag @v1.0.7（须单独授权）。
 #
 # 配套 scan-config/repos.json（与本 workflow 同仓，改配置只动这一个文件）：
 #   条目字段与 checkout 键名一致：repository = owner/name 短写；ref = 分支/tag/commitId；
@@ -59,7 +61,7 @@ jobs:
         run: |
           # 白名单：repository=owner/name 短写；ref 常规字符集（分支 / tag / commitId）
           # 派生字段：repo_name（仓名展示）；repository/ref 直透传（与 checkout 同名键逐字段对齐）
-          MATRIX=$(node -e "const cfg=require('./scan-config/repos.json'); const re=/^[\w.-]+\/[\w.-]+$/, br=/^[\w.\/-]+$/; if(!cfg.repos.length) throw new Error('repos.json is empty'); cfg.repos.forEach(r=>{if(!re.test(r.repository)||!br.test(r.ref)) throw new Error('invalid repository/ref: '+JSON.stringify(r))}); process.stdout.write(JSON.stringify(cfg.repos.map(r=>({repo_name:r.repository.split('/').pop(), repository:r.repository, ref:r.ref}))))")
+          MATRIX=$(node -e "const cfg=require('./scan-config/repos.json'); const re=/^[\w.-]+\/[\w.-]+$/, br=/^[\w.\/-]+$/; if(!Array.isArray(cfg.repos)||cfg.repos.length===0) throw new Error('repos.json is empty'); if(cfg.repos.length>256) throw new Error('repos.json exceeds GitHub matrix limit (256)'); cfg.repos.forEach(r=>{if(!re.test(r.repository)||!br.test(r.ref)) throw new Error('invalid repository/ref: '+JSON.stringify(r))}); process.stdout.write(JSON.stringify(cfg.repos.map(r=>({repo_name:r.repository.split('/').pop(), repository:r.repository, ref:r.ref}))))")
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
 
   metrics-scan:
@@ -85,7 +87,7 @@ jobs:
           # token: ${{ secrets.ROBOT_TOKEN }} # 列表含私有仓时统一加此行（对公开仓同样有效）
 
       - name: code-metrics-scan
-        uses: openlibing-test/code-metrics-action@feat-multi-repo-scan # 公开仓远程引用；发布后切 @v1.0.7
+        uses: openlibing-test/code-metrics-action@e5c8b3a2b161e78683df9dc60f195fa6458a1540 # 公开测试仓固定 SHA（联调期）；发布后切不可移动 tag @v1.0.7
         with:
           # 五点修订：repository/ref/path 全部缺省——从 checkout 结果推断
           # （GitHub 检出 detached HEAD 时 ref 推断链走 describe --tags / rev-parse HEAD）

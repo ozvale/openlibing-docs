@@ -6,7 +6,7 @@ name: multi-repo-metrics-scan
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 18 * * ?" # 每天 18:00（GitCode 6 段 Quartz；GitHub 为 5 段 "0 18 * * *"）
+    - cron: "0 0 18 * * ?" # 每天 18:00（GitCode 6 段 Quartz：秒 分 时 日 月 周；GitHub 为 5 段 "0 18 * * *"）
 
 permissions:
   repository: read
@@ -42,7 +42,7 @@ jobs:
           # token: ${{ secrets.GC_TOKEN }} # 列表含私有仓时统一加此行（对公开仓同样有效）
 
       - name: code-metrics-scan
-        uses: openlibing/code-metrics-action@v1.0.7
+        uses: openlibing/code-metrics-action@v1.0.7 # 待 v1.0.7 发布后生效（tag 发布须单独授权，见 tasks 5.2）
         with:
           # 五点修订（2026-12-07）：repository/ref/path 全部缺省——从 checkout 结果推断
           # （checkout 落 ./ 时扫描根 .git 即目标仓：gitUrl=git remote、branchName=ref 推断链、scanRoot=./）
