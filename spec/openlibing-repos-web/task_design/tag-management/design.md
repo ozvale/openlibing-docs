@@ -40,18 +40,18 @@
 
 ### 1.4 关键结论
 
-| 项         | 结论                                                                                              |
-| ---------- | ------------------------------------------------------------------------------------------------- |
-| 新增组件   | `src/views/repo/components/Tags.vue`（项目管理维度），不修改 `TagManagement.vue`                  |
-| 路由       | 子应用新增 `{ path: '/tag', name: 'reposTag' }`；宿主登记 `reposTag` 菜单路由                     |
-| 页签       | `index.vue` 的 `el-tabs` 增加 `name="tag"` 页签「Tag 管理」，`activeTab`/`handleTabChange` 扩展   |
-| 筛选状态   | 独立 URL Query 前缀 `tag*`，与 `branchFilter` 完全隔离                                            |
-| 列表接口   | `POST /repo/tag/list`（后端 3.1）                                                                 |
-| 筛选元数据 | `POST /repo/tag/filter-meta`，平台与创建人维度按需请求                                            |
-| 同步接口   | `POST /project-repo/sync-repo-tag`，返回结果摘要                                                  |
-| 同步权限   | 绑定后端登记的写权限锚点，具体 `menu_info.identification` 待后端实测项 6 核对（见 2.7、第 10 章） |
-| 空态文案   | 无筛选条件「暂无 Tag 数据」；有筛选条件「未找到符合条件的 Tag」                                   |
-| 默认排序   | 创建时间降序（`platformCreateTime DESC`）                                                         |
+| 项         | 结论                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| 新增组件   | `src/views/repo/components/Tags.vue`（项目管理维度），不修改 `TagManagement.vue`                       |
+| 路由       | 子应用新增 `{ path: '/tag', name: 'reposTag' }`；宿主登记 `reposTag` 菜单路由                          |
+| 页签       | `index.vue` 的 `el-tabs` 增加 `name="tag"` 页签「Tag 管理」，`activeTab`/`handleTabChange` 扩展        |
+| 筛选状态   | 独立 URL Query 前缀 `tag*`，与 `branchFilter` 完全隔离                                                 |
+| 列表接口   | `POST /repo/tag/list`（后端 6.1）                                                                      |
+| 筛选元数据 | `POST /repo/tag/filter-meta`，平台与创建人维度按需请求                                                 |
+| 同步接口   | `POST /project-repo/sync-repo-tag`，返回 `taskId`（可选 `total`），终态统计经 `querySyncProgress` 获取 |
+| 同步权限   | 绑定后端登记的写权限锚点，具体 `menu_info.identification` 待后端实测项 6 核对（见 2.7、第 10 章）      |
+| 空态文案   | 无筛选条件「暂无 Tag 数据」；有筛选条件「未找到符合条件的 Tag」                                        |
+| 默认排序   | 创建时间降序（`platformCreateTime DESC`）                                                              |
 
 ---
 
@@ -132,6 +132,7 @@ function handleTabChange(tab: string): void {
       v-show="!showMetricsDetail && !showUtCoverageDetail && !showUtCoverageHistory && !showMetricsHistory"
       :key="tagPaneKey"
       v-model="tagSearchCache"
+      :project="project"
       :initial-filter="tagInitialFilter"
       @filter-change="handleTagFilterChange"
     />
@@ -414,13 +415,14 @@ const tagSortField = ref<"repoName" | "tagName" | "platformCreateTime">(
 );
 const tagSortOrder = ref<"asc" | "desc">("desc");
 const tagFilterMeta = ref<Record<string, FilterMetaOption[]>>({});
+const latestTagListRequestId = ref(0);
 const latestTagFilterMetaRequestId = ref(0);
 const syncTagLoading = ref(false);
 const syncProgressVisible = ref(false);
 ```
 
 - `tagSearchCategories` 由维度定义 + `tagFilterMeta` 计算生成（checkbox 维度 options 带 `count`），对齐分支页 `branchSearchCategories`。
-- props：`project`、`initialFilter`（来自 URL `tag*` Query）；emits：`filter-change`（筛选变化），分类编辑面板打开事件由内部监听 `CategorySearch` 的 `category-open` 承载（见 3.2 骨架），不下发到页签层。
+- props：`project`、`modelValue`、`initialFilter`（来自 URL `tag*` Query）；emits：`update:modelValue`、`filter-change`（筛选变化），分类编辑面板打开事件由内部监听 `CategorySearch` 的 `category-open` 承载（见 3.2 骨架），不下发到页签层。
 
 ---
 
@@ -431,6 +433,14 @@ const syncProgressVisible = ref(false);
 ```ts
 // 平台取值（后端契约小写枚举）
 type TagPlatform = "gitcode" | "gitee" | "github";
+
+// 页面筛选状态（与独立 tag* URL Query 一一映射）
+export interface TagSearchModel {
+  platforms: TagPlatform[];
+  repoNameLike: string;
+  tagNameLike: string;
+  platformCreateBys: string[];
+}
 
 // 列表项（对应后端 RepoTagVO）—— 字段与后端 design.md 2.2 建议响应逐一对应
 export interface TagInfo {
@@ -478,7 +488,11 @@ export interface FilterMetaOption {
   count: number; // 当前筛选组合下的命中数（排除该维度自身已选值）
 }
 export type TagFilterMetaDimension = "platform" | "platformCreateBy"; // 白名单维度
-export interface TagFilterMetaParams extends Partial<TagListParams> {
+export interface TagFilterMetaParams extends Omit<
+  TagListParams,
+  "projectId" | "pageNum" | "pageSize" | "sortField" | "sortOrder"
+> {
+  projectId: number; // 必填；筛选元数据与列表使用同一项目授权范围
   filterMetaDimensions?: TagFilterMetaDimension[]; // 仅允许 platform / platformCreateBy
 }
 export interface TagFilterMetaResult {
@@ -733,4 +747,3 @@ export interface DataResult<T> {
 | 2   | 同步进度接口契约（`querySyncProgress` 对 Tag 任务的入参/字段）  | 前后端 | 与现有仓库同步进度字段是否一致，联调确认                                         |
 | 3   | `filter-meta` 在「带筛选条件」与「不带」两种请求下的 count 口径 | 后端   | 前端按返回渲染，无需适配分支页口径                                               |
 | 4   | 网关路由前缀（`openlibing-coderepo`）与超时设置                 | 前后端 | 同步接口可能长耗时，确认超时与重试策略                                           |
-| 5   | `tagMessage` 与 `commitSha` 空值语义（`null` vs 空串）          | 后端   | 前端统一按 `--` 处理，若混用需后端收敛                                           |

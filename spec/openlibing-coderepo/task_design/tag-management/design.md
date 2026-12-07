@@ -375,7 +375,8 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 
 - 用途：手动触发项目维度 Tag 全量同步，覆盖当前项目全部可访问仓库。
 - 请求：`projectId` 必填；`userId/userName` 均由网关或服务端上下文提供，前端不伪造身份。
-- 响应：总数、成功数、失败数、失败仓库脱敏摘要、任务标识（若沿用异步任务）。
+- 启动响应：立即返回 `taskId`，任务初始化完成时可同时返回 `total`；不返回尚未产生的终态统计。
+- 终态响应：前端通过 `querySyncProgress` 查询；任务完成后返回 `total`、`successCount`、`failCount` 与失败仓库脱敏摘要 `failReasons`。
 - 权限：独立写权限；全部数据出口按同一可操作范围过滤。
 
 ### 6.4 错误码口径
