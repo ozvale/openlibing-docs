@@ -211,13 +211,13 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
           <tr><th>制品名称</th><th>版本</th><th>扫描状态</th><th>漏洞</th><th>操作</th></tr>
           <tr class="selected">
             <td><span class="name-link">openEuler-24.03</span></td><td>1.0</td><td>已完成</td>
-            <td title="点击漏洞块 → 进入详情并按该级别筛选成分数据"><span class="pill p-total" onclick="showDetail('all')">总数 12</span><span class="pill p-high" onclick="showDetail('HIGH')">高危 2</span><span class="pill p-mid" onclick="showDetail('MEDIUM')">中危 10</span></td>
-            <td><button class="btn link" onclick="showDetail()">详情</button></td>
+            <td title="点击漏洞块 → 进入详情并按该级别筛选成分数据"><span class="pill p-total" onclick="showDetail('all','openEuler-24.03')">总数 12</span><span class="pill p-high" onclick="showDetail('HIGH','openEuler-24.03')">高危 2</span><span class="pill p-mid" onclick="showDetail('MEDIUM','openEuler-24.03')">中危 10</span></td>
+            <td><button class="btn link" onclick="showDetail(null,'openEuler-24.03')">详情</button></td>
           </tr>
           <tr>
             <td><span class="name-link">openEuler-22.03</span></td><td>1.0</td><td>已完成</td>
-            <td><span class="pill p-total" onclick="showDetail('all')">总数 8</span><span class="pill p-low" onclick="showDetail('LOW')">低危 8</span></td>
-            <td><button class="btn link" onclick="showDetail()">详情</button></td>
+            <td><span class="pill p-total" onclick="showDetail('all','openEuler-22.03')">总数 8</span><span class="pill p-low" onclick="showDetail('LOW','openEuler-22.03')">低危 8</span></td>
+            <td><button class="btn link" onclick="showDetail(null,'openEuler-22.03')">详情</button></td>
           </tr>
         </table>
         <div class="note">概览页只保留制品信息板块；该行因 URL 带 <code>name</code> 而被过滤并高亮，但不再自动展开软件成分数据。</div>
@@ -238,11 +238,11 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
         <div class="crumb">SBOM <span style="padding:0 6px">/</span><span class="cur">制品详情</span></div>
         <div class="back-row">
           <div class="back" title="返回" onclick="showOverview()">←</div>
-          <div class="detail-title">制品信息 | openEuler-24.03</div>
+          <div class="detail-title">制品信息 | <span id="detail-name">openEuler-24.03</span></div>
         </div>
         <div class="ov-card">
           <div class="ov-fixed">
-            <div><span class="ov-k">制品名称</span><span class="ov-v">openEuler-24.03</span></div>
+            <div><span class="ov-k">制品名称</span><span class="ov-v" id="ov-product-name">openEuler-24.03</span></div>
             <div><span class="ov-k">扫描状态</span><span class="ov-v status-ok">已完成</span></div>
             <div><span class="ov-k">制品发布时间</span><span class="ov-v">2026-12-01 10:20</span></div>
             <div><span class="ov-k">任务完成时间</span><span class="ov-v">2026-12-01 10:35</span></div>
@@ -454,6 +454,7 @@ let visitedDetail = false;
 let visitedPkg = false;
 let currentView = 'overview';
 let currentSev = 'all';
+let detailName = 'openEuler-24.03';
 let pkgMeta = { name: 'kernel', ver: '6.6', id: 1024 };
 const PKG_LICENSE = { kernel: 'GPL-2.0', bash: 'GPL-3.0', curl: 'MIT', zlib: 'Zlib', openssl: 'Apache-2.0', libxml2: 'MIT', glibc: 'LGPL-2.1' };
 const SEV_LABEL = { CRITICAL: '严重', HIGH: '高危', MEDIUM: '中危', LOW: '低危' };
@@ -465,11 +466,14 @@ function showView(view){
   });
   renderTabbar();
 }
-function showDetail(sev){
+function showDetail(sev, name){
   visitedDetail = true;
   showView('detail');
-  document.getElementById('url-detail').textContent = '/apps/sbomManage/sbomProductDetail?projectId=3&name=openEuler-24.03';
-  filterBySeverity(typeof sev === 'string' ? sev : currentSev, typeof sev !== 'string');
+  if (typeof name === 'string') detailName = name;
+  document.getElementById('url-detail').textContent = '/apps/sbomManage/sbomProductDetail?projectId=3&name=' + detailName;
+  document.getElementById('detail-name').textContent = detailName;
+  document.getElementById('ov-product-name').textContent = detailName;
+  filterBySeverity(typeof sev === 'string' ? sev : 'all', typeof sev !== 'string');
 }
 function showPkgDetail(name, ver, id){
   visitedPkg = true;

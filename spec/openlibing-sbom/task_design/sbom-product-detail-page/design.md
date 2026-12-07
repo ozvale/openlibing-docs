@@ -105,7 +105,7 @@ async function goProductDetail(row) {
 
 返回还原与高亮（概览页侧）：
 
-- 概览 `onActivated`（keep-alive 重新激活）与组件初始化后，读取 `sbom-product-detail:highlight`（详情页返回前写入的制品名），命中 `productTableData` 中的行 → `selectedProduct.value = row`、`productExpanded.value = true`、`nextTick(revealSelectedProductRow())`。
+- 概览 `onActivated`（keep-alive 重新激活）与组件初始化后，读取 `sbom-product-detail:highlight`（详情页返回前写入的制品名），命中 `productTableData` 中的行 → `selectedProduct.value = row`、`productExpanded.value = true`、`nextTick(revealSelectedProductRow())`，消费后清除 `highlight`。
 - 返回 URL 已是概览离开时的完整筛选 URL；若 keep-alive 实例命中，`route.query` 监听以「返回还原」一次性标记跳过重放，**不重新请求列表**，筛选与分页原样保留。
 - 若列表尚未加载（概览实例已销毁后重建），在 `queryProductList` 返回后消费该标记，同样只高亮、不追加过滤。
 
@@ -124,7 +124,7 @@ async function goProductDetail(row) {
 - 前端：新增 `exportSbomProductExcel` API（`POST /sbom-api/exportProductList`，入参 `projectId`、`productType`（项目名）、筛选条件（`names` / `attr` / 漏洞级别 / 时间范围）、排序、`userId`），经 `useExportTaskSubmit` 提交；在 `MyExports/mapExportRecord.ts` 增加任务类型标签（如 `SBOM_PRODUCT: 'SBOM制品概览'`）。
 - 后端 `openlibing-sbom`：
   - `SbomExportType` 新增 `SBOM_PRODUCT`，`processExport` 增加对应分支生成 xlsx（固定列 + 动态属性列 + 漏洞统计）；
-  - 新增 `POST /sbom-api/exportProductList`（`SbomController` / `ApigController` 按现有导出接口的权限与参数校验风格），服务层复用制品列表查询能力按筛选条件取全量（不分页），避免与分页查询逻辑分叉；
+  - 新增 `POST /sbom-api/exportProductList`（入口只放 `SbomController`，参数与权限校验沿用 `exportSbomExcel` 风格）；服务层复用制品列表查询能力，按筛选/排序条件**分页分批**拉取并增量写入同一 xlsx（沿用 `writePackageExcel` 的页循环 + 分片 Sheet 模式，按稳定排序键保证跨批不重不漏），不一次性加载全量；`SBOM_PRODUCT` 显式路由到 `packageExportExecutor`（Excel 线程池），不得落入 document 池；任务被拒绝或生成失败时，失败原因写入导出记录状态，供「我的导出」展示；
   - 导出记录落现有导出任务与文件表，由平台导出中心统一下载、过期清理；不新增下载通道。
 - 边界：当前筛选结果为空时该项置灰并提示「当前筛选无数据」；导出失败沿用「我的导出」的失败展示，不在概览页阻塞轮询。
 
@@ -161,8 +161,8 @@ async function goProductDetail(row) {
 
 - 返回逻辑（与 1.3 返回语义一致）：
   - 读取 `sbom-product-detail:back`（概览跳转前写入的 `{ fullPath, name }`）：
-    - 命中 → 写 `sbom-product-detail:highlight = name`，`router.push(record.fullPath)` 还原概览筛选 URL；清除 `back` 记录。
-    - 未命中（直链 / 刷新进入，无来源）→ `router.push({ name: 'sbomManage', query: { projectId, name } })`，降级为「过滤 + 高亮」。
+    - 命中且 `projectId` 与当前一致 → 写 `sbom-product-detail:highlight = name`，`router.push(record.fullPath)` 还原概览筛选 URL；**保留 `back` 记录不删除**（方案 A 下从「制品详情」页签再次进入详情仍需还原筛选），由概览页消费 `highlight` 后清除 `highlight`；
+    - 未命中或 `projectId` 不一致（直链 / 刷新进入 / 跨项目）→ `router.push({ name: 'sbomManage', query: { projectId, name } })`，降级为「过滤 + 高亮」。
   - 返回不发起任何详情页额外请求；概览侧命中 keep-alive 实例时也不重新请求列表。
 - 成分数据区工具条（随 `ProductCompositionDetail` 整体迁移，**不得丢失**）：筛选条件、`导出 ▾`（SPDX / CycloneDX 全量制品数据、Excel 软件成分数据、查看软件包声明文档明细）、成分表 `列配置`、分页、漏洞刷新；对应 `SbomExportDialog` / `NoticeExportDialog` 等弹窗与 `NOTICE 导出入口白名单` 逻辑一并迁入。
 - 成分表操作列「详情」（软件包）**沿用现状**：`goDetail(row)` → `router.push({ name: 'sbomManageDetail', query: { packageId: row.id, productName, projectId } })`；`sbomManageDetail` 未设 `hideInTab`，点击即新增「软件包详情」页签（`noKeepAlive: true`），本需求不改造该页面。
@@ -226,13 +226,13 @@ async function goProductDetail(row) {
 
 ### 3.2 后端
 
-| 单元                                       | 变更                                                                                         |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `SbomConstants`                            | `SBOM_DETAIL_PAGE_URL_PATTERN` 值改为新详情页 pattern                                        |
-| `UrlUtil`                                  | 无逻辑变更，更新 Javadoc 示例                                                                |
-| `SbomServiceImpl`                          | 无代码变更（复用 `buildDetailLink` / `buildLegacySbomRef`）                                  |
-| `SbomController`                           | 新增 `POST /sbom-api/exportProductList`（参数校验 + 权限 + 提交导出任务）                    |
-| `SbomExportType` / `SbomExportServiceImpl` | 新增 `SBOM_PRODUCT` 类型与 xlsx 生成分支（固定列 + 动态属性列 + 漏洞统计，按筛选条件取全量） |
+| 单元                                       | 变更                                                                                                                                |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `SbomConstants`                            | `SBOM_DETAIL_PAGE_URL_PATTERN` 值改为新详情页 pattern                                                                               |
+| `UrlUtil`                                  | 无逻辑变更，更新 Javadoc 示例                                                                                                       |
+| `SbomServiceImpl`                          | 无代码变更（复用 `buildDetailLink` / `buildLegacySbomRef`）                                                                         |
+| `SbomController`                           | 新增 `POST /sbom-api/exportProductList`（参数校验 + 权限 + 提交导出任务）                                                           |
+| `SbomExportType` / `SbomExportServiceImpl` | 新增 `SBOM_PRODUCT` 类型与 xlsx 生成分支（固定列 + 动态属性列 + 漏洞统计，按筛选/排序条件分批取数，路由到 `packageExportExecutor`） |
 
 ## 4. 数据模型设计
 
@@ -246,7 +246,7 @@ async function goProductDetail(row) {
 - 概览页拆分后不再在首屏加载成分数据相关组件与查询，首屏请求量下降。
 - 详情页仅在 `productName` 有效时发起查询，避免空参请求。
 - 概览页继续使用 keep-alive；详情页 `noKeepAlive`，避免多制品详情缓存堆积。
-- 从详情返回概览时复用缓存的概览实例，仅按 query 重新过滤，避免整页重建。
+- 从详情返回概览时复用缓存的概览实例，仅还原离开时的 query（命中缓存不触发列表重新请求），避免整页重建；仅当概览实例已销毁时才按 query 重新加载。
 
 ## 6. API 接口设计
 
@@ -317,6 +317,7 @@ async function goProductDetail(row) {
 | 从详情返回概览（无来源记录，直链 / 刷新进入） | 降级为按 `name` 过滤 + 高亮                                                                                            |
 | 返回时高亮制品不在当前筛选结果中              | 保持筛选原样，不高亮（不追加过滤）                                                                                     |
 | 概览实例已销毁后重建并带返回标记              | 列表返回后消费高亮标记，仅高亮，不追加过滤                                                                             |
+| 方案 A 下从「制品详情」页签再次进入详情       | `back` 记录保留但校验 `projectId` 一致才使用；不一致或不存在时按降级语义过滤 + 高亮                                    |
 | 制品概览信息未命中（制品已删除 / 名称不存在） | 卡片显示「制品不存在」空态，成分数据区同样为空，不报错                                                                 |
 | `vulSeverity` 参数非法（非级别值且非 `all`）  | 忽略该参数，不套用筛选                                                                                                 |
 | 页签栏切换（方案 A）                          | 「制品详情」页签与 SBOM 页签并存；点 SBOM 页签回概览，再点「制品详情」页签按其记录的 URL 重新挂载查询（`noKeepAlive`） |
@@ -336,7 +337,7 @@ async function goProductDetail(row) {
 - **后端 UT**
   - `UrlUtilTest`：全部用例期望路径改为 `/apps/sbomManage/sbomProductDetail?projectId=3&name=`（普通名称、特殊字符、历史编码、字面 %、控制字符字面量）。
   - `SbomServiceImplTest`：`addAndPublishProduct` 的 detailLink 用例、`getSbomPublishResult` 的 sbomRef 用例（含软降级）期望同步更新。
-  - `SbomExportServiceImplTest`：概览导出用例——按筛选参数取全量、固定列 + 动态属性列 + 漏洞统计拼接、空结果、动态属性缺值留空。
+  - `SbomExportServiceImplTest`：概览导出用例——筛选/排序参数透传、固定列 + 动态属性列 + 漏洞统计拼接、动态属性缺值留空、空结果、分批边界不重不漏、线程池路由、失败原因落记录。
 - **前端**
   - `pnpm lint`、`pnpm check:type`。
   - 手工/浏览器验证：

@@ -11,7 +11,7 @@
 - [ ] 3b. `CompositionAnalysis/index.vue`：返回还原与高亮——`onActivated` / 初始化后消费 `sessionStorage['sbom-product-detail:highlight']`，命中行时设置 `selectedProduct`、展开制品表并滚动到该行；`route.query` 监听加「返回还原」一次性标记跳过重放，保证不重新请求列表；列表未加载时在 `queryProductList` 返回后消费
 - [ ] 4. 新增 `CompositionAnalysis/ProductCompositionDetail.vue`：从 `index.vue` 整体迁出成分数据板块（筛选、**「导出 ▾」下拉：SPDX / CycloneDX 全量制品数据、Excel 软件成分数据、声明文档明细**、**成分表列配置**、分页、排序、漏洞刷新、扫描状态轮询、导出弹窗、依赖图弹窗、**成分表操作列「详情」**），工具条原样保留，`goDetail(row)` → `/apps/sbomManageDetail`（新增「软件包详情」页签）逻辑不变；仅暴露 `productName` prop
 - [ ] 4a. `ProductCompositionDetail.vue`：`defineExpose({ applyVulSeverityFilter, triggerVulRefresh })` + emit `scan-status-change`（复用 `handleProductVulBlockClick` 的筛选写入与联动气泡）
-- [ ] 5. 新增 `views/SbomManagement/ProductDetail/index.vue`：面包屑 + 返回箭头 + 标题 + 制品概览信息卡（`queryProductListMultiFilter` 按 `names` 取 1 条，固定字段同概览行，**动态属性复用概览表动态属性列 `productDynamicFields`（随项目配置与顺序，上限 15 项、未填写显示 `-`，配置满 15 项时 4 列固定列宽、多行上下对齐换行、布局合理）**）+ 漏洞块点击联动 `applyVulSeverityFilter`（筛选条件只写入下方筛选栏）+ 消费并清理 `route.query.vulSeverity` + `<ProductCompositionDetail>` + `name` 缺失空态；返回逻辑：读 `back` 记录 → 写 `highlight` + `router.push(fullPath)`，无记录 → `router.push({ name: 'sbomManage', query: { projectId, name } })` 降级过滤 + 高亮
+- [ ] 5. 新增 `views/SbomManagement/ProductDetail/index.vue`：面包屑 + 返回箭头 + 标题 + 制品概览信息卡（`queryProductListMultiFilter` 按 `names` 取 1 条，固定字段同概览行，**动态属性复用概览表动态属性列 `productDynamicFields`（随项目配置与顺序，上限 15 项、未填写显示 `-`，配置满 15 项时 4 列固定列宽、多行上下对齐换行、布局合理）**）+ 漏洞块点击联动 `applyVulSeverityFilter`（筛选条件只写入下方筛选栏）+ 消费并清理 `route.query.vulSeverity` + `<ProductCompositionDetail>` + `name` 缺失空态；返回逻辑：读 `back` 记录（校验 `projectId` 一致，保留不删除）→ 写 `highlight` + `router.push(fullPath)`，无记录或不一致 → `router.push({ name: 'sbomManage', query: { projectId, name } })` 降级过滤 + 高亮
 - [ ] 6. `router/routes/modules/noMenu.ts`：注册 `/apps/sbomManage/sbomProductDetail`（`hideInMenu`、`noKeepAlive`、`auth: 'sbom_manage'`）；页签形态按评审结论设置 `hideInTab`（方案 A 不设，方案 B 设 `true`）
 - [ ] 7. 检查 `common.ts` 等共享引用：随板块迁出调整导入路径，不新增抽象
 - [ ] 7a. 概览工具条「导出声明文档」改为 `导出 ▾` 下拉（`导出概览信息（.xlsx）` / `导出声明文档`）；新增 `api/sbom/url.ts` + `api.ts` 的 `exportSbomProductExcel` 封装，提交后 toast 提示到「我的导出」下载；`MyExports/mapExportRecord.ts` 增加 `SBOM_PRODUCT` 标签映射；筛选结果为空时 xlsx 项置灰
@@ -22,9 +22,9 @@
 - [ ] 9. `UrlUtil` Javadoc 示例地址更新为新详情页（逻辑不变）
 - [ ] 10. `UrlUtilTest`：`DETAIL_PATH` 期望改为 `/apps/sbomManage/sbomProductDetail?projectId=3&name=`
 - [ ] 11. `SbomServiceImplTest`：`detailLink` 与 `sbomRef` 断言期望路径同步更新（含软降级场景）
-- [ ] 11a. `SbomExportType` 新增 `SBOM_PRODUCT`；`SbomExportServiceImpl` 增加生成分支（制品名称 + 全部动态属性列 + 发布时间 + 任务完成时间 + 漏洞统计），按筛选条件取全量（不分页），空结果正常产出空表
+- [ ] 11a. `SbomExportType` 新增 `SBOM_PRODUCT`；`SbomExportServiceImpl` 增加生成分支（制品名称 + 全部动态属性列 + 发布时间 + 任务完成时间 + 漏洞统计），按筛选/排序条件分页分批写入（复用页循环 + 分片 Sheet，稳定排序避免跨批重复/遗漏），`SBOM_PRODUCT` 显式路由到 `packageExportExecutor`；空结果正常产出空表
 - [ ] 11b. `SbomController` 新增 `POST /sbom-api/exportProductList`（入参 `projectId`、`productType`、筛选条件、排序、`userId`；参数校验与权限沿用现有导出接口），返回导出任务 id
-- [ ] 11c. 新增 `SbomExportServiceImplTest` 概览导出用例（筛选透传、列拼接、动态属性缺值留空、空结果）
+- [ ] 11c. 新增 `SbomExportServiceImplTest` 概览导出用例（筛选/排序透传、列拼接、动态属性缺值留空、空结果、分批边界不重不漏、线程池路由、失败原因落记录）
 
 ## Phase 3 自检
 
