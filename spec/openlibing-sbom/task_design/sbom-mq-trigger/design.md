@@ -1,0 +1,133 @@
+# 【openlibing】【sbom】SBOM 解析触发链路 MQ 化 — 技术设计
+
+## 方案概述
+
+RabbitMQ 消息驱动替代 Quartz 轮询触发 SBOM 解析跑批：publish API 事务提交后（afterCommit）投递触发消息（只带 taskId）→ 触发队列消费者秒级拉起同一 Spring Batch 作业链；失败重试走独立重试队列按 taskId 定向续跑；低频对账任务（10min）识别 DB 滞留记录并补发；原 Quartz 触发链路保留、按 `sbom.rabbitmq.enabled` 条件装配，支持一键应急回滚。HTTP 契约与页面可见性零变化。
+
+## 架构决策
+
+1. **消息是触发信号，DB 记录是事实源**：消息只带 taskId，SBOM 内容不进消息；任何消息丢失可由对账自愈，任何重复消息被幂等消费吸收。
+2. **幂等互斥点唯一**：WAIT 抢占步骤（FOR UPDATE SKIP LOCKED）是同一任务唯一真执行点，重复/并发消息全部空跑 ACK。
+3. **并发模型（方案 1，已拍板）**：每实例触发消费并发=1 + prefetch=1 + 同步阻塞 ACK，集群并发上限 = 实例数，随扩缩容伸缩；全局防重判断（findRunningJobExecutions）仅在应急回滚模式生效，MQ 模式跳过——通过**入口分流**实现而非运行时条件分支：原 `launchSbomReadJob()`（全局防重 + start）零改动保留供回滚态 Quartz 调用，MQ 消费走新入口 `tryLaunchSbomReadJob`（无全局防重，实例级并发由消费串行性保证）。delay 延迟队列随并发放开失去存在必要，从契约中移除（队列 3→2）。
+4. **熔断语义不变**：重启计数与 maxRestart(3) 熔断逻辑零改动，仅触发源从轮询换成消息；三道闸防熔断绕过（发送侧超限不发 / 对账判据不查 FAILED_FINISH / 重试消费者对 FAILED_FINISH 陈旧消息 ACK 跳过）。
+5. **回滚保留 Quartz 链路**：`ReadSbomJob`/`RestartFailedReadJob` 类保留并改条件装配（默认 enabled=true 不装配），回滚态恢复"现状等价"能力（每分钟轮询 + 全局防重 + 5min 失败捡活 + 对账兜底共用），避免删类后回滚无人触发的瘫痪态。
+6. **RUNNING 孤儿对账回收（已拍板，阈值 24h）**：仅覆盖 kill -9/OOM/掉电场景，判据 = 对应 Spring Batch execution（sbom_batch_job_execution）last_updated > 24h；回收动作 = execution 元数据置 FAILED（补 end_time/exit_code）+ raw_sbom 置 FAILED + sendRetry → 定向续跑（计入一次重启数，与人工 restart 语义一致）。
+
+## 涉及文件
+
+| 文件                                                                                      | 操作 | 说明                                                                                                                                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `batch/src/main/java/org/opensourceway/sbom/batch/mq/SbomMqProperties.java`               | 新增 | `@ConfigurationProperties("sbom.rabbitmq")`：enabled（默认 true）/ addresses / username / password / vhost / use-tls / 队列交换机名覆盖 / reconcile 参数                                                                                                                          |
+| `batch/src/main/java/org/opensourceway/sbom/batch/mq/SbomMqConfig.java`                   | 新增 | CachingConnectionFactory（publisherConfirms、可选 TLS）、Jackson2JsonMessageConverter、DirectExchange `sbom.job.exchange`、触发/重试队列（durable）+ Binding、RabbitTemplate                                                                                                      |
+| `batch/src/main/java/org/opensourceway/sbom/batch/mq/SbomMqMessageSender.java`            | 新增 | `sendTrigger(UUID)` / `sendRetry(UUID)` / `sendTriggerAfterCommit(UUID)`（TransactionSynchronizationManager 注册 AFTER_COMMIT 回调）；confirm 回调按 CorrelationData 分发（对账动作成功→触碰 update_time，业务动作成功→日志）；失败有界重试 3 次；回滚态依赖未注入判空跳过 + WARN |
+| `batch/src/main/java/org/opensourceway/sbom/batch/mq/TriggerMessageListener.java`         | 新增 | `@RabbitListener(triggerQueue, concurrency="1")`：isShuttingDown→NACK+requeue；记录缺失/非 WAIT→ACK+告警；抢占互斥空跑→ACK；抢占成功→ACK 并 `tryLaunchSbomReadJob`                                                                                                                |
+| `batch/src/main/java/org/opensourceway/sbom/batch/mq/RetryMessageListener.java`           | 新增 | `@RabbitListener(retryQueue, concurrency="1")`：isShuttingDown→NACK+requeue；FAILED_FINISH→ACK 跳过；FAILED→`restartByTaskId`；记录缺失→ACK+告警                                                                                                                                  |
+| `batch/src/main/java/org/opensourceway/sbom/batch/reconcile/StuckTaskReconciler.java`     | 新增 | `reconcile()`：WAIT/FAILED 滞留查询→补发对应队列（CorrelationData 携带 action:taskId，confirm 成功触碰 update_time）；RUNNING 孤儿回收（execution last_updated > 24h → 置 FAILED + 补发）                                                                                         |
+| `quartz/src/main/java/org/opensourceway/sbom/quartz/job/ReconcileStuckTaskJob.java`       | 新增 | QuartzJobBean → 调 `StuckTaskReconciler.reconcile()`，异常吞掉并 ERROR 日志                                                                                                                                                                                                       |
+| `batch/src/main/java/org/opensourceway/sbom/batch/job/JobConfiguration.java`              | 修改 | 新增 `tryLaunchSbomReadJob(UUID): LaunchResult`（LAUNCHED/REJECTED_SHUTDOWN/NO_WAIT_TASK，无全局防重）+ `restartByTaskId(UUID)`；原 `launchSbomReadJob()` 与 `restartSbomReadJob()` 零改动保留（回滚态入口）                                                                      |
+| `batch/src/main/java/org/opensourceway/sbom/batch/listener/AllStepsListener.java`         | 修改 | 注入 sender；dealStoppedJob 置 FAILED 后 sendRetry；dealFailedJob 未超限分支 sendRetry（超限分支不变）                                                                                                                                                                            |
+| `quartz/src/main/java/org/opensourceway/sbom/quartz/stopper/BatchJobGracefulStopper.java` | 修改 | 停机序列第 1 步追加 `RabbitListenerEndpointRegistry.stop()`（unacked 自动 requeue 不丢）                                                                                                                                                                                          |
+| `quartz/src/main/java/org/opensourceway/sbom/quartz/config/ScheduleBatchJobConfig.java`   | 修改 | readSbomJob/restartFailedReadJob 按 `sbom.rabbitmq.enabled` 条件装配；新增 ReconcileStuckTaskJob 调度（`0 0/10 * * * ?`，两模式共用）                                                                                                                                             |
+| `dao/src/main/java/org/opensourceway/sbom/dao/repository/RawSbomRepository.java`          | 修改 | 新增 `findByTaskStatusAndUpdateTimeBefore(String, Instant)`、`touchUpdateTime(UUID, Instant)`（@Modifying 仅刷 update_time）                                                                                                                                                      |
+| `sbom-web/src/main/java/org/opensourceway/sbom/service/sbom/impl/SbomServiceImpl.java`    | 修改 | `publishSbom(...)` 末尾追加 `sender.sendTriggerAfterCommit(taskId)`（类级事务下，提交前不发送）                                                                                                                                                                                   |
+| `batch/pom.xml`、`sbom-web/pom.xml`                                                       | 修改 | 新增 `spring-boot-starter-amqp`（版本走 parent BOM）                                                                                                                                                                                                                              |
+| `sbom-web/src/main/resources/application*.properties` + Nacos                             | 修改 | 新增 `sbom.rabbitmq.*` 配置项（quartz 现有配置保留：fetchMajunCveJob/sbomDashboardReportJob 仍在用）；可选迁移脚本：复合索引 `idx_raw_sbom_status_update (task_status, update_time)`                                                                                              |
+
+### 关键代码变更对比（JobConfiguration 入口分流）
+
+**闸门判断片段——改动前后对比**：
+
+```java
+// ── 改动前（现状）：全局串行闸门，任何时刻全局只允许一个 readSbomJob execution ──
+if (!jobRepository.findRunningJobExecutions("readSbomJob").isEmpty()) {
+  logger.warn("readSbomJob is already running, skip execution");
+  return;
+}
+```
+
+```java
+// ── 改动后（MQ 模式）：此判断不再存在于 MQ 消费路径 ──
+//    实例级并发上限由 MQ 消费串行性保证（每实例 concurrency=1 + prefetch=1 + 同步阻塞 ACK），
+//    任务级防重由抢占步骤承担（FOR UPDATE SKIP LOCKED），无"消息被拒"场景。
+
+// ── 改动后（语义视角）：全局防重仅在回滚模式下保留 ──
+// 仅回滚模式（MQ 关、Quartz 开）生效；MQ 模式由消费串行性保证
+if (!mqEnabled && !findRunningJobExecutions("readSbomJob").isEmpty()) {
+  return;
+}
+```
+
+实现形态说明：`if (!mqEnabled)` 是**语义等价表述**，落地实现采用更简洁的**入口分流**——原方法保留（仅回滚态 Quartz 调用，闸门自动生效），MQ 新入口不包含该判断（见下方方法级对比），避免在热路径上增加运行时条件分支。
+
+**方法级完整对比**：
+
+改动前（现状，`batch/src/main/java/org/opensourceway/sbom/batch/job/JobConfiguration.java`）——单入口，全局串行防重，作业启动时参数只有 startTimestamp、由抢占步骤在作业内部自选任意一条 WAIT 任务：
+
+```java
+/** jobOperator.start is synchronized, thread will block until job finish or failure */
+public void launchSbomReadJob() throws Exception {
+  // 停机流程中不再启动新作业，否则会在停机窗口内被强杀而卡死
+  if (batchJobShutdownState.isShuttingDown()) {
+    logger.info("instance is shutting down, skip launching readSbomJob");
+    return;
+  }
+  if (!jobRepository.findRunningJobExecutions("readSbomJob").isEmpty()) {
+    logger.warn("readSbomJob is already running, skip execution");
+    return;
+  }
+  jobOperator.start(readSbomJob, new JobParametersBuilder()
+      .addLong("startTimestamp", System.currentTimeMillis()).toJobParameters());
+}
+```
+
+改动后——**原方法零改动保留**（回滚态 Quartz 入口），新增两个 MQ 定向入口。"全局防重仅回滚态生效"通过入口分流实现（MQ 模式下该方法不被调用），无需 `if (!mqEnabled)` 条件判断：
+
+```java
+// ① 回滚态入口：原方法原样保留，仅 enabled=false 时由恢复装配的 Quartz 调用。
+//    全局防重随之只在回滚态生效（MQ 模式不调用本方法）。
+public void launchSbomReadJob() throws Exception { /* 原实现零改动 */ }
+
+// ② MQ 触发入口（新增，定向启动）：无全局防重——
+//    实例级并发由 MQ 消费串行性保证（每实例 concurrency=1 + 同步阻塞 ACK），
+//    任务级防重由抢占步骤承担（FOR UPDATE SKIP LOCKED，并发消息后来者空跑）。
+public LaunchResult tryLaunchSbomReadJob(UUID taskId) throws Exception {
+  if (batchJobShutdownState.isShuttingDown()) {
+    return LaunchResult.REJECTED_SHUTDOWN;            // 消费者 → NACK + requeue
+  }
+  boolean occupied = selectWaitRawSbomStep.tryOccupy(taskId); // 定向抢占 WAIT→RUNNING
+  if (!occupied) {
+    return LaunchResult.NO_WAIT_TASK;                 // 非 WAIT（并发/陈旧消息）→ 空跑 ACK
+  }
+  jobOperator.start(readSbomJob, new JobParametersBuilder()
+      .addString(BATCH_RAW_SBOM_ID_KEY, taskId.toString())  // 定向作业参数
+      .toJobParameters());
+  return LaunchResult.LAUNCHED;
+}
+
+// ③ MQ 重试入口（新增，定向续跑）：按 taskId 精确 restart，
+//    替代回滚态 RestartFailedReadJob 的"任意挑一条 FAILED"语义。
+public void restartByTaskId(UUID taskId) throws Exception {
+  RawSbom rawSbom = rawSbomRepository.findByTaskId(taskId).orElse(null);
+  if (rawSbom == null || FAILED_FINISH.equals(rawSbom.getTaskStatus())) {
+    return;                                           // 陈旧/熔断终态消息 → ACK 跳过
+  }
+  jobOperator.restart(jobRepository.getJobExecution(rawSbom.getJobExecutionId()));
+}
+```
+
+要点：现状 `restartSbomReadJob()`（任意捡活）同样零改动保留，供回滚态 RestartFailedReadJob 调用；MQ 重试链路使用定向的 `restartByTaskId`。
+
+## 风险 & 缓解
+
+| 风险                                            | 缓解                                                                                                                            |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 消息丢失（发送失败 / broker 崩溃 / 消费硬崩溃） | 三态自愈：confirm 失败有界重试耗尽→ERROR 告警→对账补发；durable 队列 + deliveryMode=2 持久化消息；unacked 自动 requeue 重投     |
+| 滚动升级新旧实例共存窗口双触发                  | 旧实例仍跑 Quartz 且不发消息，新实例既发又收；Quartz 抢占 or 消息抢占由抢占互斥天然保证不重复执行                               |
+| RUNNING 孤儿回收误杀                            | 阈值 24h（正常解析任务无超 24h 存活）；即便误判，断点续跑损失可控（续跑计入一次重启数）                                         |
+| 消费端积压/全挂                                 | 消息滞留队列无害（补发也进同一队列不会加速）；靠 RabbitMQ management 统计级告警暴露（消费者在线=0、ready 持续积压），不新增代码 |
+| 停机窗口消息发送失败                            | confirm 等待有界（超时记 ERROR 后继续停机）；FAILED 记录仍在库中，对账任务补发，链路最终一致                                    |
+| 同任务并发消息                                  | 抢占互斥吸收（后来者查不到 WAIT，空跑 ACK）；重复发布同一制品时 taskId 重新生成，旧消息 findByTaskId 查不到 → 陈旧消息 ACK 吸收 |
+
+## 跨仓影响
+
+无。仅 openlibing-sbom 单仓内部改造；RabbitMQ broker（vhost 分环境 /beta /gamma /prod）与 Nacos 配置项属环境侧部署动作。
