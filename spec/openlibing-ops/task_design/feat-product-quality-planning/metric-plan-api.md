@@ -17,6 +17,7 @@
 | 手动同步     | POST     | `/sync`         | `Integer`                    |
 | 裁剪         | POST     | `/trim`         | `MetricPlanResp`             |
 | 恢复         | POST     | `/restore`      | `MetricPlanResp`             |
+| 已裁剪列表   | GET      | `/trimmed`      | `List<MetricPlanResp>`       |
 | 单条逻辑删除 | POST     | `/delete`       | `null`                       |
 | 批量逻辑删除 | POST     | `/batch-delete` | `null`                       |
 
@@ -231,7 +232,15 @@ POST /projects/product-quality/metric-plans/restore?milestoneId=7&id=1
 
 将被裁剪（`trim_flag=1`）的指标恢复为正常状态（`trim_flag=0`），恢复后分页查询重新可见；目标不存在、已删除或未被裁剪时返回业务失败提示。恢复和日志写入处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`（`trimFlag=0`）。
 
-## 12. 独立操作日志
+## 12. 已裁剪指标查询
+
+```http
+GET /projects/product-quality/metric-plans/trimmed?milestoneId=7
+```
+
+返回里程碑内已裁剪（`trim_flag=1`）的指标列表，按 `evaluation_item`（指标评估项）升序、`id` 升序排序，不分页（裁剪指标数量有限）。已逻辑删除的指标不返回。供前端展示"已裁剪指标"区域并提供恢复入口。成功时 `data` 为 `MetricPlanResp` 数组。
+
+## 13. 独立操作日志
 
 日志表：`pq_metric_plan_log`。
 
