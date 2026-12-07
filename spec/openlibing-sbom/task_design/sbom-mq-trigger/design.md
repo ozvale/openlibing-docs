@@ -4,7 +4,7 @@
 
 RabbitMQ 消息驱动替代 Quartz 轮询触发 SBOM 解析跑批：publish API 事务提交后（afterCommit）投递触发消息（只带 taskId）→ 触发队列消费者秒级拉起同一 Spring Batch 作业链；失败重试走独立重试队列按 taskId 定向续跑；低频对账任务（10min）识别 DB 滞留记录并补发；原 Quartz 触发链路保留、按 `sbom.rabbitmq.enabled` 条件装配，支持一键应急回滚。HTTP 契约与页面可见性零变化。
 
-## 架构决策
+## 架构决策与取舍
 
 1. **消息是触发信号，DB 记录是事实源**：消息只带 taskId，SBOM 内容不进消息；任何消息丢失可由对账自愈，任何重复消息被幂等消费吸收。
 2. **幂等互斥点唯一**：WAIT 抢占步骤（FOR UPDATE SKIP LOCKED）是同一任务唯一真执行点，重复/并发消息全部空跑 ACK。

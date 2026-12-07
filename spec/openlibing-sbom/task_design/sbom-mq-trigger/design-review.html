@@ -137,7 +137,7 @@
       <div class="arr">→<span>消费</span></div>
       <div class="node"><b>触发消费者</b><small>并发=1 · prefetch=1<br>isShuttingDown → NACK+requeue</small></div>
       <div class="arr">→</div>
-      <div class="node"><b>launchSbomReadJob</b><small>复用既有作业链启动入口</small></div>
+      <div class="node"><b>tryLaunchSbomReadJob</b><small>MQ 定向启动入口 · 无全局防重<br>（回滚态仍走 launchSbomReadJob）</small></div>
       <div class="arr">→<span>抢占</span></div>
       <div class="node warn"><b>WAIT → RUNNING</b><small>FOR UPDATE SKIP LOCKED</small></div>
       <div class="arr">→</div>
@@ -290,6 +290,7 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
         <ul>
           <li>触发队列消息 = <code>{ taskId }</code>（UUID）</li>
           <li>重试队列消息 = <code>{ taskId }</code>（UUID）</li>
+          <li>拓扑：sbom.job.exchange（direct）→ sbom.job.trigger.queue / sbom.job.retry.queue</li>
           <li>SBOM 内容留 DB（raw_sbom.value），不进消息 → 无大消息风险</li>
           <li>队列 durable + 消息持久化 · TLS · publisher confirm</li>
           <li>消息是"触发信号"，DB 记录才是事实源 → 丢失可对账自愈</li>
@@ -313,7 +314,7 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
   <div class="card">
     <div class="lane">
       <div>
-        <div class="lane-title">MQ 模式（默认 · enabled=true）</div>
+        <div class="lane-title">MQ 模式（默认 · sbom.rabbitmq.enabled=true）</div>
         <div class="flow" style="margin-top:8px">
           <div class="node queue"><b>MQ 触发 + 重试 + 对账补发</b><small>秒级触发 · 消费串行并发</small></div>
           <div class="arr">→</div>
@@ -323,11 +324,11 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
         </div>
       </div>
       <div>
-        <div class="lane-title">回滚模式（enabled=false · 应急）</div>
+        <div class="lane-title">回滚模式（sbom.rabbitmq.enabled=false · 应急）</div>
         <div class="flow" style="margin-top:8px">
           <div class="node bad"><b>线上 MQ 异常</b><small>消费阻塞 / 集群故障</small></div>
           <div class="arr">→<span>Nacos 改配置</span></div>
-          <div class="node"><b>enabled=false 重启生效</b><small>MQ 不装配：不连接、不发送、不消费</small></div>
+          <div class="node"><b>sbom.rabbitmq.enabled=false<br>重启生效</b><small>MQ 不装配：不连接、不发送、不消费</small></div>
           <div class="arr">→</div>
           <div class="node"><b>Quartz 轮询恢复</b><small>readSbomJob 1min + 全局防重<br>RestartFailedReadJob 5min 捡活</small></div>
           <div class="arr">→</div>
@@ -336,7 +337,78 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
       </div>
     </div>
     <div class="note">
-      切换要点：① 开关为启动期装配开关（改配置需重启生效）；② 回滚态 launchSbomReadJob 全局防重恢复生效（MQ 模式跳过，由消费串行性保证）；③ 对账任务两模式常驻；④ 恢复 MQ：改回 enabled=true 重启即可，遗留队列消息按"陈旧消息"幂等空跑吸收，无积压风险。
+      切换要点：① sbom.rabbitmq.enabled 为启动期装配开关（改配置需重启生效）；② 回滚态 launchSbomReadJob 全局防重恢复生效（MQ 模式跳过，由消费串行性保证）；③ 对账任务两模式常驻；④ 恢复 MQ：改回 enabled=true 重启即可，遗留队列消息按"陈旧消息"幂等空跑吸收，无积压风险。
+    </div>
+  </div>
+
+  <!-- ============ 8. 关键决策与取舍 ============ -->
+  <h2>⑧ 关键决策与取舍（评审重点 · 对应 design.md「架构决策与取舍」）</h2>
+  <div class="desc">每条列出最终决策、被否备选与取舍权衡；标注（已拍板）的为评审定稿结论，完整论证见 design.md 同名章节与「风险 &amp; 缓解」。</div>
+  <div class="card">
+    <div class="grid2">
+      <div class="kv">
+        <b>D1 · 消息是触发信号，DB 记录是事实源</b>
+        <ul>
+          <li><b>最终决策</b>：消息只带 taskId，SBOM 内容留 raw_sbom.value 不进消息。</li>
+          <li><b>被否备选</b>：消息携带完整 SBOM 内容（大消息风险、事实源分裂）。</li>
+          <li><b>取舍权衡</b>：消费端多一次 DB 读，换取消息体积可控 + 丢失可对账自愈。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D2 · 幂等互斥点唯一</b>
+        <ul>
+          <li><b>最终决策</b>：WAIT 抢占（FOR UPDATE SKIP LOCKED）是同一任务唯一真执行点，重复/并发消息全部空跑 ACK。</li>
+          <li><b>被否备选</b>：新增去重表 / 分布式锁做消费端幂等（多一套状态需维护）。</li>
+          <li><b>取舍权衡</b>：复用既有抢占互斥语义，零新增组件；空跑消息零副作用。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D3 · 并发模型 = 方案 1（已拍板）</b>
+        <ul>
+          <li><b>最终决策</b>：每实例触发消费并发=1 + prefetch=1 + 同步阻塞 ACK，集群并发上限≈实例数；MQ 走新入口 tryLaunchSbomReadJob，全局防重（launchSbomReadJob）仅回滚态生效——入口分流实现，非运行时条件分支。</li>
+          <li><b>被否备选</b>：保留全局防重闸门 + 多并发消费（并发上限固定为 1，扩缩容无收益）。</li>
+          <li><b>取舍权衡</b>：并发随实例数伸缩；代价是同实例极端并行 2 作业（重试稀疏，已接受）。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D4 · delay 延迟队列移除（队列 3→2）</b>
+        <ul>
+          <li><b>最终决策</b>：契约删除 delay 队列，仅保留触发/重试两条队列。</li>
+          <li><b>被否备选</b>：保留 delay 队列做「消息被拒」延迟重投。</li>
+          <li><b>取舍权衡</b>：并发方案 1 下抢占互斥吸收并发，不存在「消息被拒」场景，delay 失去存在必要。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D5 · 熔断语义零改动</b>
+        <ul>
+          <li><b>最终决策</b>：maxRestart 计数与 FAILED_FINISH 熔断逻辑不动，仅触发源换为消息；三道闸防绕过（发送侧超限不发 / 对账判据不查 FAILED_FINISH / 消费侧 ACK 陈旧消息）。</li>
+          <li><b>被否备选</b>：用 MQ 原生重试（TTL / 死信队列）承载次数限制（与 DB 计数形成双事实源）。</li>
+          <li><b>取舍权衡</b>：计数仍以 DB 为单一事实源；不新增死信队列（毒消息 ACK + 告警）。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D6 · 回滚保留 Quartz 链路</b>
+        <ul>
+          <li><b>最终决策</b>：ReadSbomJob / RestartFailedReadJob 类保留改条件装配，sbom.rabbitmq.enabled=false 重启即回退「现状等价」能力。</li>
+          <li><b>被否备选</b>：直接删除旧轮询链路（回滚时无人触发解析，瘫痪态）。</li>
+          <li><b>取舍权衡</b>：保留少量暂不装配的类，换取一键应急回滚。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D7 · RUNNING 孤儿对账回收（已拍板，阈值 24h）</b>
+        <ul>
+          <li><b>最终决策</b>：execution last_updated &gt; 24h → 置 FAILED + 补发重试（计入一次重启数，与人工 restart 同语义）。</li>
+          <li><b>被否备选</b>：消息侧 TTL / 死信兜底（broker 感知不到「作业还在不在跑」）。</li>
+          <li><b>取舍权衡</b>：仅覆盖 kill -9 / OOM / 掉电；误回收代价 = 断点续跑损失可控。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>决策索引</b>
+        <ul>
+          <li>D1–D7 逐条对应 design.md「架构决策与取舍」第 1–6 条（D3/D4 同源于第 3 条）。</li>
+          <li>关键标识符：sbom.rabbitmq.enabled · sbom.job.exchange · tryLaunchSbomReadJob · launchSbomReadJob · restartByTaskId · ReconcileStuckTaskJob · tryOccupy。</li>
+        </ul>
+      </div>
     </div>
   </div>
 </div>
