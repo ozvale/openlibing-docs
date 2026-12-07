@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>设计评审：清理冗余接口调用、异常日志</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
+    --line:#e5e7eb; --brand:#1d4ed8; --brand-soft:#e8efff;
+    --warn:#b45309; --warn-soft:#fff7ed; --danger:#b91c1c; --danger-soft:#fef2f2;
+    --ok:#047857; --ok-soft:#ecfdf5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.65;font-size:15px}
+  .page{max-width:1080px;margin:0 auto;padding:32px 24px 64px}
+  header{background:linear-gradient(135deg,#1e3a8a,#1d4ed8);color:#fff;border-radius:14px;
+    padding:28px 32px;margin-bottom:24px}
+  header h1{margin:0 0 8px;font-size:26px;letter-spacing:.5px}
+  header .fe{font-size:15px;opacity:.92}
+  .meta{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:16px;font-size:13px;opacity:.95}
+  .meta b{font-weight:600}
+  section{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:22px 26px;margin-bottom:18px}
+  h2{margin:0 0 14px;font-size:19px;color:#111827;border-left:5px solid var(--brand);
+    padding-left:10px}
+  h3{margin:18px 0 8px;font-size:15px;color:#111827}
+  p{margin:8px 0}
+  code{background:#f1f5f9;border:1px solid #e2e8f0;border-radius:4px;padding:1px 5px;
+    font-family:Consolas,"SFMono-Regular",monospace;font-size:13px}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f8fafc;font-weight:600;color:#374151}
+  tbody tr:nth-child(even){background:#fcfdff}
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;
+    font-weight:600;border:1px solid transparent}
+  .tag.danger{background:var(--danger-soft);color:var(--danger);border-color:#fecaca}
+  .tag.warn{background:var(--warn-soft);color:var(--warn);border-color:#fed7aa}
+  .tag.ok{background:var(--ok-soft);color:var(--ok);border-color:#a7f3d0}
+  .tag.info{background:var(--brand-soft);color:var(--brand);border-color:#bfdbfe}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0}
+  .stat{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:14px}
+  .stat .n{font-size:24px;font-weight:700;color:var(--brand)}
+  .stat .l{font-size:12px;color:var(--muted);margin-top:2px}
+  .flow{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:12px 0}
+  .node{flex:1;min-width:150px;background:#f8fafc;border:1px solid var(--line);
+    border-radius:10px;padding:12px 14px;font-size:13px}
+  .node b{display:block;font-size:13.5px;margin-bottom:4px;color:#111827}
+  .node small{color:var(--muted)}
+  .arrow{align-self:center;color:#9ca3af;font-size:18px;font-weight:700}
+  .branch{background:var(--brand-soft);border-color:#bfdbfe}
+  .skip{background:var(--ok-soft);border-color:#a7f3d0}
+  .decision{border-left:4px solid var(--brand);background:#f8fbff;border-radius:0 10px 10px 0;
+    padding:12px 16px;margin:10px 0}
+  .decision b{color:#1e3a8a}
+  ul{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  .callout{border-radius:10px;padding:12px 16px;margin:12px 0;font-size:13.5px}
+  .callout.risk{background:var(--warn-soft);border:1px solid #fed7aa;color:#7c2d12}
+  .callout.note{background:#f8fafc;border:1px dashed #cbd5e1;color:#334155}
+  footer{text-align:center;color:var(--muted);font-size:12px;margin-top:8px}
+  @media print{
+    body{background:#fff}
+    section{break-inside:avoid;border-color:#d1d5db}
+    header{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <h1>清理冗余接口调用、异常日志</h1>
+  <div class="fe">需求名称（逐字）：【openlibing】SRE-清理冗余接口调用、异常日志</div>
+  <div class="meta">
+    <span><b>目标仓：</b>openlibing/openlibing-coderepo</span>
+    <span><b>Issue：</b>#336</span>
+    <span><b>分支：</b>fix-redundant-design-sync-log</span>
+    <span><b>模式：</b>Standard</span>
+  </div>
+</header>
+
+<section>
+  <h2>1. 一页结论</h2>
+  <p><b>做什么：</b>在 <code>update-repo</code> 链路增加「设计同步字段变化」门控，无变化不再调用 design 服务；同时把设计同步失败日志按 HTTP 状态分级并补齐定位字段。</p>
+  <p><b>为什么：</b>生产 24h 内 design <code>update-repo</code> 产生 1533 条 ERROR，其中 401 1373 条、429 159 条，稳定约 1 次/分钟，属于「无变化也重复调用 + 异常日志无上下文」的典型冗余。</p>
+  <p><b>边界：</b>不改鉴权协议、不动令牌逻辑、不加 429 退避/重试/fallback、不调超时配置。</p>
+</section>
+
+<section>
+  <h2>2. 现状与证据</h2>
+  <div class="grid">
+    <div class="stat"><div class="n">1533</div><div class="l">24h ERROR 条数</div></div>
+    <div class="stat"><div class="n">1373</div><div class="l">update-repo 401</div></div>
+    <div class="stat"><div class="n">159</div><div class="l">update-repo 429</div></div>
+    <div class="stat"><div class="n">1 / min</div><div class="l">稳定调用频率</div></div>
+  </div>
+  <p>统计窗口：2026-12-06 11:33 — 2026-12-07 11:31。22/24 小时稳定 60 条/小时；09:44–09:51 出现 5s 重试尖峰（该小时 429=91），429 是 401 高频重试的次生结果。</p>
+
+  <h3>调用链</h3>
+  <div class="flow">
+    <div class="node"><b>update-repo 入口</b><small>RepoController#updateRepoInfo</small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>落库 + 后置动作</b><small>executePostUpdateActions</small></div>
+    <div class="arrow">→</div>
+    <div class="node danger" style="background:var(--danger-soft);border-color:#fecaca"><b>无条件远程调用</b><small>syncDesignProject → updateRope</small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>异常被吞</b><small>仅打印 message，一律 ERROR</small></div>
+  </div>
+</section>
+
+<section>
+  <h2>3. 目标态流程</h2>
+  <div class="flow">
+    <div class="node"><b>1. 落库</b><small>updateRepo 保持现状</small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>2. 合并有效值</b><small>库中旧值 + 本次非 null 值</small></div>
+    <div class="arrow">→</div>
+    <div class="node branch"><b>3. 字段门控</b><small>isDesignSyncRequired</small></div>
+    <div class="arrow">→</div>
+    <div class="node skip"><b>4a. 无变化</b><small>跳过调用 + DEBUG</small></div>
+  </div>
+  <div class="flow">
+    <div class="node branch"><b>3. 字段门控</b><small>任一设计字段变化 / 编辑令牌</small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>4b. 有变化</b><small>syncDesignProject → updateRope</small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>5. 失败分级</b><small>401/403/429→WARN；其余→ERROR</small></div>
+  </div>
+  <div class="callout note">add-repo 链路不参与门控，保持无条件调用 <code>addRope</code>。</div>
+</section>
+
+<section>
+  <h2>4. 关键决策点</h2>
+  <div class="decision"><b>D1 用字段差异门控，而不是日志节流</b><br>从源头消除 1 次/分钟的无效远程调用；日志噪声随调用量下降自然收敛，不引入额外状态组件。</div>
+  <div class="decision"><b>D2 401/403/429 降为 WARN，其他保持 ERROR</b><br>前者是可预期的鉴权/限流失败，且当前已确定吞掉、不阻断主流程；后者才需要堆栈排查。WARN 不再输出堆栈，避免日志膨胀。</div>
+  <div class="decision"><b>D3 调用 payload 用「旧值 + 本次非 null 值」合并</b><br>现有 <code>updateEntity</code> 只含本次提交字段，直接传给 design 会缺失未提交字段；合并后真实调用时 payload 完整，接口契约不变。</div>
+  <div class="decision"><b>D4 不做重试、退避、fallback、令牌治理</b><br>429 是 401 高频重试的次生结果，门控后自然缓解；令牌失效根因不在本期范围，保留为遗留风险。</div>
+</section>
+
+<section>
+  <h2>5. 字段比较规则</h2>
+  <table>
+    <thead><tr><th>字段</th><th>旧值</th><th>新值（有效值）</th></tr></thead>
+    <tbody>
+      <tr><td><code>repoUrl</code></td><td>库中值</td><td>本次提交非 null 值，否则旧值</td></tr>
+      <tr><td><code>platform</code></td><td>库中值</td><td>同上</td></tr>
+      <tr><td><code>repoName</code></td><td>库中值</td><td>同上</td></tr>
+      <tr><td><code>repoLanguage</code></td><td>库中值</td><td>同上（保留空串清空语义）</td></tr>
+      <tr><td><code>projectId</code></td><td>库中值</td><td>同上</td></tr>
+      <tr><td><code>projectName</code></td><td>项目表当前名称</td><td>本次提交非空值，否则项目表名称</td></tr>
+      <tr><td><code>platformOwner</code></td><td>库中值</td><td>本次提交非 null 值，否则旧值</td></tr>
+      <tr><td><code>autoTriggerDesignScan</code></td><td>库中值</td><td>本次提交非 null 值，否则旧值</td></tr>
+      <tr><td><code>accessToken</code></td><td>—</td><td><code>isEditAccessToken=true</code> 即视为变化（含清空）</td></tr>
+    </tbody>
+  </table>
+  <p>比较统一用 <code>Objects.equals</code>；任一字段变化即调用，全部未变化才跳过。projectId 变化时直接判定为变化，不再比较项目名。</p>
+</section>
+
+<section>
+  <h2>6. 日志分级</h2>
+  <table>
+    <thead><tr><th>场景</th><th>级别</th><th>输出字段</th></tr></thead>
+    <tbody>
+      <tr><td>update 判定无需同步</td><td><span class="tag ok">DEBUG</span></td><td>repoId、projectId</td></tr>
+      <tr><td>Feign 401 / 403 / 429</td><td><span class="tag warn">WARN</span></td><td>repoId、projectId、type、status、截断 message</td></tr>
+      <tr><td>Feign 其他状态码</td><td><span class="tag danger">ERROR</span></td><td>repoId、projectId、type、status、堆栈</td></tr>
+      <tr><td>非 Feign 异常</td><td><span class="tag danger">ERROR</span></td><td>repoId、projectId、type、堆栈</td></tr>
+      <tr><td>正常调用</td><td>—</td><td>不新增日志</td></tr>
+    </tbody>
+  </table>
+  <p>外部返回内容经 <code>LogSanitizer</code> 处理并截断至 500 字符，防 CRLF 日志注入与大响应体污染。</p>
+</section>
+
+<section>
+  <h2>7. 风险与非目标</h2>
+  <h3>风险</h3>
+  <ul>
+    <li><b>设计侧数据漂移不再自动修复：</b>门控后，未变化时不再顺带重推。若 design 侧数据丢失，需通过字段变更或重新录入触发同步。</li>
+    <li><b>401 根因仍在：</b>本期只降低噪声，令牌失效/权限不足需另行治理。</li>
+    <li><b>项目名比较多一次主键查询：</b>开销可忽略，仅用于判断项目名是否变化与补全 payload。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li>不修改鉴权协议、令牌获取/解密逻辑。</li>
+    <li>不新增 Feign fallback、重试、退避。</li>
+    <li>不调整 design 客户端超时配置。</li>
+    <li>不修改对外接口出入参与字段语义。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>8. 验收与测试点</h2>
+  <table>
+    <thead><tr><th>用例</th><th>预期</th></tr></thead>
+    <tbody>
+      <tr><td>仅修改备注等非设计字段</td><td>不调用 <code>updateRope</code>，DEBUG 日志</td></tr>
+      <tr><td>逐字段修改设计相关字段</td><td>调用 <code>updateRope</code></td></tr>
+      <tr><td>编辑 accessToken（含清空）</td><td>调用 <code>updateRope</code></td></tr>
+      <tr><td>项目名变化、projectId 不变</td><td>调用 <code>updateRope</code></td></tr>
+      <tr><td>401/403/429</td><td>WARN，含 repoId/projectId/type/status，无堆栈</td></tr>
+      <tr><td>500 / 非 Feign 异常</td><td>ERROR，含堆栈</td></tr>
+      <tr><td>add-repo 链路</td><td>仍无条件调用 <code>addRope</code></td></tr>
+    </tbody>
+  </table>
+  <div class="callout risk">提 PR 前需通过：增量覆盖率 ≥80%、pre-commit、本地预检视、SPEC 覆盖度比对、本地联调。</div>
+</section>
+
+<footer>openlibing-coderepo · Issue #336 · 设计评审材料</footer>
+</div>
+</body>
+</html>
