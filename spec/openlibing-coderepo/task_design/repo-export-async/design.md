@@ -1,6 +1,6 @@
 # 「导出仓库」同步→异步迁移 — 详细设计（repo-export-async）
 
-> 关联 Issue：https://gitcode.com/openlibing/openlibing-coderepo/issues/331
+> 关联 Issue：https://gitcode.com/openlibing/openlibing-coderepo/issues/337
 > 变更名：repo-export-async
 > 前置依赖：`branch-list-export` 设计（spec/openlibing-coderepo/task_design/branch-list-export/）先行落地——本设计**复用**其建立的 ListExport 异步链路（ListExportService / ListExportProducer / ListExportConsumer / ListExportRabbitConfig / ListExportEventDTO + `processExport` type 分发框架），不重复评审链路骨架
 > 方案基线：同 branch-list-export（仓内既有异步导出链路：UT 原始报告导出 `UtOriginalReportExportServiceImpl` + codecheck 静态告警导出先例）

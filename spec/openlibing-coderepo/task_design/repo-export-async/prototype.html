@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>「导出仓库」同步→异步迁移 — 原型</title>
+<style>
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; margin: 0; background: #f0f2f5; color: #2c3e50; }
+  .page { max-width: 1080px; margin: 24px auto; background: #fff; border-radius: 12px; padding: 36px 48px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+  h1 { font-size: 24px; border-bottom: 3px solid #3472ef; padding-bottom: 12px; }
+  h2 { font-size: 20px; color: #3472ef; margin-top: 28px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; }
+  .t-chg { background: #fff3e0; color: #ef6c00; margin-right: 4px; }
+  .t-note { background: #e3f2fd; color: #1565c0; }
+  .frame { border: 2px solid #b8c4d4; border-radius: 10px; margin: 12px 0; overflow: hidden; }
+  .frame-title { background: #eef3fb; padding: 8px 14px; font-size: 13px; border-bottom: 1px solid #dce3ec; }
+  .header { padding: 14px 16px; border-bottom: 1px solid #e3e8f0; display: flex; align-items: center; gap: 12px; }
+  .btn { padding: 7px 16px; border-radius: 6px; border: 1px solid #3472ef; background: #3472ef; color: #fff; font-size: 13px; }
+  .btn-outline { background: #fff; color: #3472ef; }
+  .badge { font-size: 12px; color: #7a8ba0; }
+  .table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .table th { background: #f5f8fc; border: 1px solid #e3e8f0; padding: 7px 10px; text-align: left; }
+  .table td { border: 1px solid #e3e8f0; padding: 7px 10px; }
+  .popover { border: 2px dashed #b8c4d4; border-radius: 10px; margin: 12px 0; }
+  .popover-title { background: #f8fafd; padding: 8px 14px; font-size: 13px; border-bottom: 1px dashed #dce3ec; display: flex; justify-content: space-between; align-items: center; }
+  .task { border: 1px solid #e3e8f0; border-radius: 8px; padding: 9px 12px; margin: 10px 14px; }
+  .note { background: #f4f8ff; border-left: 4px solid #3472ef; padding: 10px 14px; border-radius: 0 6px 6px 0; font-size: 13px; margin: 12px 0; }
+  code { background: #eef3fb; padding: 1px 6px; border-radius: 4px; font-family: Consolas, monospace; font-size: 12.5px; }
+  .status-row { display: flex; gap: 24px; flex-wrap: wrap; padding: 4px 14px 12px; }
+  .st { font-size: 12.5px; }
+  .st b { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+  .c-gen b { background: #ef6c00; }
+  .c-up b { background: #1565c0; }
+  .c-ready b { background: #2e7d32; }
+  .c-fail b { background: #c62828; }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <h1>「导出仓库」同步→异步迁移 — 原型</h1>
+  <p>仅两处页面涉及用户可见变化：仓库管理页「导出仓库」按钮（既有按钮，行为变更）与全局「导出任务」浮层（既有组件，非本次新开发）。导出结果文件为 33 列 Excel（口径零改动，见《仓库列表导出示例.xlsx》）。</p>
+
+  <h2>原型一：仓库管理页（/repo，index.vue）— 既有按钮行为变更</h2>
+  <div class="frame">
+    <div class="frame-title">代码仓管理（openlibing-repos-web 子应用 · 挂载路径 /apps/repos/repo）</div>
+    <div class="header">
+      <span style="font-weight:bold">代码仓管理</span>
+      <span class="badge">i-competence SIG / 项目视图</span>
+      <span style="flex:1"></span>
+      <span class="tag t-note">既有</span><span class="btn btn-outline">同步仓库</span>
+      <span class="tag t-chg">行为变更</span><span class="btn">导出仓库</span>
+    </div>
+    <table class="table">
+      <tr><th>仓库名称</th><th>所属项目</th><th>开源属性</th><th>状态</th><th>标签</th><th>令牌</th><th>更新时间</th></tr>
+      <tr><td>openLiBing-cicd</td><td>openLiBing</td><td>主导开源</td><td>正常</td><td>CI/CD</td><td>有效</td><td>2026-12-05</td></tr>
+      <tr><td>openLiBing-web</td><td>openLiBing</td><td>主导开源</td><td>正常</td><td>前端</td><td>有效</td><td>2026-12-04</td></tr>
+      <tr><td>openLiBing-codecheck</td><td>openLiBing</td><td>参与开源</td><td>正常</td><td>质量</td><td>继承项目</td><td>2026-12-03</td></tr>
+    </table>
+    <div style="padding:10px 16px;border-top:1px solid #e3e8f0" class="badge">分页 / 筛选条件（与现状一致，导出范围 = 当前项目或仓库范围）</div>
+  </div>
+  <div class="note">
+    「导出仓库」按钮<b>位置、文案不变</b>，点击行为从「同步下载 xlsx」变为「提交异步导出任务 + 打开全局导出浮层」：
+    <code>exportRepoClick</code> 去 <code>blob</code> 直下载 → 提交任务 → <code>useExportTaskSubmit</code> / <code>notifyHostExportTask</code>（wujie 总线）→ 宿主浮层打开。
+  </div>
+
+  <h2>原型二：全局「导出任务」浮层（宿主 openlibing-web 既有组件，非本次新开发）</h2>
+  <div class="popover">
+    <div class="popover-title"><span>导出任务</span><span class="badge">2 条记录</span></div>
+    <div class="task">
+      <b>代码仓列表.xlsx</b> <span class="badge">#1 · 33 列 · openlibing-coderepo</span>
+      <div class="status-row">
+        <span class="st c-gen"><b></b>导出文件生成中</span>
+        <span class="st c-up"><b></b>正在上传文件</span>
+        <span class="st c-ready"><b></b>导出成功（自动下载）</span>
+        <span class="st c-fail"><b></b>导出失败（展示原因）</span>
+      </div>
+    </div>
+    <div class="task">
+      <b>分支列表.xlsx</b> <span class="badge">#2 · 20 列 · openlibing-coderepo（branch-list-export 落地能力）</span>
+      <div class="status-row"><span class="st c-ready"><b></b>导出成功，已自动下载</span></div>
+    </div>
+  </div>
+  <div class="note">
+    浮层、轮询（/export/detail）、成功自动下载、失败展示原因均为宿主 openLiBing-web 既有能力（UT 报告导出 / codecheck 告警导出已在用），本次零新开发；
+    仓库导出任务与其他导出任务（分支列表、UT 报告、静态告警）在同一浮层统一展示。
+  </div>
+
+</div>
+
+</body>
+</html>
