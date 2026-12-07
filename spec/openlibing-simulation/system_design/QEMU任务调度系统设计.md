@@ -13,7 +13,7 @@ QEMU 任务调度系统是 `openlibing-simulation` 的核心执行模块，负�
 | 上游依赖 | 节点管理模块（`NodeManageService`，负责环境申请与机器分配）、YAML 规格数据（`t_qemu_yaml_manage` / `t_qemu_yaml_content`，由节点分配链路读取） |
 | 下游依赖 | MySQL、分布式锁服务（`DistributedLockService`）、SSH 隧道（`JschUtil`）                                                                        |
 | 外部接口 | 经中间节点 ECS 的 SSH 隧道访问目标仿真机器                                                                                                     |
-| 对外接口 | 7 个 REST 接口，统一前缀 `/simulation/qemu`（详见 §5）                                                                                         |
+| 对外接口 | QEMU 任务 6 个接口 + 额外参数命令白名单 2 个接口，统一前缀 `/simulation/qemu`（详见 §4）                                                       |
 
 ## 3. 领域模型
 
@@ -40,11 +40,17 @@ stateDiagram-v2
     [*] --> DISPATCHING: 创建任务（落库即派发中）
     DISPATCHING --> READY: 部署成功（记录 deploy_success_time）
     DISPATCHING --> FAILED: 环境申请失败 / 部署失败 / 恢复超重试上限
-    READY --> ENV_CLEAN: 发起关闭（清理中）
-    ENDED --> ENV_CLEAN: 发起关闭
-    ENV_CLEAN --> ENDED: 原 READY / ENDED 且清理成功
-    ENV_CLEAN --> CLOSED: 其它前置状态且清理成功
+    READY --> ENV_CLEAN: 发起关闭（仅 READY 经「清理中」中间态）
+    ENV_CLEAN --> ENDED: 清理成功
     ENV_CLEAN --> ENV_CLEAN_FAILED: 任一节点清理失败
+    ENDED --> ENDED: 发起关闭且清理成功（原地保持）
+    FAILED --> CLOSED: 发起关闭且清理成功
+    CLOSED --> CLOSED: 再次关闭且清理成功（原地保持）
+    ENV_CLEAN_FAILED --> CLOSED: 发起关闭且清理成功
+    ENDED --> ENV_CLEAN_FAILED: 清理失败
+    FAILED --> ENV_CLEAN_FAILED: 清理失败
+    CLOSED --> ENV_CLEAN_FAILED: 清理失败
+    ENV_CLEAN_FAILED --> ENV_CLEAN_FAILED: 清理再次失败
     FAILED --> [*]
     CLOSED --> [*]
     ENV_CLEAN_FAILED --> [*]
@@ -58,6 +64,18 @@ stateDiagram-v2
 - 关闭**仅允许**在 `READY` / `FAILED` / `CLOSED` / `ENDED` / `ENV_CLEAN_FAILED` 状态下发起，其余状态直接返回 400 并回传当前状态（`QemuTaskServiceImpl#closeAutoQemuTask`）。
 - 关闭清理失败时状态置 `ENV_CLEAN_FAILED`，且**保留** `t_qemu_task_view_info` 端口记录，避免端口被重新分配后与残留容器冲突。
 
+关闭操作对每种合法前置状态的终态（`QemuTaskServiceImpl#resultOperation` / `#cleanDeploy`）：
+
+| 前置状态           | 是否经 `ENV_CLEAN` 中间态 | 清理成功终态 | 清理失败终态       |
+| ------------------ | ------------------------- | ------------ | ------------------ |
+| `READY`            | 是                        | `ENDED`      | `ENV_CLEAN_FAILED` |
+| `ENDED`            | 否                        | `ENDED`      | `ENV_CLEAN_FAILED` |
+| `FAILED`           | 否                        | `CLOSED`     | `ENV_CLEAN_FAILED` |
+| `CLOSED`           | 否                        | `CLOSED`     | `ENV_CLEAN_FAILED` |
+| `ENV_CLEAN_FAILED` | 否                        | `CLOSED`     | `ENV_CLEAN_FAILED` |
+
+> 注：`ENV_CLEAN` 中间态仅在从 `READY` 关闭时短暂写入；`ENDED` 关闭后原地保持 `ENDED`，其余非 `READY` 状态关闭成功后统一落到 `CLOSED`。
+
 ## 4. 接口清单
 
 | API 路径                                          | 方法 | 功能                               | 关键入参                                                           |
@@ -70,7 +88,7 @@ stateDiagram-v2
 | `/simulation/qemu/auto/task/list`                 | GET  | 分页查询任务列表（创建时间倒序）   | `status`（可选）、`serverIp`（可选）、`pageNo`、`pageSize`（≤100） |
 | `/simulation/qemu/extra/command/add` `.../delete` | POST | 额外参数命令白名单的新增 / 删除    | 见 §8                                                              |
 
-删除类语义在本模块表现为「关闭」，统一使用 POST；`executor` 用于无 APIG 直连环境的 IDOR 校验（`checkTaskOwner`），经 APIG 时优先使用网关注入的认证主体头。
+删除类语义在本模块表现为「关闭」，统一使用 POST。归属校验（`checkTaskOwner`）的身份来源恒为请求头 `X-Openlibing-User`（且需 `security.internal-auth.enabled=true`）；controller 的 `executor` 参数当前**不参与**归属判定（`resolveOperator` 只读该请求头）。因此无网关注入该头的直连调用会因操作者为 `null` 被拒（403）——**直连访问必须由网关或网络策略禁止**，属弱鉴权点（见 §11）。
 
 ## 5. 核心流程
 
@@ -187,6 +205,9 @@ sequenceDiagram
 - 新增：`name` 必填、不可重复，失败返回 400；
 - 删除：仅创建人可删除（`X-Openlibing-User`）；
 - 使用：创建任务时 `extraCommandList` 中每一项必须命中白名单，且满足字符集 `^[A-Za-z0-9._=,:/@+-]+$`（拒绝空格、引号、换行与 shell 元字符，防 `env.ini` 注入），通过后按空格拼接写入 `t_qemu_task_config.extra_command`。
+- `env.ini` 写入方式：多个白名单项以**单个空格**拼接为 `extra_command` 字符串，后续作为 `env.ini` 的追加内容被 shell `source` 执行。
+- 键值覆盖风险：字符集允许 `=`，因此白名单项可写成 `KEY=VALUE` 形式；一旦其 `KEY` 与 `env.ini` 中已有键同名，将在 source 时**覆盖**原有取值。新增白名单项时应避免与既有键冲突。
+- 授权与审批：`add` 接口无专门的角色校验或审批流，仅将 `X-Openlibing-User` 记为 `creator`；`delete` 仅允许创建人删除。白名单变更本身即等价于「授权追加写入 `env.ini`」，需依赖调用方管控。
 
 ## 9. 数据库表
 
@@ -223,11 +244,12 @@ qemu:
 
 ## 11. 已知局限
 
-| #   | 局限                         | 说明                                                                                    |
-| --- | ---------------------------- | --------------------------------------------------------------------------------------- |
-| 1   | 部署执行无条件走异步         | 创建接口返回 200 仅代表「已受理」，调用方需轮询任务状态                                 |
-| 2   | 环境轮询超时 3 分钟          | `executeTask` 内固定 180 秒，未做成可配置                                               |
-| 3   | 单机部署分支                 | `lingquQemuExecute` 当前仅处理单机（`remoteConnectList.size() == 1`），多机直接返回失败 |
-| 4   | `t_qemu_run_script` 为遗留表 | Service 层已无读写入口，仅建表脚本保留                                                  |
-| 5   | 端口范围为固定常量           | 3000–5000 / 连续 11 个为硬编码，扩容需改代码                                            |
-| 6   | 启动恢复不区分副本角色       | 依赖分布式锁互斥，无法指定由哪个副本执行恢复                                            |
+| #   | 局限                         | 说明                                                                                                                                     |
+| --- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 部署执行无条件走异步         | 创建接口返回 200 仅代表「已受理」，调用方需轮询任务状态                                                                                  |
+| 2   | 环境轮询超时 3 分钟          | `executeTask` 内固定 180 秒，未做成可配置                                                                                                |
+| 3   | 单机部署分支                 | `lingquQemuExecute` 当前仅处理单机（`remoteConnectList.size() == 1`），多机直接返回失败                                                  |
+| 4   | `t_qemu_run_script` 为遗留表 | Service 层已无读写入口，仅建表脚本保留                                                                                                   |
+| 5   | 端口范围为固定常量           | 3000–5000 / 连续 11 个为硬编码，扩容需改代码                                                                                             |
+| 6   | 启动恢复不区分副本角色       | 依赖分布式锁互斥，无法指定由哪个副本执行恢复                                                                                             |
+| 7   | 身份依赖网关注入头（弱鉴权） | 归属校验只信任 `X-Openlibing-User`（且 internal-auth 开启），`executor` 参数不参与判定；无该头的直连调用一律 403，直连必须由网络策略禁止 |
