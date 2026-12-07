@@ -8,28 +8,28 @@ QEMU 任务调度系统是 `openlibing-simulation` 的核心执行模块，负�
 
 ## 2. 业务边界
 
-| 边界类型 | 说明 |
-| --- | --- |
+| 边界类型 | 说明                                                                                                                                           |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | 上游依赖 | 节点管理模块（`NodeManageService`，负责环境申请与机器分配）、YAML 规格数据（`t_qemu_yaml_manage` / `t_qemu_yaml_content`，由节点分配链路读取） |
-| 下游依赖 | MySQL、分布式锁服务（`DistributedLockService`）、SSH 隧道（`JschUtil`） |
-| 外部接口 | 经中间节点 ECS 的 SSH 隧道访问目标仿真机器 |
-| 对外接口 | 7 个 REST 接口，统一前缀 `/simulation/qemu`（详见 §5） |
+| 下游依赖 | MySQL、分布式锁服务（`DistributedLockService`）、SSH 隧道（`JschUtil`）                                                                        |
+| 外部接口 | 经中间节点 ECS 的 SSH 隧道访问目标仿真机器                                                                                                     |
+| 对外接口 | 7 个 REST 接口，统一前缀 `/simulation/qemu`（详见 §5）                                                                                         |
 
 ## 3. 领域模型
 
 ### 3.1 核心实体
 
-| 实体 | 说明 | 关键字段 |
-| --- | --- | --- |
-| `QemuTaskEntity` | 任务主实体，继承 `SimulationVerificationTaskBaseEntity` | `id`、`name`、`status`、`createBy`、`environmentId`、`provisionType`（public/private）、`lastDispatchTime`、`config`、`runStatusList` |
-| `QemuTaskConfigEntity` | 任务配置 | `taskId`、`engineId`、`engineType`、`vmNum`、`nodeNumber`、`executeCommand`、`networkConfigInfo`、`networkConfig`（`List<ParameterCustomization>`）、`yamlManageId`、`yamlManageName`、`serverIp`、`qcowId`、`extraCommand`、`timeoutMinutes`、`scene`、`numaCpu` |
-| `QemuContext` | 一次部署的执行上下文（进程内） | `task`、`engine`、`remoteConnectList`、`envId`、`proxyPath`、`dockerName`、`runScript`、`basicPort`、`tunnelMap`（按 serverIp 维度） |
-| `QemuRemoteConnect` | 单台目标机器的连接与路径信息，继承 `RemoteConnect` | `serverDeployPath`、`targetPath`、`qcowPath`、`patchPath`、`taskPath`、`confPath`、`scriptPath`、`yamlContentId`、`portList` |
-| `QemuPort` | 端口映射项 | `serverName`、`portMapping`、`comment` |
-| `QemuTaskViewInfoEntity` | 端口分配记录（对外环境视图的数据源） | `taskId`、`ip`、`tcpPort`、`qemuStartPort`、`qemuEndPort`、`thirdPort`、`controllerPort`、`containerName` |
-| `QemuNodeInfoEntity` | 节点 SSH 凭据（按节点下发） | `taskId`、`ip`、`username`、`password`（加密）、`port` |
-| `QemuExtraCommandEntity` | 额外参数命令白名单 | `id`、`name`、`creator` |
-| `LockEntity` | 分布式锁实体 | `lockName`、`createdAt`、`expiredAt`、`ownerToken`（`@ToString.Exclude`） |
+| 实体                     | 说明                                                    | 关键字段                                                                                                                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `QemuTaskEntity`         | 任务主实体，继承 `SimulationVerificationTaskBaseEntity` | `id`、`name`、`status`、`createBy`、`environmentId`、`provisionType`（public/private）、`lastDispatchTime`、`config`、`runStatusList`                                                                                                                             |
+| `QemuTaskConfigEntity`   | 任务配置                                                | `taskId`、`engineId`、`engineType`、`vmNum`、`nodeNumber`、`executeCommand`、`networkConfigInfo`、`networkConfig`（`List<ParameterCustomization>`）、`yamlManageId`、`yamlManageName`、`serverIp`、`qcowId`、`extraCommand`、`timeoutMinutes`、`scene`、`numaCpu` |
+| `QemuContext`            | 一次部署的执行上下文（进程内）                          | `task`、`engine`、`remoteConnectList`、`envId`、`proxyPath`、`dockerName`、`runScript`、`basicPort`、`tunnelMap`（按 serverIp 维度）                                                                                                                              |
+| `QemuRemoteConnect`      | 单台目标机器的连接与路径信息，继承 `RemoteConnect`      | `serverDeployPath`、`targetPath`、`qcowPath`、`patchPath`、`taskPath`、`confPath`、`scriptPath`、`yamlContentId`、`portList`                                                                                                                                      |
+| `QemuPort`               | 端口映射项                                              | `serverName`、`portMapping`、`comment`                                                                                                                                                                                                                            |
+| `QemuTaskViewInfoEntity` | 端口分配记录（对外环境视图的数据源）                    | `taskId`、`ip`、`tcpPort`、`qemuStartPort`、`qemuEndPort`、`thirdPort`、`controllerPort`、`containerName`                                                                                                                                                         |
+| `QemuNodeInfoEntity`     | 节点 SSH 凭据（按节点下发）                             | `taskId`、`ip`、`username`、`password`（加密）、`port`                                                                                                                                                                                                            |
+| `QemuExtraCommandEntity` | 额外参数命令白名单                                      | `id`、`name`、`creator`                                                                                                                                                                                                                                           |
+| `LockEntity`             | 分布式锁实体                                            | `lockName`、`createdAt`、`expiredAt`、`ownerToken`（`@ToString.Exclude`）                                                                                                                                                                                         |
 
 ### 3.2 任务状态机
 
@@ -60,15 +60,15 @@ stateDiagram-v2
 
 ## 4. 接口清单
 
-| API 路径 | 方法 | 功能 | 关键入参 |
-| --- | --- | --- | --- |
-| `/simulation/qemu/auto/task` | POST | 创建自动化任务（异步部署） | `QemuTaskCreateDTO` |
-| `/simulation/qemu/auto/task` | GET | 查询任务详情 | `id`、`executor`（可选） |
-| `/simulation/qemu/auto/task/close` | POST | 关闭任务（异步回收） | `QemuTaskCloseDTO`（`id` / `operation` / `executor`） |
-| `/simulation/qemu/auto/task/env` | GET | 查询仿真环境视图（**不返回密码**） | `taskId`、`executor`（可选） |
-| `/simulation/qemu/auto/task/env/credential` | GET | 按节点单独获取 SSH 凭据 | `taskId`、`ip`、`port`、`executor`（可选） |
-| `/simulation/qemu/auto/task/list` | GET | 分页查询任务列表（创建时间倒序） | `status`（可选）、`serverIp`（可选）、`pageNo`、`pageSize`（≤100） |
-| `/simulation/qemu/extra/command/add` `.../delete` | POST | 额外参数命令白名单的新增 / 删除 | 见 §8 |
+| API 路径                                          | 方法 | 功能                               | 关键入参                                                           |
+| ------------------------------------------------- | ---- | ---------------------------------- | ------------------------------------------------------------------ |
+| `/simulation/qemu/auto/task`                      | POST | 创建自动化任务（异步部署）         | `QemuTaskCreateDTO`                                                |
+| `/simulation/qemu/auto/task`                      | GET  | 查询任务详情                       | `id`、`executor`（可选）                                           |
+| `/simulation/qemu/auto/task/close`                | POST | 关闭任务（异步回收）               | `QemuTaskCloseDTO`（`id` / `operation` / `executor`）              |
+| `/simulation/qemu/auto/task/env`                  | GET  | 查询仿真环境视图（**不返回密码**） | `taskId`、`executor`（可选）                                       |
+| `/simulation/qemu/auto/task/env/credential`       | GET  | 按节点单独获取 SSH 凭据            | `taskId`、`ip`、`port`、`executor`（可选）                         |
+| `/simulation/qemu/auto/task/list`                 | GET  | 分页查询任务列表（创建时间倒序）   | `status`（可选）、`serverIp`（可选）、`pageNo`、`pageSize`（≤100） |
+| `/simulation/qemu/extra/command/add` `.../delete` | POST | 额外参数命令白名单的新增 / 删除    | 见 §8                                                              |
 
 删除类语义在本模块表现为「关闭」，统一使用 POST；`executor` 用于无 APIG 直连环境的 IDOR 校验（`checkTaskOwner`），经 APIG 时优先使用网关注入的认证主体头。
 
@@ -125,10 +125,10 @@ sequenceDiagram
 
 应用重启后，派发中断的任务需要重新拉起。机制由两个组件组成：
 
-| 组件 | 职责 |
-| --- | --- |
-| `schedule/QemuTaskStartupRecoveryRunner` | `ApplicationRunner`，启动完成后**延迟 120 秒**（等滚动发布中的旧 Pod 退出），在单线程守护线程池中执行一次恢复；`@PreDestroy` 时关闭线程池 |
-| `service/impl/QemuTaskRecoveryServiceImpl` | 获取启动恢复锁 → 清理启动前遗留的分布式锁（保留恢复锁本身）→ 扫描 `DISPATCHING` 任务 → 逐任务重部署 |
+| 组件                                       | 职责                                                                                                                                      |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `schedule/QemuTaskStartupRecoveryRunner`   | `ApplicationRunner`，启动完成后**延迟 120 秒**（等滚动发布中的旧 Pod 退出），在单线程守护线程池中执行一次恢复；`@PreDestroy` 时关闭线程池 |
+| `service/impl/QemuTaskRecoveryServiceImpl` | 获取启动恢复锁 → 清理启动前遗留的分布式锁（保留恢复锁本身）→ 扫描 `DISPATCHING` 任务 → 逐任务重部署                                       |
 
 恢复规则：
 
@@ -152,14 +152,14 @@ sequenceDiagram
 
 所有锁基于 MySQL 表 `distributed_lock`，接口语义见《分布式锁系统设计.md》。本模块使用的锁：
 
-| 锁名模式 | 用途 | TTL | 重试 |
-| --- | --- | --- | --- |
-| `qemu_task_exec_{taskId}` | 任务级执行锁，正常部署与启动恢复共用，防止多副本重复执行 | 默认 120 秒，守护线程每 40 秒续期 | 单次获取 |
-| `qemu_port_ip_{ip}` | 端口分配 | 1800 秒 | 最多 120 次 × 10 秒 |
-| `qemu_file_{ip}_{engineId\|qcowId}` | 模拟器 / 镜像上传 | 3600 秒（qcow 7200 秒） | 最多 300 次 × 10 秒 |
-| `qemu_image_{ip}_{version}` | 节点 docker 镜像加载 | 同文件锁 | 同文件锁 |
-| `simulation_startup_recovery_lock` | 启动恢复互斥 | 获取 600 秒；续期用 `startup-lock-ttl-seconds` | 单次获取 |
-| `simulation_qemu_timeout_clean_lock` | 超时巡检互斥 | 300 秒 | 单次获取 |
+| 锁名模式                             | 用途                                                     | TTL                                            | 重试                |
+| ------------------------------------ | -------------------------------------------------------- | ---------------------------------------------- | ------------------- |
+| `qemu_task_exec_{taskId}`            | 任务级执行锁，正常部署与启动恢复共用，防止多副本重复执行 | 默认 120 秒，守护线程每 40 秒续期              | 单次获取            |
+| `qemu_port_ip_{ip}`                  | 端口分配                                                 | 1800 秒                                        | 最多 120 次 × 10 秒 |
+| `qemu_file_{ip}_{engineId\|qcowId}`  | 模拟器 / 镜像上传                                        | 3600 秒（qcow 7200 秒）                        | 最多 300 次 × 10 秒 |
+| `qemu_image_{ip}_{version}`          | 节点 docker 镜像加载                                     | 同文件锁                                       | 同文件锁            |
+| `simulation_startup_recovery_lock`   | 启动恢复互斥                                             | 获取 600 秒；续期用 `startup-lock-ttl-seconds` | 单次获取            |
+| `simulation_qemu_timeout_clean_lock` | 超时巡检互斥                                             | 300 秒                                         | 单次获取            |
 
 执行锁由 `LOCK_RENEWER`（2 线程守护调度池）定时 `renewLock`，执行结束后 `renewFuture.cancel` 并释放，形成获取与释放成对。
 
@@ -171,12 +171,12 @@ sequenceDiagram
 - 空闲判定 = 数据库 `t_qemu_task_view_info` 中同 IP 已分配端口 ∪ 节点上 `ss -tuln` 实际监听端口（一次全量查询，替代逐端口探测；解析为空视为异常并中止分配）；
 - 11 个端口的用途映射：
 
-| 端口 | 偏移 | 用途 |
-| --- | --- | --- |
-| `tcpPort` | 起始 | SSH / 基础端口 |
+| 端口                            | 偏移    | 用途            |
+| ------------------------------- | ------- | --------------- |
+| `tcpPort`                       | 起始    | SSH / 基础端口  |
 | `qemuStartPort` ~ `qemuEndPort` | +1 ~ +8 | QEMU 实例端口段 |
-| `thirdPort` | +9 | 第三方服务端口 |
-| `controllerPort` | +10 | 控制器端口 |
+| `thirdPort`                     | +9      | 第三方服务端口  |
+| `controllerPort`                | +10     | 控制器端口      |
 
 分配结果写入 `t_qemu_task_view_info`，既是环境视图的数据源，也是端口占用的事实记录。本模块**没有** FREE / ALLOCATED / IN_USE 状态机。
 
@@ -190,29 +190,29 @@ sequenceDiagram
 
 ## 9. 数据库表
 
-| 表 | 用途 |
-| --- | --- |
-| `t_simulation_verification_task_base` | 任务主表（状态、创建人、环境 ID、派发时间、重试次数、部署成功时间、结束时间） |
-| `t_qemu_task_config` | 任务配置（引擎、镜像、网络、YAML、额外命令、超时分钟等） |
-| `t_qemu_task_view_info` | 端口分配记录 |
-| `t_qemu_node_info` | 节点 SSH 凭据（密码二次加密） |
-| `t_qemu_extra_command` | 额外参数命令白名单 |
-| `t_qemu_run_script` | 历史脚本表，当前 Service 层已无读写入口 |
-| `distributed_lock` | 分布式锁 |
-| `t_simulation_verification_run_status` | 运行阶段记录 |
+| 表                                     | 用途                                                                          |
+| -------------------------------------- | ----------------------------------------------------------------------------- |
+| `t_simulation_verification_task_base`  | 任务主表（状态、创建人、环境 ID、派发时间、重试次数、部署成功时间、结束时间） |
+| `t_qemu_task_config`                   | 任务配置（引擎、镜像、网络、YAML、额外命令、超时分钟等）                      |
+| `t_qemu_task_view_info`                | 端口分配记录                                                                  |
+| `t_qemu_node_info`                     | 节点 SSH 凭据（密码二次加密）                                                 |
+| `t_qemu_extra_command`                 | 额外参数命令白名单                                                            |
+| `t_qemu_run_script`                    | 历史脚本表，当前 Service 层已无读写入口                                       |
+| `distributed_lock`                     | 分布式锁                                                                      |
+| `t_simulation_verification_run_status` | 运行阶段记录                                                                  |
 
 ## 10. 配置项
 
 ```yaml
 qemu:
   recovery:
-    enabled: true                     # 启动恢复开关
-    startup-delay-seconds: 120        # 启动后延迟
-    dispatch-grace-seconds: 120       # 只恢复早于该值的 DISPATCHING 任务
-    startup-lock-ttl-seconds: 180     # 启动恢复锁续期 TTL
+    enabled: true # 启动恢复开关
+    startup-delay-seconds: 120 # 启动后延迟
+    dispatch-grace-seconds: 120 # 只恢复早于该值的 DISPATCHING 任务
+    startup-lock-ttl-seconds: 180 # 启动恢复锁续期 TTL
     startup-lock-min-hold-seconds: 600 # 启动恢复锁最小持有时间
-    exec-lock-ttl-seconds: 120        # 执行锁 TTL
-    exec-lock-renew-seconds: 40       # 执行锁续期间隔
+    exec-lock-ttl-seconds: 120 # 执行锁 TTL
+    exec-lock-renew-seconds: 40 # 执行锁续期间隔
   timeout-clean:
     enabled: true
     cron: 0 */2 * * * ?
@@ -223,11 +223,11 @@ qemu:
 
 ## 11. 已知局限
 
-| # | 局限 | 说明 |
-| --- | --- | --- |
-| 1 | 部署执行无条件走异步 | 创建接口返回 200 仅代表「已受理」，调用方需轮询任务状态 |
-| 2 | 环境轮询超时 3 分钟 | `executeTask` 内固定 180 秒，未做成可配置 |
-| 3 | 单机部署分支 | `lingquQemuExecute` 当前仅处理单机（`remoteConnectList.size() == 1`），多机直接返回失败 |
-| 4 | `t_qemu_run_script` 为遗留表 | Service 层已无读写入口，仅建表脚本保留 |
-| 5 | 端口范围为固定常量 | 3000–5000 / 连续 11 个为硬编码，扩容需改代码 |
-| 6 | 启动恢复不区分副本角色 | 依赖分布式锁互斥，无法指定由哪个副本执行恢复 |
+| #   | 局限                         | 说明                                                                                    |
+| --- | ---------------------------- | --------------------------------------------------------------------------------------- |
+| 1   | 部署执行无条件走异步         | 创建接口返回 200 仅代表「已受理」，调用方需轮询任务状态                                 |
+| 2   | 环境轮询超时 3 分钟          | `executeTask` 内固定 180 秒，未做成可配置                                               |
+| 3   | 单机部署分支                 | `lingquQemuExecute` 当前仅处理单机（`remoteConnectList.size() == 1`），多机直接返回失败 |
+| 4   | `t_qemu_run_script` 为遗留表 | Service 层已无读写入口，仅建表脚本保留                                                  |
+| 5   | 端口范围为固定常量           | 3000–5000 / 连续 11 个为硬编码，扩容需改代码                                            |
+| 6   | 启动恢复不区分副本角色       | 依赖分布式锁互斥，无法指定由哪个副本执行恢复                                            |
