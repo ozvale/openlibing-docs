@@ -175,7 +175,7 @@
         <div class="flow" style="margin-top:8px">
           <div class="node queue"><b>重试队列</b><small>{ taskId }</small></div>
           <div class="arr">→<span>消费</span></div>
-          <div class="node"><b>重试消费者</b><small>校验状态：FAILED 才处理</small></div>
+          <div class="node"><b>重试消费者</b><small>委托 restartByTaskId<br>FAILED→RUNNING 原子抢占 · 白名单外空跑</small></div>
           <div class="arr">→</div>
           <div class="node"><b>jobOperator.restart</b><small>续跑清标记 · 不计重启次数</small></div>
           <div class="arr">→</div>
@@ -204,7 +204,7 @@
     </div>
     <div class="flow" style="margin-top:10px">
       <div class="node warn"><b>重启计数 ≥ maxRestart</b></div>
-      <div class="arr">→<span>否（超限）</span></div>
+      <div class="arr">→<span>是（超限）</span></div>
       <div class="node bad"><b>FAILED_FINISH 终态</b><small>不再重试 · 人工介入</small></div>
       <div class="arr">→</div>
       <div class="node gray"><b>三道闸防绕过</b><small>发送侧不发 · 对账判据不查<br>消费侧 ACK 跳过陈旧消息</small></div>
@@ -233,7 +233,7 @@
     <div class="note">
       <b>防重复补发（三个并发场景都安全）</b>
       <ul>
-        <li><b>补发消息与原在途消息并发</b>：消费侧 WAIT 抢占步骤幂等（FOR UPDATE SKIP LOCKED），后来者抢不到就空跑退出；</li>
+        <li><b>补发消息与原在途消息并发</b>：触发链路 WAIT→RUNNING 条件更新抢占幂等，重试链路 FAILED→RUNNING 条件更新原子抢占，影响行数 0 即空跑 ACK；</li>
         <li><b>多实例同时跑对账</b>：双补发无害，补发 confirm 成功即刷新 update_time，对方下轮查询自然命不中；</li>
         <li><b>FAILED 反复失败</b>：对账触发的续跑计入 maxRestart 计数，反复失败最终顶到 FAILED_FINISH 终态，天然熔断。</li>
       </ul>
@@ -253,7 +253,7 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
   </div>
 
   <!-- ============ 5. 状态机 ============ -->
-  <h2>⑤ 任务状态机（结构不变，触发源换为消息）</h2>
+  <h2>⑤ 任务状态机（状态集合不变，仅新增 RUNNING 孤儿对账回收转移）</h2>
   <div class="card">
     <div class="state-row">
       <span class="state s-wait">WAIT</span>
@@ -279,6 +279,13 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
       <span class="edge">→ <b>计数 ≥ maxRestart</b> →</span>
       <span class="state s-term">FAILED_FINISH（人工介入）</span>
     </div>
+    <div class="state-row">
+      <span class="state s-run">RUNNING（孤儿）</span>
+      <span class="edge">→ 对账回收 · <b>last_updated &gt; 24h</b> →</span>
+      <span class="state s-fail">FAILED</span>
+      <span class="edge">→ 补发重试 →</span>
+      <span class="state s-run">RUNNING 续跑</span>
+    </div>
   </div>
 
   <!-- ============ 6. 消息契约与实施细节 ============ -->
@@ -303,6 +310,8 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
           <li>延迟重投：<b>delay 队列已移除</b>——MQ 模式无消息被拒场景（并发方案 1）<span class="pill">已拍板</span></li>
           <li>阈值：对账周期 <b>10min</b> / 滞留阈值 <b>30min</b>（同一记录补发频率 ≥40min）<span class="pill">已拍板</span></li>
           <li>并发模型：<b>方案 1</b>——每实例触发消费 1 + 重试消费 1，实例极端 2 作业；全局闸门仅回滚模式生效<span class="pill">已拍板</span></li>
+          <li>容器工厂：SimpleRabbitListenerContainerFactory 显式声明 <b>prefetchCount=1 + acknowledgeMode=MANUAL</b></li>
+          <li>consumer_timeout：spring.rabbitmq.listener.simple.consumer-timeout=<b>5400000（90min）</b>——同步阻塞 ACK 防御长解析被 broker 强断</li>
         </ul>
       </div>
     </div>
@@ -357,7 +366,7 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
       <div class="kv">
         <b>D2 · 幂等互斥点唯一</b>
         <ul>
-          <li><b>最终决策</b>：WAIT 抢占（FOR UPDATE SKIP LOCKED）是同一任务唯一真执行点，重复/并发消息全部空跑 ACK。</li>
+          <li><b>最终决策</b>：触发链路 WAIT→RUNNING 条件更新抢占是唯一真执行点；重试链路对称——FAILED→RUNNING 条件更新原子抢占（影响行数 0 即并发被抢）；重复/并发/陈旧消息全部空跑 ACK。</li>
           <li><b>被否备选</b>：新增去重表 / 分布式锁做消费端幂等（多一套状态需维护）。</li>
           <li><b>取舍权衡</b>：复用既有抢占互斥语义，零新增组件；空跑消息零副作用。</li>
         </ul>
@@ -405,7 +414,7 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
       <div class="kv">
         <b>决策索引</b>
         <ul>
-          <li>D1–D7 逐条对应 design.md「架构决策与取舍」第 1–6 条（D3/D4 同源于第 3 条）。</li>
+          <li>D1–D7 逐条对应 design.md「架构决策与取舍」第 1–6 条（D3/D4 同源于第 3 条）；update_time 维护契约见 design.md 第 7 条（未单列决策卡）。</li>
           <li>关键标识符：sbom.rabbitmq.enabled · sbom.job.exchange · tryLaunchSbomReadJob · launchSbomReadJob · restartByTaskId · ReconcileStuckTaskJob · tryOccupy。</li>
         </ul>
       </div>
