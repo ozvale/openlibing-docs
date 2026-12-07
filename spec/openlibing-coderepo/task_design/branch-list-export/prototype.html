@@ -29,11 +29,6 @@
   .task .msg { color: #8492a6; font-size: 12px; }
   .link { color: #3472ef; margin-left: auto; }
   .note { background: #fff8e6; border-left: 4px solid #f5a623; padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 10px 0; }
-  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .vs .cell { border: 1px solid #dce3ec; border-radius: 6px; padding: 12px 14px; }
-  .vs h3 { margin: 0 0 6px; font-size: 13px; }
-  .old h3 { color: #8492a6; } .new h3 { color: #2e7d32; }
-  .strike { text-decoration: line-through; color: #a0aec0; }
 </style>
 </head>
 <body>
@@ -64,7 +59,7 @@
 
 <div class="page">
   <h1>原型二：全局「导出任务」浮层（既有组件，目标态效果）</h1>
-  <div class="sub">点击任一导出按钮后弹出；轮询 framework 导出详情接口；本浮层为平台既有能力，本次无前端新开发量（两处导出接入即可）</div>
+  <div class="sub">点击任一导出按钮后弹出；轮询 framework 导出详情接口；本浮层为平台既有能力，本次无前端新开发量（本次仅接入分支管理页「导出分支」一处）</div>
   <div class="overlay-wrap">
     <div class="overlay">
       <div class="bar"><span>导出任务</span><span style="cursor:pointer">✕</span></div>
@@ -75,7 +70,7 @@
       </div>
       <div class="task">
         <div class="icon i-run">↻</div>
-        <div><div class="name">代码仓列表20261203103105.xlsx</div><div class="msg">导出文件生成中…</div></div>
+        <div><div class="name">分支列表20261203103105.xlsx</div><div class="msg">导出文件生成中…</div></div>
       </div>
       <div class="task">
         <div class="icon i-fail">!</div>
@@ -86,29 +81,6 @@
         <div class="icon i-fail">!</div>
         <div><div class="name">分支列表20261203102800.xlsx</div><div class="msg">导出失败：无权限</div></div>
       </div>
-    </div>
-  </div>
-</div>
-
-<div class="page">
-  <h1>原型三：仓库管理页「导出仓库」按钮交互变化</h1>
-  <div class="sub">按钮位置与外观不变；仅点击行为变化（响应契约由文件流改为任务 ID）</div>
-  <div class="vs">
-    <div class="cell old">
-      <h3>现状（同步直下发）</h3>
-      <ul>
-        <li class="strike">responseType: 'blob' 请求 /project-repo/export-repo</li>
-        <li class="strike">成功 → exportFile 直接下载 xlsx</li>
-        <li class="strike">失败 → 错误文本藏在假 xlsx 文件里</li>
-      </ul>
-    </div>
-    <div class="cell new">
-      <h3>目标态（异步导出中心）</h3>
-      <ul>
-        <li>JSON 请求 /project-repo/export-repo → 返回任务 ID</li>
-        <li>打开导出浮层 → 轮询进度</li>
-        <li>成功自动下载；无数据/失败在浮层展示明确原因</li>
-      </ul>
     </div>
   </div>
 </div>

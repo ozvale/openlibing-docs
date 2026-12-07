@@ -85,19 +85,17 @@
   <h2>一、涉及工程与整体架构</h2>
   <table>
     <tr><th>工程</th><th>角色</th><th>改动</th></tr>
-    <tr><td><b>openlibing-repos-web</b>（Vue 3 + Element Plus + pinia，wujie 无界子应用）</td><td>两个页面的导出按钮与任务提交</td><td><span class="tag t-chg">本次前端改动</span></td></tr>
+    <tr><td><b>openlibing-repos-web</b>（Vue 3 + Element Plus + pinia，wujie 无界子应用）</td><td>分支管理页「导出分支」按钮与任务提交</td><td><span class="tag t-chg">本次前端改动</span></td></tr>
     <tr><td><b>openlibing-web</b>（宿主）</td><td>全局「导出任务」浮层：任务列表、轮询、自动下载、失败展示（本页右下角为其模拟）</td><td><span class="tag t-note">零改动（既有组件）</span></td></tr>
     <tr><td><b>openlibing-coderepo</b></td><td>提交接口、文件生成、fileName 命名</td><td><span class="tag t-new">后端交付</span></td></tr>
     <tr><td><b>openlibing-framework</b></td><td>导出任务状态详情 / 下载链接 / OBS 托管</td><td><span class="tag t-note">零改动</span></td></tr>
   </table>
-  <div class="flow">┌ repos-web（wujie 子应用）────────────┐    wujie 总线事件     ┌ 宿主 openlibing-web ──────────┐
-│  Branches.vue  「导出分支」按钮        │ ── host-export-task ─▶ │  全局「导出任务」浮层（既有）    │
-│  index.vue     「导出仓库」按钮        │   {id/projectId/…}   │  轮询 GET /export/detail       │
-└───────────────┬───────────────────────┘                      └───────────┬────────────────────┘
-                │ POST /openlibing-coderepo/repo/branch/export            │ GET /export/download-url
-                │ POST /openlibing-coderepo/project-repo/export-repo      ▼
-                ▼                                              自动下载 xlsx（fileName 命名）
-   openlibing-coderepo：创建导出任务 → MQ → 生成文件 → 上传 OBS
+  <div class="flow">┌ repos-web（wujie 子应用）────────────┐   wujie 总线事件    ┌ 宿主 openlibing-web ──────────┐
+│  Branches.vue  「导出分支」按钮        │ ─host-export-task▶ │  全局「导出任务」浮层（既有）   │
+└───────────────┬───────────────────────┘  {id/projectId/…}  │  轮询 GET /export/detail      │
+                │ POST /openlibing-coderepo/repo/branch/export└──────────┬────────────────────┘
+                ▼                                                      ▼
+   openlibing-coderepo：创建导出任务 → MQ → 生成文件 → 上传 OBS       自动下载 xlsx（fileName 命名）
    openlibing-framework：任务状态（generating/ready/failed）+ 下载链接 + 过期回收</div>
 </div>
 
@@ -137,41 +135,8 @@
 </div>
 
 <div class="slide">
-  <h2>三、仓库管理页 — 改造前后对比（可点击体验差异）</h2>
-  <div class="mock">
-    <div class="mock-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>仓库管理 — 仓库列表</div>
-    <div class="mock-body">
-      <div class="toolbar">
-        <div class="msearch">仓库筛选区（与列表同源）</div>
-        <button class="mbtn" id="btnRepoRefresh">↻ 刷新</button>
-        <button class="mbtn" id="btnRepoExport">⇩ 导出仓库<span class="badge-new" style="background:#ef6c00;">改异步</span></button>
-      </div>
-    </div>
-  </div>
-  <div class="compare">
-    <div class="cmp" style="border-color:#ef9a9a;">
-      <h4>改造前（现状 · 同步 blob 直下载）</h4>
-      <button class="mbtn" id="btnOldRepoExport">⇩ 点击体验：旧「导出仓库」</button>
-      <div class="anno anno-warn" id="annoOld">
-        <b>这就是现状痛点</b>：HTTP 200 但业务失败时，ApiClient 的 code 检查被 blob 绕过，
-        错误文本被当作 xlsx 保存——刚下载的「代码仓xxx.xlsx」打开后内容是一行错误文本。且无 .catch，长查询占用 HTTP 线程。
-      </div>
-    </div>
-    <div class="cmp" style="border-color:#a5d6a7;">
-      <h4>改造后（异步任务 + 浮层）</h4>
-      <button class="mbtn mbtn-new" id="btnNewRepoExport">⇩ 点击体验：新「导出仓库」</button>
-      <div class="anno anno-ok" id="annoNew">
-        提交即返回任务 ID（DataResult&lt;String&gt;），浮层接管进度；失败原因明确展示（本页场景跟随第二页的「演示场景」选择）；
-        下载文件名统一为后端 fileName（代码仓列表&lt;ts&gt;.xlsx，演示共用示例文件）。
-      </div>
-    </div>
-  </div>
-  <p class="small">与分支页共用同一提交链路（useExportTaskSubmit），仅 requestFn 与 defaultTaskName 不同；按钮位置与 tooltip 不动。</p>
-</div>
-
-<div class="slide">
-  <h2>四、点击后全链路时序与浮层状态</h2>
-  <div class="flow">点击「导出分支」/「导出仓库」（按钮 loading）
+  <h2>三、点击后全链路时序与浮层状态</h2>
+  <div class="flow">点击「导出分支」（按钮 loading）
  → useExportTaskSubmit().submitExport(requestFn, meta)        <span class="tag t-note">既有 hook，零新写</span>
      requestFn = 提交接口调用（普通 JSON，无 responseType blob）
  → code=200：提取导出记录 ID + 任务名（响应 fileName || meta.defaultTaskName）
@@ -187,26 +152,25 @@
   </div>
   <ul>
     <li><b>独立运行兜底</b>（非 wujie 环境本地起服务）：pinia exportTask store 本地轮询——3s/次、页面隐藏暂停、5 分钟超时、上限 10 条、sessionStorage 持久化，均为既有能力。</li>
-    <li><b>提交响应</b>：DataResult&lt;String&gt; 仅含导出记录 ID；hook 需配 meta.defaultTaskName 兜底，浮层最终以 framework 详情 fileName 展示（分支列表&lt;ts&gt;.xlsx / 代码仓列表&lt;ts&gt;.xlsx）。</li>
+    <li><b>提交响应</b>：DataResult&lt;String&gt; 仅含导出记录 ID；hook 需配 meta.defaultTaskName 兜底，浮层最终以 framework 详情 fileName 展示（分支列表&lt;ts&gt;.xlsx）。</li>
   </ul>
 </div>
 
 <div class="slide">
-  <h2>五、前端改动点与联调注意</h2>
+  <h2>四、前端改动点与联调注意</h2>
   <table>
     <tr><th>类型</th><th>内容（均在 openlibing-repos-web）</th></tr>
     <tr><td><span class="tag t-new">新增</span></td><td>Branches.vue「导出分支」按钮（项目模式 header，「同步分支」右侧）；url.ts BRANCH_EXPORT 常量；api.ts 提交方法（JSON）</td></tr>
-    <tr><td><span class="tag t-chg">修改</span></td><td>index.vue exportRepoClick 改走 useExportTaskSubmit（移除 responseType:'blob' 与 exportFile 直下载）</td></tr>
     <tr><td><span class="tag t-note">复用（零新写）</span></td><td>useExportTaskSubmit / notifyHostExportTask / exportTask store / 宿主全局浮层与轮询</td></tr>
   </table>
   <h3>联调注意</h3>
   <ul>
     <li><b>列头文案以页面实际为准</b>：页面为「代码检查告警数 / 平均函数代码行 / DT代码行覆盖率」（与后端导出 13 列 1:1，仅文案差异）；「操作」列不导出。</li>
-    <li><b>任务名/下载文件名以后端 fileName 为准</b>：分支列表&lt;ts&gt;.xlsx / 代码仓列表&lt;ts&gt;.xlsx（仓库导出现状直下载名为 代码仓&lt;ts&gt;.xlsx，迁移后统一口径）。</li>
+    <li><b>任务名/下载文件名以后端 fileName 为准</b>：分支列表&lt;ts&gt;.xlsx。</li>
     <li><b>错误口径</b>：提交接口业务错误（无数据/无权限/系统异常）经浮层 failed 状态展示，不再出现假 xlsx。</li>
     <li><b>防抖/loading</b>：按钮 loading 针对提交请求本身；重复点击由 loading 天然防抖。</li>
   </ul>
-  <p class="small">交互链路在 repos-web 已有成熟先例（UT 原始报告导出按钮 = useExportTaskSubmit 目前唯一使用方），本次两个按钮接入后该链路全面铺开。</p>
+  <p class="small">交互链路在 repos-web 已有成熟先例（UT 原始报告导出按钮 = useExportTaskSubmit 目前唯一使用方），本次接入后该链路在列表导出场景铺开。存量「导出仓库」的前端迁移（exportRepoClick）随独立设计 repo-export-async 后续承接。</p>
 </div>
 
 <!-- 模拟宿主全局「导出任务」浮层 -->
@@ -222,7 +186,7 @@
 <script>
   var SAMPLE_XLSX = '分支列表导出示例.xlsx';
   var MAX_TASKS = 10;
-  var tasks = [];   // {id, name, kind, status: generating|ready|failed, reason}
+  var tasks = [];   // {id, name, status: generating|ready|failed, reason}
   var seq = 0;
 
   function ts() {
@@ -245,12 +209,11 @@
   }
 
   /* ---- 提交导出任务（模拟 useExportTaskSubmit().submitExport） ---- */
-  function submitExport(kind) {
+  function submitExport() {
     if (tasks.length >= MAX_TASKS) { toast('已达演示上限 10 条任务', 'warn'); return; }
     var task = {
       id: ++seq,
-      kind: kind, // 'branch' | 'repo'
-      name: (kind === 'branch' ? '分支列表' : '代码仓列表') + ts() + '.xlsx',
+      name: '分支列表' + ts() + '.xlsx',
       status: 'generating'
     };
     tasks.push(task);
@@ -262,8 +225,7 @@
       if (sc === 'ok') { task.status = 'ready'; }
       else {
         task.status = 'failed';
-        task.reason = sc === 'nodata' ? '当前查询条件下无' + (kind === 'branch' ? '分支' : '仓库') + '数据'
-                                      : '当前用户无导出权限';
+        task.reason = sc === 'nodata' ? '当前查询条件下无分支数据' : '当前用户无导出权限';
       }
       render();
     }, 3000);
@@ -285,36 +247,16 @@
   document.getElementById('btnBranchExport').addEventListener('click', function () {
     withLoading(this, 800, '导出分支', function () {
       toast('已提交导出任务', 'success');
-      submitExport('branch');
+      submitExport();
     });
   });
   document.getElementById('btnSync').addEventListener('click', function () {
     withLoading(this, 1000, '同步分支', function () { toast('同步完成（演示）', 'info'); });
   });
-  ['btnRefresh', 'btnCols', 'btnRepoRefresh'].forEach(function (id) {
+  ['btnRefresh', 'btnCols'].forEach(function (id) {
     document.getElementById(id).addEventListener('click', function () {
       toast('演示页仅模拟导出链路', 'info');
     });
-  });
-
-  /* ---- 仓库页：改造前后对比 ---- */
-  document.getElementById('btnNewRepoExport').addEventListener('click', function () {
-    withLoading(this, 800, '导出仓库', function () {
-      toast('已提交导出任务', 'success');
-      submitExport('repo');
-      document.getElementById('annoNew').style.display = 'block';
-    });
-  });
-  document.getElementById('btnOldRepoExport').addEventListener('click', function () {
-    // 模拟现状：blob 响应绕过 code 检查，把业务错误文本存成“假 xlsx”
-    var blob = new Blob(['no permission export'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = '代码仓' + ts() + '.xlsx';
-    a.click();
-    URL.revokeObjectURL(a.href);
-    document.getElementById('annoOld').style.display = 'block';
-    toast('已保存「假 xlsx」——打开看看内容', 'warn');
   });
 
   /* ---- 浮层渲染 ---- */
@@ -328,7 +270,7 @@
       if (t.status === 'generating') {
         html += '<div class="t-sub"><span class="spin"></span>&nbsp;导出文件生成中 · 轮询 /export/detail（3s）</div>';
       } else if (t.status === 'ready') {
-        html += '<div class="t-sub" style="color:#2e7d32;">✓ 导出成功（' + (t.kind === 'branch' ? '分支列表，13 列同列表口径' : '仓库列表，33 列（演示共用示例文件）') + '）</div>'
+        html += '<div class="t-sub" style="color:#2e7d32;">✓ 导出成功（分支列表，13 列同列表口径）</div>'
               + '<div class="row"><a class="btn-dl" href="' + SAMPLE_XLSX + '" download="' + t.name + '">⇩ 下载</a></div>';
       } else {
         html += '<div class="t-sub" style="color:#c62828;">✕ 导出失败：' + t.reason + '</div>';
