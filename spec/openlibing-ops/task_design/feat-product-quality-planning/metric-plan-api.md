@@ -146,7 +146,7 @@ GET /projects/product-quality/metric-plans/getPage?milestoneId=7&page=1&pageSize
 | `page`     | Query | Integer | 否   | `1`    | 页码，必须大于 0 |
 | `pageSize` | Query | Integer | 否   | `20`   | 每页条数，1～200 |
 
-仅查询 `deleted=0` 数据，按 `id DESC` 排序，由数据库分页。
+仅查询 `deleted=0` 数据，按 `evaluation_item`（指标评估项）升序排序（同评估项内按 `id` 升序兜底），由数据库分页。
 
 ## 5. 单条详情
 

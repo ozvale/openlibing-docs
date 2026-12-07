@@ -105,8 +105,8 @@ POST /schedule/quality-assessment/sync
 - 同步后**非自定义指标覆盖基础指标全集**（plans ⊇ basics）：已存在且编码匹配的行按基础指标刷新；
   基础指标存在而业务表缺失的指标按初始化逻辑补齐插入（`custom_flag = 0`），裁剪过的指标由此恢复；
 - 人工修改过的**目标值**（`manual_target_flag = 1`）与**状态值**（`manual_status_flag = 1`）不会被覆盖；
-  **实际值始终按基础指标刷新**（`manual_status_flag` 原为 `manual_actual_flag`，V20261207 已更名，
-  保护语义由"实际值+状态"调整为"仅状态值"）；
+  **实际值始终按基础指标刷新**（`manual_status_flag` 原为 `manual_actual_flag`，
+  建表脚本 V20261203 已直接按新列名定义，保护语义由"实际值+状态"调整为"仅状态值"）；
 - 同时刷新指标定义字段（名称/评估项/定义/算法/点灯算法/单位/可编辑/可裁剪标志）。
 
 ```
@@ -142,9 +142,9 @@ POST /projects/product-quality/metric-plans/sync?milestoneId={milestoneId}
   - 非自定义指标修改实际值时，服务端自动按点灯规则重算 `status`（重算导致状态变化同样视为人工修改状态）；
   - `MetricPlanSaveReq` 已删除 `metricAttribute`、`itActualValue` 字段，前端表单请同步移除。
 - **MetricPlanResp** 新增字段：`metricCode`、`lightAlgorithm`、`unit`、`manualTargetFlag`、
-  `manualStatusFlag`（原 `manualActualFlag`，V20261207 更名）、`customFlag`、`editableFlag`、
+  `manualStatusFlag`（原 `manualActualFlag`，已更名）、`customFlag`、`editableFlag`、
   `trimmableFlag`（前端可用于控制编辑态与同步标识展示）。
-- **裁剪与恢复（V20261207）**：NPU使用(占用)率（`npuAssignedRate`）`trimmable_flag = 1`，
+- **裁剪与恢复**：NPU使用(占用)率（`npuAssignedRate`）等可裁剪指标由基础指标数据维护 `trimmable_flag = 1`，
   支持通过 DELETE /batchDelete 裁剪；其余非自定义指标（`trimmable_flag = 0` 且非自定义）后端拒绝删除；
   裁剪后再次手动同步即可从基础指标恢复（同步补齐缺失指标）；
   自定义指标删除不受裁剪标志限制。
