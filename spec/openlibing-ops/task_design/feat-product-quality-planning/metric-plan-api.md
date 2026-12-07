@@ -14,6 +14,9 @@
 | 分页查询     | GET      | `/getPage`      | `PageResult<MetricPlanResp>` |
 | 单条详情     | GET      | `/detail`       | `MetricPlanResp`             |
 | 修改         | POST     | `/update`       | `MetricPlanResp`             |
+| 手动同步     | POST     | `/sync`         | `Integer`                    |
+| 裁剪         | POST     | `/trim`         | `MetricPlanResp`             |
+| 恢复         | POST     | `/restore`      | `MetricPlanResp`             |
 | 单条逻辑删除 | POST     | `/delete`       | `null`                       |
 | 批量逻辑删除 | POST     | `/batch-delete` | `null`                       |
 
@@ -21,7 +24,7 @@
 
 ### 2.1 身份认证与权限
 
-所有接口均要求请求携带有效的 `token` Cookie，服务端从 JWT 中读取用户身份，并通过产品质量策划权限白名单校验读写权限。查询接口要求读权限，新增、修改和删除接口要求写权限。
+所有接口均要求请求携带有效的 `token` Cookie，服务端从 JWT 中读取用户身份，并通过产品质量策划权限白名单校验读写权限。查询接口要求读权限，新增、修改、同步、裁剪、恢复和删除接口要求写权限。
 
 ### 2.2 公共 Query 参数
 
@@ -81,16 +84,23 @@
 | `projectId`          | Integer     | 项目 ID，由里程碑归属生成                |
 | `milestoneId`        | Long        | 里程碑 ID                                |
 | `milestoneName`      | String/null | 里程碑名称                               |
+| `metricCode`         | String/null | 指标编码，由基础指标映射维护             |
 | `metricName`         | String/null | 指标名称                                 |
+| `lightAlgorithm`     | String/null | 默认点灯算法                             |
+| `unit`               | String/null | 单位                                     |
 | `evaluationItem`     | String/null | 指标评估项                               |
 | `metricDefinition`   | String/null | 指标定义                                 |
-| `metricAttribute`    | String/null | 指标属性                                 |
 | `metricAlgorithm`    | String/null | 指标算法文本                             |
 | `ownerName`          | String/null | 责任人                                   |
 | `versionTargetValue` | String/null | 版本级目标值                             |
-| `itActualValue`      | String/null | IT实际值                                 |
 | `actualValue`        | String/null | 实际值                                   |
 | `status`             | String/null | 状态                                     |
+| `manualTargetFlag`   | Integer     | 是否人工修改目标值：0-否，1-是           |
+| `manualStatusFlag`   | Integer     | 是否人工修改状态值：0-否，1-是           |
+| `customFlag`         | Integer     | 是否自定义指标：0-否，1-是               |
+| `editableFlag`       | Integer     | 是否可编辑：0-否，1-是                   |
+| `trimmableFlag`      | Integer     | 是否可裁剪：0-否，1-是                   |
+| `trimFlag`           | Integer     | 裁剪状态：0-未裁剪，1-裁剪               |
 | `createBy`           | String      | 创建人用户 ID                            |
 | `createTime`         | String      | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
 | `updateBy`           | String/null | 最后修改人用户 ID                        |
@@ -108,16 +118,23 @@
     "projectId": 100,
     "milestoneId": 7,
     "milestoneName": "TR1",
+    "metricCode": "示例",
     "metricName": "示例",
+    "lightAlgorithm": "示例",
+    "unit": "示例",
     "evaluationItem": "示例",
     "metricDefinition": "示例",
-    "metricAttribute": "示例",
     "metricAlgorithm": "示例",
     "ownerName": "示例",
     "versionTargetValue": "示例",
-    "itActualValue": "示例",
     "actualValue": "示例",
     "status": "示例",
+    "manualTargetFlag": 0,
+    "manualStatusFlag": 0,
+    "customFlag": 0,
+    "editableFlag": 0,
+    "trimmableFlag": 1,
+    "trimFlag": 0,
     "createBy": "user-1",
     "createTime": "2026-11-09 10:00:00",
     "updateBy": "user-1",
@@ -146,7 +163,7 @@ GET /projects/product-quality/metric-plans/getPage?milestoneId=7&page=1&pageSize
 | `page`     | Query | Integer | 否   | `1`    | 页码，必须大于 0 |
 | `pageSize` | Query | Integer | 否   | `20`   | 每页条数，1～200 |
 
-仅查询 `deleted=0` 数据，按 `evaluation_item`（指标评估项）升序排序（同评估项内按 `id` 升序兜底），由数据库分页。
+仅查询 `deleted=0` 且 `trim_flag=0`（未被裁剪）的数据，按 `evaluation_item`（指标评估项）升序排序（同评估项内按 `id` 升序兜底），由数据库分页。里程碑内尚无指标数据时自动从基础指标表惰性初始化。
 
 ## 5. 单条详情
 
@@ -190,7 +207,31 @@ Content-Type: application/json
 
 `ids` 非空、最多 200 个、每个 ID 为正整数，服务端按原顺序去重。任一目标不存在、已删除或不属于该里程碑时整批拒绝；删除和逐条日志写入任一步骤失败时整批回滚。每条日志均保存对应记录删除前完整 JSON，`new_data=null`。
 
-## 9. 独立操作日志
+## 9. 手动同步
+
+```http
+POST /projects/product-quality/metric-plans/sync?milestoneId=7
+```
+
+按项目从 `pq_basic_metric` 刷新非自定义指标并补齐业务表缺失的基础指标，人工修改过的目标值与状态值不覆盖。被裁剪（`trim_flag=1`）的指标同步时保持隐藏，不因同步自动恢复。成功时 `data` 为实际同步（更新 + 补齐插入）的指标条数。
+
+## 10. 裁剪
+
+```http
+POST /projects/product-quality/metric-plans/trim?milestoneId=7&id=1
+```
+
+仅可裁剪指标（`trimmableFlag=1`，如 NPU使用(占用)率）允许裁剪；其余指标返回业务失败提示。裁剪成功后将目标记录 `trim_flag` 置为 `1`，分页查询不再返回该指标；记录本身未删除，可通过恢复接口回退。裁剪和日志写入处于同一事务，日志保存裁剪前后的完整 JSON 快照。成功时 `data` 为裁剪后的 `MetricPlanResp`（`trimFlag=1`）。
+
+## 11. 恢复
+
+```http
+POST /projects/product-quality/metric-plans/restore?milestoneId=7&id=1
+```
+
+将被裁剪（`trim_flag=1`）的指标恢复为正常状态（`trim_flag=0`），恢复后分页查询重新可见；目标不存在、已删除或未被裁剪时返回业务失败提示。恢复和日志写入处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`（`trimFlag=0`）。
+
+## 12. 独立操作日志
 
 日志表：`pq_metric_plan_log`。
 
@@ -203,4 +244,4 @@ Content-Type: application/json
 | `update_by`      | 操作人用户 ID                    |
 | `update_time`    | 操作时间                         |
 
-新增和查询不写该日志表；修改、单条删除和批量删除会写入。
+新增和查询不写该日志表；修改、单条删除、批量删除、裁剪和恢复会写入。
