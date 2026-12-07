@@ -47,9 +47,9 @@
 
 ## 5. 收尾（P4/P5）
 
-- [ ] 5.1 业务 PR（6 步闸门证据 + 关联 Issue）
+- [x] 5.1 业务 PR 已创建：https://gitcode.com/openlibing/code-metrics-action/pulls/61（关联 Issue #89；R1-R7 轮次记录与六步闸门证据均写入 PR 描述）
 - [ ] 5.2 版本 tag v1.0.7 与 dist 发布（**须用户单独授权**）
-- [ ] 5.3 spec 增量归档 docs PR；ai_memory.md 沉淀（GitCode job name 禁表达式 / 默认分支注册 / default 注入陷阱等已验证经验；前两条已入自进化候选池）
+- [x] 5.3 spec 增量归档 docs PR：https://gitcode.com/openlibing/openlibing-docs/merge_requests/1526；`spec/code-metrics-action/ai_memory.md` 已沉淀（default 注入陷阱 / job name 禁表达式 / checkout 短写 / CI token 不跨仓 / job 级隔离 / 服务端分支视图约束等已验证经验）
 
 ## 6. 五点修订工作项（2026-12-07 用户修订，design.md v6；1.x 已完成项为修订前实现，须按下表返工）
 
