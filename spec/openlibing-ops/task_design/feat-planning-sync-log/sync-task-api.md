@@ -102,7 +102,11 @@ POST /schedule/quality-assessment/sync
 
 前端"刷新"按钮入口。按里程碑所属项目从 `pq_basic_metric` 刷新度量指标策划（`pq_metric_plan`）：
 - 仅刷新**非自定义**指标（`custom_flag = 0`）；人工新增的自定义指标整行跳过；
-- 人工修改过的**目标值**（`manual_target_flag = 1`）与**实际值**（`manual_actual_flag = 1`）不会被覆盖；
+- 同步后**非自定义指标覆盖基础指标全集**（plans ⊇ basics）：已存在且编码匹配的行按基础指标刷新；
+  基础指标存在而业务表缺失的指标按初始化逻辑补齐插入（`custom_flag = 0`），裁剪过的指标由此恢复；
+- 人工修改过的**目标值**（`manual_target_flag = 1`）与**状态值**（`manual_status_flag = 1`）不会被覆盖；
+  **实际值始终按基础指标刷新**（`manual_status_flag` 原为 `manual_actual_flag`，V20261207 已更名，
+  保护语义由"实际值+状态"调整为"仅状态值"）；
 - 同时刷新指标定义字段（名称/评估项/定义/算法/点灯算法/单位/可编辑/可裁剪标志）。
 
 ```
@@ -121,7 +125,7 @@ POST /projects/product-quality/metric-plans/sync?milestoneId={milestoneId}
 
 ### 响应
 
-`data`：`int`，本次实际更新的指标条数。
+`data`：`int`，本次实际同步（更新 + 补齐插入）的指标条数。
 
 ```json
 { "code": 200, "messageCn": "成功", "messageEn": "success", "data": 16 }
@@ -133,8 +137,14 @@ POST /projects/product-quality/metric-plans/sync?milestoneId={milestoneId}
   （项目维度基础指标行优先，缺失回退 basic 定义行），前端首次进入无需额外调用初始化接口。
 - **POST /projects/product-quality/catalogs/init**：目录初始化时同步初始化度量指标策划，行为不变、返回值仍为目录条数。
 - **POST /projects/product-quality/metric-plans/update**：
-  - 修改目标值/实际值后，人工修改标志（manual_target_flag / manual_actual_flag）由服务端自动置位，无需前端传递；
-  - 非自定义指标修改实际值时，服务端自动按点灯规则重算 `status`；
+  - 修改目标值后人工修改标志 `manual_target_flag` 由服务端自动置位；
+    最终状态值与原值不同时 `manual_status_flag` 自动置位（无需前端传递）；
+  - 非自定义指标修改实际值时，服务端自动按点灯规则重算 `status`（重算导致状态变化同样视为人工修改状态）；
   - `MetricPlanSaveReq` 已删除 `metricAttribute`、`itActualValue` 字段，前端表单请同步移除。
 - **MetricPlanResp** 新增字段：`metricCode`、`lightAlgorithm`、`unit`、`manualTargetFlag`、
-  `manualActualFlag`、`customFlag`、`editableFlag`、`trimmableFlag`（前端可用于控制编辑态与同步标识展示）。
+  `manualStatusFlag`（原 `manualActualFlag`，V20261207 更名）、`customFlag`、`editableFlag`、
+  `trimmableFlag`（前端可用于控制编辑态与同步标识展示）。
+- **裁剪与恢复（V20261207）**：NPU使用(占用)率（`npuAssignedRate`）`trimmable_flag = 1`，
+  支持通过 DELETE /batchDelete 裁剪；其余非自定义指标（`trimmable_flag = 0` 且非自定义）后端拒绝删除；
+  裁剪后再次手动同步即可从基础指标恢复（同步补齐缺失指标）；
+  自定义指标删除不受裁剪标志限制。
