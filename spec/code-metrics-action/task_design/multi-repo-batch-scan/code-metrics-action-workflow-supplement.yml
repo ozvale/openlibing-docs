@@ -11,6 +11,9 @@
 #   name: scan-${{ matrix.repo_name }} 显式 job 名 —— run 47745666035 全 job success，
 #   job 名仅 scan-<仓名>（GitHub 支持 name 表达式，GitCode 禁用）。
 # 无 marker 步骤（2026-12-07 用户确认两平台均去除）：job 面板 scan-<仓名> 即定位锚点。
+# 2026-12-07 终态形态（commit b59017c，run 47817821487 全绿）：插件仓临时公开 → 改远程 uses；
+#   目标仓不传 path（落工作区根）；matrix.include 直接消费 setup 裸数组（不再 {"include": ...} 包装）；
+#   repos.json 条目字段改为 repository / ref（与 checkout 键名一致，repository 存 owner/name 短写）。
 # ⚠️ 2026-12-07 五点修订（design.md v6，本文件已按目标形态改写、E2E 待 tasks 6.7 复核）：
 #   matrix 字段名与 checkout 参数对齐（repository/ref/path）；path 可选缺省不写 →
 #   checkout 落工作区根 ./（job 级隔离，多 job 互不共享目录）；插件三输入全缺省走推断
@@ -20,18 +23,18 @@
 # ref 传 tag / commitId 形态：GitCode 侧 checkout 层已实证走通（run 17a2b71d，姊妹仓附录 D 用例②③）；
 #   GitHub actions/checkout@v4 文档口径原生支持三形态。插件归因新推断链终态随 tasks 6.1 返工后复核。
 # checkout/actions/checkout@v4 跨仓 + 公开仓匿名为平台原生行为。
-# 插件引用：**私有插件仓必须用本地引用模式**（先 checkout 插件仓再 uses: ./<path>）——
-#   GitHub 的 uses: owner/repo@ref 无法跨仓解析私有 action（无凭证通道，Set up job 直接
-#   failure；2026-12-07 run 47734118263 三 job 全部 Set up failure 实证，改本地引用后
-#   run 47734343069 全绿）。openlibing-test/code-metrics-action 为私有仓，故本模板带
-#   checkout-plugin 步；插件仓转公开后可删该步改远程 uses。
+# 插件引用：插件仓公开时直接远程 uses（owner/repo@ref，无跨仓凭证限制）；
+#   私有插件仓必须本地引用模式（先 checkout 插件仓再 uses: ./<path>）——GitHub 的
+#   uses: owner/repo@ref 无法跨仓解析私有 action（Set up job 直接 failure，run 47734118263
+#   三 job 全部失败实证）。本文件按公开插件仓形态给出远程 uses。
 # 联调期指向开发分支，发布后切 @v1.0.7。
 #
 # 配套 scan-config/repos.json（与本 workflow 同仓，改配置只动这一个文件）：
-#   repo 字段存完整 .git URL（setup 派生 repository 短写 + repo_name 展示名 + ref）：
+#   条目字段与 checkout 键名一致：repository = owner/name 短写；ref = 分支/tag/commitId；
+#   setup 仅派生 repo_name 展示名：
 #   {"repos": [
-#     {"repo": "https://github.com/openlibing-test/code-metrics-action.git", "branch": "master"},
-#     {"repo": "https://github.com/openlibing-test/openlibing-metrics-test.git", "branch": "main"}
+#     {"repository": "openlibing-test/code-metrics-action", "ref": "master"},
+#     {"repository": "openlibing-test/openlibing-metrics-test", "ref": "main"}
 #   ]}
 name: multi-repo-metrics-scan
 
@@ -54,10 +57,9 @@ jobs:
       - name: parse-repos
         id: parse
         run: |
-          # 白名单：repo=完整 https URL；branch 常规字符集
-          # 派生字段：repo_name（仓名展示）+ repository（owner/name 短写 → checkout 同名键直传）+ ref
-          # path 不再派生（五点修订：path 缺省 = checkout 落工作区根 ./）
-          MATRIX=$(node -e "const cfg=require('./scan-config/repos.json'); const re=/^https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\.git$/, br=/^[\w.\/-]+$/, na=/^[\w.-]+$/; cfg.repos.forEach(r=>{if(!re.test(r.repo)||!br.test(r.branch||'master')) throw new Error('invalid repo/branch: '+JSON.stringify(r))}); const name=r=>r.repo.split('/').pop().replace(/\.git$/,''); process.stdout.write(JSON.stringify({include:cfg.repos.map(r=>({repo_name:name(r), repository:r.repo.replace(/^https:\/\/[^\/]+\//,'').replace(/\.git$/,''), ref:r.branch||''}))}))")
+          # 白名单：repository=owner/name 短写；ref 常规字符集（分支 / tag / commitId）
+          # 派生字段：repo_name（仓名展示）；repository/ref 直透传（与 checkout 同名键逐字段对齐）
+          MATRIX=$(node -e "const cfg=require('./scan-config/repos.json'); const re=/^[\w.-]+\/[\w.-]+$/, br=/^[\w.\/-]+$/; if(!cfg.repos.length) throw new Error('repos.json is empty'); cfg.repos.forEach(r=>{if(!re.test(r.repository)||!br.test(r.ref)) throw new Error('invalid repository/ref: '+JSON.stringify(r))}); process.stdout.write(JSON.stringify(cfg.repos.map(r=>({repo_name:r.repository.split('/').pop(), repository:r.repository, ref:r.ref}))))")
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
 
   metrics-scan:
@@ -66,32 +68,24 @@ jobs:
     name: scan-${{ matrix.repo_name }} # 显式 job 名只展示仓名（run 47745666035 实测；GitCode 禁 name 表达式故其模板无此行）
     strategy:
       fail-fast: false # 单仓失败不中断其余仓
-      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+      matrix:
+        include: ${{ fromJSON(needs.setup.outputs.matrix) }} # 裸数组直接挂 include（数组不能整体赋给 matrix）
     steps:
       # 无 marker 步骤（2026-12-07 用户确认）：job 面板 scan-<仓名> 即定位锚点
-
-      # 私有插件仓：checkout 到本地后用相对 uses（远程 uses 无跨仓凭证通道）
-      - name: checkout-plugin
-        uses: actions/checkout@v4
-        with:
-          repository: openlibing-test/code-metrics-action
-          ref: feat-multi-repo-scan # 正式版换 v1.0.7
-          path: .code-metrics-action
-          token: ${{ secrets.ROBOT_TOKEN }}
 
       - name: checkout-target
         uses: actions/checkout@v4
         with:
           # actions/checkout 的 repository 只吃 owner/name 短写（与 githubServerUrl 拼接构造 clone URL，
-          # 完整 URL 会拼成非法地址 → checkout-target failure，2026-12-07 run 47738529594 实证；
-          # setup 已从完整 URL 派生 repository 短写字段——双平台差异见 design.md 附录A）
+          # 完整 URL 会拼成非法地址 → checkout-target failure，2026-12-07 run 47738529594 实证）；
+          # repos.json 直存 repository 短写字段——双平台差异见 design.md 附录A）
           repository: ${{ matrix.repository }}
           ref: ${{ matrix.ref }} # 分支 / tag / commitId（GitCode 侧 checkout 层已实证走通 run 17a2b71d；GitHub 文档口径原生支持）
           # path 缺省不写 → checkout 落工作区根 ./（job 级隔离，多 job 互不共享目录）
           # token: ${{ secrets.ROBOT_TOKEN }} # 列表含私有仓时统一加此行（对公开仓同样有效）
 
       - name: code-metrics-scan
-        uses: ./.code-metrics-action
+        uses: openlibing-test/code-metrics-action@feat-multi-repo-scan # 公开仓远程引用；发布后切 @v1.0.7
         with:
           # 五点修订：repository/ref/path 全部缺省——从 checkout 结果推断
           # （GitHub 检出 detached HEAD 时 ref 推断链走 describe --tags / rev-parse HEAD）

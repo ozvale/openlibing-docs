@@ -143,7 +143,7 @@ commitId    = git rev-parse HEAD @ findGitRoot(sourceDir) || 平台sha
 ## 7. 安全设计
 
 - **鉴权**：不涉及变化。OIDC/AKSK 上报双通道不动；跨仓 checkout 的 token 由 workflow `secrets` 提供（模板引用 `${{ secrets.* }}`），不进插件代码与模板。
-- **敏感信息**：`repository` 与既有 gitUrl 同一处理（正则剥 URL 内嵌凭证，密码含未编码 `@` 也整段剥离）；插件日志不输出 token；repos.json（GitHub 形态）只含仓坐标、检出路径（`path`）与构建配置，token 走 workflow secrets。
+- **敏感信息**：`repository` 与既有 gitUrl 同一处理（正则剥 URL 内嵌凭证，密码含未编码 `@` 也整段剥离）；插件日志不输出 token；repos.json（GitHub 形态）只含仓坐标（`repository` / `ref`），token 走 workflow secrets。
 - **硬编码**：无新增硬编码地址/凭证；apig 域名沿用既有（gitleaks:allow 已登记）。
 - **审计日志**：不涉及。归因审计链由 payload `gitUrl/branchName/commitId` + OBS objectKey 承载（既有机制）。
 - **输入校验**：GitHub setup 解析脚本对 repo/branch 做白名单正则校验（拒绝注入 matrix 结构）；插件入口对 `repository` 做形态校验（完整 URL 或 `owner/name` 短写，否则 fail-fast）、对 `path` 做工作区边界校验（realpath 后必须位于工作区，拒绝 `/`、`../..` 越界扫描）；GitCode 静态 include 由人工维护、统一 CI 仓主干保护约束维护权限（与手工 workflow 同级信任，无新增放宽面）；`build-cmd` 本身是执行命令，信任级别与手工 workflow `run:` 相同。
@@ -225,8 +225,8 @@ jobs:
       - name: parse-repos
         id: parse
         run: |
-          # repo 完整 URL 白名单 + 派生 repository 短写（actions/checkout 只吃 owner/name）与 repo_name 展示名
-          MATRIX=$(node -e "const cfg=require('./scan-config/repos.json'); const re=/^https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\.git$/, br=/^[\w.\/-]+$/, na=/^[\w.-]+$/; cfg.repos.forEach(r=>{if(!re.test(r.repo)||!br.test(r.branch||'master')) throw new Error('invalid repo/branch: '+JSON.stringify(r))}); const name=r=>r.repo.split('/').pop().replace(/\.git$/,''); process.stdout.write(JSON.stringify({include:cfg.repos.map(r=>({repo_name:name(r), repository:r.repo.replace(/^https:\/\/[^\/]+\//,'').replace(/\.git$/,''), ref:r.branch||''}))}))")
+          # 条目字段与 checkout 键名一致：repository=owner/name 短写、ref=分支/tag/commitId；setup 仅派生 repo_name 展示名
+          MATRIX=$(node -e "const cfg=require('./scan-config/repos.json'); const re=/^[\w.-]+\/[\w.-]+$/, br=/^[\w.\/-]+$/; if(!cfg.repos.length) throw new Error('repos.json is empty'); cfg.repos.forEach(r=>{if(!re.test(r.repository)||!br.test(r.ref)) throw new Error('invalid repository/ref: '+JSON.stringify(r))}); process.stdout.write(JSON.stringify(cfg.repos.map(r=>({repo_name:r.repository.split('/').pop(), repository:r.repository, ref:r.ref}))))")
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
   metrics-scan:
     needs: setup
@@ -234,13 +234,14 @@ jobs:
     name: scan-${{ matrix.repo_name }} # 显式 job 名只展示仓名（GitHub 支持 name 表达式；run 47745666035 实测显示 scan-<repo_name>）
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+      matrix:
+        include: ${{ fromJSON(needs.setup.outputs.matrix) }} # 裸数组直接挂 include
     steps:
       # 无 marker 步骤（2026-12-07 用户确认）：job 面板已展示 scan-<仓名>
       - name: checkout-target
         uses: actions/checkout@v4
         with:
-          repository: ${{ matrix.repository }} # owner/name 短写（setup 派生；完整 URL 直传会 failure，run 47738529594 实证）；列表含私有仓时另加 token: ${{ secrets.ROBOT_TOKEN }}
+          repository: ${{ matrix.repository }} # owner/name 短写（repos.json 直存；完整 URL 直传会 failure，run 47738529594 实证）；列表含私有仓时另加 token: ${{ secrets.ROBOT_TOKEN }}
           ref: ${{ matrix.ref }} # 分支 / tag / commitId；空 = 免 ref 原生检出目标仓默认分支（run 47083964217 实测）
           # path 缺省 → 工作区根 ./
       - name: code-metrics-scan
@@ -250,7 +251,7 @@ jobs:
           # 也可显式传 repository: ${{ matrix.repository }}（owner/name 短写形态，插件拼 host 推断完整 URL 归因）
 ```
 
-模板硬约束：1. **GitCode 版** include 人工维护 = 唯一真源；`repository` 直存完整 `.git` URL（2026-12-07 用户定稿，job 名拼矩阵值带 URL——用户已知悉并接受；短名+format() 形态 run `1a97dd6b` 为中间态，最终形态 E2E 复核见附录 D）、`ref` 必填（分支 / tag / commitId，tag/commit 形态 E2E 验证）、`path` 可选缺省；步骤链固定 = checkout-target（`repository: ${{ matrix.repository }}` 直传完整 URL、`ref`；公开仓匿名、私有仓统一写 token 行——v4 实证）→ 扫描（`repository`/`ref`/`path` **全部缺省走推断**，或与 checkout 同名键直传透传）；**无 self-checkout 步骤**（v4 实证最简形态可行）；2. **GitHub 版**双 job 固定（setup 解析 + scan fromJSON），`repos.json` 的 `repo` 存完整 URL，setup 派生 `repository` 短写与 `repo_name` 展示名，改配置只动 `repos.json`，workflow 长期不动；scan job 用 `name: scan-${{ matrix.repo_name }}` **只展示仓名**（GitHub 支持 name 表达式，run 47745666035 实测显示 `scan-code-metrics-action` 等，URL 不出现在 job 名）；3. 两平台均不写 `max-parallel`（实测自然并发够用，手设只会降速）；4. `fail-fast: false`（单仓失败不拖垮全批）；5. **无 marker 步骤（2026-12-07 用户确认两平台均去除）**：两平台 job 名即定位锚点——GitHub `scan-<仓名>`（显式 name 表达式）、GitCode 网页 job 名拼矩阵值（`repository` 完整 URL / ref），checkout 日志与插件步 `Source directory` 行可进一步定位；6. job/step name 表达式**仅 GitHub 可用**（GitCode 400 实证禁用）；7. `exclude-dirs` 只排「扫描根内」机器生成目录（如 `node_modules,dist,coverage`，按目标仓产物形态维护）；checkout 落 `./` 时无兄弟仓目录（每 job 独立 pod/runner，job 级隔离），**不要写仓名**（2026-12-07 用户指出，实测清理前后度量值一致）；8. 多插件组合：同一 CI 仓可再放 `multi-repo-sec-option-scan.yml`（姊妹变更，同双形态），两流水线独立调度互不影响。
+模板硬约束：1. **GitCode 版** include 人工维护 = 唯一真源；`repository` 直存完整 `.git` URL（2026-12-07 用户定稿，job 名拼矩阵值带 URL——用户已知悉并接受；短名+format() 形态 run `1a97dd6b` 为中间态，最终形态 E2E 复核见附录 D）、`ref` 必填（分支 / tag / commitId，tag/commit 形态 E2E 验证）、`path` 可选缺省；步骤链固定 = checkout-target（`repository: ${{ matrix.repository }}` 直传完整 URL、`ref`；公开仓匿名、私有仓统一写 token 行——v4 实证）→ 扫描（`repository`/`ref`/`path` **全部缺省走推断**，或与 checkout 同名键直传透传）；**无 self-checkout 步骤**（v4 实证最简形态可行）；2. **GitHub 版**双 job 固定（setup 解析 + scan fromJSON），`repos.json` 条目字段与 checkout 键名一致（`repository` 存 owner/name 短写、`ref` 存分支/tag/commitId），setup 仅派生 `repo_name` 展示名，改配置只动 `repos.json`，workflow 长期不动；setup 输出裸条目数组，scan job 以 `matrix.include: ${{ fromJSON(...) }}` 消费；scan job 用 `name: scan-${{ matrix.repo_name }}` **只展示仓名**（GitHub 支持 name 表达式，run 47745666035 实测显示 `scan-code-metrics-action` 等，URL 不出现在 job 名）；3. 两平台均不写 `max-parallel`（实测自然并发够用，手设只会降速）；4. `fail-fast: false`（单仓失败不拖垮全批）；5. **无 marker 步骤（2026-12-07 用户确认两平台均去除）**：两平台 job 名即定位锚点——GitHub `scan-<仓名>`（显式 name 表达式）、GitCode 网页 job 名拼矩阵值（`repository` 完整 URL / ref），checkout 日志与插件步 `Source directory` 行可进一步定位；6. job/step name 表达式**仅 GitHub 可用**（GitCode 400 实证禁用）；7. `exclude-dirs` 只排「扫描根内」机器生成目录（如 `node_modules,dist,coverage`，按目标仓产物形态维护）；checkout 落 `./` 时无兄弟仓目录（每 job 独立 pod/runner，job 级隔离），**不要写仓名**（2026-12-07 用户指出，实测清理前后度量值一致）；8. 多插件组合：同一 CI 仓可再放 `multi-repo-sec-option-scan.yml`（姊妹变更，同双形态），两流水线独立调度互不影响。
 
 ## 附录C 风险与开放问题
 
@@ -258,7 +259,7 @@ jobs:
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 后端对 `gitUrl ≠ CI 仓` 的接受度                                         | payload 契约不变，gitUrl 是数据字段；E2E 后 BETA 只读库核验上报行；异常再评估（不阻塞插件开发）                                                                                                                                                                                                                                                                                                                                                                                                            |
 | GitHub `actions/checkout@v4` 检出为 detached HEAD                        | **单仓自扫**（扫描根 remote = 流水线所在仓）：有精确 tag 上报 tag（v1.0.6 行为），无 tag 一律回落平台目标分支（`pull_request` 检出 PR 合并提交时不改 branchName）；**多仓/目标仓模式**（`repository` 显式提供，或扫描根 remote 可解析为完整 URL 且 ≠ 流水线所在仓；仅 path 显式不算；remote 不可解析时保守按单仓）：`ref` 显式传值短路推断链，缺省推断链含 describe --tags / rev-parse HEAD 兜底（tag/commit 形态，附录 D 用例 ②③ E2E 验证）                                                               |
-| GitHub setup 解析注入 matrix 结构                                        | setup 内联脚本对 repo/branch 白名单正则校验；repos.json 由 CI 仓维护者维护（主干保护）                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| GitHub setup 解析注入 matrix 结构                                        | setup 内联脚本对 repository/ref 白名单正则校验（含非空校验）；repos.json 由 CI 仓维护者维护（主干保护）                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 100 仓时 GitCode 墙钟 236s+扫描时长                                      | 可接受（预调研换算 40-50 分钟内完成，远优于串行）                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | checkout `repository` 裸仓名 fetch 失败                                  | 已实证规避：GitCode 模板 `repository` 直存完整 `.git` URL 直传（v1/v3 失败 → v4 全绿；URL 直传 `with` 可用 run `1a97dd6b` 实证）；公开仓匿名，私有仓统一写 token 行                                                                                                                                                                                                                                                                                                                                        |
 | 网页 job 名带 repo URL（GitCode 拼 matrix 值）                           | **用户已知悉并接受**（2026-12-07 定稿：matrix 直存完整 URL，换取 checkout 引用简化）；checkout 日志与插件 `Source directory` 行仍可精确定位                                                                                                                                                                                                                                                                                                                                                                |
@@ -278,6 +279,8 @@ jobs:
 
 - **GitCode**（security-scan-test main `7c33c47`，run `233e63ebdf92464c9dc96b62fdc59e66`，4 矩阵 job 全绿）：矩阵直存完整 URL + 插件输入全缺省，逐 job 归因字段级核验——`master` 分支条目 `gitUrl=https://gitcode.com/openlibing/<repo>.git`、`branchName=master`、`commitId=<目标仓 HEAD>`，OIDC 上报成功（recordId 2129915025245114369 / 2129915032190894081）；`v1.0.6` tag 条目 `branchName=v1.0.6`（新推断链 `describe --tags --exact-match` 命中）、`commitId=47730efd…`（tag 指向提交）；40 位 sha 条目 `branchName=47730efd…`（新推断链 `rev-parse --short HEAD` → 短 sha，**修正了旧链路回落平台分支 main 的错值**）、`commitId=47730efd…`。tag/sha 条目上门上报返回「当前分支未录入 openLiBing 平台」提示——**插件归因正确，属服务端分支视图未建立的既有约束**（非分支名形态需平台侧先归档该 ref），记入附录C。
 - **GitHub**（openlibing-metrics-test `test-multi-repo-dynamic` commit `22f59c2`，run `47791622359`，setup + 3 矩阵 job 全 success）：`repository` 短写形态 → 插件按扫描根 remote host 拼 `https://github.com/<owner>/<name>`（无 `.git` 后缀，与 GitHub remote 推断形态一致）归因正确；`ref=feat-multi-repo-scan` / `ref=main` 直传生效；`ref=<40 位 sha>` 条目 `branchName=<40 位 sha>`（显式 ref 直传）、`commitId=<被扫 commit>`（无条件 `rev-parse HEAD`，非 CI 仓 GITHUB_SHA）；OIDC 上报成功。**双平台终态一致：checkout 层三形态可用、插件归因三形态正确、commitId 恒为目标仓真实提交**。**归因门控（2026-12-07 本地预检视修正）**：tag 名归因始终启用（保持 v1.0.6：单仓 detached 有精确 tag 时上报 tag）；短 sha 归因仅在多仓/目标仓模式启用（`repository` 显式提供，或扫描根 remote 可解析为完整 URL 且 ≠ 流水线所在仓；仅 path 显式不算；remote 不可解析或平台仓标识非 owner/repo 形态时保守关闭），单仓模式 detached HEAD 无精确 tag 时（如 PR 合并提交）仍回落平台目标分支，保持 v1.0.6 逐字段一致。
+
+- **公开插件仓形态复核（2026-12-07，GitHub 侧）**：插件仓临时改为公开后，测试仓去掉 checkout-plugin 本地引用，改远程 `uses: openlibing-test/code-metrics-action@feat-multi-repo-scan`，目标仓 checkout 不传 `path`，`repos.json` 条目字段改为 `repository`/`ref`（与 checkout 键名一致，`repository` 存 owner/name 短写），setup 仅派生 `repo_name`：commit `b59017c` → run `47817821487` setup + 3 矩阵 job **全 success**；逐 job 归因核验——`repository` 短写拼 host 得 `https://github.com/<owner>/<name>`、`ref` 分支条目 `branchName` 即分支名、`ref` 40 位 sha 条目推断链得短 sha `713991a`（未显式传 `ref`，多仓模式短 sha 归因生效）、`commitId` 均为目标仓真实 HEAD，OBS 上传路径按目标仓 `owner/name` 归档。**插件仓公开后 README 正式模板（远程 uses + 三输入全缺省）已获 E2E 实证**（此前远程 uses 仅在私有仓场景被证伪）。
 
 4. **覆盖率**：Action 插件仓增量行覆盖率 ≥100%（jest --coverage 口径）。
 
