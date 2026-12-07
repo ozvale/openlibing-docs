@@ -310,8 +310,8 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
           <li>延迟重投：<b>delay 队列已移除</b>——MQ 模式无消息被拒场景（并发方案 1）<span class="pill">已拍板</span></li>
           <li>阈值：对账周期 <b>10min</b> / 滞留阈值 <b>30min</b>（同一记录补发频率 ≥40min）<span class="pill">已拍板</span></li>
           <li>并发模型：<b>方案 1</b>——每实例触发消费 1 + 重试消费 1，实例极端 2 作业；全局闸门仅回滚模式生效<span class="pill">已拍板</span></li>
-          <li>容器工厂：SimpleRabbitListenerContainerFactory 显式声明 <b>prefetchCount=1 + acknowledgeMode=MANUAL</b></li>
-          <li>consumer_timeout：spring.rabbitmq.listener.simple.consumer-timeout=<b>5400000（90min）</b>——同步阻塞 ACK 防御长解析被 broker 强断</li>
+          <li>容器工厂：SimpleRabbitListenerContainerFactory 显式声明 <b>prefetchCount=1 + acknowledgeMode=AUTO + defaultRequeueRejected=true</b>——方法正常返回即 ACK（start 阻塞到作业结束，「同步阻塞 ACK」天然成立）；REJECTED_SHUTDOWN 抛异常 NACK+requeue；意外异常不重投 + 对账自愈</li>
+          <li>consumer_timeout：<b>broker 侧调整为 5400000ms（90min）</b>，rabbitmq.conf / 运维基线，上线前置条件——Spring 客户端 spring.rabbitmq.listener.simple.* 无对应配置键；同步阻塞 ACK 防御长解析被 broker 强断</li>
         </ul>
       </div>
     </div>
