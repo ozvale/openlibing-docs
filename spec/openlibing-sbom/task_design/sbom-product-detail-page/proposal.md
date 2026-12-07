@@ -53,7 +53,8 @@
 
 ## 不做
 
-- 不删除、不重定向旧路由 `/apps/sbomManage`；不修改旧 hash 页 `#/sbomPackages`。- 不修改 sbom-action 代码与打包产物（其只透传 `detailLink`）。
+- 不删除、不重定向旧路由 `/apps/sbomManage`；不修改旧 hash 页 `#/sbomPackages`。
+- 不修改 sbom-action 代码与打包产物（其只透传 `detailLink`）。
 - 不为软件成分数据区新增 URL 参数化（该区筛选/排序/分页状态不入 URL）。
 - 不调整 SBOM 后端查询接口的入参出参结构（仅 URL 字符串内容变化）。
 - 不重构制品信息表与软件成分数据表的业务逻辑与展示。

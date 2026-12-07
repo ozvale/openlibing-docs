@@ -324,7 +324,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
             <div><span class="ov-k">License</span><span class="ov-v" id="pkg-license">GPL-2.0</span></div>
             <div><span class="ov-k">所属制品</span><span class="ov-v">openEuler-24.03</span></div>
           </div>
-          <div class="note">该页为现有「软件包详情」页面（路由 <code>sbomManageDetail</code>，<code>noKeepAlive: true</code>，未设 <code>hideInTab</code>），本次需求不改造；仅作为详情页成分表「详情」按钮的落点，用于验证导航链路：新增页签 → 返回制品详情页签时，制品详情页的漏洞筛选与列表状态保持不变。</div>
+          <div class="note">该页为现有「软件包详情」页面（路由 <code>sbomManageDetail</code>，<code>noKeepAlive: true</code>，未设 <code>hideInTab</code>），本次需求不改造；仅作为详情页成分表「详情」按钮的落点，用于验证导航链路：新增页签 → 返回制品详情页签时，制品详情页的漏洞筛选与列表状态保持不变。因制品详情路由同为 <code>noKeepAlive</code>，返回时组件重新挂载，筛选/排序/分页由 <code>sessionStorage</code> 快照恢复。</div>
         </div>
       </div>
     </div>
@@ -336,7 +336,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
     <tr><th>#</th><th>决策</th><th>结论</th><th>依据</th></tr>
     <tr>
       <td>D1</td><td>新详情路由</td>
-      <td><code>/apps/sbomManage/sbomProductDetail</code>，隐藏菜单、<code>noKeepAlive</code>、<code>auth: sbom_manage</code></td>
+      <td><code>/apps/sbomManage/sbomProductDetail</code>，隐藏菜单、<code>noKeepAlive</code>、<code>auth: sbom_manage</code>；<code>noKeepAlive</code> 重新挂载时筛选/排序/分页由 <code>sessionStorage</code> 快照恢复</td>
       <td>与现有 <code>/apps/sbomManageDetail</code>（软件包详情）区分；权限与 SBOM 菜单一致</td>
     </tr>
     <tr>
@@ -417,7 +417,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
     <li>返回箭头回到概览：筛选 / 分页与离开时完全一致（不重新请求），并高亮上次进入详情的制品行；直链进入详情后返回降级为过滤 + 高亮。</li>
     <li>页签形态按评审结论验证：方案 A 新增「制品详情」页签并可切回 SBOM 页签；方案 B 无新页签。</li>
     <li>详情页顶部概览信息卡：固定字段与概览行一致，<b>动态属性跟随概览表动态属性列（随项目配置，最多 15 项）</b>、未填写显示 <code>-</code>；配置满 15 项时信息卡换行布局仍合理；点击漏洞级别块后成分数据按该级别筛选（总数块 = 全部类型，0 值块不可点击）；概览页漏洞块点击跳转详情并套用筛选，套用后 URL 不再带 <code>vulSeverity</code>。</li>
-    <li>成分表每行「详情」新增「软件包详情」页签（现有 <code>sbomManageDetail</code>，本次不改造）；返回制品详情页签后漏洞筛选与列表状态不变。</li>
+    <li>成分表每行「详情」新增「软件包详情」页签（现有 <code>sbomManageDetail</code>，本次不改造）；返回制品详情页签后漏洞筛选与列表状态不变（组件重新挂载后由 <code>sessionStorage</code> 快照恢复筛选/排序/分页）。</li>
     <li>后端 <code>detailLink</code> / <code>sbomRef</code> 均为新 detail URL，软降级行为不变。</li>
     <li>概览「导出 ▾」→「导出概览信息（.xlsx）」：按当前筛选/排序导出全部制品（忽略分页），列含固定列 + 全部动态属性列；提交后可在「我的导出」看到任务并下载；筛选结果为空时该项置灰。</li>
     <li>风险：大文件拆分回归（中）、前后端发布顺序（中）、概览 keep-alive 下的 query 重放（中）。</li>
