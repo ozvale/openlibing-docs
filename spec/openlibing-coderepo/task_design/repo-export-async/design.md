@@ -57,7 +57,7 @@ ListExportConsumer.onMessage
 | 提交入口     | `submitProjectBranchExport`                                  | 新增 `submitRepoListExport`（同骨架）                                                          |
 | type         | `BRANCH_LIST_EXPORT`                                         | `REPO_LIST_EXPORT`（新增常量 + `processExport` 分发一个分支）                                  |
 | 生成方法     | `generateProjectBranchExcel`（新 mapper 查询 + 新 Delegate） | `generateRepoListExcel`（**迁移既有 `exportRepoInfo` 主链路**，`RepoExportDelegateImpl` 复用） |
-| Excel 列     | 13 列（新 `BranchExportDelegateImpl`）                       | 33 列（既有 `RepoExportDelegateImpl`，**零改动**）                                             |
+| Excel 列     | 20 列（新 `BranchExportDelegateImpl`，含各指标更新时间列）   | 33 列（既有 `RepoExportDelegateImpl`，**零改动**）                                             |
 | 前端按钮     | branches.vue 新增「导出分支」                                | index.vue 既有「导出仓库」，仅改点击行为                                                       |
 | 兼容性       | 纯新增接口                                                   | **破坏性契约变更**（blob 文件流 → DataResult JSON），见 §6 / §7                                |
 
@@ -147,7 +147,7 @@ MQ 队列复用 branch-list-export 已声明的 `list_export_queue*`（按环境
 
 ## 5. 性能设计
 
-同 branch-list-export §5（提交接口毫秒级返回；消费有界并发 2-4 × prefetch=1；SXSSF 窗口 100 流式写；5 万行约 100–150 MB 全量行+VO 双份驻留估算；RDS 复用既有索引路径；OBS 对象由 framework 清理任务管理）。仓库导出 33 列较分支 13 列更宽，单行 VO 略大，量级结论不变；导出为低频手动操作，无限流设计。
+同 branch-list-export §5（提交接口毫秒级返回；消费有界并发 2-4 × prefetch=1；SXSSF 窗口 100 流式写；5 万行约 100–150 MB 全量行+VO 双份驻留估算；RDS 复用既有索引路径；OBS 对象由 framework 清理任务管理）。仓库导出 33 列较分支 20 列（含指标更新时间列）更宽，单行 VO 略大，量级结论不变；导出为低频手动操作，无限流设计。
 
 ## 6. API 接口设计
 
