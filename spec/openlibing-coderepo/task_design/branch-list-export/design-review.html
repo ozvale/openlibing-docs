@@ -73,17 +73,10 @@
     <tr><td>无数据</td><td>「导出失败：当前筛选条件下无数据」（不产出空文件）</td></tr>
     <tr><td>生成/上传异常</td><td>「导出失败：具体原因」</td></tr>
   </table>
-  <h2>三、UI 交互摘要（前端承接，非本次后端交付）</h2>
-  <ul>
-    <li><b>分支管理页（Branches.vue，项目模式）</b>：header「同步分支」右侧新增「导出分支」按钮，单仓模式不提供。</li>
-    <li><b>仓库管理页（index.vue）</b>：「导出仓库」按钮位置不动，点击行为改为「提交任务 + 打开导出浮层」（原 blob 直下载移除）。</li>
-    <li><b>工程修正</b>：两个页面均在 <b>openlibing-repos-web</b>（wujie 无界子应用）；全局「导出任务」浮层是<b>宿主 openlibing-web</b> 的既有组件。详细交互设计见下页「四、前端交互设计」。</li>
-  </ul>
-  <p class="small">页面原型见 prototype.html；接口契约见 Phase 3 产出的 api.md（含 export-repo 响应契约破坏性变更说明）。</p>
 </div>
 
 <div class="slide">
-  <h2>四、前端交互设计（openlibing-repos-web，前端开发承接）</h2>
+  <h2>三、前端交互设计（openlibing-repos-web，前端开发承接）</h2>
   <p class="small">完整交互演示已单独成模块：<b><a href="frontend-interaction.html">frontend-interaction.html</a></b>（分支页按钮位置、仓库页改造前后对比、点击后全链路时序、浮层状态与联调注意，含页面结构示意）。以下为摘要：</p>
   <ul>
     <li><b>工程</b>：页面在 openlibing-repos-web（Vue 3 + Element Plus，wujie 无界子应用）；全局「导出任务」浮层是<b>宿主 openlibing-web</b> 的既有组件。</li>
@@ -95,7 +88,7 @@
 </div>
 
 <div class="slide">
-  <h2>五、关键决策点</h2>
+  <h2>四、关键决策点</h2>
   <div class="decision"><b>D1 同步 vs 异步</b>：选择异步导出中心。<br>备选：同步直下发（原导出仓库模式）——万级行生成虽可秒级完成，但平台已有统一导出中心且体验统一（浮层 + 失败提示 + 文件托管），用户明确要求全部走异步；同时消除了 HTTP 线程被长查询占用的问题。</div>
   <div class="decision"><b>D2 查询条件放 MQ 消息体（偏离 codecheck/UT 的 data 承载）</b>：<br>BETA 实查 <code>obs_file.data</code> 列为 <b>varchar(500)</b>；列表筛选含多选列表（如更新人可达数十项），条件 JSON 现实场景可超 500 字符，放 data 会在极端筛选组合下提交失败。条件放 MQ 消息体后无体积限制，data 只存摘要 JSON（userId/projectId/conditionsHash/submittedAt）。消息体为唯一生成来源，无双源不一致（无任务复用/补发场景；消息丢失 → 任务卡初始化 → 用户重点即可）。</div>
   <div class="decision"><b>D3 每次点击新建任务（采 codecheck 语义，不做 UT 式复用）</b>：<br>UT 按记录去重复用是因为报告不可变；列表数据可变，重复导出应取新快照。因此无需 Redisson 提交锁与「判死重建」逻辑，卡死任务由 framework 清理任务回收，复杂度显著下降。</div>
@@ -105,15 +98,15 @@
 </div>
 
 <div class="slide">
-  <h2>六、改动清单与风险</h2>
+  <h2>五、改动清单与风险</h2>
   <table>
     <tr><th>类型</th><th>内容</th></tr>
     <tr><td><span class="tag t-new">新增</span></td><td>ListExportService/Impl、ListExportProducer、ListExportConsumer、ListExportRabbitConfig、ListExportEventDTO、BranchExportDelegate/Impl、<code>/repo/branch/export</code> 接口、Mapper 全量查询 queryProjectBranchExport、队列配置（三环境 yaml）</td></tr>
     <tr><td><span class="tag t-chg">修改</span></td><td>UrlConstant（+PROJECT_BRANCH_EXPORT）、RepoController.exportRepo（契约变更）、RepoService/Impl（+两个生成方法）、RepoBranchInfoMapper+XML</td></tr>
     <tr><td><span class="tag t-del">删除</span></td><td>RepoController.reportExcel/getExportFileTime、RepoService.exportRepoInfo（同步链路退役，生成逻辑迁入新方法）</td></tr>
-    <tr><td><span class="tag t-chg">前端（repos-web，前端开发承接）</span></td><td>Branches.vue 新增「导出分支」按钮（项目模式工具栏）；index.vue exportRepoClick 改走 useExportTaskSubmit；url.ts/api.ts 新增 BRANCH_EXPORT 常量与方法；复用既有 notifyHostExportTask / exportTask store，浮层与轮询零新开发</td></tr>
+    <tr><td><span class="tag t-chg">前端（repos-web，前端开发承接）</span></td><td>Branches.vue 新增「导出分支」按钮（项目模式 header，「同步分支」右侧）；index.vue exportRepoClick 改走 useExportTaskSubmit；url.ts/api.ts 新增 BRANCH_EXPORT 常量与方法；复用既有 notifyHostExportTask / exportTask store，浮层与轮询零新开发</td></tr>
   </table>
-  <h2>七、风险与回滚</h2>
+  <h2>六、风险与回滚</h2>
   <ul>
     <li><b>export-repo 契约破坏性变更</b>：前端未适配前新接口返回 JSON，旧前端 blob 下载失效 → 前后端同迭代交付，联调排期前置（api.md 先行）。</li>
     <li><b>分支导出 URL 未注册即上线</b> → 全员 403：menu_url_info 登记列为发布前置项（BETA/PROD 各一次，用户手动）。</li>
@@ -121,7 +114,7 @@
     <li><b>回滚</b>：纯接口层变更，回退发布版本即恢复同步导出；无 DB schema / 桶配置 / Nacos 不可逆变更（队列残留无消费者影响为空转）。</li>
     <li><b>性能边界</b>：5 万行分支生成峰值内存约 100–150 MB，落在 coderepo prod 单副本 8 GiB limit（峰值 48%、HPA 2-4）内；消费并发 2-4 × prefetch=1 即上界。</li>
   </ul>
-  <h2>八、测试策略</h2>
+  <h2>七、测试策略</h2>
   <ul>
     <li>单测：ListExportServiceImplTest（提交校验/权限冒泡/消费 CAS 分发/无数据/失败回写）、Producer/Consumer/RabbitConfig、BranchExportDelegateImplTest（13 列/转义/空值）、RepoServiceImplTest 增补（生成方法/范围/空数据）。</li>
     <li>本地联调（自测文档 A 部分）：提交 → obs_file 记录（状态流转）→ MQ 队列消费 → OBS 对象 → 下载内容 13 列核对；越权 403；无数据路径。</li>
