@@ -33,6 +33,7 @@
 ## 影响范围
 
 - 代码仓：`openlibing-coderepo`（后端，本次交付）。
-- `openlibing-web`（前端，由前端开发承接）：「导出分支」按钮改为「提交任务 + 打开全局导出浮层」模式。
+- `openlibing-repos-web`（前端，由前端开发承接）：「导出分支」按钮（项目模式 header，「同步分支」右侧）改为「提交任务 + 打开全局导出浮层」模式。
+- `openlibing-web`（宿主）：全局「导出任务」浮层为既有组件，零改动。
 - 平台数据（发布前置项，用户手动）：`menu_url_info` 注册 `/openlibing-coderepo/repo/branch/export`（POST，挂菜单「查询分支信息」）。
 - 中间件：RabbitMQ 新增导出事件队列（代码声明持久化队列，队列名按环境后缀配置，无手工建队列操作）。

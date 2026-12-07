@@ -148,7 +148,7 @@
   <div class="state-cards">
     <div class="state-card st-run"><b>generating 生成中</b><br>浮层展示「导出文件生成中 / 正在上传文件」进度状态</div>
     <div class="state-card st-ok"><b>ready 导出成功</b><br>经 /export/download-url 取下载链接自动下载；文件名 = 后端 fileName</div>
-    <div class="state-card st-fail"><b>failed 导出失败</b><br>浮层展示原因：当前查询无数据 / 无导出权限 / 系统异常（可重新提交）</div>
+    <div class="state-card st-fail"><b>failed 导出失败</b><br>浮层展示原因：当前筛选条件下无数据 / 无权限 / 系统异常（可重新提交）</div>
   </div>
   <ul>
     <li><b>独立运行兜底</b>（非 wujie 环境本地起服务）：pinia exportTask store 本地轮询——3s/次、页面隐藏暂停、5 分钟超时、上限 10 条、sessionStorage 持久化，均为既有能力。</li>
@@ -167,7 +167,7 @@
   <ul>
     <li><b>列头文案以页面实际为准</b>：页面为「代码检查告警数 / 平均函数代码行 / DT代码行覆盖率」（与后端导出 13 个基础列 1:1，仅文案差异）；导出另在每个指标列后附「指标更新时间」列（7 个，取值同页面 Clock 图标悬浮时间，共 20 列）；「操作」列不导出。</li>
     <li><b>任务名/下载文件名以后端 fileName 为准</b>：分支列表&lt;ts&gt;.xlsx。</li>
-    <li><b>错误口径</b>：提交接口业务错误（无数据/无权限/系统异常）经浮层 failed 状态展示，不再出现假 xlsx。</li>
+    <li><b>错误口径</b>：无数据/无权限/系统异常由消费侧回写失败原因，经浮层 failed 状态展示（「导出失败：当前筛选条件下无数据」「导出失败：无权限」）；提交接口同步返回仅含参数缺失 / 权限 403 / 创建任务失败，不再出现假 xlsx。</li>
     <li><b>防抖/loading</b>：按钮 loading 针对提交请求本身；重复点击由 loading 天然防抖。</li>
   </ul>
   <p class="small">交互链路在 repos-web 已有成熟先例（UT 原始报告导出按钮 = useExportTaskSubmit 目前唯一使用方），本次接入后该链路在列表导出场景铺开。存量「导出仓库」的前端迁移（exportRepoClick）随独立设计 repo-export-async 后续承接。</p>
@@ -225,7 +225,7 @@
       if (sc === 'ok') { task.status = 'ready'; }
       else {
         task.status = 'failed';
-        task.reason = sc === 'nodata' ? '当前查询条件下无分支数据' : '当前用户无导出权限';
+        task.reason = sc === 'nodata' ? '当前筛选条件下无数据' : '无权限';
       }
       render();
     }, 3000);
