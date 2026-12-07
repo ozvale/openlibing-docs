@@ -165,7 +165,7 @@
   </table>
   <h3>联调注意</h3>
   <ul>
-    <li><b>列头文案以页面实际为准</b>：页面为「代码检查告警数 / 平均函数代码行 / DT代码行覆盖率」（与后端导出 13 列 1:1，仅文案差异）；「操作」列不导出。</li>
+    <li><b>列头文案以页面实际为准</b>：页面为「代码检查告警数 / 平均函数代码行 / DT代码行覆盖率」（与后端导出 13 个基础列 1:1，仅文案差异）；导出另在每个指标列后附「指标更新时间」列（7 个，取值同页面 Clock 图标悬浮时间，共 20 列）；「操作」列不导出。</li>
     <li><b>任务名/下载文件名以后端 fileName 为准</b>：分支列表&lt;ts&gt;.xlsx。</li>
     <li><b>错误口径</b>：提交接口业务错误（无数据/无权限/系统异常）经浮层 failed 状态展示，不再出现假 xlsx。</li>
     <li><b>防抖/loading</b>：按钮 loading 针对提交请求本身；重复点击由 loading 天然防抖。</li>
@@ -270,7 +270,7 @@
       if (t.status === 'generating') {
         html += '<div class="t-sub"><span class="spin"></span>&nbsp;导出文件生成中 · 轮询 /export/detail（3s）</div>';
       } else if (t.status === 'ready') {
-        html += '<div class="t-sub" style="color:#2e7d32;">✓ 导出成功（分支列表，13 列同列表口径）</div>'
+        html += '<div class="t-sub" style="color:#2e7d32;">✓ 导出成功（分支列表，20 列：列表列 + 各指标更新时间列）</div>'
               + '<div class="row"><a class="btn-dl" href="' + SAMPLE_XLSX + '" download="' + t.name + '">⇩ 下载</a></div>';
       } else {
         html += '<div class="t-sub" style="color:#c62828;">✕ 导出失败：' + t.reason + '</div>';

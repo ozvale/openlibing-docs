@@ -81,7 +81,7 @@
     <li><b>工程</b>：页面在 openlibing-repos-web（Vue 3 + Element Plus，wujie 无界子应用）；全局「导出任务」浮层是<b>宿主 openlibing-web</b> 的既有组件。</li>
     <li><b>分支管理页</b>：项目模式 header「同步分支」右侧新增「导出分支」；请求体复用 getBranchQueryData() 去掉 pageNum/pageSize；单仓模式不提供（当前仅项目模式挂载，单仓为存量 legacy）。</li>
     <li><b>状态反馈</b>：提交成功 toast「已提交导出任务」→ notifyHostExportTask 经 wujie 总线 host-export-task 事件通知宿主浮层，轮询 /export/detail：generating 进度 → ready 自动下载、failed 展示原因；非 wujie 独立运行走 pinia exportTask store 兜底（3s 轮询/5 分钟超时/上限 10 条，均为既有能力）。</li>
-    <li><b>联调注意</b>：页面列头「代码检查告警数 / 平均函数代码行 / DT代码行覆盖率」与导出 13 列 1:1 仅文案差异、操作列不导出；下载文件名以后端 fileName 为准（分支列表&lt;ts&gt;.xlsx）；提交响应 DataResult&lt;String&gt; 仅含导出记录 ID，hook 需配 meta.defaultTaskName 兜底。</li>
+    <li><b>联调注意</b>：页面列头「代码检查告警数 / 平均函数代码行 / DT代码行覆盖率」与导出 13 个基础列 1:1 仅文案差异、导出另在每个指标列后附「指标更新时间」列（Clock 悬浮口径，共 20 列）、操作列不导出；下载文件名以后端 fileName 为准（分支列表&lt;ts&gt;.xlsx）；提交响应 DataResult&lt;String&gt; 仅含导出记录 ID，hook 需配 meta.defaultTaskName 兜底。</li>
   </ul>
 </div>
 
@@ -112,8 +112,8 @@
   </ul>
   <h2>七、测试策略</h2>
   <ul>
-    <li>单测：ListExportServiceImplTest（提交校验/权限冒泡/消费 CAS 分发/无数据/失败回写）、Producer/Consumer/RabbitConfig、BranchExportDelegateImplTest（13 列/转义/空值）、RepoServiceImplTest 增补（生成方法/范围/空数据）。</li>
-    <li>本地联调（自测文档 A 部分）：提交 → obs_file 记录（状态流转）→ MQ 队列消费 → OBS 对象 → 下载内容 13 列核对；越权 403；无数据路径。</li>
+    <li>单测：ListExportServiceImplTest（提交校验/权限冒泡/消费 CAS 分发/无数据/失败回写）、Producer/Consumer/RabbitConfig、BranchExportDelegateImplTest（20 列/转义/空值）、RepoServiceImplTest 增补（生成方法/范围/空数据）。</li>
+    <li>本地联调（自测文档 A 部分）：提交 → obs_file 记录（状态流转）→ MQ 队列消费 → OBS 对象 → 下载内容 20 列核对；越权 403；无数据路径。</li>
     <li>覆盖率：增量行 ≥ 80%。</li>
   </ul>
 </div>

@@ -182,11 +182,12 @@ ListExportConsumer.onMessage
 
 ### 3.3 分支导出列与取值口径（`BranchExportDelegateImpl`）
 
-表头 13 列固定顺序：代码托管平台 / 代码仓 / 分支名称 / 是否默认分支 / 未处理告警数 / 代码规模（行）/ 平均函数代码行数 / 平均圈复杂度 / 总代码重复率（%）/ 总文件重复率（%）/ UT行覆盖率（%）/ 更新人 / 更新时间。
+表头 20 列固定顺序：代码托管平台 / 代码仓 / 分支名称 / 是否默认分支 / 未处理告警数 / 未处理告警数更新时间 / 代码规模（行）/ 代码规模更新时间 / 平均函数代码行数 / 平均函数代码行数更新时间 / 平均圈复杂度 / 平均圈复杂度更新时间 / 总代码重复率（%）/ 总代码重复率更新时间 / 总文件重复率（%）/ 总文件重复率更新时间 / UT行覆盖率（%）/ UT行覆盖率更新时间 / 更新人 / 更新时间。
 
 - 入参 `List<ProjectBranchInfoVO>`（复用 `buildProjectBranchInfoList` 组装，保证与列表页同口径）；
 - `platform`/`repoUrl`/`branchName`/`updateBy` 原值，空 → `--`；`isDefault`：`1`→是、否则否；
 - `staticAlertCount` 数值，null → `--`；度量五项取 `metrics.<x>.value`（`MetricItemVO`），无快照 → `--`；UT 行覆盖率取 `utCoverage.lineCoverage`；
+- **指标更新时间列**（7 列，每个指标列后紧跟其更新时间列）：未处理告警数更新时间 → `staticAlertCountSyncedAt`；度量五项更新时间 → `metrics.<x>.updateTime`（`MetricItemVO`，来源 metrics_snapshot_meta 快照）；UT行覆盖率更新时间 → `utCoverage.syncedTime`。字段口径与列表页 Clock 图标悬浮展示一致（`Branches.vue` 既有实现），格式化 `yyyy-MM-dd HH:mm:ss`（GMT+8），null → `--`；指标值本身为 `--` 时其更新时间亦为 `--`；
 - `updateAt` 格式化 `yyyy-MM-dd HH:mm:ss`（GMT+8），null → `--`；
 - 全部单元格公式注入转义（`=+-@\t\r\n` 起头前置单引号，复用 `RepoExportDelegateImpl` 模式）；SXSSF 窗口 100 流式生成。
 
@@ -281,7 +282,7 @@ MQ 队列为 broker 侧声明（启动时 RabbitAdmin 自动创建持久化队�
 
 ## 验收标准（与 proposal.md 一致）
 
-- [ ] 分支导出接口提交任务 → 异步生成 13 列 Excel → 浮层轮询下载全链路可用。
+- [ ] 分支导出接口提交任务 → 异步生成 20 列 Excel（含各指标更新时间列）→ 浮层轮询下载全链路可用。
 - [ ] 无权限 403 JSON；数据范围与列表同口径（含消费侧 fresh 解析）。
 - [ ] 无数据回写 FAILED 明确提示。
 - [ ] 超长筛选组合可正常提交（条件走 MQ 消息体）。

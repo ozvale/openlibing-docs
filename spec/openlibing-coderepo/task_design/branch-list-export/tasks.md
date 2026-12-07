@@ -12,7 +12,7 @@
 ### 生成侧
 
 - [ ] Task 5: `RepoBranchInfoMapper` + XML 新增 `queryProjectBranchExport`（复用 projectBranchFromJoin/Where/OrderBy，无 limit）
-- [ ] Task 6: 新增 `BranchExportDelegate` / `BranchExportDelegateImpl`（SXSSF、13 列表头、取值口径、公式注入转义、空值 --）
+- [ ] Task 6: 新增 `BranchExportDelegate` / `BranchExportDelegateImpl`（SXSSF、20 列表头 = 13 基础列 + 每个指标列后附「指标更新时间」列（7 个：告警数 `staticAlertCountSyncedAt`、度量五项 `metrics.<x>.updateTime`、UT `utCoverage.syncedTime`，同列表 Clock 悬浮口径）、取值口径、公式注入转义、空值 --）
 - [ ] Task 7: `RepoServiceImpl.generateProjectBranchExcel`：fresh 范围解析 + queryProjectBranchExport + buildProjectBranchInfoList + BranchExportDelegate；空数据返回 null
 
 ### 消费侧
