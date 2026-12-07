@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SBOM 解析触发链路 MQ 化 — 整体流程图</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --card: #ffffff;
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --line: #d1d5db;
+    --blue: #2563eb;
+    --blue-bg: #eff6ff;
+    --green: #16a34a;
+    --green-bg: #f0fdf4;
+    --orange: #ea580c;
+    --orange-bg: #fff7ed;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+    --purple: #7c3aed;
+    --purple-bg: #f5f3ff;
+    --gray-bg: #f3f4f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 32px 24px 64px;
+    line-height: 1.5;
+  }
+  .page { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 28px; }
+  h2 {
+    font-size: 16px; margin: 36px 0 6px; padding-left: 10px;
+    border-left: 4px solid var(--blue);
+  }
+  .desc { color: var(--muted); font-size: 13px; margin-bottom: 14px; padding-left: 14px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 20px; margin-bottom: 8px;
+    overflow-x: auto;
+  }
+
+  /* ---------- 流程节点 ---------- */
+  .flow { display: flex; align-items: stretch; flex-wrap: wrap; gap: 0; }
+  .node {
+    border: 1.5px solid var(--blue); background: var(--blue-bg);
+    border-radius: 8px; padding: 10px 14px; font-size: 13px;
+    min-width: 128px; text-align: center; align-self: center;
+  }
+  .node b { display: block; font-size: 13.5px; margin-bottom: 2px; }
+  .node small { color: var(--muted); font-size: 11.5px; display: block; }
+  .node.queue { border-color: var(--purple); background: var(--purple-bg); border-style: dashed; }
+  .node.ok { border-color: var(--green); background: var(--green-bg); }
+  .node.warn { border-color: var(--orange); background: var(--orange-bg); }
+  .node.bad { border-color: var(--red); background: var(--red-bg); }
+  .node.gray { border-color: #9ca3af; background: var(--gray-bg); }
+  .arr {
+    align-self: center; color: var(--muted); font-size: 15px;
+    padding: 0 8px; white-space: nowrap; text-align: center;
+  }
+  .arr span { display: block; font-size: 10.5px; color: var(--blue); }
+
+  /* ---------- 分支场景块 ---------- */
+  .lane { display: flex; flex-direction: column; gap: 14px; }
+  .lane-title { font-weight: 600; font-size: 14px; margin-bottom: 2px; }
+  .lane-title .tag {
+    font-size: 11px; font-weight: normal; border-radius: 10px;
+    padding: 1px 8px; margin-left: 8px; vertical-align: 1px;
+  }
+  .tag.shutdown { background: var(--orange-bg); color: var(--orange); border: 1px solid var(--orange); }
+  .tag.fail { background: var(--red-bg); color: var(--red); border: 1px solid var(--red); }
+  .tag.reconcile { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; padding-left: 2px; }
+  .note b { color: var(--ink); font-size: 12.5px; }
+  .note ul { margin: 4px 0 0 18px; }
+  .note li { margin-bottom: 3px; }
+  .timeline {
+    background: var(--gray-bg); border-radius: 6px; padding: 8px 10px;
+    font-family: Consolas, monospace; font-size: 11.5px; color: var(--ink);
+    margin: 6px 0 0 2px; white-space: pre; overflow-x: auto;
+  }
+  .note code {
+    background: var(--gray-bg); border-radius: 4px; padding: 0 5px;
+    font-family: Consolas, monospace; font-size: 11.5px; color: var(--ink);
+  }
+
+  /* ---------- 状态机 ---------- */
+  .state-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0; margin: 6px 0; }
+  .state {
+    border-radius: 20px; padding: 6px 16px; font-size: 13px; font-weight: 600;
+    border: 1.5px solid; white-space: nowrap;
+  }
+  .s-wait { color: var(--blue); border-color: var(--blue); background: var(--blue-bg); }
+  .s-run { color: var(--orange); border-color: var(--orange); background: var(--orange-bg); }
+  .s-fail { color: var(--red); border-color: var(--red); background: var(--red-bg); }
+  .s-fin { color: var(--green); border-color: var(--green); background: var(--green-bg); }
+  .s-term { color: #6b7280; border-color: #6b7280; background: var(--gray-bg); }
+  .edge { color: var(--muted); font-size: 12px; padding: 0 10px; white-space: nowrap; }
+  .edge b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- 契约与细节 ---------- */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .kv { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 13px; background: #fafafa; }
+  .kv b { display: block; margin-bottom: 6px; font-size: 13.5px; }
+  .kv ul { margin-left: 18px; color: var(--ink); font-size: 12.5px; }
+  .kv li { margin-bottom: 3px; }
+  .pill {
+    display: inline-block; font-size: 11px; border-radius: 10px;
+    padding: 1px 8px; margin-left: 6px; background: var(--blue-bg);
+    color: var(--blue); border: 1px solid var(--blue);
+  }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 1.5px solid; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>SBOM 解析触发链路 MQ 化 — 整体流程图</h1>
+  <div class="sub">change-name: sbom-mq-trigger · 2026-12-04 · 纯 MQ 方案（终版 v5：并发方案 1 + 应急降级链路）</div>
+
+  <!-- ============ 1. 正常触发主链路 ============ -->
+  <h2>① 正常触发主链路（发布 → 消费 → 解析完成）</h2>
+  <div class="desc">替代原 Quartz 1 分钟轮询：发布事务提交后投递消息，消费者秒级拉起解析作业。HTTP 契约不变（publish 返回 taskId）。</div>
+  <div class="card">
+    <div class="flow">
+      <div class="node gray"><b>CI / sbom-action</b><small>nightly / 流水线扫描</small></div>
+      <div class="arr">→<span>HTTP publish</span></div>
+      <div class="node"><b>publish API</b><small>事务内 INSERT raw_sbom(WAIT)<br>响应返回 taskId（契约不变）</small></div>
+      <div class="arr">→<span>afterCommit 投递</span></div>
+      <div class="node queue"><b>触发队列</b><small>消息 = { taskId }<br>durable + 持久化</small></div>
+      <div class="arr">→<span>消费</span></div>
+      <div class="node"><b>触发消费者</b><small>并发=1 · prefetch=1<br>isShuttingDown → NACK+requeue</small></div>
+      <div class="arr">→</div>
+      <div class="node"><b>tryLaunchSbomReadJob</b><small>MQ 定向启动入口 · 无全局防重<br>（回滚态仍走 launchSbomReadJob）</small></div>
+      <div class="arr">→<span>抢占</span></div>
+      <div class="node warn"><b>WAIT → RUNNING</b><small>FOR UPDATE SKIP LOCKED</small></div>
+      <div class="arr">→</div>
+      <div class="node"><b>SBOM 解析作业链</b><small>Spring Batch（租约机制不变）</small></div>
+      <div class="arr">→</div>
+      <div class="node ok"><b>FINISHED</b><small>页面可见性不变</small></div>
+    </div>
+    <div class="legend">
+      <span><i style="border-color:#9ca3af;background:#f3f4f6"></i>外部 / 既有</span>
+      <span><i style="border-color:#2563eb;background:#eff6ff"></i>服务逻辑</span>
+      <span><i style="border-color:#7c3aed;background:#f5f3ff"></i>MQ 队列</span>
+      <span><i style="border-color:#16a34a;background:#f0fdf4"></i>终态成功</span>
+    </div>
+  </div>
+
+  <!-- ============ 2. 优雅停机链路 ============ -->
+  <h2>② 优雅停机链路（中断任务秒级续跑）</h2>
+  <div class="desc">停机不再依赖新实例起来后轮询捡活：停机实例主动发重试消息，新实例 / 存活实例消费后立即 restart。</div>
+  <div class="card">
+    <div class="lane">
+      <div>
+        <div class="lane-title">停机侧<span class="tag shutdown">优雅停机</span></div>
+        <div class="flow" style="margin-top:8px">
+          <div class="node warn"><b>运行中作业</b><small>持有租约（机制不变）</small></div>
+          <div class="arr">→<span>停机信号</span></div>
+          <div class="node"><b>停 listener 容器</b><small>unacked 消息自动 requeue 不丢</small></div>
+          <div class="arr">→</div>
+          <div class="node warn"><b>dealStoppedJob</b><small>RUNNING → FAILED<br>+ 重启标记（既有逻辑）</small></div>
+          <div class="arr">→</div>
+          <div class="node queue"><b>重试队列</b><small>消息 = { taskId }</small></div>
+        </div>
+      </div>
+      <div>
+        <div class="lane-title">接续侧<span class="tag shutdown">新实例 / 存活实例</span></div>
+        <div class="flow" style="margin-top:8px">
+          <div class="node queue"><b>重试队列</b><small>{ taskId }</small></div>
+          <div class="arr">→<span>消费</span></div>
+          <div class="node"><b>重试消费者</b><small>委托 restartByTaskId<br>FAILED→RUNNING 原子抢占 · 白名单外空跑</small></div>
+          <div class="arr">→</div>
+          <div class="node"><b>jobOperator.restart</b><small>续跑清标记 · 不计重启次数</small></div>
+          <div class="arr">→</div>
+          <div class="node ok"><b>RUNNING 续跑</b><small>秒级恢复</small></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 3. 失败重试链路 ============ -->
+  <h2>③ 失败重试链路（maxRestart 熔断保留）</h2>
+  <div class="desc">次数限制不在轮询里、在 DB 计数 + Listener 逻辑里，纯 MQ 方案原样继承；发送侧加门禁、消费侧加终态校验。</div>
+  <div class="card">
+    <div class="flow">
+      <div class="node bad"><b>作业失败</b><small>非停机原因</small></div>
+      <div class="arr">→</div>
+      <div class="node"><b>dealFailedJob</b><small>afterJob（既有）</small></div>
+      <div class="arr">→<span>判断</span></div>
+      <div class="node warn"><b>重启计数 &lt; maxRestart ?</b></div>
+      <div class="arr">→<span>是</span></div>
+      <div class="node queue"><b>发重试消息</b><small>{ taskId } → 重试队列</small></div>
+      <div class="arr">→</div>
+      <div class="node"><b>restart</b><small>计数 +1（beforeJob）</small></div>
+      <div class="arr">→<span>再失败则循环</span></div>
+      <div class="node warn"><b>RUNNING</b></div>
+    </div>
+    <div class="flow" style="margin-top:10px">
+      <div class="node warn"><b>重启计数 ≥ maxRestart</b></div>
+      <div class="arr">→<span>是（超限）</span></div>
+      <div class="node bad"><b>FAILED_FINISH 终态</b><small>不再重试 · 人工介入</small></div>
+      <div class="arr">→</div>
+      <div class="node gray"><b>三道闸防绕过</b><small>发送侧不发 · 对账判据不查<br>消费侧 ACK 跳过陈旧消息</small></div>
+    </div>
+  </div>
+
+  <!-- ============ 4. 对账兜底链路 ============ -->
+  <h2>④ 对账兜底链路（消息丢失自动自愈）</h2>
+  <div class="desc">RabbitMQ 无法枚举队列内消息，对账主体在 DB：识别滞留记录 → 补发信号消息。无滞留时每周期只做一次轻量查询，零动作。</div>
+  <div class="card">
+    <div class="flow">
+      <div class="node"><b>ReconcileStuckTaskJob</b><small>Quartz 每 10 分钟</small></div>
+      <div class="arr">→</div>
+      <div class="node"><b>查滞留任务</b><small>task_status IN (WAIT, FAILED)<br>AND update_time &lt; now() − 30min</small></div>
+      <div class="arr">→<span>命中</span></div>
+      <div class="node queue"><b>WAIT 滞留</b><small>补发触发队列消息</small></div>
+      <div class="node queue"><b>FAILED 滞留</b><small>补发重试队列消息<br>（FAILED_FINISH 不查、天然排除）</small></div>
+      <div class="arr">→<span>confirm 成功</span></div>
+      <div class="node ok"><b>刷新 update_time</b><small>天然防重复补发</small></div>
+    </div>
+    <div class="note">
+      覆盖核对：WAIT 滞留（发布侧投递丢失）✅ · FAILED 滞留（停机/重试消息丢失）✅ ·
+      RUNNING 孤儿（硬崩溃 kill −9）→ 对账回收（已拍板）：判据 <code>RUNNING + execution last_updated &gt; 24h → 置 FAILED + 补发重试</code>（误回收代价 = 断点续跑）。
+      MQ 侧只做统计级告警：消费者在线数 = 0、ready 持续积压。
+    </div>
+    <div class="note">
+      <b>防重复补发（三个并发场景都安全）</b>
+      <ul>
+        <li><b>补发消息与原在途消息并发</b>：触发链路 WAIT→RUNNING 条件更新抢占幂等，重试链路 FAILED→RUNNING 条件更新原子抢占，影响行数 0 即空跑 ACK；</li>
+        <li><b>多实例同时跑对账</b>：双补发无害，补发 confirm 成功即刷新 update_time，对方下轮查询自然命不中；</li>
+        <li><b>FAILED 反复失败</b>：对账触发的续跑计入 maxRestart 计数，反复失败最终顶到 FAILED_FINISH 终态，天然熔断。</li>
+      </ul>
+    </div>
+    <div class="note">
+      <b>两条消息的完整命运（在途消息 + 补发消息并存，不会冲突）</b>
+      <div class="timeline">t0        原消息入队（触发队列）
+t+30min   仍未消费 → 对账命中：WAIT 且 update_time 超阈值 → 补发消息入队
+t+X       原消息被消费 → 抢占 WAIT→RUNNING 成功 → 启动解析作业（唯一真执行点）
+t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 → ACK</div>
+      <ul>
+        <li><b>保障</b>：抢占步骤互斥（唯一执行点）· MQ 消费串行性隔离并发 · 空跑零副作用（不触发解析、不计 restart 次数）；</li>
+        <li><b>补发不加速消费</b>：补发与原消息同队列 FIFO，消费端故障靠统计告警（在线=0 / ready 积压）暴露；实例恢复后第一条干活、第二条空跑，链路自然收敛；</li>
+        <li><b>不会反复补发</b>：confirm 成功即刷新 update_time，下轮查询（10min 后）命不中，同一滞留记录最多每 40min 补发一次。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ============ 5. 状态机 ============ -->
+  <h2>⑤ 任务状态机（状态集合不变，仅新增 RUNNING 孤儿对账回收转移）</h2>
+  <div class="card">
+    <div class="state-row">
+      <span class="state s-wait">WAIT</span>
+      <span class="edge">→ 抢占成功 →</span>
+      <span class="state s-run">RUNNING</span>
+      <span class="edge">→ 解析成功 →</span>
+      <span class="state s-fin">FINISHED</span>
+    </div>
+    <div class="state-row">
+      <span class="state s-run">RUNNING</span>
+      <span class="edge">→ 解析失败 →</span>
+      <span class="state s-fail">FAILED</span>
+      <span class="edge">→ 重试消息 · <b>计数 &lt; max</b> →</span>
+      <span class="state s-run">RUNNING</span>
+    </div>
+    <div class="state-row">
+      <span class="state s-fail">FAILED（停机中断）</span>
+      <span class="edge">→ 重试消息 · <b>清标记，不计次数</b> →</span>
+      <span class="state s-run">RUNNING 续跑</span>
+    </div>
+    <div class="state-row">
+      <span class="state s-fail">FAILED</span>
+      <span class="edge">→ <b>计数 ≥ maxRestart</b> →</span>
+      <span class="state s-term">FAILED_FINISH（人工介入）</span>
+    </div>
+    <div class="state-row">
+      <span class="state s-run">RUNNING（孤儿）</span>
+      <span class="edge">→ 对账回收 · <b>last_updated &gt; 24h</b> →</span>
+      <span class="state s-fail">FAILED</span>
+      <span class="edge">→ 补发重试 →</span>
+      <span class="state s-run">RUNNING 续跑</span>
+    </div>
+  </div>
+
+  <!-- ============ 6. 消息契约与实施细节 ============ -->
+  <h2>⑥ 消息契约与实施细节（定稿）</h2>
+  <div class="card">
+    <div class="grid2">
+      <div class="kv">
+        <b>消息契约（内部新增，无外部接口变化）</b>
+        <ul>
+          <li>触发队列消息 = <code>{ taskId }</code>（UUID）</li>
+          <li>重试队列消息 = <code>{ taskId }</code>（UUID）</li>
+          <li>拓扑：sbom.job.exchange（direct）→ sbom.job.trigger.queue / sbom.job.retry.queue</li>
+          <li>SBOM 内容留 DB（raw_sbom.value），不进消息 → 无大消息风险</li>
+          <li>队列 durable + 消息持久化 · TLS · publisher confirm</li>
+          <li>消息是"触发信号"，DB 记录才是事实源 → 丢失可对账自愈</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>实施细节推荐值</b>
+        <ul>
+          <li>RUNNING 孤儿回收：<b>对账回收，last_updated &gt; 24h 置 FAILED + 补发</b><span class="pill">已拍板</span></li>
+          <li>延迟重投：<b>delay 队列已移除</b>——MQ 模式无消息被拒场景（并发方案 1）<span class="pill">已拍板</span></li>
+          <li>阈值：对账周期 <b>10min</b> / 滞留阈值 <b>30min</b>（同一记录补发频率 ≥40min）<span class="pill">已拍板</span></li>
+          <li>并发模型：<b>方案 1</b>——每实例触发消费 1 + 重试消费 1，实例极端 2 作业；全局闸门仅回滚模式生效<span class="pill">已拍板</span></li>
+          <li>容器工厂：SimpleRabbitListenerContainerFactory 显式声明 <b>prefetchCount=1 + acknowledgeMode=AUTO + defaultRequeueRejected=true</b>——方法正常返回即 ACK（start 阻塞到作业结束，「同步阻塞 ACK」天然成立）；REJECTED_SHUTDOWN 抛异常 NACK+requeue；意外异常不重投 + 对账自愈</li>
+          <li>consumer_timeout：<b>broker 侧调整为 5400000ms（90min）</b>，rabbitmq.conf / 运维基线，上线前置条件——Spring 客户端 spring.rabbitmq.listener.simple.* 无对应配置键；同步阻塞 ACK 防御长解析被 broker 强断</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 7. 应急降级链路 ============ -->
+  <h2>⑦ 应急降级链路（MQ → 原 Quartz 调度回退）</h2>
+  <div class="desc">保留原 Quartz 全套触发链路，仅按开关条件装配：MQ 模式（默认）不开启轮询；线上异常时置 enabled=false 重启，即回退到现状等价能力。</div>
+  <div class="card">
+    <div class="lane">
+      <div>
+        <div class="lane-title">MQ 模式（默认 · sbom.rabbitmq.enabled=true）</div>
+        <div class="flow" style="margin-top:8px">
+          <div class="node queue"><b>MQ 触发 + 重试 + 对账补发</b><small>秒级触发 · 消费串行并发</small></div>
+          <div class="arr">→</div>
+          <div class="node warn"><b>Quartz 轮询不装配</b><small>readSbomJob / RestartFailedReadJob<br>类与调度定义保留 · Bean 不注册 · 零空转</small></div>
+          <div class="arr">→</div>
+          <div class="node"><b>对账任务常驻</b><small>两模式共用的最后防线</small></div>
+        </div>
+      </div>
+      <div>
+        <div class="lane-title">回滚模式（sbom.rabbitmq.enabled=false · 应急）</div>
+        <div class="flow" style="margin-top:8px">
+          <div class="node bad"><b>线上 MQ 异常</b><small>消费阻塞 / 集群故障</small></div>
+          <div class="arr">→<span>Nacos 改配置</span></div>
+          <div class="node"><b>sbom.rabbitmq.enabled=false<br>重启生效</b><small>MQ 不装配：不连接、不发送、不消费</small></div>
+          <div class="arr">→</div>
+          <div class="node"><b>Quartz 轮询恢复</b><small>readSbomJob 1min + 全局防重<br>RestartFailedReadJob 5min 捡活</small></div>
+          <div class="arr">→</div>
+          <div class="node ok"><b>现状等价能力</b><small>对账任务继续兜底<br>队列遗留消息无害</small></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      切换要点：① sbom.rabbitmq.enabled 为启动期装配开关（改配置需重启生效）；② 回滚态 launchSbomReadJob 全局防重恢复生效（MQ 模式跳过，由消费串行性保证）；③ 对账任务两模式常驻；④ 恢复 MQ：改回 enabled=true 重启即可，遗留队列消息按"陈旧消息"幂等空跑吸收，无积压风险。
+    </div>
+  </div>
+
+  <!-- ============ 8. 关键决策与取舍 ============ -->
+  <h2>⑧ 关键决策与取舍（评审重点 · 对应 design.md「架构决策与取舍」）</h2>
+  <div class="desc">每条列出最终决策、被否备选与取舍权衡；标注（已拍板）的为评审定稿结论，完整论证见 design.md 同名章节与「风险 &amp; 缓解」。</div>
+  <div class="card">
+    <div class="grid2">
+      <div class="kv">
+        <b>D1 · 消息是触发信号，DB 记录是事实源</b>
+        <ul>
+          <li><b>最终决策</b>：消息只带 taskId，SBOM 内容留 raw_sbom.value 不进消息。</li>
+          <li><b>被否备选</b>：消息携带完整 SBOM 内容（大消息风险、事实源分裂）。</li>
+          <li><b>取舍权衡</b>：消费端多一次 DB 读，换取消息体积可控 + 丢失可对账自愈。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D2 · 幂等互斥点唯一</b>
+        <ul>
+          <li><b>最终决策</b>：触发链路 WAIT→RUNNING 条件更新抢占是唯一真执行点；重试链路对称——FAILED→RUNNING 条件更新原子抢占（影响行数 0 即并发被抢）；重复/并发/陈旧消息全部空跑 ACK。</li>
+          <li><b>被否备选</b>：新增去重表 / 分布式锁做消费端幂等（多一套状态需维护）。</li>
+          <li><b>取舍权衡</b>：复用既有抢占互斥语义，零新增组件；空跑消息零副作用。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D3 · 并发模型 = 方案 1（已拍板）</b>
+        <ul>
+          <li><b>最终决策</b>：每实例触发消费并发=1 + prefetch=1 + 同步阻塞 ACK，集群并发上限≈实例数；MQ 走新入口 tryLaunchSbomReadJob，全局防重（launchSbomReadJob）仅回滚态生效——入口分流实现，非运行时条件分支。</li>
+          <li><b>被否备选</b>：保留全局防重闸门 + 多并发消费（并发上限固定为 1，扩缩容无收益）。</li>
+          <li><b>取舍权衡</b>：并发随实例数伸缩；代价是同实例极端并行 2 作业（重试稀疏，已接受）。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D4 · delay 延迟队列移除（队列 3→2）</b>
+        <ul>
+          <li><b>最终决策</b>：契约删除 delay 队列，仅保留触发/重试两条队列。</li>
+          <li><b>被否备选</b>：保留 delay 队列做「消息被拒」延迟重投。</li>
+          <li><b>取舍权衡</b>：并发方案 1 下抢占互斥吸收并发，不存在「消息被拒」场景，delay 失去存在必要。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D5 · 熔断语义零改动</b>
+        <ul>
+          <li><b>最终决策</b>：maxRestart 计数与 FAILED_FINISH 熔断逻辑不动，仅触发源换为消息；三道闸防绕过（发送侧超限不发 / 对账判据不查 FAILED_FINISH / 消费侧 ACK 陈旧消息）。</li>
+          <li><b>被否备选</b>：用 MQ 原生重试（TTL / 死信队列）承载次数限制（与 DB 计数形成双事实源）。</li>
+          <li><b>取舍权衡</b>：计数仍以 DB 为单一事实源；不新增死信队列（毒消息 ACK + 告警）。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D6 · 回滚保留 Quartz 链路</b>
+        <ul>
+          <li><b>最终决策</b>：ReadSbomJob / RestartFailedReadJob 类保留改条件装配，sbom.rabbitmq.enabled=false 重启即回退「现状等价」能力。</li>
+          <li><b>被否备选</b>：直接删除旧轮询链路（回滚时无人触发解析，瘫痪态）。</li>
+          <li><b>取舍权衡</b>：保留少量暂不装配的类，换取一键应急回滚。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>D7 · RUNNING 孤儿对账回收（已拍板，阈值 24h）</b>
+        <ul>
+          <li><b>最终决策</b>：execution last_updated &gt; 24h → 置 FAILED + 补发重试（计入一次重启数，与人工 restart 同语义）。</li>
+          <li><b>被否备选</b>：消息侧 TTL / 死信兜底（broker 感知不到「作业还在不在跑」）。</li>
+          <li><b>取舍权衡</b>：仅覆盖 kill -9 / OOM / 掉电；误回收代价 = 断点续跑损失可控。</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>决策索引</b>
+        <ul>
+          <li>D1–D7 逐条对应 design.md「架构决策与取舍」第 2–7 条（D3/D4 同源于第 4 条）；design.md 第 1 条为触发链路总决策（MQ vs Quartz 选型与引入成本，未单列决策卡）；update_time 维护契约见 design.md 第 8 条（未单列决策卡）。</li>
+          <li>关键标识符：sbom.rabbitmq.enabled · sbom.job.exchange · tryLaunchSbomReadJob · launchSbomReadJob · restartByTaskId · ReconcileStuckTaskJob · tryOccupy。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
