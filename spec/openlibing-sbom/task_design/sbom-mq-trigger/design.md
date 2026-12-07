@@ -6,13 +6,14 @@ RabbitMQ 消息驱动替代 Quartz 轮询触发 SBOM 解析跑批：publish API 
 
 ## 架构决策与取舍
 
-1. **消息是触发信号，DB 记录是事实源**：消息只带 taskId，SBOM 内容不进消息；任何消息丢失可由对账自愈，任何重复消息被幂等消费吸收。
-2. **幂等互斥点唯一**：触发链路 WAIT→RUNNING 条件更新抢占（FOR UPDATE SKIP LOCKED 语义）是同一任务唯一真执行点，重复/并发消息全部空跑 ACK；重试链路对称——FAILED→RUNNING 条件更新原子抢占（影响行数 0 即并发被抢），同 taskId 多条重试消息只有一条能 restart。
-3. **并发模型（方案 1，已拍板）**：每实例触发消费并发=1 + prefetch=1 + 同步阻塞 ACK，集群并发上限 = 实例数，随扩缩容伸缩；全局防重判断（findRunningJobExecutions）仅在应急回滚模式生效，MQ 模式跳过——通过**入口分流**实现而非运行时条件分支：原 `launchSbomReadJob()`（全局防重 + start）零改动保留供回滚态 Quartz 调用，MQ 消费走新入口 `tryLaunchSbomReadJob`（无全局防重，实例级并发由消费串行性保证）。delay 延迟队列随并发放开失去存在必要，从契约中移除（队列 3→2）。
-4. **熔断语义不变**：重启计数与 maxRestart(3) 熔断逻辑零改动，仅触发源从轮询换成消息；三道闸防熔断绕过（发送侧超限不发 / 对账判据不查 FAILED_FINISH / 重试消费者对 FAILED_FINISH 陈旧消息 ACK 跳过）。
-5. **回滚保留 Quartz 链路**：`ReadSbomJob`/`RestartFailedReadJob` 类保留并改条件装配（默认 enabled=true 不装配），回滚态恢复"现状等价"能力（每分钟轮询 + 全局防重 + 5min 失败捡活 + 对账兜底共用），避免删类后回滚无人触发的瘫痪态。
-6. **RUNNING 孤儿对账回收（已拍板，阈值 24h）**：仅覆盖 kill -9/OOM/掉电场景，判据 = 对应 Spring Batch execution（sbom_batch_job_execution）last_updated > 24h；回收动作 = execution 元数据置 FAILED（补 end_time/exit_code）+ raw_sbom 置 FAILED + sendRetry → 定向续跑（计入一次重启数，与人工 restart 语义一致）。
-7. **update_time 维护契约**：task_status 的每次状态写（WAIT→RUNNING 抢占、FAILED→RUNNING 续跑、置 FAILED 终态/停机/失败）在同一事务内 touchUpdateTime 刷新 update_time，保证对账「滞留 30min」判据始终基于最后一次状态变更时间；业务 sendRetry 不单独触碰 update_time（状态写已刷新），长作业失败后 update_time 已被失败置态刷新，不会被对账重复补发；消费侧对非 FAILED 陈旧消息 ACK 空跑作为兜底。
+1. **触发链路选型：MQ 消息驱动替代 Quartz 轮询**：发布事务提交后投递触发消息、消费者秒级拉起作业，替代 1min 轮询。被否备选 = 继续 Quartz 轮询（触发延迟最长 1min、无任务时空转启动、失败恢复粒度粗——RestartFailedReadJob 5min 任意捡活一条 FAILED）；采纳 MQ 的代价为 broker 运维、消息一致性复杂度（对账任务 + 幂等消费双兜底）与双轨链路维护（enabled 条件装配保留回滚态，见第 6 条），均已接受并兜底。
+2. **消息是触发信号，DB 记录是事实源**：消息只带 taskId，SBOM 内容不进消息；任何消息丢失可由对账自愈，任何重复消息被幂等消费吸收。被否备选 = 消息携带完整 SBOM 内容（大消息风险 + 事实源分裂为 raw_sbom 与消息体两份）；代价为消费端多一次 DB 读，换取消息体积可控与丢失可对账自愈。
+3. **幂等互斥点唯一**：触发链路 WAIT→RUNNING 条件更新抢占（FOR UPDATE SKIP LOCKED 语义）是同一任务唯一真执行点，重复/并发消息全部空跑 ACK；重试链路对称——FAILED→RUNNING 条件更新原子抢占（影响行数 0 即并发被抢），同 taskId 多条重试消息只有一条能 restart。被否备选 = 新增去重表 / 分布式锁做消费端幂等（多一套状态需维护，且与既有抢占互斥语义重复）；代价为零新增组件，空跑消息零副作用。
+4. **并发模型（方案 1，已拍板）**：每实例触发消费并发=1 + prefetch=1 + 同步阻塞 ACK，集群并发上限 = 实例数，随扩缩容伸缩；全局防重判断（findRunningJobExecutions）仅在应急回滚模式生效，MQ 模式跳过——通过**入口分流**实现而非运行时条件分支：原 `launchSbomReadJob()`（全局防重 + start）零改动保留供回滚态 Quartz 调用，MQ 消费走新入口 `tryLaunchSbomReadJob`（无全局防重，实例级并发由消费串行性保证）。被否备选 = 保留全局防重闸门 + 多并发消费（并发上限固定 1，扩缩容无收益）；代价是同实例极端情况下触发与重试并行 2 作业（重试稀疏，已接受）。delay 延迟队列随并发放开失去存在必要，从契约中移除（队列 3→2）——被否备选 = 保留 delay 队列做「消息被拒」延迟重投（方案 1 下抢占互斥吸收并发，不存在消息被拒场景）。
+5. **熔断语义不变**：重启计数与 maxRestart(3) 熔断逻辑零改动，仅触发源从轮询换成消息；三道闸防熔断绕过（发送侧超限不发 / 对账判据不查 FAILED_FINISH / 重试消费者对 FAILED_FINISH 陈旧消息 ACK 跳过）。被否备选 = 用 MQ 原生重试（TTL / 死信队列）承载次数限制（与 DB 计数形成双事实源，状态判定割裂）；代价为不新增死信队列，毒消息按陈旧/非 FAILED 判据 ACK + 告警。
+6. **回滚保留 Quartz 链路**：`ReadSbomJob`/`RestartFailedReadJob` 类保留并改条件装配（默认 enabled=true 不装配），回滚态恢复"现状等价"能力（每分钟轮询 + 全局防重 + 5min 失败捡活 + 对账兜底共用），避免删类后回滚无人触发的瘫痪态。被否备选 = 直接删除旧轮询链路（代码更净，但回滚时无人触发解析）；代价为保留少量暂不装配的类，换取一键应急回滚。
+7. **RUNNING 孤儿对账回收（已拍板，阈值 24h）**：仅覆盖 kill -9/OOM/掉电场景，判据 = 对应 Spring Batch execution（sbom_batch_job_execution）last_updated > 24h；回收动作 = execution 元数据置 FAILED（补 end_time/exit_code）+ raw_sbom 置 FAILED + sendRetry → 定向续跑（计入一次重启数，与人工 restart 语义一致）。被否备选 = 消息侧 TTL / 死信兜底（broker 感知不到「作业还在不在跑」，无法以执行态为判据）；代价为 24h 阈值下误回收 = 断点续跑损失可控。
+8. **update_time 维护契约**：task_status 的每次状态写（WAIT→RUNNING 抢占、FAILED→RUNNING 续跑、置 FAILED 终态/停机/失败）在同一事务内 touchUpdateTime 刷新 update_time，保证对账「滞留 30min」判据始终基于最后一次状态变更时间；业务 sendRetry 不单独触碰 update_time（状态写已刷新），长作业失败后 update_time 已被失败置态刷新，不会被对账重复补发；消费侧对非 FAILED 陈旧消息 ACK 空跑作为兜底。
 
 ## 涉及文件
 

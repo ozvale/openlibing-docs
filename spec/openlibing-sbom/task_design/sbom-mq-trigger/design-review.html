@@ -414,7 +414,7 @@ t+X+      补发消息被消费 → 抢不到（已 RUNNING）→ 空跑退出 �
       <div class="kv">
         <b>决策索引</b>
         <ul>
-          <li>D1–D7 逐条对应 design.md「架构决策与取舍」第 1–6 条（D3/D4 同源于第 3 条）；update_time 维护契约见 design.md 第 7 条（未单列决策卡）。</li>
+          <li>D1–D7 逐条对应 design.md「架构决策与取舍」第 2–7 条（D3/D4 同源于第 4 条）；design.md 第 1 条为触发链路总决策（MQ vs Quartz 选型与引入成本，未单列决策卡）；update_time 维护契约见 design.md 第 8 条（未单列决策卡）。</li>
           <li>关键标识符：sbom.rabbitmq.enabled · sbom.job.exchange · tryLaunchSbomReadJob · launchSbomReadJob · restartByTaskId · ReconcileStuckTaskJob · tryOccupy。</li>
         </ul>
       </div>
