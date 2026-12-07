@@ -26,7 +26,7 @@
 > 注：2.x 的 examples/ 文件未随本编码轮落仓——测试仓（security-scan-test / openlibing-metrics-test）中的 workflow 已是实测过的权威形态，examples 收敛随 Phase 4.5 发布收尾轮统一落仓（与 README 章节联动，避免双处维护漂移）。spec 附录B 与 supplement 为设计权威。
 
 - [ ] 2.1 `examples/multi-repo-metrics-scan.gitcode.yml`：静态 include 模板样例（`repository`=完整 `.git` URL + `ref`（分支/tag/commitId）两字段直存、`path` 可选缺省不写，字段名与 checkout 参数一致；checkout/插件直接 `${{ matrix.repository }}` 引用（2026-12-07 五点修订定稿，不再 format() 构造）；公开仓匿名；头部注释写清「扫描范围在此直接维护」与默认分支注册提示；插件输入全缺省走推断（可注释示例显式透传形态））
-- [ ] 2.2 `examples/multi-repo-metrics-scan.github.yml` + `examples/repos.json`：动态矩阵模板样例（setup job checkout 本仓 → 内联 `node -e` 解析 + repo/branch 白名单校验 → 派生 `repository` 短写 + `repo_name` 展示名 → `$GITHUB_OUTPUT`；scan job `fromJSON(needs.setup.outputs.matrix)`；改配置只动 repos.json；**私有插件仓需 checkout-plugin 本地 uses 模式**，见 supplement）
+- [ ] 2.2 `examples/multi-repo-metrics-scan.github.yml` + `examples/repos.json`：动态矩阵模板样例（setup job checkout 本仓 → 内联 `node -e` 解析 + repo/branch 白名单校验 → 派生 `repository` 短写 + `repo_name` 展示名 → `$GITHUB_OUTPUT`；scan job `fromJSON(needs.setup.outputs.matrix)`；改配置只动 repos.json；**正式样例按公开插件仓：远程 uses、目标仓不传 path、插件输入全缺省，与 GitCode 版同形；私有插件仓本地引用形态仅作 supplement 附注**）
 - [ ] 2.3 模板硬约束自检：无 `max-parallel`、无 job/step name 表达式（**GitHub 除外：scan job 显式 `name: scan-${{ matrix.repo_name }}`**）、无 marker 步骤（2026-12-07 用户确认双平台去除）、`fail-fast: false`、GitCode cron 6 段 / GitHub 5 段、**GitCode 版 matrix 直存完整 URL（2026-12-07 用户定稿：job 名带 URL 已知悉接受）**、path 缺省不写（checkout 落 ./，job 级隔离）
 
 ## 3. 测试（P3，全部为提交推送前置）
