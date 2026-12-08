@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>code-metrics-action · ref 分支归因（设计串讲）</title>
+<style>
+  :root { --fg:#1f2328; --muted:#57606a; --line:#d0d7de; --accent:#0969da; --bg:#f6f8fa; --warn:#9a6700; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; color:var(--fg); }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 32px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:12px 14px; background:#fff; }
+  .card b { display:block; margin-bottom:4px; }
+  code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+  pre { background: var(--bg); border:1px solid var(--line); border-radius:8px; padding:12px; overflow:auto; font-size:12.5px; }
+  table { width:100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background: var(--bg); }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:#ddf4ff; color:var(--accent); margin-right:6px; }
+  .warn { color: var(--warn); }
+  ol.flow { margin:0; padding-left: 20px; }
+  footer { margin-top:40px; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ref 为 tag / commitId 时归因到所属分支</h1>
+  <p class="sub">code-metrics-action v1.0.7 追加能力 · PR #61 · 设计串讲材料（提炼自 design.md，决策与细节以其为准）</p>
+
+  <h2>1. 问题与目标</h2>
+  <div class="grid">
+    <div class="card"><b>现象</b>服务端按<b>分支</b>注册扫描记录。用户把 <code>ref</code> 设为 tag / commitId 时，<code>branchName</code> 原样上报该值 → 平台提示「当前分支未录入」、不建记录。</div>
+    <div class="card"><b>目标</b>tag / commitId 自动解析到所属分支再上报，无需为每个 tag 在平台手工建分支视图；解析失败不阻断扫描。</div>
+    <div class="card"><b>范围</b>显式 <code>ref</code> 输入与推断链产出的 tag / 短 sha 一起改；PR 事件不解析（检出的是合并提交）。</div>
+  </div>
+
+  <h2>2. 总体流程</h2>
+  <ol class="flow">
+    <li>取最终 ref（显式 <code>ref</code> 优先，否则推断链）→ <code>isSafeRef</code> 校验；非法则不进 git 参数，上报剥凭证后的原值并告警。</li>
+    <li>是分支名（含 <code>origin/x</code> 归一）→ 原样上报，<b>本地查询、零网络</b>。</li>
+    <li>否则 <code>rev-parse &lt;ref&gt;^{commit}</code> → <code>for-each-ref --contains</code>（<code>refs/heads/</code> + <code>refs/remotes/</code>）取候选分支。</li>
+    <li>选取：<b>分支顶端命中 → 默认分支 → 字典序首个</b>；候选写入 <code>[branch]</code> 日志。</li>
+    <li>候选为空且浅克隆 → 一次 <code>fetch --unshallow --no-write-fetch-head</code> 后用显式 heads refspec 重查。</li>
+    <li>仍失败 → 回落默认分支并告警；默认分支也不可得 → 保留剥凭证原值并告警（fail-open）。</li>
+  </ol>
+
+  <h2>3. 关键决策</h2>
+  <table>
+    <tr><th>决策点</th><th>结论</th><th>依据 / 权衡</th></tr>
+    <tr><td>何时解析</td><td>仅非分支 ref；分支名零变更</td><td>不给主流用户增加开销；用户答复①</td></tr>
+    <tr><td>多分支选取</td><td>顶端命中 → 默认分支 → 字典序</td><td>实测 tag 同属 master 与 release_security_202611，需要确定规则</td></tr>
+    <tr><td>解析失败</td><td>回落默认分支 + 告警；再不可得保留原值</td><td>能建记录优先于绝对正确，且告警可追溯</td></tr>
+    <tr><td>远程名</td><td>upstream → origin → 唯一 → 第一个（不写死 origin）</td><td>扫描根可能不是标准 origin 克隆</td></tr>
+    <tr><td>默认分支探测</td><td>惰性求值：<code>&lt;remote&gt;/HEAD</code> → <code>ls-remote --symref</code> → 本地 master/main → <code>ls-remote --heads</code></td><td>分支热路径不触发网络；R2 检视修复点</td></tr>
+    <tr><td>浅克隆</td><td>候选为空/无顶端命中时才补一次历史；失败置 <code>degraded</code> 并 warning</td><td>显式 heads refspec 必需，否则单 ref 浅克隆补完仍无分支引用</td></tr>
+    <tr><td>同源自检</td><td>解析提交 ≠ 扫描根 HEAD → warning，commitId 以扫描根为准</td><td>防「声明 ref 与检出内容不一致」静默错归因</td></tr>
+    <tr><td>安全</td><td>参数数组执行 git，不经过 shell；ref 白名单；日志剥 URL 凭证</td><td>无命令注入面；分支名来自仓库引用并过 sanitize</td></tr>
+  </table>
+
+  <h2>4. 模块与接线</h2>
+  <pre>src/utils/branchResolver.ts
+  isSafeRef / parseRemoteBranches / stripRemotePrefix / pickBranch      // 纯函数
+  execGit → runGit / runGitNetwork                                      // 参数数组、32MB、60s 超时
+  selectRemote / resolveBranchTip / resolveDefaultBranch(remote)
+  deepenHistory                                                         // {ok, error?}
+  resolveBranchForRef(gitCwd, ref, run?, netRun?, defaultBranch?)       // 惰性默认分支
+  resolveReportedBranch / resolveReportedBranchWithMeta / logBranchResolution
+
+src/main.ts
+  if (refInput) → isSafeRef ? resolveReportedBranchWithMeta : sanitize + warning
+  推断链命中 tag/短 sha → 同一解析入口
+  解析后：同源自检 → branchName（失败时 sanitize 原值）</pre>
+
+  <h2>5. 日志与降级（可读性 / 取证点）</h2>
+  <table>
+    <tr><th>场景</th><th>级别</th><th>要点</th></tr>
+    <tr><td>解析成功</td><td>info</td><td><code>[branch] ref=v1.0.5 不是分支，已解析为 master（依据：默认分支包含该提交；候选：master, release_security_202611）</code></td></tr>
+    <tr><td>补历史失败 / 候选不全</td><td class="warn">warning</td><td>含「fetch --unshallow」「候选分支可能不完整」</td></tr>
+    <tr><td>同源不一致</td><td class="warn">warning</td><td>解析提交与扫描根 HEAD 并列输出，commitId 以扫描根为准</td></tr>
+    <tr><td>完全不可解析</td><td class="warn">warning</td><td>保留剥凭证原值，提示服务端可能判定分支未录入</td></tr>
+  </table>
+  <p>按 <code>[branch]</code> 关键字即可在 run 日志中定位整条归因链。</p>
+
+  <h2>6. 性能与安全</h2>
+  <div class="grid">
+    <div class="card"><b>分支形态（主流）</b>本地 2–3 次轻量 git 查询，&lt; 20 ms，<b>零网络</b>。</div>
+    <div class="card"><b>tag / commit（全量克隆）</b>rev-parse + for-each-ref + N 次顶端比对，1k 分支仓 &lt; 300 ms。</div>
+    <div class="card"><b>tag / commit（浅克隆）</b>一次 <code>fetch --unshallow</code>，秒~分钟级，受仓库规模与网络影响；失败降级。</div>
+  </div>
+  <p>命令注入：<code>execFileSync('git', args)</code> 参数数组，不经过 shell；ref 先过白名单。凭证：<code>sanitize()</code> 额外剥离 URL 内嵌 userinfo（<code>git@</code> 保留）。输出超 32MB 先告警再抛错，不静默截断。</p>
+
+  <h2>7. 验证与风险</h2>
+  <ul>
+    <li>单测 177 例全绿；<code>branchResolver.ts</code> / <code>multiRepo.ts</code> / <code>sanitize.ts</code> 增量行覆盖率 <b>100%（351/351）</b>。</li>
+    <li>E2E（GitCode <code>openlibing-test/security-scan-test</code>）：tag <code>v1.0.6</code> → <code>master</code>（候选 master, release_security_202611）；40 位 sha → <code>master</code>；4 个 scan job + 聚合 job 全绿，均有 recordId。</li>
+    <li>风险：浅克隆拿不到分支（自动补历史 + degraded 告警）；同提交多分支（规则固定 + 候选全量打印）；超大仓引用列表（32MB 上限 + 告警降级）；非 origin 布局（远程名变量化）。</li>
+  </ul>
+
+  <footer>变更影响：上报 payload 结构不变，服务端与前端零改动；README / action.yml 同步说明；dist 随源码重建。</footer>
+</main>
+</body>
+</html>
