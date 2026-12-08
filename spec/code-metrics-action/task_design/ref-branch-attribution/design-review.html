@@ -62,7 +62,7 @@
 
   <h2>4. 模块与接线</h2>
   <pre>src/utils/branchResolver.ts
-  isSafeRef / parseRemoteBranches / stripRemotePrefix / pickBranch      // 纯函数
+  isSafeRef / parseContainingRefs / stripRemotePrefix / pickBranch      // 纯函数
   execGit → runGit / runGitNetwork                                      // 参数数组、32MB、60s 超时
   selectRemote / resolveBranchTip / resolveDefaultBranch(remote)
   deepenHistory                                                         // {ok, error?}
@@ -94,7 +94,7 @@ src/main.ts
 
   <h2>7. 验证与风险</h2>
   <ul>
-    <li>单测 177 例全绿；<code>branchResolver.ts</code> / <code>multiRepo.ts</code> / <code>sanitize.ts</code> 增量行覆盖率 <b>100%（351/351）</b>。</li>
+    <li>单测 195 例全绿；<code>branchResolver.ts</code> / <code>multiRepo.ts</code> / <code>sanitize.ts</code> 增量行覆盖率 <b>100%（351/351）</b>。</li>
     <li>E2E（GitCode <code>openlibing-test/security-scan-test</code>）：tag <code>v1.0.6</code> → <code>master</code>（候选 master, release_security_202611）；40 位 sha → <code>master</code>；4 个 scan job + 聚合 job 全绿，均有 recordId。</li>
     <li>风险：浅克隆拿不到分支（自动补历史 + degraded 告警）；同提交多分支（规则固定 + 候选全量打印）；超大仓引用列表（32MB 上限 + 告警降级）；非 origin 布局（远程名变量化）。</li>
   </ul>

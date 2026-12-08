@@ -25,7 +25,7 @@
 #   解析到该提交所属分支后上报（日志 `[branch]` 行列出候选分支），不再向服务端上报 tag/sha。
 #   E2E 取证建议：临时把某条目 ref 改成 tag（如 v1.0.5）与 40 位 sha 各一条，确认日志出现
 #   `[branch] … 已解析为 <分支>` 且上报返回 recordId，验证后改回分支。
-# checkout/actions/checkout@v4 跨仓 + 公开仓匿名为平台原生行为。
+#   actions/checkout（固定 SHA v4.2.2）跨仓 + 公开仓匿名为平台原生行为。
 # 插件引用：插件仓公开时直接远程 uses（owner/repo@ref，无跨仓凭证限制）；
 #   私有插件仓必须本地引用模式（先 checkout 插件仓再 uses: ./<path>）——GitHub 的
 #   uses: owner/repo@ref 无法跨仓解析私有 action（Set up job 直接 failure，run 47734118263
@@ -58,7 +58,7 @@ jobs:
     outputs:
       matrix: ${{ steps.parse.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4 # 检出本 CI 仓，读 scan-config/repos.json
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2 # 检出本 CI 仓，读 scan-config/repos.json
       - name: parse-repos
         id: parse
         run: |
@@ -81,7 +81,7 @@ jobs:
       # 无 marker 步骤（2026-12-07 用户确认）：job 面板 scan-<仓名> 即定位锚点
 
       - name: checkout-target
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           # actions/checkout 的 repository 只吃 owner/name 短写（与 githubServerUrl 拼接构造 clone URL，
           # 完整 URL 会拼成非法地址 → checkout-target failure，2026-12-07 run 47738529594 实证）；

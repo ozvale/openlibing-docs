@@ -45,7 +45,7 @@ refInput 非空 ──┐
 | 决策             | 结论                                                                                                                                                                                                            | 依据                                                                                    |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | 何时解析         | 最终 ref 值**不是分支**时解析；是分支名时零变更                                                                                                                                                                 | 用户 2026-12-08 答复①；避免给绝大多数用户增加 git 调用                                  |
-| 多分支选取       | 分支顶端命中 → 默认分支 → 字典序（首个），日志列全部候选                                                                                                                                                        | 用户答复①；实测 tag `v1.0.5` 同属 `master` 与 `release_security_202611`，必须有确定规则 |
+| 多分支选取       | 分支顶端命中 → 默认分支 → 字典序（首个），日志列全部候选                                                                                                                                                        | 用户答复①；实测 tag `v1.0.6` 同属 `master` 与 `release_security_202611`，必须有确定规则 |
 | 解析失败         | 回落默认分支 + 告警；默认分支也取不到 → 保留原值 + 告警                                                                                                                                                         | 用户答复②；保证能建记录优先于绝对正确归属，且告警可追溯                                 |
 | 适用范围         | 显式 `ref` 与推断链**一起改**（单仓 tag 检出同样解析）                                                                                                                                                          | 用户答复③；但 PR 事件回落平台目标分支的行为保留                                         |
 | PR 事件          | 不解析（检出的是合并提交，不属任何分支）                                                                                                                                                                        | PR 语义；解析会产出错误归属                                                             |
@@ -84,7 +84,7 @@ export interface BranchResolution {
 type GitRunner = (args: string[], cwd: string) => string; // 参数数组，失败抛错
 
 export function isSafeRef(ref: string): boolean;                                  // 白名单校验（见 §7）
-export function parseRemoteBranches(stdout: string, remote?: string): string[];   // 纯函数（实现名 parseContainingRefs）
+export function parseContainingRefs(stdout: string, remote?: string, remotes?: string[]): ContainingRef[];   // 纯函数（for-each-ref 输出 → 候选分支，remote 缺省 origin）
 export function stripRemotePrefix(ref: string, remotes: string[]): string;        // 纯函数
 export function pickBranch(candidates: string[], tipBranches: string[], defaultBranch: string | null):
   { branch: string; source: BranchSource } | null;                                // 纯函数
@@ -93,8 +93,8 @@ export function resolveBranchForRef(
   gitCwd: string, ref: string, run?: GitRunner, netRun?: GitRunner,
   defaultBranch?: string | (() => string)                                        // 惰性求值
 ): BranchResolution;
-export function resolveReportedBranchWithMeta(gitCwd: string | null, ref: string): BranchResolution;
-export function resolveReportedBranch(gitCwd: string | null, ref: string): string | null;
+export function resolveReportedBranchWithMeta(gitCwd: string, ref: string, run?: GitRunner, netRun?: GitRunner): { branch: string; commit: string | null };
+export function resolveReportedBranch(gitCwd: string, ref: string, run?: GitRunner, netRun?: GitRunner): string | null;
 export function fallbackReportedBranch(ref: string): string;                      // 无法解析时的兜底值
 export function isSameOrigin(...): boolean;                                       // 同源自检
 ```
@@ -152,7 +152,7 @@ if (refInput) {
     branchName = ciBranch || String(sanitize(refInput));
     core.warning('[branch] ref 含非法字符…已忽略解析');
   } else {
-    const res = resolveReportedBranchWithMeta(gitCwd, refInput);   // 4 参 + meta
+    const res = resolveReportedBranchWithMeta(gitCwd, refInput);   // 返回 { branch, commit }，凭 meta 做同源核对
     branchName = res.branch || String(sanitize(refInput));
     logBranchResolution(refInput, branchName, res);
     warnIfSourceMismatch(refInput, res);            // 解析提交 ≠ 扫描根 HEAD → 告警
@@ -193,7 +193,7 @@ if (refInput) {
 | 单元                                                              | 类型       | 职责                                                                            | 可测性                           |
 | ----------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------- | -------------------------------- |
 | `isSafeRef(ref)`                                                  | 纯函数     | `git check-ref-format` 口径白名单，非法 ref 不进 argv                           | 字符串输入即可覆盖               |
-| `parseRemoteBranches(stdout, remote)`                             | 纯函数     | 解析 `for-each-ref` 输出 → 去远程前缀/去 HEAD/去重                              | 字符串输入即可覆盖               |
+| `parseContainingRefs(stdout, remote?, remotes?)`                  | 纯函数     | 解析 `for-each-ref` 输出 → 去远程前缀/去 HEAD/去重                              | 字符串输入即可覆盖               |
 | `stripRemotePrefix(ref, remotes)`                                 | 纯函数     | `<remote>/x` 归一为 `x`                                                         | 字符串输入即可覆盖               |
 | `pickBranch(candidates, tipBranches, defaultBranch \| null)`      | 纯函数     | 三级选取规则                                                                    | 数组输入即可覆盖                 |
 | `selectRemote(gitCwd, run, remotes)`                              | I/O 函数   | upstream 远程 → origin → 唯一 → 第一个                                          | 注入 runner                      |

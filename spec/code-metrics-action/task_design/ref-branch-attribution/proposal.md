@@ -48,4 +48,4 @@ v1.0.7 的 README 第 266 行把一项**可修复的缺陷**写成了使用限�
 - 不改 `commitId` 语义：`commitId` 始终是目标仓真实 HEAD，不因归因而改变。
 - 不引入 `fetch-depth: 0` 到模板（2026-12-08 用户选择：依赖平台默认全量克隆，浅克隆按降级处理并在 README 说明）。
 - 不改 security-compilation-options-action（无该字段）。
-- 不允许通过平台 API 反查分支（插件原则：CLI 侧不做额外网络查询；仅用本地 git 对象）。
+- 不允许通过平台 API 反查分支（插件原则：走本地 git 对象与 git 自身网络操作，不调用平台 REST；浅克隆形态允许 `fetch --unshallow` 补一次历史与 `ls-remote` 探测默认分支，均带 60s 超时、失败降级，详见 design.md §1.3）。

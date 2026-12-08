@@ -11,7 +11,7 @@
 
 ## 1. 新增解析模块 `src/utils/branchResolver.ts`
 
-- [x] 1.1 纯函数：`isSafeRef` / `parseRemoteBranches(stdout, remote)` / `stripRemotePrefix(ref, remotes)` / `pickBranch(candidates, tips, defaultBranch|null)`
+- [x] 1.1 纯函数：`isSafeRef` / `parseContainingRefs(stdout, remote?, remotes?)` / `stripRemotePrefix(ref, remotes)` / `pickBranch(candidates, tips, defaultBranch|null)`
 - [x] 1.2 I/O：`execGit`（`execFileSync('git', args)` 参数数组、`maxBuffer` 32MB、ENOBUFS 先告警再抛错）、`runGit` / `runGitNetwork`（60s 超时、`GIT_TERMINAL_PROMPT=0`、`GCM_INTERACTIVE=never`）
 - [x] 1.3 远程名变量化：`selectRemote`（upstream → origin → 唯一 → 第一个）+ `resolveBranchTip(gitCwd, branch, run, remote)`
 - [x] 1.4 `resolveDefaultBranch(gitCwd, run, netRun, remote)`：`<remote>/HEAD` → `ls-remote --symref` → 本地 master/main → `ls-remote --heads`（docstring 顺序与实现一致）
@@ -49,7 +49,7 @@
 - [x] 5.2 增量覆盖率实测：`branchResolver.ts` 268/268、`multiRepo.ts` 78/78、`sanitize.ts` 5/5 → **351/351 = 100%（PASS）**
 - [x] 5.3 `pre-commit run --files <变更文件>` 全 Passed（各轮 commit 前执行，含 gitleaks / detect-private-key）
 - [x] 5.4 本地预检视：R1（0/4/10）→ R2（0/2/4 + 0/1/4）→ … → **R13 纯复检 0/0/0 收敛**
-- [x] 5.5 E2E GitCode（2026-12-08 run 3）：`multi-repo-metrics-scan.yml` 新增 `ref: v1.0.5`（tag）与 `ref: 47730efd5742287fdc25d9d3b0a1839cb6951f07`（commitId）两条矩阵项 → 4 个 scan job + 聚合 job 全绿；`ref=v1.0.6` 解析为 `master`（候选 master, release_security_202611）、recordId `2130133658497208322`；40 位 sha 解析为 `master`、recordId `2130133697177079810`
+- [x] 5.5 E2E GitCode（2026-12-08 run 3）：`multi-repo-metrics-scan.yml` 新增 `ref: v1.0.6`（tag）与 `ref: 47730efd5742287fdc25d9d3b0a1839cb6951f07`（commitId）两条矩阵项 → 4 个 scan job + 聚合 job 全绿；`ref=v1.0.6` 解析为 `master`（候选 master, release_security_202611）、recordId `2130133658497208322`；40 位 sha 解析为 `master`、recordId `2130133697177079810`
 - [ ] 5.6 E2E GitHub：`openlibing-test/openlibing-metrics-test` 同类两条（**未执行**：需在 GitHub Actions 侧人工触发，已记入 archive.md 遗留项）
 - [x] 5.7 回归：分支形态（ref=master）与 PR 事件 `branchName` 与 v1.0.7 现状一致
 - [x] 5.8 commit（单轮一提交，含 trailer）→ 推 `origin feat-multi-repo-scan` → 刷新 PR #61 描述「验证现状」段（PR #61 已合入 `ad805b8`）
