@@ -1,57 +1,36 @@
-# security-compilation-options-action-workflow.yml — 接入示例（PR + Nightly）
-# 演示在 GitCode workflow 中接入 security-compilation-options-action@v1.1.0
-# 支持 OIDC 免密联邦认证（permissions: id-token: write）与 AKSK 模式双通道
-# 本示例 ≤80 行，覆盖 PR 触发与 Nightly 触发两个场景
-
+# security-compilation-options-action-workflow.yml
+# 接入示例：扫描构建产物安全编译选项（v6，29 key：ELF 14 + PE 8 + Mach-O 7）
 name: sec-option-scan
-
 on:
+  push:
+    branches: [main]
   pull_request:
-    branches: [main, master]
-  schedule:
-    # 每晚 22:00 CST（UTC 14:00）跑 Nightly 全量扫描
-    - cron: "0 14 * * *"
-
 permissions:
-  id-token: write # OIDC 免密联邦认证，无需传 apig-app-key/apig-app-secret
-  contents: read
-
+  id-token: write # OIDC 免密联邦认证，无需 apig-app-key/apig-app-secret
 jobs:
-  sec-option-scan:
+  scan:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup build artifacts
+        uses: actions/checkout@v3
+      - name: Build artifacts
         run: |
-          # 示例：构建产物已由前置 step 产出，落 build-artifacts/ 目录
-          # 支持 ELF（Linux）/PE（Windows）/Mach-O（macOS）三端二进制及归档
-          mkdir -p build-artifacts
-          echo "build-artifacts/app-linux.tar.gz" > artifacts.txt
-          echo "build-artifacts/app-windows.zip" >> artifacts.txt
-
+          mkdir -p artifacts
+          echo "build artifacts to artifacts/"
       - name: Run sec-option scan
+        id: scan
         uses: openlibing/security-compilation-options-action@v1.1.0
         with:
           artifact-path: |
-            build-artifacts/app-linux.tar.gz
-            build-artifacts/app-windows.zip
-          package-name: app-${{ github.run_id }}
-          artifact-download-url: https://obs.example.com/builds/
-          # scan-options 不传则扫描全部 30 项（ELF 14 + PE 8 + Mach-O 8）
-          # scan-options: bindNow,nx,pie,dep,dynamicBase,mhPie,hardenedRuntime
-          output: sec-option-result.json
-
-      - name: Print key rates
+            artifacts/app.tar.gz
+          package-name: app.tar.gz
+          artifact-download-url: https://obs.example.com/
+          # scan-options 不传则扫描默认 29 项（ELF 14 + PE 8 + Mach-O 7）
+          # scan-options: bindNow,nx,pie,dep,cfg,mhPie,hardenedRuntime
+      - name: Print rates
         run: |
-          echo "=== ELF 14 key rates ==="
-          echo "bindNow-rate: ${{ steps.sec-option-scan.outputs.bindNow-rate }}%"
-          echo "nx-rate: ${{ steps.sec-option-scan.outputs.nx-rate }}%"
-          echo "pie-rate: ${{ steps.sec-option-scan.outputs.pie-rate }}%"
-          echo "=== PE 8 key rates ==="
-          echo "dep-rate: ${{ steps.sec-option-scan.outputs.dep-rate }}%"
-          echo "dynamicBase-rate: ${{ steps.sec-option-scan.outputs.dynamicBase-rate }}%"
-          echo "=== Mach-O 8 key rates ==="
-          echo "mhPie-rate: ${{ steps.sec-option-scan.outputs.mhPie-rate }}%"
-          echo "hardenedRuntime-rate: ${{ steps.sec-option-scan.outputs.hardenedRuntime-rate }}%"
+          echo "ELF NX rate: ${{ steps.scan.outputs.nx-rate }}%"
+          echo "PE DEP rate: ${{ steps.scan.outputs.dep-rate }}%"
+          echo "Mach-O Hardened Runtime rate: ${{ steps.scan.outputs.hardenedRuntime-rate }}%"
+          # stackClash output 名为 stackcIash（clash→cIash 规避日志违禁词）
+          echo "ELF STACK CLASH rate: ${{ steps.scan.outputs.stackcIash-rate }}%"

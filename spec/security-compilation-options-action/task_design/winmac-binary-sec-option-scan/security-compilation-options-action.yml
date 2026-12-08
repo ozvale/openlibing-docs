@@ -1,19 +1,14 @@
-# security-compilation-options-action.yml — action.yml 契约视图（v4：30 key 无复用）
-# version: 1.0.3 -> 1.1.0
-# 7 inputs（不变） + 30 key outputs（每 key rate/total-files/yes-count）
-# stackClash 输出名改写为 cIash 规避 CI 日志违禁词（clash 是 CI 平台日志违禁词，set-output 行会因该词被整体屏蔽）
-# 30 key 全部 distinct，无跨平台复用：
-#   ELF 14（platform=elf）: bindNow/nx/pic/pie/relro/sp/rpath/fortify/ftrapv/strip/aslr/fvisibility/fstackCheck/stackClash
-#   PE 8（platform=pe，全部 PE 原生 key）: dep/dynamicBase/highEntropyASLR/cfg/safeSEH/gs/authenticode/peStrip
-#   Mach-O 8（platform=macho，全部 Mach-O 原生 key）: mhPie/stackCanary/machoFortify/machoStrip/hardenedRuntime/libraryValidation/restrict/notarization
-
+# action.yml — security-compilation-options-action v1.1.0 契约
+# v6 终稿：29 key（ELF 14 + PE 8 + Mach-O 7，去 notarization）
+# 87 outputs = 29 key × 3（rate/total-files/yes-count）
+# stackClash 的 output 名改写为 stackcIash（规避 CI 日志违禁词 clash，大写 I）
 name: "openlibing-security-compilation-options-action"
 author: "openLiBing"
 version: 1.1.0
-description: "安全编译选项扫描插件 - 检测 ELF/PE/Mach-O 三端二进制安全编译选项开启率（v4：30 key 无跨平台复用，ELF 14 原生 + PE 8 原生 + Mach-O 8 原生；stackClash/fstackCheck 依赖编译器记录段，未开启记录时返回 N/A）"
+description: "安全编译选项扫描插件 - 检测 ELF/PE/Mach-O 二进制安全编译选项开启率（29 项：ELF 14 + PE 8 + Mach-O 7，去 notarization；stackClash/fstackCheck 依赖编译器记录段，未开启记录时返回 N/A）"
 inputs:
   artifact-path:
-    description: "构建产物文件路径，支持多行指定多个文件（每行一个路径）。推荐配合构建步骤的 step output 使用。支持 ELF/PE/Mach-O 三端二进制及归档（zip/tar/ar/.run）"
+    description: "构建产物文件路径，支持多行指定多个文件（每行一个路径）。推荐配合构建步骤的 step output 使用"
     required: true
     layout:
       type: "input"
@@ -61,11 +56,11 @@ inputs:
         required_message: ""
   scan-options:
     description: |
-      实际扫描项列表（逗号分隔），不传或为空表示扫描全部 30 项（v4：ELF 14 + PE 8 + Mach-O 8，按产物平台自动分发；stackClash/fstackCheck 依赖编译器记录段，未开启记录或无记录段时返回 N/A）。
-      ELF key：bindNow,nx,pic,pie,relro,rpath,sp,strip,fortify,fvisibility,ftrapv,stackClash,fstackCheck,aslr
-      PE key：dep,dynamicBase,highEntropyASLR,cfg,safeSEH,gs,authenticode,peStrip
-      Mach-O key：mhPie,stackCanary,machoFortify,machoStrip,hardenedRuntime,libraryValidation,restrict,notarization
-      仅扫描的项会出现在 overviewData/fileDetails 的 options 字段中，未扫描项 key 缺失（absent=未扫描）
+      实际扫描项列表（逗号分隔），不传或为空表示扫描默认 29 项（ELF 14 + PE 8 + Mach-O 7）。
+      可选 key：bindNow,nx,pic,pie,relro,rpath,sp,strip,fortify,fvisibility,ftrapv,stackClash,fstackCheck,aslr,
+      dep,dynamicBase,highEntropyASLR,cfg,safeSEH,gs,authenticode,peStrip,
+      mhPie,stackCanary,machoFortify,machoStrip,hardenedRuntime,libraryValidation,restrict
+      仅扫描的项会出现在 overviewData/fileDetails 的 options 字段中，未扫描项 key 缺失
     required: false
     default: ""
     layout:
@@ -100,196 +95,186 @@ inputs:
         disabled_conditions: []
       validation:
         required_message: ""
-
-# 30 key outputs：每 key 三项（rate/total-files/yes-count）
-# rate=开启率（%，N/A 输出 0），total-files=适用文件数，yes-count=已开启文件数
-# 累计统计跨所有产物；每 key 仅聚合本平台文件（v4 无跨平台聚合）
+# outputs：87 = 29 key × 3（rate/total-files/yes-count）
+# ELF 14（platform=elf）
 outputs:
-  # ===== ELF 14（platform=elf，原生 key）=====
   bindNow-rate:
-    description: "BIND_NOW 立即绑定 开启率（%）"
+    description: "BIND_NOW 立即绑定 - 累计通过率（%）"
   bindNow-total-files:
-    description: "BIND_NOW 适用文件总数"
+    description: "BIND_NOW 立即绑定 - 适用文件数"
   bindNow-yes-count:
-    description: "BIND_NOW 已开启文件数"
+    description: "BIND_NOW 立即绑定 - 通过文件数"
   nx-rate:
-    description: "NX 堆栈不可执行 开启率（%）"
+    description: "NX 堆栈不可执行 - 累计通过率（%）"
   nx-total-files:
-    description: "NX 适用文件总数"
+    description: "NX 堆栈不可执行 - 适用文件数"
   nx-yes-count:
-    description: "NX 已开启文件数"
+    description: "NX 堆栈不可执行 - 通过文件数"
   pic-rate:
-    description: "PIC 地址无关 开启率（%）"
+    description: "PIC 地址无关 - 累计通过率（%）"
   pic-total-files:
-    description: "PIC 适用文件总数"
+    description: "PIC 地址无关 - 适用文件数"
   pic-yes-count:
-    description: "PIC 已开启文件数"
+    description: "PIC 地址无关 - 通过文件数"
   pie-rate:
-    description: "PIE 随机化 开启率（%）"
+    description: "PIE 随机化 - 累计通过率（%）"
   pie-total-files:
-    description: "PIE 适用文件总数"
+    description: "PIE 随机化 - 适用文件数"
   pie-yes-count:
-    description: "PIE 已开启文件数"
+    description: "PIE 随机化 - 通过文件数"
   relro-rate:
-    description: "RELRO GOT表部分定向只读 开启率（%）"
+    description: "RELRO GOT表部分定向只读 - 累计通过率（%）"
   relro-total-files:
-    description: "RELRO 适用文件总数"
+    description: "RELRO GOT表部分定向只读 - 适用文件数"
   relro-yes-count:
-    description: "RELRO 已开启文件数"
+    description: "RELRO GOT表部分定向只读 - 通过文件数"
   sp-rate:
-    description: "SP 栈保护 开启率（%）"
+    description: "SSP 栈溢出保护 - 累计通过率（%）"
   sp-total-files:
-    description: "SP 适用文件总数"
+    description: "SSP 栈溢出保护 - 适用文件数"
   sp-yes-count:
-    description: "SP 已开启文件数"
+    description: "SSP 栈溢出保护 - 通过文件数"
   rpath-rate:
-    description: "NO Rpath 禁选动态库搜索路径 开启率（%）"
+    description: "RPATH 动态库搜索路径（禁选） - 累计通过率（%）"
   rpath-total-files:
-    description: "NO Rpath 适用文件总数"
+    description: "RPATH 动态库搜索路径（禁选） - 适用文件数"
   rpath-yes-count:
-    description: "NO Rpath 已开启文件数"
+    description: "RPATH 动态库搜索路径（禁选） - 通过文件数"
   fortify-rate:
-    description: "FS 缓冲区溢出保护 开启率（%）"
+    description: "FORTIFY 缓冲区溢出保护 - 累计通过率（%）"
   fortify-total-files:
-    description: "FS 适用文件总数"
+    description: "FORTIFY 缓冲区溢出保护 - 适用文件数"
   fortify-yes-count:
-    description: "FS 已开启文件数"
+    description: "FORTIFY 缓冲区溢出保护 - 通过文件数"
   ftrapv-rate:
-    description: "Ftrapv 整数溢出陷阱 开启率（%）"
+    description: "FTRAPV 整数溢出陷阱 - 累计通过率（%）"
   ftrapv-total-files:
-    description: "Ftrapv 适用文件总数"
+    description: "FTRAPV 整数溢出陷阱 - 适用文件数"
   ftrapv-yes-count:
-    description: "Ftrapv 已开启文件数"
+    description: "FTRAPV 整数溢出陷阱 - 通过文件数"
   strip-rate:
-    description: "Strip 删除符号表 开启率（%）"
+    description: "STRIP 删除符号表 - 累计通过率（%）"
   strip-total-files:
-    description: "Strip 适用文件总数"
+    description: "STRIP 删除符号表 - 适用文件数"
   strip-yes-count:
-    description: "Strip 已开启文件数"
+    description: "STRIP 删除符号表 - 通过文件数"
   aslr-rate:
-    description: "ASLR 地址空间随机化 开启率（%）"
+    description: "ASLR 地址空间随机化 - 累计通过率（%）"
   aslr-total-files:
-    description: "ASLR 适用文件总数"
+    description: "ASLR 地址空间随机化 - 适用文件数"
   aslr-yes-count:
-    description: "ASLR 已开启文件数"
+    description: "ASLR 地址空间随机化 - 通过文件数"
   fvisibility-rate:
-    description: "Fvisibility 符号可见性隐藏 开启率（%）"
+    description: "FVISIBILITY 符号可见性隐藏 - 累计通过率（%）"
   fvisibility-total-files:
-    description: "Fvisibility 适用文件总数"
+    description: "FVISIBILITY 符号可见性隐藏 - 适用文件数"
   fvisibility-yes-count:
-    description: "Fvisibility 已开启文件数"
+    description: "FVISIBILITY 符号可见性隐藏 - 通过文件数"
   fstackCheck-rate:
-    description: "Fstackcheck 栈检查 开启率（%）"
+    description: "STACK CHECK 栈检查 - 累计通过率（%）"
   fstackCheck-total-files:
-    description: "Fstackcheck 适用文件总数"
+    description: "STACK CHECK 栈检查 - 适用文件数"
   fstackCheck-yes-count:
-    description: "Fstackcheck 已开启文件数"
-  # stackClash 输出名改写为 cIash 规避 CI 日志违禁词（clash 是 CI 平台日志违禁词）
-  cIash-rate:
-    description: "Fstackclash 栈冲突保护 开启率（%），原 key stackClash 改写为 cIash 规避 CI 日志违禁词"
-  cIash-total-files:
-    description: "Fstackclash 适用文件总数（原 key stackClash）"
-  cIash-yes-count:
-    description: "Fstackclash 已开启文件数（原 key stackClash）"
-  # ===== PE 8（platform=pe，全部 PE 原生 key，不复用 ELF）=====
+    description: "STACK CHECK 栈检查 - 通过文件数"
+  # stackClash output 名改写为 stackcIash（clash→cIash，规避 CI 日志违禁词）
+  stackcIash-rate:
+    description: "STACK CLASH 栈冲突保护 - 累计通过率（%）"
+  stackcIash-total-files:
+    description: "STACK CLASH 栈冲突保护 - 适用文件数"
+  stackcIash-yes-count:
+    description: "STACK CLASH 栈冲突保护 - 通过文件数"
+  # PE 8（platform=pe）
   dep-rate:
-    description: "DEP 数据执行保护 开启率（%），PE 原生 key（不复用 ELF nx）"
+    description: "DEP 数据执行保护 - 累计通过率（%）"
   dep-total-files:
-    description: "DEP 适用文件总数"
+    description: "DEP 数据执行保护 - 适用文件数"
   dep-yes-count:
-    description: "DEP 已开启文件数"
+    description: "DEP 数据执行保护 - 通过文件数"
   dynamicBase-rate:
-    description: "DynamicBase 动态基址（ASLR） 开启率（%），PE 原生 key（不复用 ELF pie）"
+    description: "ASLR 地址空间随机化（PE） - 累计通过率（%）"
   dynamicBase-total-files:
-    description: "DynamicBase 适用文件总数"
+    description: "ASLR 地址空间随机化（PE） - 适用文件数"
   dynamicBase-yes-count:
-    description: "DynamicBase 已开启文件数"
+    description: "ASLR 地址空间随机化（PE） - 通过文件数"
   highEntropyASLR-rate:
-    description: "HighEntropyASLR 高熵地址空间随机化 开启率（%）"
+    description: "HIGH ENTROPY ASLR 高熵地址空间随机化 - 累计通过率（%）"
   highEntropyASLR-total-files:
-    description: "HighEntropyASLR 适用文件总数"
+    description: "HIGH ENTROPY ASLR 高熵地址空间随机化 - 适用文件数"
   highEntropyASLR-yes-count:
-    description: "HighEntropyASLR 已开启文件数"
+    description: "HIGH ENTROPY ASLR 高熵地址空间随机化 - 通过文件数"
   cfg-rate:
-    description: "CFG 控制流防护 开启率（%）"
+    description: "CFG 控制流防护 - 累计通过率（%）"
   cfg-total-files:
-    description: "CFG 适用文件总数"
+    description: "CFG 控制流防护 - 适用文件数"
   cfg-yes-count:
-    description: "CFG 已开启文件数"
+    description: "CFG 控制流防护 - 通过文件数"
   safeSEH-rate:
-    description: "SafeSEH 安全异常处理 开启率（%）"
+    description: "SAFESEH 安全异常处理 - 累计通过率（%）"
   safeSEH-total-files:
-    description: "SafeSEH 适用文件总数"
+    description: "SAFESEH 安全异常处理 - 适用文件数"
   safeSEH-yes-count:
-    description: "SafeSEH 已开启文件数"
+    description: "SAFESEH 安全异常处理 - 通过文件数"
   gs-rate:
-    description: "GS 栈 Cookie（/GS） 开启率（%），PE 原生 key（不复用 ELF sp）"
+    description: "GS 栈 Cookie - 累计通过率（%）"
   gs-total-files:
-    description: "GS 适用文件总数"
+    description: "GS 栈 Cookie - 适用文件数"
   gs-yes-count:
-    description: "GS 已开启文件数"
+    description: "GS 栈 Cookie - 通过文件数"
   authenticode-rate:
-    description: "Authenticode 数字签名 开启率（%）"
+    description: "AUTHENTICODE 数字签名 - 累计通过率（%）"
   authenticode-total-files:
-    description: "Authenticode 适用文件总数"
+    description: "AUTHENTICODE 数字签名 - 适用文件数"
   authenticode-yes-count:
-    description: "Authenticode 已开启文件数"
+    description: "AUTHENTICODE 数字签名 - 通过文件数"
   peStrip-rate:
-    description: "PE Strip 调试信息剥离 开启率（%），PE 原生 key（不复用 ELF strip）"
+    description: "STRIP 调试信息剥离（PE） - 累计通过率（%）"
   peStrip-total-files:
-    description: "PE Strip 适用文件总数"
+    description: "STRIP 调试信息剥离（PE） - 适用文件数"
   peStrip-yes-count:
-    description: "PE Strip 已开启文件数"
-  # ===== Mach-O 8（platform=macho，全部 Mach-O 原生 key，不复用 ELF）=====
+    description: "STRIP 调试信息剥离（PE） - 通过文件数"
+  # Mach-O 7（platform=macho，无 notarization）
   mhPie-rate:
-    description: "MH PIE 位置无关可执行 开启率（%），Mach-O 原生 key（不复用 ELF pie）"
+    description: "PIE 随机化（Mach-O） - 累计通过率（%）"
   mhPie-total-files:
-    description: "MH PIE 适用文件总数"
+    description: "PIE 随机化（Mach-O） - 适用文件数"
   mhPie-yes-count:
-    description: "MH PIE 已开启文件数"
+    description: "PIE 随机化（Mach-O） - 通过文件数"
   stackCanary-rate:
-    description: "Stack Canary 栈金丝雀 开启率（%），Mach-O 原生 key（不复用 ELF sp）"
+    description: "STACK CANARY 栈金丝雀 - 累计通过率（%）"
   stackCanary-total-files:
-    description: "Stack Canary 适用文件总数"
+    description: "STACK CANARY 栈金丝雀 - 适用文件数"
   stackCanary-yes-count:
-    description: "Stack Canary 已开启文件数"
+    description: "STACK CANARY 栈金丝雀 - 通过文件数"
   machoFortify-rate:
-    description: "Fortify 缓冲区溢出保护 开启率（%），Mach-O 原生 key（不复用 ELF fortify）"
+    description: "FORTIFY 缓冲区溢出保护（Mach-O） - 累计通过率（%）"
   machoFortify-total-files:
-    description: "Mach-O Fortify 适用文件总数"
+    description: "FORTIFY 缓冲区溢出保护（Mach-O） - 适用文件数"
   machoFortify-yes-count:
-    description: "Mach-O Fortify 已开启文件数"
+    description: "FORTIFY 缓冲区溢出保护（Mach-O） - 通过文件数"
   machoStrip-rate:
-    description: "Strip 符号表剥离 开启率（%），Mach-O 原生 key（不复用 ELF strip）"
+    description: "STRIP 符号表剥离（Mach-O） - 累计通过率（%）"
   machoStrip-total-files:
-    description: "Mach-O Strip 适用文件总数"
+    description: "STRIP 符号表剥离（Mach-O） - 适用文件数"
   machoStrip-yes-count:
-    description: "Mach-O Strip 已开启文件数"
+    description: "STRIP 符号表剥离（Mach-O） - 通过文件数"
   hardenedRuntime-rate:
-    description: "HardenedRuntime 硬化运行时 开启率（%）"
+    description: "HARDENED RUNTIME 硬化运行时 - 累计通过率（%）"
   hardenedRuntime-total-files:
-    description: "HardenedRuntime 适用文件总数"
+    description: "HARDENED RUNTIME 硬化运行时 - 适用文件数"
   hardenedRuntime-yes-count:
-    description: "HardenedRuntime 已开启文件数"
+    description: "HARDENED RUNTIME 硬化运行时 - 通过文件数"
   libraryValidation-rate:
-    description: "LibraryValidation 库验证 开启率（%）"
+    description: "LIBRARY VALIDATION 库验证 - 累计通过率（%）"
   libraryValidation-total-files:
-    description: "LibraryValidation 适用文件总数"
+    description: "LIBRARY VALIDATION 库验证 - 适用文件数"
   libraryValidation-yes-count:
-    description: "LibraryValidation 已开启文件数"
+    description: "LIBRARY VALIDATION 库验证 - 通过文件数"
   restrict-rate:
-    description: "Restrict 限制段 开启率（%）"
+    description: "RESTRICT 限制段 - 累计通过率（%）"
   restrict-total-files:
-    description: "Restrict 适用文件总数"
+    description: "RESTRICT 限制段 - 适用文件数"
   restrict-yes-count:
-    description: "Restrict 已开启文件数"
-  notarization-rate:
-    description: "Notarization 公证 开启率（%）"
-  notarization-total-files:
-    description: "Notarization 适用文件总数"
-  notarization-yes-count:
-    description: "Notarization 已开启文件数"
-
+    description: "RESTRICT 限制段 - 通过文件数"
 runs:
   using: "node16"
   main: "dist/index.js"

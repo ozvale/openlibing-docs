@@ -1,96 +1,95 @@
 # proposal.md — 安全编译选项插件支持 Windows 与 macOS 二进制扫描
 
-> FE 需求名称：`安全编译选项插件支持windows和macos的二进制扫描`
-> 关联 Issue：Refs openlibing/security-compilation-options-action#76
 > 仓：`security-compilation-options-action`（openlibing 组织 CI 插件仓，仓名以 `-action` 结尾）
 > 开发类型：插件开发（走 `gitcode-action-development`，P0-P5 + Phase 4.5 发布收尾）
-> 流程模式：Full（跨 2 仓协同：插件 + 后端；新检测能力 + 后端契约 pass-through 重构）
+> 流程模式：Full（跨平台检测能力新增 + 插件协议自描述重构）
+> FE 需求：`安全编译选项插件支持windows和macos的二进制扫描`
+> Issue：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
 > change-name：`winmac-binary-sec-option-scan`
-> 设计权威：`/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md` §2.6（v4 目录），取代 §2.3 / §2.4 旧复用目录
+> 关联：Refs openlibing/security-compilation-options-action#76
 
 ---
 
 ## 1. 背景
 
-`security-compilation-options-action` 当前只支持 ELF（Linux）二进制的 14 项安全编译选项检测，覆盖 Linux/Ascend 产物。随着 openLiBing 平台业务扩展至 Windows 与 macOS 构建链路，CI 流水线产出的 PE（Windows `.exe`/`.dll`）与 Mach-O（macOS `.dylib`/可执行）二进制无法纳入安全编译选项度量。
+`security-compilation-options-action` 当前仅支持 ELF（Linux）二进制安全编译选项扫描，固定 14 项 key（`bindNow/nx/pic/pie/relro/sp/rpath/fortify/ftrapv/strip/aslr/fvisibility/fstackCheck/stackClash`），由 `sec_option_scan.py`（pyelftools）产出。Windows（PE）与 macOS（Mach-O）二进制无检测能力，无法满足跨平台构建产物的安全编译选项审计需求。
 
-同时，现有 14 项检测 key 在「插件 / 后端 / 前端」三仓各存一份常量锁死，新增检测项需三仓同步发版（v3 设计已通过后端 pass-through 化解为两仓协同，详见计划文档 §2 row #4）。
+三仓（插件 / 后端 / 前端）各自硬编码同一份 14 项常量，新 key 上线需三仓锁步。经设计定稿（v3 架构）：后端剔除固定 14 项处理逻辑改 pass-through，插件→后端协议 = 后端→前端协议（自描述、同构），本次只改插件仓 + 后端仓，前端协议先行不改。本提案聚焦**插件仓**交付。
 
-本次需求同时解决两个问题：
+## 2. v6 范围（终稿，累积 v4 + v5 + v6）
 
-1. **新增 Windows（PE）+ macOS（Mach-O）检测能力**——在 Linux 链路字节级零回归前提下扩展。
-2. **协议自描述化**——后端剔除固定 14 项处理逻辑改为 pass-through；插件在 `overviewData.options[key]` 内联展示元数据（`name`/`description`/`scanned`）；前端本次不改、协议先行。
+### 2.1 检测能力扩展
 
----
+在 ELF 14 项零回归前提下，新增 PE 8 项 + Mach-O 7 项检测能力，合计 **29 key 全 distinct（互斥，无跨平台复用）**：
 
-## 2. 范围（v4：三端独立 key，无跨平台复用）
+| 平台     | key 数                   | keys                                                                                           |
+| -------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
+| ELF      | 14                       | bindNow/nx/pic/pie/relro/sp/rpath/fortify/ftrapv/strip/aslr/fvisibility/fstackCheck/stackClash |
+| PE       | 8                        | dep/dynamicBase/highEntropyASLR/cfg/safeSEH/gs/authenticode/peStrip                            |
+| Mach-O   | **7**（去 notarization） | mhPie/stackCanary/machoFortify/machoStrip/hardenedRuntime/libraryValidation/restrict           |
+| **合计** | **29**                   | —                                                                                              |
 
-> **v4 关键决策（2026-12-08 用户决策，详见计划文档 §2.6）**：驳回 v3 的「语义复用」路线。各平台 key 按**原本的 key 值**统计与渲染，不再跨平台复用同一 key（如 PE 的 DEP 不再映射到 ELF 的 `nx`，Mach-O 的 MH_PIE 不再映射到 ELF 的 `pie`）。**30 key 全部 distinct，每 key 仅属一平台，无跨平台聚合**。
+> v6 决策：去除 Mach-O 的 `notarization`（公证票据检测依赖外部票据查询，不在二进制静态特征范围内）。Mach-O 由 8→7 key。
 
-### 2.1 ELF（platform="elf"，14 项，不变，ELF 原生 key）
+### 2.2 行业标准 name（v5）
 
-`bindNow` / `nx` / `pic` / `pie` / `relro` / `sp` / `rpath` / `fortify` / `ftrapv` / `strip` / `aslr` / `fvisibility` / `fstackCheck` / `stackClash`
+所有 key 的 `name` 用行业标准命名（非自创名），跨平台可同名（由 `platform` 区分）：
 
-- 现有 14 项 ELF 检测 key 与 `sec_option_scan.py` 字节级不变，零回归。
+- SSP（非 SP）/ RPATH（非 NO Rpath）/ DEP / ASLR（pe.dynamicBase 的 name）/ PIE / STRIP / FORTIFY / CFG / SAFESEH / GS / AUTHENTICODE / HARDENED RUNTIME / STACK CANARY / NX / BIND_NOW / RELRO / FVISIBILITY / FTRAPV / STACK CHECK / STACK CLASH / LIBRARY VALIDATION / RESTRICT / HIGH ENTROPY ASLR / PIC
 
-### 2.2 PE（platform="pe"，8 项，全部 PE 原生 key，不复用 ELF）
+### 2.3 option.platform（v5）
 
-`dep` / `dynamicBase` / `highEntropyASLR` / `cfg` / `safeSEH` / `gs` / `authenticode` / `peStrip`
+`overviewData.options[key]` 新增 `platform` 字段（elf/pe/macho），是 key 的静态平台归属。v4 互斥保证每 key 仅属一平台，`platform` 由插件按产出检测器填入。
 
-- 关键去复用：DEP→`dep`（非 `nx`）、DYNAMICBASE→`dynamicBase`（非 `pie`）、/GS→`gs`（非 `sp`）、调试剥离→`peStrip`（非 `strip`）。
+### 2.4 协议自描述（8 字段）
 
-### 2.3 Mach-O（platform="macho"，8 项，全部 Mach-O 原生 key，不复用 ELF）
+`overviewData.options[key]` = **8 字段**：`{name, description, platform, scanned, totalFiles, applicableFiles, yesCount, rate}`。展示元数据（name/description/platform/scanned）与统计字段（totalFiles/applicableFiles/yesCount/rate）同层，后端 pass-through 透传。
 
-`mhPie` / `stackCanary` / `machoFortify` / `machoStrip` / `hardenedRuntime` / `libraryValidation` / `restrict` / `notarization`
+### 2.5 optionOrder（29 key）
 
-- 关键去复用：MH_PIE→`mhPie`（非 `pie`）、栈金丝雀→`stackCanary`（非 `sp`）、_FORTIFY_SOURCE→`machoFortify`（非 `fortify`）、符号剥离→`machoStrip`（非 `strip`）。
+`overviewData.optionOrder` = 29 key 数组（ELF 14 → PE 8 → Mach-O 7），决定展示列序（MySQL json 列不保序，由 optionOrder 兜底）。
 
-### 2.4 协议与目录总览
+### 2.6 文件详情全 29 key 补齐 N/A（v6）
 
-- **30 key distinct，无跨平台 key 共享**：ELF 14 + PE 8 + Mach-O 8 = 30。
-- **每 key 仅聚合本平台文件**：如 `dep` 只聚合 PE 文件、`nx` 只聚合 ELF 文件、`mhPie` 只聚合 Mach-O 文件。
-- **`overviewData.optionOrder`**：30 key 序（ELF 14 → PE 8 → Mach-O 8），决定前端列序。
-- **自描述协议**：`overviewData.options[key]` = `{name, description, scanned, totalFiles, applicableFiles, yesCount, rate}`，展示元数据内联原结构不新增字段；`averageRate` 留在 `options` 内（前向兼容靠后端 Map 值过滤，详见计划文档 §2.5.5）。
-- **`fileDetails[].platform`**：per-file 单一（elf/pe/macho），聚合层不带 platform。
-- **absent vs N/A 语义**：absent（key 缺失）= 该 key 不在本平台脚本产出集（未扫描）；`N/A` = 检测器运行了但对该文件不适用（计入 totalFiles、不计 applicableFiles）。
+`fileDetails[].options` 每文件含**全 29 key**：本平台 key = YES/NO（或本平台内 N/A 如 `fstackCheck`），**非本平台 key = N/A**（不再 absent/UNSCANNED）。N/A 语义统一（跨平台不适用 + 本平台扫描但不适用）。`fileDetails[].platform` = per-file 文件平台（elf/pe/macho）。
 
----
+### 2.7 averageRate 前向兼容
 
-## 3. 交付边界
+`averageRate` 留在 `options` 内（标量，与 ELF 脚本字节不变一致），后端迭代「Map 值过滤」滤掉标量。
 
-本次插件仓交付：
+### 2.8 架构 v3
 
-- 新增 `classify_artifact.py`（流式魔数分类，机制 A）。
-- 新增 `sec_option_scan_winmac.py`（lief 统一处理 PE + Mach-O，产出 PE 原生 8 key + Mach-O 原生 8 key，不复用 ELF key）。
-- `sec_option_scan.py` ELF 链路字节级不变。
-- `src/index.js` 编排层：分类提前 + 多脚本调度 + `optionOrder`（30 key）+ ELF 补写自描述（衍生决策 A：winmac 自带元数据，Node.js 补 ELF）。
-- `action.yml`：7 inputs 不变 + 30 key outputs（每 key `rate`/`total-files`/`yes-count`），version `1.0.3` → `1.1.0`。
-- `dist/` 重建、单测、smoke、E2E、README、pre-commit、Phase 4.5 发布收尾。
+- **classify_artifact.py**：Node.js 层流式魔数分类（不解压落盘），输出 `{elf, pe, macho}` 计数。
+- **sec_option_scan.py**：ELF 唯一入口，**字节级不变**（pyelftools），零回归。
+- **sec_option_scan_winmac.py**：新脚本（lief 统一 PE + Mach-O），路径隔离——仅在分类判定含 PE/Mach-O 后才装/导入 lief；Linux-only 扫描永不装 lief。
+- **Node.js 合并层**（index.js）：多脚本调度 + optionOrder(29) + **补齐非本平台 key 为 N/A**（保证每 fileDetail.options 含全 29 key）+ ELF key 补写 name/description/scanned/platform 元数据。
 
-后端仓交付（独立链路，同 FE 锚点）：pass-through 重构 + `sec_option_scan_file_detail` ADD COLUMN `platform`。
+## 3. 验收标准
 
-前端仓：本次不改，协议先行。
+- [ ] 1. **ELF 14 项零回归**：`sec_option_scan.py` 字节级不变，Linux-only 产物扫描结果与改动前完全一致（pyelftools，不 import lief）。
+- [ ] 2. **PE 8 项检出**：`sec_option_scan_winmac.py` 产出 `dep/dynamicBase/highEntropyASLR/cfg/safeSEH/gs/authenticode/peStrip` 全 8 key，值 YES/NO。
+- [ ] 3. **Mach-O 7 项检出**（无 notarization）：产出 `mhPie/stackCanary/machoFortify/machoStrip/hardenedRuntime/libraryValidation/restrict` 全 7 key，值 YES/NO。
+- [ ] 4. **optionOrder 含全 29 key**：`overviewData.optionOrder` = ELF 14 → PE 8 → Mach-O 7，序正确。
+- [ ] 5. **fileDetails 全 29 key 补齐 N/A**：每个 fileDetail 的 `options` 含全 29 entry，本平台 key = YES/NO/N/A，非本平台 key = N/A，无 absent。
+- [ ] 6. **option.platform**：`overviewData.options[key].platform` = elf/pe/macho（key 静态平台归属，v4 互斥保证每 key 仅一平台）。
+- [ ] 7. **fileDetails.platform**：`fileDetails[].platform` = elf/pe/macho（per-file 文件平台）。
+- [ ] 8. **overviewData.options[key] 含 8 字段**：`{name, description, platform, scanned, totalFiles, applicableFiles, yesCount, rate}`。
+- [ ] 9. **行业标准 name**：SSP/RPATH/DEP/ASLR/PIE/STRIP/FORTIFY 等（跨平台可同名，由 platform 区分）。
+- [ ] 10. **增量行覆盖率 ≥100%**（Action 插件仓，`-action` 结尾）。
+- [ ] 11. **双平台 E2E**：ELF + PE + Mach-O 混合产物扫描通过，`overviewData` + `fileDetails` 结构符合 v6 协议。
 
----
+## 4. 交付边界
 
-## 4. 验收标准
+- **本提案范围**：插件仓 `security-compilation-options-action`（classify_artifact.py + sec_option_scan_winmac.py + index.js 编排层 + dist 重建 + action.yml 契约升级 + README）。
+- **后端仓**（`openlibing-cicd`）：pass-through 重构 + schema 迁移（file_detail ADD platform）属独立后端 Full 模式交付链路，不在本提案范围。
+- **前端仓**（`openlibing-cicd-web`）：本次不改，协议先行。
+- 两仓共用 FE 需求锚点，PR / 验证 / 发布分别执行。
 
-- [ ] 1. **ELF 链路零回归**：现有 14 项 ELF 检测（`bindNow`/`nx`/`pic`/`pie`/`relro`/`sp`/`rpath`/`fortify`/`ftrapv`/`strip`/`aslr`/`fvisibility`/`fstackCheck`/`stackClash`）行为与字节级不变，Linux-only 产物扫描结果与本次改动前完全一致；`sec_option_scan.py` 不 import lief。
-- [ ] 2. **PE 8 项原生 key 检测**：`dep` / `dynamicBase` / `highEntropyASLR` / `cfg` / `safeSEH` / `gs` / `authenticode` / `peStrip` 全部由 `sec_option_scan_winmac.py` 通过 lief 检测并产出，**不产 v3 复用 key（`nx`/`pie`/`sp`/`strip` 不得出现在 PE 文件 options 中）**。
-- [ ] 3. **Mach-O 8 项原生 key 检测**：`mhPie` / `stackCanary` / `machoFortify` / `machoStrip` / `hardenedRuntime` / `libraryValidation` / `restrict` / `notarization` 全部由 `sec_option_scan_winmac.py` 通过 lief 检测并产出，**不产 v3 复用 key（`pie`/`sp`/`fortify`/`strip` 不得出现在 Mach-O 文件 options 中）**。
-- [ ] 4. **自描述协议**：`overviewData.options[key]` 含 `name`/`description`/`scanned`/`totalFiles`/`applicableFiles`/`yesCount`/`rate` 7 字段；`averageRate` 留 `options` 内（不迁顶层）；`scanned:true` 由插件显式声明，后端不推断。
-- [ ] 5. **`optionOrder` 30 key**：插件按 `ELF 14 → PE 8 → Mach-O 8` 顺序输出 30 key 数组，后端/前端按 `optionOrder` 决定列序，不依赖 JSON key 顺序。
-- [ ] 6. **`fileDetails[].platform` per-file 单一**：elf/pe/macho；每 fileDetail 的 `options` 只含本平台 key（absent=未扫描）。
-- [ ] 7. **absent vs N/A 语义正确**：跨平台 key 在不适用平台脚本 absent（如 `cfg` 对 ELF 文件 absent）；同平台内不适用项返回 `N/A`（如 `fstackCheck` 无 `.GCC.command.line` 记录段）。
-- [ ] 8. **覆盖率 ≥100%**：Action 插件仓增量行覆盖率 ≥100%（AGENTS.md 硬规则 D），用 `.agents/scripts/incremental_coverage.py` 实测；新增的 `classify_artifact.py` / `sec_option_scan_winmac.py` 检测器与 `src/index.js` 编排改动逐行覆盖。
-- [ ] 9. **双平台 E2E**：构造 ELF + PE + Mach-O 混合测试产物，扫描后断言三端 key 全部上报（PE 的 `dep`/`dynamicBase`、Mach-O 的 `mhPie`/`hardenedRuntime` 等 v4 key 命中）；CI 双平台（GitCode + GitHub）回归通过。
-- [ ] 10. **action.yml 契约**：7 inputs 不变；30 key outputs（每 key `rate`/`total-files`/`yes-count`）；`stackClash` 输出名改写为 `cIash` 规避 CI 日志违禁词；version `1.0.3` → `1.1.0`；`runs.using` 维持 `node16`。
-- [ ] 11. **Phase 4.5 发布收尾**：README 更新（v4 30 key 目录、PE/Mach-O 检测说明）+ GitHub 环境验证 + 升级版本号 1.1.0 + tag + `docs` PR 引用同步；`dist/` 与 `src/` 一致性重建。
+## 5. 设计依据
 
----
-
-## 5. 关联
-
-- 业务 Issue：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
-- 设计权威：`/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md` §2.6（v4 目录，权威）、§2.2（协议）、§2.5（DB 拉通）、§2.5.5（averageRate 兼容）、§7.4（分类机制 A）、§7.5（scanned 归属 A 方案）
-- 后端协同仓：`openlibing-cicd`（pass-through 重构，独立链路）
+- 计划文档 `/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md`：
+  - §2.8（v6）：去 notarization + 文件详情补齐全平台 N/A + 导出平台属性
+  - §2.7（v5）：行业标准 name + option 内联 platform
+  - §2.6（v4）：驳回复用 key，各平台独立 key（30 key）
+  - §2.2：交互协议（自描述、同构）
+  - §2.5：BETA DB schema 核实 + 四端拉通

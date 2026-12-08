@@ -1,118 +1,134 @@
-# tasks.md — P2 编码实现步骤（v4：30 key 无复用）
+# tasks.md — winmac-binary-sec-option-scan 实现步骤（P2 编码，9 阶段）
 
-> FE 需求名称：`安全编译选项插件支持windows和macos的二进制扫描`
-> 关联 Issue：Refs openlibing/security-compilation-options-action#76
-> 仓：`security-compilation-options-action`（插件开发，Full 模式）
+> 仓：`security-compilation-options-action`（插件，Full）
 > change-name：`winmac-binary-sec-option-scan`
-> 设计权威：计划文档 §2.6（v4 目录）、§2.1（v3 架构）、§2.2（协议）、§7.4（分类机制 A）、§7.5（scanned A 方案）
+
+- [ ] 阶段 1：classify_artifact.py（流式魔数分类）
+- [ ] 阶段 2：sec_option_scan_winmac.py（PE 8 + Mach-O 7 检测器，无 notarization）
+- [ ] 阶段 3：index.js（多脚本调度 + optionOrder 29 + 补齐 N/A + ELF 补写元数据）
+- [ ] 阶段 4：dist 重建
+- [ ] 阶段 5：单测
+- [ ] 阶段 6：smoke test
+- [ ] 阶段 7：E2E
+- [ ] 阶段 8：README
+- [ ] 阶段 9：pre-commit + Phase 4.5 发布收尾
 
 ---
 
-## P2 编码 9 阶段
+## 阶段 1：classify_artifact.py（流式魔数分类）
 
-### 阶段 1：classify_artifact.py（流式魔数分类，机制 A）
+- [ ] 新建 `src/bin/classify_artifact.py`
+- [ ] 流式读取归档成员首字节判魔数（不解压落盘）：
+  - ELF：`\x7fELF`（偏移 0）
+  - PE：`MZ`（`0x4D5A`，偏移 0；PE 头在 e_lfanew 指向的 `PE\0\0`）
+  - Mach-O：`0xFEEDFACE`（32位）/ `0xFEEDFACF`（64位）/ `0xBEBAFECA`（fat）
+- [ ] 递归进入嵌套归档（tarfile/zipfile 流式成员访问）
+- [ ] 归档格式覆盖面与 `sec_option_scan.py` 对齐（zip/ar/tar/.run）
+- [ ] 输出 JSON `{elf:N, pe:M, macho:K}` 计数到 stdout
+- [ ] 不 import lief、不 import pyelftools（纯标准库 tarfile/zipfile + struct）
+- [ ] 单测：ELF-only 归档 / PE-only 归档 / Mach-O-only 归档 / 混合归档 / 嵌套归档 / 空归档
 
-- [ ] 1.1 新增 `src/bin/classify_artifact.py`：输入 artifact-path，流式魔数扫描（tarfile/zipfile 成员首字节），递归嵌套归档（不解压落盘），输出 `{elf:N, pe:M, macho:K}` 计数 JSON。
-- [ ] 1.2 魔数判定：ELF `\x7fELF`、PE `MZ`（`0x4D5A`，进一步读 PE header 确认）、Mach-O `0xFEEDFACE`/`0xFEEDFACF`（32/64 位）、`0xBEBAFECA`（fat）。
-- [ ] 1.3 归档格式覆盖面与 `sec_option_scan.py` 对齐：zip/ar/tar/.run。
-- [ ] 1.4 安全：流式访问，无 zip-slip 落盘风险；成员路径校验镜像 `sec_option_scan.py` 同款防护。
-- [ ] 1.5 单测：覆盖 ELF/PE/Mach-O/混合/嵌套归档/空归档/非二进制归档。
+## 阶段 2：sec_option_scan_winmac.py（PE 8 + Mach-O 7 检测器）
 
-### 阶段 2：sec_option_scan_winmac.py（PE 8 + Mach-O 8 原生 key，lief）
+- [ ] 新建 `src/bin/sec_option_scan_winmac.py`
+- [ ] 自包含归档解压（复用 `sec_option_scan.py` 同款 zip-slip/tar-slip 防护逻辑）
+- [ ] lief 安装：复用现有 pip 测速 + 镜像 + 临时目录策略；仅在含 PE/Mach-O 时触发
+- [ ] **PE 8 检测器**（lief.PE，platform="pe"）：
+  - [ ] `dep`（DEP）：`IMAGE_DLLCHARACTERISTICS_NX_COMPAT`
+  - [ ] `dynamicBase`（ASLR）：`IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE`
+  - [ ] `highEntropyASLR`（HIGH ENTROPY ASLR）：`IMAGE_DLLCHARACTERISTICS_HIGH_ENTROPY_VA`
+  - [ ] `cfg`（CFG）：`IMAGE_DLLCHARACTERISTICS_GUARD_CF`
+  - [ ] `safeSEH`（SAFESEH）：Load Config `SEHandlerTable`/`SEHandlerCount`
+  - [ ] `gs`（GS）：`__security_cookie` 符号（/GS）
+  - [ ] `authenticode`（AUTHENTICODE）：`WIN_CERTIFICATE`
+  - [ ] `peStrip`（STRIP）：无 `IMAGE_DEBUG_DIRECTORY`
+- [ ] **Mach-O 7 检测器**（lief.MachO，platform="macho"，**无 notarization**）：
+  - [ ] `mhPie`（PIE）：`MH_PIE` flag
+  - [ ] `stackCanary`（STACK CANARY）：`__stack_chk_fail`/`__stack_chk_guard` 符号
+  - [ ] `machoFortify`（FORTIFY）：`_FORTIFY_SOURCE`（`_chk` 函数）
+  - [ ] `machoStrip`（STRIP）：`LC_SYMTAB` nlist 剥离
+  - [ ] `hardenedRuntime`（HARDENED RUNTIME）：`LC_CODE_SIGNATURE` 带 `CS_RUNTIME`
+  - [ ] `libraryValidation`（LIBRARY VALIDATION）：`CS_LIBRARY_VALIDATION` 标志
+  - [ ] `restrict`（RESTRICT）：`__RESTRICT` segment 存在
+- [ ] 每检测器产出 key 时同时填 `name`/`description`/`scanned`(true)/`platform`（衍生决策 A：winmac 脚本自描述）
+- [ ] compute_summary 镜像 ELF 脚本结构（options[key] 含统计 4 字段 + 元数据 + averageRate 留 options 内）
+- [ ] 单测：PE 检测器逐项 / Mach-O 检测器逐项 / 归档解压安全（zip-slip 拒绝）
 
-- [ ] 2.1 新增 `src/bin/sec_option_scan_winmac.py`：自包含归档解压（复用 `sec_option_scan.py` 同款 zip-slip/tar-slip 防护）+ lief 解析 + PE/Mach-O 检测器 + `compute_summary`（镜像 ELF 结构，`averageRate` 放 `options` 内）。
-- [ ] 2.2 **PE 检测器（PEDetector）产出 8 原生 key**（不复用 ELF）：
-  - `dep`：`IMAGE_DLLCHARACTERISTICS_NX_COMPAT`（DEP）。
-  - `dynamicBase`：`IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE`（DYNAMICBASE）。
-  - `highEntropyASLR`：`IMAGE_DLLCHARACTERISTICS_HIGH_ENTROPY_VA`。
-  - `cfg`：`IMAGE_DLLCHARACTERISTICS_GUARD_CF`（Control Flow Guard）。
-  - `safeSEH`：Load Config `SEHandlerTable`/`SEHandlerCount`（SafeSEH）。
-  - `gs`：`__security_cookie` 符号（/GS Stack Cookie）。
-  - `authenticode`：`WIN_CERTIFICATE`（Authenticode 签名）。
-  - `peStrip`：无 `IMAGE_DEBUG_DIRECTORY`（调试信息剥离）。
-- [ ] 2.3 **Mach-O 检测器（MachODetector）产出 8 原生 key**（不复用 ELF）：
-  - `mhPie`：`MH_PIE` flag。
-  - `stackCanary`：`__stack_chk_fail`/`__stack_chk_guard` 符号。
-  - `machoFortify`：`_FORTIFY_SOURCE`（`_chk` 函数）。
-  - `machoStrip`：`LC_SYMTAB` nlist 剥离（`n_strx=0`/符号表空）。
-  - `hardenedRuntime`：`LC_CODE_SIGNATURE` 带 `CS_RUNTIME`。
-  - `libraryValidation`：Hardened Runtime `CS_VALID|CS_LIBRARY_VALIDATION` 标志。
-  - `restrict`：`__RESTRICT` segment 存在。
-  - `notarization`：公证票据 stapled。
-- [ ] 2.4 **winmac 脚本自带元数据**（衍生决策 A）：每个检测器在 `overviewData.options[key]` 内联 `name`/`description`/`scanned:true`（与统计字段同层）。
-- [ ] 2.5 `analyze_single(file)` → `{filePath, fileName, platform:'pe'|'macho', options}`；`compute_summary(details)` → `overviewData`（含 `optionOrder` 16 key、`averageRate` 在 options 内）。
-- [ ] 2.6 lief 安装：仅在脚本启动且检测到 PE/Mach-O 后触发（复用现有 pip 测速+镜像+临时目录策略）；Linux-only 不装。
-- [ ] 2.7 单测：每个 PE 检测器、每个 Mach-O 检测器、`compute_summary`、归档解压防护（zip-slip/tar-slip）。
+## 阶段 3：index.js（多脚本调度 + 合并层）
 
-### 阶段 3：index.js 多脚本调度 + optionOrder（30 key）+ ELF 补写自描述
+- [ ] `ALL_OPTION_KEYS` 扩为 29（ELF 14 + PE 8 + Mach-O 7）
+- [ ] `ITEM_DISPLAY` 扩为 29 + 行业标准 name（SSP/RPATH/DEP/ASLR/PIE/STRIP/FORTIFY 等）
+- [ ] `ITEM_ORDER` 扩为 29（ELF 14 → PE 8 → Mach-O 7）
+- [ ] 新增 classify 调度：spawn `classify_artifact.py` → 读 `{elf, pe, macho}` 计数
+- [ ] 按分类结果选脚本：
+  - 含 ELF → spawn `sec_option_scan.py`（字节不变）
+  - 含 PE/Mach-O → spawn `sec_option_scan_winmac.py`（装 lief）
+  - 混合 → 两者都 spawn
+- [ ] Node.js 合并层：
+  - [ ] `optionOrder` = 29 key 数组
+  - [ ] **ELF key 补写元数据**：为 ELF 14 key 补 name/description/platform(elf)/scanned(true)（ELF 脚本只产统计 4 字段）
+  - [ ] PE/Mach-O key 元数据由 winmac 脚本自带，Node.js 透传
+  - [ ] **补齐非本平台 key 为 N/A**：保证每 fileDetail.options 含全 29 key
+    - ELF 文件：补 PE 8 + Mach-O 7 = 15 N/A
+    - PE 文件：补 ELF 14 + Mach-O 7 = 21 N/A
+    - Mach-O 文件：补 ELF 14 + PE 8 = 22 N/A
+  - [ ] `fileDetails[].platform` = per-file 文件平台（elf/pe/macho）
+  - [ ] summary 按 key 累加 yes/applicable（每 key 仅聚合本平台文件）
+  - [ ] `averageRate` 留 options 内（标量）
+- [ ] setOutput：29 key × 3（rate/total-files/yes-count），`stackClash` → `stackcIash`（`key.replace(/clash/gi, 'cIash')`）
+- [ ] 单测：合并层逻辑（ELF-only / PE-only / Mach-O-only / 混合）/ N/A 补齐 / optionOrder 序 / ELF 元数据补写
 
-- [ ] 3.1 `src/index.js` `SecOptionScanner.scan()` 扩展：
-  - spawn `classify_artifact.py` → `{elf,pe,macho}`。
-  - 按分类选脚本：仅 ELF → `sec_option_scan.py`；仅 PE/Mach-O → `sec_option_scan_winmac.py`；混合 → 两者都 spawn。
-- [ ] 3.2 合并 `overviewData.options[key]`：每 key 仅本平台文件聚合（v4 无跨平台聚合）；`averageRate` 留 `options` 内。
-- [ ] 3.3 注入 `optionOrder`（30 key 静态数组，ELF 14 → PE 8 → Mach-O 8）。
-- [ ] 3.4 **衍生决策 A：ELF 补写自描述**：ELF 脚本字节不变不发自描述字段，Node.js 按 `ELF_OPTION_META`（14 项 `name`/`description`）补写 `overviewData.options[key].name/description/scanned:true`；PE/Mach-O 元数据由 winmac 脚本自带，Node.js 直接透传。
-- [ ] 3.5 `fileDetails[].platform` 标签：合并时按脚本来源打 elf/pe/macho（per-file 单一）。
-- [ ] 3.6 `setOutput` 30 key 各 `rate`/`total-files`/`yes-count`；`stackClash` 输出名改写为 `cIash`（`key.replace(/clash/gi, 'cIash')`，沿用 `src/index.js:406` 逻辑）。
-- [ ] 3.7 `ATOMGIT_OUTPUT` 概览：按 `optionOrder`（30 key）输出，仅实际扫描到的项；兜底输出未列入 `ITEM_ORDER` 的扫描项（沿用现有逻辑）。
-- [ ] 3.8 单测：分类分发逻辑、optionOrder 注入、ELF 元数据补写、setOutput 30 key、cIash 改写。
+## 阶段 4：dist 重建
 
-### 阶段 4：dist 重建
+- [ ] `npm run build`（ncc 打包 src/index.js → dist/index.js）
+- [ ] 确认 dist/index.js 含 classify 调度 + 合并层 + 29 key 逻辑
+- [ ] dist 与 src 一致性核对（git diff dist/）
 
-- [ ] 4.1 `npm run build`（rollup/ncc）重建 `dist/index.js`，确保 `src/` 与 `dist/` 一致（AGENTS.md 硬规则：JS Action 仓改动必须同步重建 dist）。
-- [ ] 4.2 验证 `dist/index.js` 含新增 `classify_artifact.py` 调度、`sec_option_scan_winmac.py` 调度、`optionOrder` 30 key、ELF 补写逻辑。
-- [ ] 4.3 `git diff dist/index.js` 确认无意外删除/篡改。
+## 阶段 5：单测
 
-### 阶段 5：单测
+- [ ] classify_artifact.py 单测（阶段 1 已列）
+- [ ] sec_option_scan_winmac.py 单测（阶段 2 已列）
+- [ ] index.js 合并层单测（阶段 3 已列）
+- [ ] 增量行覆盖率 ≥100%（Action 插件仓，`.agents/scripts/incremental_coverage.py`）
+- [ ] `python -m unittest discover -s .agents/scripts`（共享脚本回归）
 
-- [ ] 5.1 `classify_artifact.py` 单测（阶段 1.5）。
-- [ ] 5.2 `sec_option_scan_winmac.py` 单测（阶段 2.7）。
-- [ ] 5.3 `src/index.js` 单测（阶段 3.8）。
-- [ ] 5.4 增量行覆盖率 ≥100%（Action 插件仓，AGENTS.md 硬规则 D）：`python .agents/scripts/incremental_coverage.py` 实测，附 JSON 证据。
-- [ ] 5.5 既有 ELF 单测全过（零回归）。
+## 阶段 6：smoke test
 
-### 阶段 6：smoke test
+- [ ] 构造 ELF 单文件归档 → 扫描 → 断言 ELF 14 key YES/NO + 非 ELF 15 key N/A
+- [ ] 构造 PE 单文件归档 → 扫描 → 断言 PE 8 key YES/NO + 非 PE 21 key N/A
+- [ ] 构造 Mach-O 单文件归档 → 扫描 → 断言 Mach-O 7 key YES/NO + 非 Mach-O 22 key N/A
+- [ ] 断言无 notarization key
+- [ ] 断言 option.platform 正确（elf/pe/macho）
+- [ ] 断言 fileDetails.platform 正确
 
-- [ ] 6.1 本地 smoke：构造 ELF + PE + Mach-O 混合测试产物，运行插件，确认三端 key 全部上报。
-- [ ] 6.2 验证 `overviewData.options[key]` 自描述字段（`name`/`description`/`scanned`）正确。
-- [ ] 6.3 验证 `optionOrder` 30 key 序正确。
-- [ ] 6.4 验证 `fileDetails[].platform` per-file 单一。
-- [ ] 6.5 验证 absent vs N/A 语义：跨平台 key 在不适用平台脚本 absent；同平台内不适用项返回 N/A。
+## 阶段 7：E2E
 
-### 阶段 7：E2E（双平台）
+- [ ] 构造 ELF + PE + Mach-O 混合归档 → 扫描
+- [ ] 断言 overviewData.optionOrder = 29 key（ELF 14 → PE 8 → Mach-O 7）
+- [ ] 断言 overviewData.options[key] 含 8 字段（name/description/platform/scanned/totalFiles/applicableFiles/yesCount/rate）
+- [ ] 断言 fileDetails 每文件 options 含全 29 key（无 absent）
+- [ ] 断言 N/A 语义统一（跨平台 + 本平台不适用）
+- [ ] 断言 averageRate 在 options 内（标量）
+- [ ] 断言 setOutput 87 个（29 × 3），stackClash → stackcIash
+- [ ] workflow-supplement.yml 内嵌实现跑通
 
-- [ ] 7.1 GitCode E2E：`openlibing-test/openlibing-cicd-test` 自测仓 workflow，构造 ELF+PE+Mach-O 测试产物 → 扫描 → 断言三端上报（PE 的 `dep`/`dynamicBase`、Mach-O 的 `mhPie`/`hardenedRuntime` 等 v4 key 命中）。
-- [ ] 7.2 GitHub E2E：`openlibing-test` 组织下测试仓 workflow，双平台回归（`github-action-onboarding` skill）。
-- [ ] 7.3 验证 OIDC 联邦认证（`permissions: id-token: write`）+ APIG 签名（AKSK 模式）双通道正常。
-- [ ] 7.4 验证上报到 BETA 后端，`overviewData`/`fileDetails` 落库正确（含 `platform` 列，后端仓协同）。
+## 阶段 8：README
 
-### 阶段 8：README
+- [ ] 更新检测项列表：ELF 14 + PE 8 + Mach-O 7 = 29（去 notarization）
+- [ ] 更新 name 行业标准表（SSP/RPATH/DEP/ASLR/PIE/STRIP/FORTIFY 等，跨平台可同名）
+- [ ] 更新 scan-options 可选 key 列表（29 key）
+- [ ] 更新 outputs 列表（87 = 29 × 3，stackcIash 标注）
+- [ ] 更新 platform 字段说明（option.platform + fileDetails.platform）
+- [ ] 更新版本号 1.1.0
 
-- [ ] 8.1 更新 `README.md`：v4 30 key 目录（ELF 14 + PE 8 + Mach-O 8，无复用）。
-- [ ] 8.2 新增 PE 8 项检测说明（`dep`/`dynamicBase`/`highEntropyASLR`/`cfg`/`safeSEH`/`gs`/`authenticode`/`peStrip`）。
-- [ ] 8.3 新增 Mach-O 8 项检测说明（`mhPie`/`stackCanary`/`machoFortify`/`machoStrip`/`hardenedRuntime`/`libraryValidation`/`restrict`/`notarization`）。
-- [ ] 8.4 更新 inputs/outputs 表（30 key outputs，`stackClash`→`cIash`）。
-- [ ] 8.5 更新 version `1.0.3` → `1.1.0`。
+## 阶段 9：pre-commit + Phase 4.5 发布收尾
 
-### 阶段 9：pre-commit + Phase 4.5 发布收尾
-
-- [ ] 9.1 `pre-commit run --files <变更文件...>` 全部 Passed（AGENTS.md 硬规则 D）。
-- [ ] 9.2 **Phase 4.5 三件事确认**（`gitcode-action-development` §1.5）：
-  - README 更新（阶段 8）✓。
-  - GitHub 环境验证（阶段 7.2）✓。
-  - 升级版本号 `1.0.3` → `1.1.0`（`action.yml` + `package.json`）✓。
-- [ ] 9.3 tag：附注 tag `v1.1.0`（`git tag -a -F <msg-file>`，msg 文件先过 `secret_scan.py`）；浮标 tag `v1` 指向 `v1.1.0`。
-- [ ] 9.4 `docs` PR：升级版本号时同步 `docs` 引用（业务仓 README/示例 workflow 中的 `uses: openlibing/security-compilation-options-action@v1.1.0`）。
-- [ ] 9.5 发布后核对：`gitcode` 平台插件市场版本号、`dist` 一致性、tag/release 可达。
-
----
-
-## 验收对齐
-
-- 阶段 1-3：v4 30 key 全部 distinct，无 v3 复用 key 残留（`nx` 用于 PE、`pie` 用于 Mach-O 等都是错的）。
-- 阶段 4：dist 与 src 一致。
-- 阶段 5：增量覆盖率 ≥100%。
-- 阶段 6-7：双平台 E2E 通过。
-- 阶段 8-9：README + Phase 4.5 发布收尾完整。
-
-详见 `proposal.md` 验收标准 11 条。
+- [ ] `pre-commit run --files <变更文件>` 全部 Passed
+- [ ] action.yml version 1.0.3 → 1.1.0
+- [ ] package.json version 同步
+- [ ] Phase 4.5 三件事：
+  - [ ] README 更新（阶段 8 已完成）
+  - [ ] GitHub 环境验证（如适用）
+  - [ ] 升级版本号 1.1.0（已同步）
+- [ ] 附注 tag `v1.1.0`（`git tag -a -F <msg-file>`，msg-file 先过 secret_scan.py）
+- [ ] docs 引用同步（如有 docs PR）
