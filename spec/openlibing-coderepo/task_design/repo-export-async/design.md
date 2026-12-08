@@ -66,16 +66,17 @@ ListExportConsumer.onMessage
 
 ### 1.3 影响仓清单（requirement-design-check §0）
 
-| 仓                     | 结论                               | 依据                                                                                                                                                           |
-| ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `openlibing-coderepo`  | 需代码改动                         | `ListExportService` 扩展（提交入口 + type 分发分支）、`RepoController` 契约变更、`RepoService` 生成方法迁移、旧同步链路退役（§3）                              |
-| `openlibing-framework` | 无变更                             | 导出中心底座既有；`REPO_EXPORT` 已注册，`menu_url_info` 无新增操作（与分支导出的发布前置项不同）                                                               |
-| `openlibing-gateway`   | 依赖但无需改动                     | 服务级路由、userId 注入与菜单权限均为既有能力                                                                                                                  |
-| `openlibing-common`    | 依赖但无需改动                     | `DataResult` 既有；无 SDK 变更                                                                                                                                 |
-| `openlibing-web`       | 需代码改动（前端承接，非后端交付） | index.vue「导出仓库」按钮 `exportRepoClick` 从 blob 下载改提交任务 + 打开全局导出浮层；api.ts 移除 `responseType: 'blob'`。由前端开发承接（接口契约见 api.md） |
-| 中间件                 | 无新增                             | 复用 branch-list-export 已声明的 `list_export_queue*` 持久化队列（按环境后缀）与既有 `spring.rabbitmq.coderepo.*` 配置段                                       |
-| 数据                   | 无 DB 变更                         | 无表结构/Liquibase 变更；框架 `obs_file` 表为既有结构（复用）                                                                                                  |
-| 文档                   | 有                                 | 本设计 + api.md 更新（export-repo 响应契约变更）                                                                                                               |
+| 仓                     | 结论                               | 依据                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openlibing-coderepo`  | 需代码改动                         | `ListExportService` 扩展（提交入口 + type 分发分支）、`RepoController` 契约变更、`RepoService` 生成方法迁移、旧同步链路退役（§3）                                                                                                                                                                                                              |
+| `openlibing-framework` | 无变更                             | 导出中心底座既有；`REPO_EXPORT` 已注册，`menu_url_info` 无新增操作（与分支导出的发布前置项不同）                                                                                                                                                                                                                                               |
+| `openlibing-gateway`   | 依赖但无需改动                     | 服务级路由、userId 注入与菜单权限均为既有能力                                                                                                                                                                                                                                                                                                  |
+| `openlibing-common`    | 依赖但无需改动                     | `DataResult` 既有；无 SDK 变更                                                                                                                                                                                                                                                                                                                 |
+| `openlibing-repos-web` | 需代码改动（前端承接，非后端交付） | 子应用 index.vue「导出仓库」按钮 `exportRepoClick` 从 blob 下载改提交任务 + 打开全局导出浮层；api.ts 移除 `responseType: 'blob'`。由前端开发承接（接口契约见 api.md）                                                                                                                                                                          |
+| `openlibing-web`       | 随本迭代下线旧实现（零异步适配）   | 仓库管理页为双实现：`ReposRouteSwitch` 按 `repos_subapp` 权限二选一——有权限走 repos-web 子应用，无权限回落宿主旧实现（`apps/web-openlibing/src/views/Repos/index.vue`，其 `exportRepoClick` 为 blob 直下载）。宿主旧实现**不做异步适配，随本迭代下线**：全部用户走 repos-web 子应用，不再按 `repos_subapp` 权限回落（契约变更发布前置，见 §7） |
+| 中间件                 | 无新增                             | 复用 branch-list-export 已声明的 `list_export_queue*` 持久化队列（按环境后缀）与既有 `spring.rabbitmq.coderepo.*` 配置段                                                                                                                                                                                                                       |
+| 数据                   | 无 DB 变更                         | 无表结构/Liquibase 变更；框架 `obs_file` 表为既有结构（复用）                                                                                                                                                                                                                                                                                  |
+| 文档                   | 有                                 | 本设计 + api.md 更新（export-repo 响应契约变更）                                                                                                                                                                                                                                                                                               |
 
 ## 2. 实现逻辑设计
 
@@ -164,14 +165,16 @@ MQ 队列复用 branch-list-export 已声明的 `list_export_queue*`（按环境
 
 ### 6.2 前端契约（api.md 详述，发前端开发）
 
-- index.vue「导出仓库」按钮点击行为：提交任务 → 全局「导出任务」浮层（既有组件）轮询任务状态 → 成功自动下载 / 失败展示原因；按钮防抖/loading 保留（提交请求本身）。
-- api.ts：移除 `responseType: 'blob'` 与 `exportFile` 直下载调用，方法改返回 `DataResult<String>`。
+- **改造范围**：仅 openlibing-repos-web 子应用（index.vue / api.ts）。仓库管理页存在双实现：`ReposRouteSwitch` 按 `repos_subapp` 权限二选一——有权限走本子应用，无权限回落宿主旧实现（`apps/web-openlibing/src/views/Repos/index.vue`）。宿主旧实现不做异步适配，随本迭代下线（全部用户走子应用、不再按 `repos_subapp` 权限回落），发布前置见 §7。
+- 子应用 index.vue「导出仓库」按钮点击行为：提交任务 → 全局「导出任务」浮层（既有组件）轮询任务状态 → 成功自动下载 / 失败展示原因；按钮防抖/loading 保留（提交请求本身）。
+- 子应用 api.ts：移除 `responseType: 'blob'` 与 `exportFile` 直下载调用，方法改返回 `DataResult<String>`。
 - **同窗发布**：前端适配与后端契约变更必须同一发布窗口上线（见 §7）。
 
 ## 7. 发布与回滚（破坏性变更处置）
 
 - **前置依赖**：branch-list-export 后端（ListExport 链路）先上线，本设计后端再部署。
 - **兼容性**：export-repo 响应为破坏性变更（文件流 → JSON）。旧前端 + 新后端 = 点击导出后下载到含错误 JSON 的假 xlsx，功能不可用；新前端 + 旧后端 = 文件流按 JSON 解析失败，功能不可用。**两端必须同窗发布**，不做双协议并存（导出为低频手动操作，影响面小，用户确认可接受）。
+- **宿主旧实现下线前置**：宿主旧实现（`ReposRouteSwitch` 无 `repos_subapp` 权限时回落的 `apps/web-openlibing/src/views/Repos/index.vue`，blob 直下载调用方）随本迭代下线——仓库管理页全部用户走 repos-web 子应用，不再按 `repos_subapp` 权限二选一。**契约变更上线前置：宿主旧实现已下线（export-repo 无 blob 调用方残留），或与其下线同窗发布**；否则无权限回落用户的导出会直接失效（假 xlsx）。
 - **发布顺序**：后端部署（契约变更生效，窗口尽量缩短）→ 前端紧随同窗上线；BETA 验证 export-repo 全链路（成功/无数据/无权限）后再 PROD。
 - **回滚**：前后端一起回滚至同步直下发版本；已生成的 `obs_file` 任务记录不受影响（framework 清理任务回收）。
 
@@ -189,7 +192,7 @@ MQ 队列复用 branch-list-export 已声明的 `list_export_queue*`（按环境
 
 | 检查项                    | 结论   | 依据或原因                                                                                                                                                                   |
 | ------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.x 架构与跨仓影响面      | 符合   | framework/gateway/common 零变更零数据操作；web 前端同窗适配；MQ 队列复用（§1.3）                                                                                             |
+| 0.x 架构与跨仓影响面      | 符合   | framework/gateway/common 零变更零数据操作；repos-web 子应用前端同窗适配；宿主旧实现随本迭代下线（发布前置见 §7）；MQ 队列复用（§1.3）                                        |
 | 接口精简三问              | 符合   | 沿用既有入口 URL 不改路径，与分支导出提交入口命名/结构对称                                                                                                                   |
 | 接口授权（锚点/范围闭环） | 符合   | 沿用既有 `REPO_EXPORT` 锚点，无发布前置项；范围闭环到生成查询（提交侧 + 消费侧双重）                                                                                         |
 | 敏感数据全链路            | 符合   | 33 列含令牌元数据 7 列（账号名/状态/来源/过期时间/权限范围/权限状态/角色，不含令牌值），受 `applyRepoScope` 收窄随导出范围一并受限（§8 显式判定，按现码 TABLE_HEADERS 枚举） |
@@ -206,18 +209,19 @@ MQ 队列复用 branch-list-export 已声明的 `list_export_queue*`（按环境
 - [ ] 无权限 403 JSON；数据范围与列表同口径（含消费侧 fresh 解析）。
 - [ ] 无数据回写 FAILED「当前筛选条件下无数据」，前端浮层明确展示。
 - [ ] 前后端同窗发布方案确认（发布窗口与回滚步骤见 §7）。
+- [ ] 宿主旧实现已下线：仓库管理页全部用户走 repos-web 子应用（`ReposRouteSwitch` 不再按 `repos_subapp` 权限二选一回落），export-repo 无 blob 调用方残留。
 - [ ] 增量行覆盖率 ≥ 80%。
 
 ## 实施任务清单
 
 > 依赖 branch-list-export 全部任务（ListExport 链路 + 分支导出）落地后执行。
 
-| #   | 任务                                                                                                                                                                                                                             | 涉及                               |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| R1  | `ListExportService`：+ `REPO_LIST_EXPORT` 常量、+ `submitRepoListExport`、`processExport` 分发分支                                                                                                                               | openlibing-coderepo                |
-| R2  | `RepoService(Impl)`：+ `generateRepoListExcel`（迁移 `exportRepoInfo` 主链路：`buildRepoQueryEntity` + `applyRepoScope` → `queryRepoInfoExport` → `getRepoBranchCount` → `repoExportDelegate.exportRepoList`；返回 null=无数据） | openlibing-coderepo                |
-| R3  | `RepoController`：`exportRepo` 返回类型 void → `DataResult<String>` 改调 `submitRepoListExport`；删除 `reportExcel` / `getExportFileTime` 私有方法与 `exportRepoInfo` 声明/实现                                                  | openlibing-coderepo                |
-| R4  | 单测增补：`ListExportServiceImplTest` / `RepoServiceImplTest` / `RepoControllerTest`（§3.3）                                                                                                                                     | openlibing-coderepo                |
-| R5  | 前端：index.vue `exportRepoClick` 去 blob 改提交任务 + 打开全局导出浮层；api.ts 移除 `responseType: 'blob'`                                                                                                                      | openlibing-web（repos-web 子应用） |
-| R6  | 发布：后端 + 前端同窗上线；BETA 验证 export-repo 全链路（成功/无数据/无权限）后 PROD；确认回滚步骤                                                                                                                               | 发布窗口                           |
-| R7  | 文档：api.md 更新 export-repo 响应契约（blob 文件流 → `DataResult<String>`，含失败响应矩阵与生效版本标注），随本设计交付到同目录                                                                                                 | openlibing-docs                    |
+| #   | 任务                                                                                                                                                                                                                             | 涉及                           |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| R1  | `ListExportService`：+ `REPO_LIST_EXPORT` 常量、+ `submitRepoListExport`、`processExport` 分发分支                                                                                                                               | openlibing-coderepo            |
+| R2  | `RepoService(Impl)`：+ `generateRepoListExcel`（迁移 `exportRepoInfo` 主链路：`buildRepoQueryEntity` + `applyRepoScope` → `queryRepoInfoExport` → `getRepoBranchCount` → `repoExportDelegate.exportRepoList`；返回 null=无数据） | openlibing-coderepo            |
+| R3  | `RepoController`：`exportRepo` 返回类型 void → `DataResult<String>` 改调 `submitRepoListExport`；删除 `reportExcel` / `getExportFileTime` 私有方法与 `exportRepoInfo` 声明/实现                                                  | openlibing-coderepo            |
+| R4  | 单测增补：`ListExportServiceImplTest` / `RepoServiceImplTest` / `RepoControllerTest`（§3.3）                                                                                                                                     | openlibing-coderepo            |
+| R5  | 前端：openlibing-repos-web 子应用 index.vue `exportRepoClick` 去 blob 改提交任务 + 打开全局导出浮层；api.ts 移除 `responseType: 'blob'`。宿主旧实现（openlibing-web）不做适配，随本迭代下线（发布前置见 §7）                     | openlibing-repos-web（子应用） |
+| R6  | 发布：后端 + 前端同窗上线；BETA 验证 export-repo 全链路（成功/无数据/无权限）后 PROD；确认回滚步骤                                                                                                                               | 发布窗口                       |
+| R7  | 文档：api.md 更新 export-repo 响应契约（blob 文件流 → `DataResult<String>`，含失败响应矩阵与生效版本标注），随本设计交付到同目录                                                                                                 | openlibing-docs                |
