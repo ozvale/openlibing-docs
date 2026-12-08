@@ -2,7 +2,8 @@
 
 > 关联 Issue：https://gitcode.com/openlibing/openlibing-coderepo/issues/337
 > 变更名：repo-export-async
-> 前置依赖：`branch-list-export` 设计（spec/openlibing-coderepo/task_design/branch-list-export/）先行落地——本设计**复用**其建立的 ListExport 异步链路（ListExportService / ListExportProducer / ListExportConsumer / ListExportRabbitConfig / ListExportEventDTO + `processExport` type 分发框架），不重复评审链路骨架
+> 前置依赖：`branch-list-export` 设计（PR openlibing/openlibing-docs#1514，评审中、暂未合入；归档路径 spec/openlibing-coderepo/task_design/branch-list-export/）先行落地——本设计**复用**其建立的 ListExport 异步链路（ListExportService / ListExportProducer / ListExportConsumer / ListExportRabbitConfig / ListExportEventDTO + `processExport` type 分发框架），不重复评审链路骨架
+> 关键口径内联（供本设计独立评审）：CAS 状态机 INITIALIZED→BUILDING→UPLOADING→SUCCESS/FAILED（条件更新幂等）；MQ 队列 `list_export_queue*`（按环境后缀，持久化）；`data` 摘要 JSON 恒 <500 字符；鉴权同步 403 + 消费侧按事件 userId fresh 解析数据范围
 > 方案基线：同 branch-list-export（仓内既有异步导出链路：UT 原始报告导出 `UtOriginalReportExportServiceImpl` + codecheck 静态告警导出先例）
 
 ## 需求背景
@@ -25,7 +26,7 @@ index.vue「导出仓库」按钮（前端适配：去 blob，改提交任务 + 
   → POST /openlibing-coderepo/project-repo/export-repo  （既有路径，仅行为变更，body=QueryRepoDTO）
   → gateway（userId 注入 + 菜单权限）
   → ListExportService.submitRepoListExport          （新增方法，骨架同 submitProjectBranchExport）
-      1. 参数业务校验（projectId / repoId 至少传一个）
+      1. 参数业务校验（dto 为空或 projectId 为空 → 同步 JSON 失败提示；repoId 可选）
       2. 菜单权限解析（PermissionException 冒泡 → 403 JSON 同步拒绝）
       3. frameworkExportClient.createExportTask（type/fileName/identifier/data=摘要JSON）
       4. ListExportProducer.sendExportEvent（MQ：recordId + type + userId + 查询条件 JSON）
@@ -80,8 +81,8 @@ ListExportConsumer.onMessage
 
 ### 2.1 提交侧：`ListExportService.submitRepoListExport(userId, dto)`
 
-1. **参数业务校验**（同步 JSON 失败提示）：dto 为空或 `projectId` / `repoId` 均为空 → 对齐既有口径提示（项目 ID 或仓库 ID 至少传一个）。
-2. **菜单权限同步校验**（不包 try-catch，`PermissionException` 冒泡 → `GlobalExceptionHandler` → 403「无权限」JSON）：`verifyAndResolveRepoScope(userId, null, projectId, repoId, UrlConstant.REPO_EXPORT)`——沿用既有常量与语义（提交侧同步拒绝，无权限不创建任务）。
+1. **参数业务校验**（同步 JSON 失败提示）：dto 为空或 `projectId` 为空 → 同步提示「项目 id 不允许为空，请联系运维人员处理」（对齐既有链路实际口径：既有 `exportRepo` / `exportRepoInfo` 无「projectId/repoId 至少传一个」的显式校验，`projectId` 为必填范围锚点——缺失时由下游 `resolveAccessibleRepoScope` 拒绝；`repoId` 可选，传则单仓精确导出，不传按项目范围导出。「不传即不过滤」适用于仓库名等筛选字段，`projectId` 是列表页所在项目上下文的范围锚点，两者不冲突）。
+2. **菜单权限同步校验**（不包 try-catch，`PermissionException` 冒泡 → `GlobalExceptionHandler` → 403「无权限」JSON）：`verifyAndResolveRepoScope(userId, null, projectId, repoId, UrlConstant.REPO_EXPORT)`——既有 5 参方法（`CommonServiceImpl`）：`repoId` 非空时单仓精确校验（`verifyPermissionsByProduct`），为空时退化为项目维度校验；提交侧同步拒绝，无权限不创建任务。与消费侧 4 参 `resolveAccessibleRepoScope` 的选用差异见 §2.2。
 3. **序列化查询条件**：fastjson2 序列化 `QueryRepoDTO` → `queryJson`（分页字段随 DTO 序列化，消费侧生成时忽略）。
 4. **创建导出任务**：`frameworkExportClient.createExportTask(userId, createDTO)`：
    - `type`：`REPO_LIST_EXPORT`（`ListExportService` 新增常量）；
@@ -92,7 +93,7 @@ ListExportConsumer.onMessage
 5. **发送 MQ 事件**：`listExportProducer.sendExportEvent(recordId, type, userId, queryJson)`（既有）；发送失败由 Producer 兜底回写 FAILED（条件更新 INITIALIZED），提交侧仍返回成功。
 6. 返回 `DataResult.successData(String.valueOf(recordId))`。
 
-结构对齐 `submitProjectBranchExport`：RuntimeException 兜底 catch 返回「提交导出任务失败」。
+结构对齐 `submitProjectBranchExport`：兜底 catch 先捕获并重抛 `PermissionException`（保证步骤 2 的 403「无权限」JSON 契约不被吞掉），再对其余 `RuntimeException` 兜底返回「提交导出任务失败」。
 
 ### 2.2 消费侧：`processExport` 分发扩展 + `generateRepoListExcel`
 
@@ -100,6 +101,7 @@ ListExportConsumer.onMessage
 - **生成方法 `generateRepoListExcel(userId, dto)`**（RepoServiceImpl，fresh 口径，既有 `exportRepoInfo` 主链路**原样迁移**）：
   `resolveAccessibleRepoScope(userId, null, projectId, REPO_EXPORT)` → `buildRepoQueryEntity` + `applyRepoScope` → `queryRepoInfoExport` 全量 → 空则返回 null（无数据语义，替代原错误文本返回值）→ `getRepoBranchCount(dtos, true, false)` → `repoExportDelegate.exportRepoList(spaceEntities)` → byte[]。
   - 权限拒绝抛 `PermissionException`（消费侧 catch → FAILED「无权限」）；
+  - **权限方法选用说明**（提交侧 5 参 `verifyAndResolveRepoScope` vs 消费侧 4 参 `resolveAccessibleRepoScope`，均为既有方法、签名与实码一致，见 `CommonServiceImpl`）：消费侧沿用既有 `exportRepoInfo` 的 4 参口径——fresh 解析项目维度可访问仓库集合，经 `applyRepoScope` 收窄查询范围；`repoId` 不参与权限解析，而是作为查询条件随 `queryJson` 反序列化由 `buildRepoQueryEntity` 落入过滤。单仓导出场景下，提交侧 5 参方法已做 `verifyPermissionsByProduct` 单仓精确校验，消费侧在项目范围收窄后再按 `repoId` 过滤查询结果——仓库维度收窄不丢失，两层校验互补；
   - Excel 列与取值口径 33 列**零改动**（既有 `RepoExportDelegateImpl`：公式注入转义、SXSSF 窗口 100 流式生成均为既有实现）。
 
 ### 2.3 状态与响应矩阵
@@ -147,7 +149,7 @@ MQ 队列复用 branch-list-export 已声明的 `list_export_queue*`（按环境
 
 ## 5. 性能设计
 
-同 branch-list-export §5（提交接口毫秒级返回；消费有界并发 2-4 × prefetch=1；SXSSF 窗口 100 流式写；5 万行约 100–150 MB 全量行+VO 双份驻留估算；RDS 复用既有索引路径；OBS 对象由 framework 清理任务管理）。仓库导出 33 列较分支 20 列（含指标更新时间列）更宽，单行 VO 略大，量级结论不变；导出为低频手动操作，无限流设计。
+同 branch-list-export §5（提交接口毫秒级返回；消费有界并发 2-4 × prefetch=1；SXSSF 窗口 100 流式写；RDS 复用既有索引路径；OBS 对象由 framework 清理任务管理）。仓库导出特有量化（33 列 vs 分支 20 列）：单行 VO 含仓库地址、描述、代码度量等长字符串列，估算 ~2–3 KB/行（分支行 ~1 KB 的 2–3 倍）；5 万行全量 DTO+VO 双份驻留估算 ~300 MB（单任务峰值），消费并发 2-4 最坏情况叠加 ~600 MB–1.2 GB 堆增量。**BETA 压测验收项**：5 万行单任务 + 4 并发任务峰值堆增量 ≤ 容器堆上限 50%，超阈值触发降级预案（消费并发 2→1，或全量查询改分批读取 + SXSSF 增量写——届时单独评审，不在本设计实施范围）；导出为低频手动操作，无限流设计。
 
 ## 6. API 接口设计
 
@@ -177,6 +179,7 @@ MQ 队列复用 branch-list-export 已声明的 `list_export_queue*`（按环境
 
 同 branch-list-export §7（鉴权同步 403 + 消费侧按事件 userId fresh 解析数据范围、`data` 摘要含 userId 属既有模式、framework 天然操作留痕、消费端 CAS 幂等）。仓库导出特有：
 
+- **敏感数据（本设计显式判定，不继承分支导出「无敏感字段」结论）**：33 列中含令牌元数据 4 列（令牌名称 / 令牌状态 / 令牌来源 / 令牌权限），**不含令牌值本身**；该部分数据与仓库元数据同受 `applyRepoScope` 收窄，仅随导出者当前可访问的仓库范围带出，与仓库列表页可见口径一致；
 - **SQL 注入**：LIKE 经 `SqlLikeUtil.escape`、排序白名单（复用 `buildRepoQueryEntity` 既有私有方法）；
 - **权限口径**：既有 `exportRepoInfo` 的权限解析逻辑（`applyRepoScope`）原样迁移，导出数据范围与列表同口径（提交后权限回收则生成失败）。
 
@@ -189,6 +192,7 @@ MQ 队列复用 branch-list-export 已声明的 `list_export_queue*`（按环境
 | 0.x 架构与跨仓影响面      | 符合   | framework/gateway/common 零变更零数据操作；web 前端同窗适配；MQ 队列复用（§1.3）                                                    |
 | 接口精简三问              | 符合   | 沿用既有入口 URL 不改路径，与分支导出提交入口命名/结构对称                                                                          |
 | 接口授权（锚点/范围闭环） | 符合   | 沿用既有 `REPO_EXPORT` 锚点，无发布前置项；范围闭环到生成查询（提交侧 + 消费侧双重）                                                |
+| 敏感数据全链路            | 符合   | 33 列含令牌元数据 4 列（名称/状态/来源/权限，不含令牌值），受 `applyRepoScope` 收窄随导出范围一并受限（§8 显式判定）                |
 | 可扩展性                  | 符合   | 仅新增一个 type 分发分支，验证 ListExport 链路「新增列表导出只需 type 扩展」的可扩展性                                              |
 | 对外契约向后兼容          | 需说明 | export-repo 响应契约为**破坏性变更**（blob→JSON）——前后端同窗发布（§7），用户确认接受；分支导出已在先行设计中作为纯新增接口单独评审 |
 | 文档口径与发布状态一致    | 符合   | api.md 更新 export-repo 契约并标注生效版本                                                                                          |
@@ -216,3 +220,4 @@ MQ 队列复用 branch-list-export 已声明的 `list_export_queue*`（按环境
 | R4  | 单测增补：`ListExportServiceImplTest` / `RepoServiceImplTest` / `RepoControllerTest`（§3.3）                                                                                                                                     | openlibing-coderepo                |
 | R5  | 前端：index.vue `exportRepoClick` 去 blob 改提交任务 + 打开全局导出浮层；api.ts 移除 `responseType: 'blob'`                                                                                                                      | openlibing-web（repos-web 子应用） |
 | R6  | 发布：后端 + 前端同窗上线；BETA 验证 export-repo 全链路（成功/无数据/无权限）后 PROD；确认回滚步骤                                                                                                                               | 发布窗口                           |
+| R7  | 文档：api.md 更新 export-repo 响应契约（blob 文件流 → `DataResult<String>`，含失败响应矩阵与生效版本标注），随本设计交付到同目录                                                                                                 | openlibing-docs                    |
