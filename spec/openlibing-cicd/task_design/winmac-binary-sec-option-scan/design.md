@@ -1,387 +1,582 @@
-# Design: 安全编译选项插件支持windows和macos的二进制扫描（后端 v4）
+# Design: winmac-binary-sec-option-scan（openlibing-cicd 后端 v6 终稿）
 
-> FE 需求名称：安全编译选项插件支持windows和macos的二进制扫描
-> 业务 Issue（跨仓）：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
-> 仓库：openlibing-cicd（后端开发，Full 模式）
-> change-name：winmac-binary-sec-option-scan
-> spec 版本：v4（驳回复用 key，各平台独立 key）
-> 权威设计源：`sec-option-windows-macos-analysis.md` §2.6（v4 目录）、§2.2（协议自描述）、§2.5（DB 拉通）、§2.5.5（averageRate 兼容）
+> 仓库：`openlibing-cicd`（后端，Full 模式）
+> FE 需求名称：`安全编译选项插件支持windows和macos的二进制扫描`
+> 跨仓 Issue：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
+> change-name：`winmac-binary-sec-option-scan`
+> 版本：v6 终稿（累积 v3 架构 + v4 互斥 key + v5 行业 name + option.platform + v6 去 notarization + N/A 补齐 + 导出平台属性/标红）
+> 权威设计：`/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md` §2.8（v6）/ §2.7（v5）/ §2.6（v4）/ §2.2（协议）/ §2.5（DB schema）/ §2.5.5（averageRate 兼容）
 
 ---
 
 ## 1. 方案设计
 
-### 1.1 总体方案：后端 pass-through 重构
+### 1.1 总体方案：pass-through（剔除固定 14 项迭代）+ v6 增量
 
-后端从「编译期常量驱动」转为「数据驱动」——剔除对 `SecOptionConstants.ALL_OPTION_KEYS`（14 项固定 ELF key）的迭代依赖，改为从存储的 `overviewData` blob 中读取 `optionOrder`（数组，插件给展示序）或 `options.keySet()`（过滤 Map 值，滤掉标量 `averageRate`）决定渲染/导出/白名单的 key 集与顺序。**插件是「有哪些 key、每个 key 怎么展示」的唯一真源**，后端只做 storage + auth + filing + forward。
+后端 `SecOptionScanServiceImpl` 当前在 6 处渲染/导出 + 1 处备案白名单硬编码迭代 `SecOptionConstants.ALL_OPTION_KEYS`（固定 14 ELF key），新 key 无法进入概览/文件详情/导出/备案。本设计按 v3 决策**剔除固定 14 项处理逻辑、改为 pass-through 数据驱动**，并叠加 v6 增量（透传 platform、不补 UNSCANNED、导出平台属性 + NO 标红）。
 
-### 1.2 v4 key 集说明（30 key，无复用）
+**核心原则（§2.2）**：后端不解释 key 集合，只做 storage + auth + filing + forward。插件是「有哪些 key、每个 key 怎么展示」的唯一真源。后端对插件产出字段（`name`/`description`/`platform`/`scanned`/`totalFiles`/`applicableFiles`/`yesCount`/`rate`）做 pass-through；对 filing 衍生字段（`confirmedFiles`/`confirmationCoverage`）仍由后端渲染时计算并 append 到 VO（filing 数据只在后端侧，不进存储 blob）。
 
-依据计划文档 §2.6（权威目录，取代 §2.3 复用目录）：
+### 1.2 v6 终稿要点（后端视角）
 
-- **ELF 14（platform="elf"，原生 key，不变）**：`bindNow nx pic pie relro sp rpath fortify ftrapv strip aslr fvisibility fstackCheck stackClash`
-- **PE 8（platform="pe"，PE 原生 key，不复用 ELF）**：`dep dynamicBase highEntropyASLR cfg safeSEH gs authenticode peStrip`
-- **Mach-O 8（platform="macho"，Mach-O 原生 key，不复用 ELF）**：`mhPie stackCanary machoFortify machoStrip hardenedRuntime libraryValidation restrict notarization`
+| 维度                             | v5                                      | v6                                                   | 变化                                 |
+| -------------------------------- | --------------------------------------- | ---------------------------------------------------- | ------------------------------------ |
+| key 总数                         | 30（ELF 14 + PE 8 + Mach-O 8）          | **29**（去 notarization，Mach-O 8→7）                | optionOrder 29 key                   |
+| `overviewData.options[key]` 字段 | 8（含 platform）                        | **8（不变）**                                        | —                                    |
+| `fileDetails[].options` 语义     | absent（后端补 UNSCANNED）              | **全 29 key 补齐 N/A**（插件补，后端不补 UNSCANNED） | 后端渲染不再补 UNSCANNED             |
+| 导出 Sheet1                      | 14 选项行                               | **+ 选项 platform 列**（29 行）                      | 加 platform 列                       |
+| 导出 Sheet2                      | 14 选项列固定                           | **+ 文件 platform 列 + 29 列平铺 + NO 标红**         | 加 platform 列 + 动态 29 列 + 红字体 |
+| 后端 pass-through                | 迭代 optionOrder/Map 值 + 透传 platform | **不变**（多透传 platform 已在 v5）                  | 零逻辑改动                           |
+| 后端 schema                      | file_detail ADD platform                | **不变**（净 1 列）                                  | —                                    |
+| averageRate 兼容                 | 留 options + Map 值过滤                 | **不变**                                             | —                                    |
+| legacy 兜底                      | SecOptionConstants 14 ELF key           | **不变**（旧 name 回退）                             | —                                    |
 
-30 key 全部 distinct，无跨平台 key 共享（v3 复用项的 PE/Mach-O 原生名已对齐：DEP→`dep` 非 `nx`、DYNAMICBASE→`dynamicBase` 非 `pie`、/GS→`gs` 非 `sp`、调试剥离→`peStrip` 非 `strip`；MH_PIE→`mhPie`、栈金丝雀→`stackCanary`、_FORTIFY_SOURCE→`machoFortify`、符号剥离→`machoStrip`）。`optionOrder` 数组为 30 key 序（ELF 14 → PE 8 → Mach-O 8）。
+### 1.3 29 key 目录（v6 终稿，全 distinct）
 
-### 1.3 后端逻辑不依赖 key 集合（核心）
+`optionOrder` = ELF 14 → PE 8 → Mach-O 7（共 29）：
 
-**v4 对后端 pass-through 重构逻辑零额外改动**。后端数据驱动迭代 `optionOrder`（30 key 序）或 `options.keySet()` 过滤 Map 值，容忍任意 key 集——v4 只是 key 集从 v3 的 22 变 30、无跨平台复用；后端迭代逻辑同一套，无需区分 ELF/PE/Mach-O 平台。每 key 仅聚合本平台文件（如 `nx` 只聚合 ELF 文件、`dep` 只聚合 PE 文件、`mhPie` 只聚合 Mach-O 文件），聚合行为由插件产出，后端不解释。
+| 平台     | key 数                   | keys                                                                                           |
+| -------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
+| ELF      | 14                       | bindNow/nx/pic/pie/relro/sp/rpath/fortify/ftrapv/strip/aslr/fvisibility/fstackCheck/stackClash |
+| PE       | 8                        | dep/dynamicBase/highEntropyASLR/cfg/safeSEH/gs/authenticode/peStrip                            |
+| Mach-O   | **7**（去 notarization） | mhPie/stackCanary/machoFortify/machoStrip/hardenedRuntime/libraryValidation/restrict           |
+| **合计** | **29**                   | —                                                                                              |
 
-### 1.4 与协议的关系（§2.2）
+`overviewData.options[key]` = 8 字段：`{name, description, platform, scanned, totalFiles, applicableFiles, yesCount, rate}`（v5 的 8 字段，v6 不变）。`name` 取行业标准命名（SSP/RPATH/DEP/ASLR/PIE/STRIP/FORTIFY 等，可跨平台同名）；`platform` 由插件按产出该 key 的检测器平台填入（elf/pe/macho），是 key 的静态属性（v4 互斥保证每 key 仅一平台）。
 
-后端→前端 VO 与插件→后端 payload **同构**（自描述、同构）：`overviewData.options[key]` 内联 `name`/`description`/`scanned`/`totalFiles`/`applicableFiles`/`yesCount`/`rate`（`platform` 不在此层——聚合层跨文件，混合 record 时歧义；`platform` 只在 `fileDetails[].platform` per-file 单一）。filing 衍生字段（`confirmedFiles`/`confirmationCoverage`）由后端渲染时从 `sec_option_filing` 表 + 存储的 `applicableFiles` 计算并 append 到 VO（非 pass-through，与今天一致）。前端本次不改、协议先行。
+### 1.4 协议契约（§2.2，两端同构）
 
-### 1.5 与 v3/v4 的差异矩阵
+**插件 → 后端 payload**（`overviewData.options[key]` 自描述 8 字段 + `fileDetails[].platform` per-file + `fileDetails[].options` 全 29 key 补齐 N/A）：
 
-| 维度                             | v3（复用）                             | v4（独立 key）                             | 后端逻辑变化                |
-| -------------------------------- | -------------------------------------- | ------------------------------------------ | --------------------------- |
-| key 总数                         | 22（5 复用）                           | **30**（无复用）                           | key 集扩大，迭代逻辑不变    |
-| `overviewData.options[key]` 聚合 | 复用 key 跨平台聚合                    | **每 key 仅聚合本平台文件**                | 无跨平台聚合，后端不感知    |
-| `optionOrder`                    | 22 key 序                              | **30 key 序**                              | 序列变长，迭代逻辑不变      |
-| `fileDetails[].options`          | 本平台 key 子集（复用 key 多平台出现） | 本平台 key 子集（**每 key 仅一平台产出**） | 后端补 `UNSCANNED` 逻辑不变 |
-| 后端 pass-through                | 迭代 optionOrder/Map 值                | **迭代 optionOrder/Map 值**（零额外改动）  | —                           |
-| 后端 schema                      | file_detail ADD platform               | **不变**（净 1 列）                        | —                           |
-| legacy 兜底                      | ALL_OPTION_KEYS 14（ELF）              | **不变**（存量 record 仍 14 ELF key）      | —                           |
-| averageRate 兼容                 | 留 options + Map 值过滤                | **不变**                                   | —                           |
-
----
-
-## 2. 实现逻辑设计
-
-### 2.1 改造点总览（7 处，对照计划文档 §2.2 + §3.2 证据）
-
-| #   | 方法 / 文件:行                                              | 现状（剔除）                                                                          | 改造（数据驱动）                                                                                                                                 |
-| --- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | `buildOverviewOptions` `SecOptionScanServiceImpl.java:1064` | `for (String key : SecOptionConstants.ALL_OPTION_KEYS)`                               | 迭代 `optionOrder`（有则）或 `options.keySet()` 过滤 Map 值（无 optionOrder 时）                                                                 |
-| 2   | `buildFileSecOptionItem` `:1182`                            | `for (String key : SecOptionConstants.ALL_OPTION_KEYS)` 缺失补 `UNSCANNED`            | 按 record 的 `optionOrder`/`options.keySet()` 过滤 Map 值迭代列；缺失 key 补 `UNSCANNED`；`platform` pass-through 进 VO                          |
-| 3   | Excel 导出 Sheet1/Sheet2 `:2336, :2380`                     | `for (String key : SecOptionConstants.ALL_OPTION_KEYS)` 列名取 `OPTION_DISPLAY_NAMES` | 动态列：按 record `optionOrder`/keyset 生成列；列名取 `overviewData.options[key].name`，缺失回退 `OPTION_DISPLAY_NAMES`                          |
-| 4   | `extractScanOptionsFromOverviewData` `:1341`（含 `:1354`）  | `ALL_OPTION_KEYS ∩ options` 过滤 `averageRate`                                        | 迭代 `optionOrder`（有则）或 `options.keySet()` 过滤 Map 值，自动滤掉 `averageRate` 等标量                                                       |
-| 5   | `enrichOverviewData` `:1961-1989`（含 `:1968`）             | 对固定 14 注入 `scanned:false`                                                        | **删除注入逻辑**（`scanned` 由插件显式声明，§2.2 A 方案）；保留 `options` 子对象提升到 flat + `rate` 字符串化（`-1` → `N/A`），按实际 key 集处理 |
-| 5'  | `computeFilingCoverage` `:2021-2026`（含 `:2026`）          | `for (String key : SecOptionConstants.ALL_OPTION_KEYS)` 累加 `applicableFiles`        | 按 flat overview 的实际 key 集（过滤 Map 值）累加 `applicableFiles`                                                                              |
-| 6   | `validateOptionKeys` `:1802-1812`                           | `!ALL_OPTION_KEYS.contains(key)` → 拒绝                                               | 按 record 的 `optionOrder`/`options.keySet()` 过滤 Map 值生成的 `Set<String>` 校验（per-record、server-side 权威）                               |
-| 7   | `SecOptionConstants.java`（legacy 兜底）                    | 14 ELF key + `OPTION_DISPLAY_NAMES` + `OPTION_DESCRIPTIONS`                           | **保留作 legacy 兜底，不删**——历史 record（无 `optionOrder`/`name`/`description`）回退此常量决定顺序与展示名                                     |
-
-### 2.2 关键迭代模式（统一）
-
-所有数据驱动迭代点统一用以下模式（伪代码）：
-
-```java
-// 1. 从存储 blob 解析出 optionOrder 与 options Map
-Map<String, Object> overview = parseOverviewData(record.getOverviewData());
-Map<String, Object> optionsMap = (Map<String, Object>) overview.getOrDefault("options", emptyMap());
-List<String> optionOrder = (List<String>) overview.get("optionOrder");  // 可能 null（legacy）
-
-// 2. 决定迭代 key 集 + 顺序
-List<String> keys;
-if (optionOrder != null && !optionOrder.isEmpty()) {
-    keys = optionOrder;  // 新 record：按插件给的展示序
-} else {
-    // legacy record（无 optionOrder）或新 record 无 optionOrder：回退 keySet 过滤 Map 值
-    keys = new ArrayList<>();
-    for (Map.Entry<String, Object> e : optionsMap.entrySet()) {
-        if (e.getValue() instanceof Map) {  // 过滤 averageRate 等标量（§2.5.5）
-            keys.add(e.getKey());
-        }
-    }
-    // legacy 兜底：若 keySet 为空（极端 corrupt），回退 ALL_OPTION_KEYS 顺序
-    if (keys.isEmpty()) {
-        keys = SecOptionConstants.ALL_OPTION_KEYS;
-    } else if (optionOrder == null) {
-        // legacy record：按 ALL_OPTION_KEYS 顺序排序（保持历史展示序）
-        keys.sort(Comparator.comparingInt(k -> SecOptionConstants.ALL_OPTION_KEYS.indexOf(k)));
-    }
-}
-
-// 3. 迭代 keys 渲染/导出/白名单
-for (String key : keys) {
-    Map<String, Object> det = (Map<String, Object>) optionsMap.getOrDefault(key, emptyMap());
-    // pass-through: name/description/scanned/totalFiles/applicableFiles/yesCount/rate
-    // filing 衍生: confirmedFiles/confirmationCoverage 从 filingStats 算
-    String name = (String) det.getOrDefault("name",
-        SecOptionConstants.OPTION_DISPLAY_NAMES.getOrDefault(key, key));  // legacy 兜底
-    String description = (String) det.getOrDefault("description",
-        SecOptionConstants.OPTION_DESCRIPTIONS.getOrDefault(key, ""));  // legacy 兜底
-    boolean scanned = !Boolean.FALSE.equals(det.get("scanned")) && !det.isEmpty();
-    // ...
+```jsonc
+{
+  "overviewData": {
+    "totalScannedFiles": 3,
+    "failedCount": 0,
+    "failedFiles": [],
+    "optionOrder": [
+      "bindNow",
+      "nx",
+      "pic",
+      "pie",
+      "relro",
+      "sp",
+      "rpath",
+      "fortify",
+      "ftrapv",
+      "strip",
+      "aslr",
+      "fvisibility",
+      "fstackCheck",
+      "stackClash",
+      "dep",
+      "dynamicBase",
+      "highEntropyASLR",
+      "cfg",
+      "safeSEH",
+      "gs",
+      "authenticode",
+      "peStrip",
+      "mhPie",
+      "stackCanary",
+      "machoFortify",
+      "machoStrip",
+      "hardenedRuntime",
+      "libraryValidation",
+      "restrict",
+    ],
+    "options": {
+      "nx": {
+        "name": "NX",
+        "description": "堆栈不可执行",
+        "platform": "elf",
+        "scanned": true,
+        "totalFiles": 1,
+        "applicableFiles": 1,
+        "yesCount": 1,
+        "rate": 100.0,
+      },
+      "dep": {
+        "name": "DEP",
+        "description": "数据执行保护",
+        "platform": "pe",
+        "scanned": true,
+        "totalFiles": 1,
+        "applicableFiles": 1,
+        "yesCount": 1,
+        "rate": 100.0,
+      },
+      "mhPie": {
+        "name": "PIE",
+        "description": "随机化",
+        "platform": "macho",
+        "scanned": true,
+        "totalFiles": 1,
+        "applicableFiles": 1,
+        "yesCount": 1,
+        "rate": 100.0,
+      },
+      "averageRate": 88.89,
+    },
+  },
+  "fileDetails": [
+    {
+      "filePath": "bin/app.elf",
+      "fileName": "app.elf",
+      "platform": "elf",
+      "options": {
+        "bindNow": "YES",
+        "nx": "YES",
+        "pic": "YES",
+        "pie": "YES",
+        "relro": "YES",
+        "sp": "YES",
+        "rpath": "YES",
+        "fortify": "NO",
+        "ftrapv": "NO",
+        "strip": "YES",
+        "aslr": "YES",
+        "fvisibility": "NO",
+        "fstackCheck": "N/A",
+        "stackClash": "N/A",
+        "dep": "N/A",
+        "dynamicBase": "N/A",
+        "highEntropyASLR": "N/A",
+        "cfg": "N/A",
+        "safeSEH": "N/A",
+        "gs": "N/A",
+        "authenticode": "N/A",
+        "peStrip": "N/A",
+        "mhPie": "N/A",
+        "stackCanary": "N/A",
+        "machoFortify": "N/A",
+        "machoStrip": "N/A",
+        "hardenedRuntime": "N/A",
+        "libraryValidation": "N/A",
+        "restrict": "N/A",
+      },
+    },
+  ],
 }
 ```
 
-### 2.3 per-record 白名单（validateOptionKeys 改造）
+> 每文件 options 含全 29 key：本平台 key=YES/NO（或本平台内 N/A 如 fstackCheck），非本平台 key=N/A。后端导出 Sheet2 直接平铺 29 列，无需补齐。`averageRate` 留 `options` 内（标量），靠 Map 值过滤兼容（§2.5.5）。
 
-`validateOptionKeys` 改为按 record 上下文校验。三调用点：
+**后端 → 前端 VO**（与 payload 同构）：概览 VO `overviewData[].key` + 8 透传字段 + 2 后端计算字段（`confirmedFiles`/`confirmationCoverage`）；文件详情 VO `fileDetails[].platform` + `rawOptions`（全 29 key）+ `options`（已备案项 FILED）。
 
-- **`saveFiling:1422`**：filing item 携带 `recordId`（雪花 ID，雪花 ID 以字符串透传避免失真）→ 反查 `sec_option_scan_record` 取 `overview_data` → 解析 `optionOrder`/`options.keySet()` 过滤 Map 值生成 `Set<String> allowedKeys` → 校验每个 `optionKey ∈ allowedKeys`。
-- **`listFiling:1625` / `listFilers:1832`**：query 携带 `projectId`/`recordId`（或 `gitUrl`/`packageName`/`packagePath` 隔离维度）→ 反查 record（s） → 取 `optionOrder`/keyset union 作为白名单；若 query 跨多 record，取 union（任一 record 含该 key 即放行）。
+---
 
-**SQL 安全不降级**：白名单仍是 server-side 集合判定（`allowedKeys.contains(key)`），`optionKey` 作为参数化查询入参前已通过白名单校验，杜绝任意 key 透传引发 SQL 行展开/聚合异常。
+## 2. 实现逻辑设计（7 处改造点）
 
-### 2.4 averageRate 前向兼容（§2.5.5 核心机制）
+> 行号对齐 `SecOptionScanServiceImpl.java` 现状（已核实）。改造点按数据流分组。
 
-`averageRate` 留在 `overviewData.options` 内（与 ELF 脚本字节不变一致，ELF 脚本不改继续放 `options`）。后端迭代时通过「Map 值过滤」自动滤掉标量 `averageRate`——`optionsMap.entrySet()` 中 `value instanceof Map` 才作为 option 项，标量（`averageRate` number 等）自动滤掉。一行判定，兼容任意未来混入 options 的标量元数据。
+### 2.1 改造点 1：`buildOverviewOptions`（`:1064`）改数据驱动 + 透传 platform
 
-四象限兼容矩阵（详见计划文档 §2.5.5）：
+**现状**：`for (String key : SecOptionConstants.ALL_OPTION_KEYS)` 迭代固定 14 项，从 `enrichedDet.get(key)` 取统计字段，组装 `OverviewOption`（无 name/description/platform）。
 
-| 场景                   | averageRate 位置     | 迭代行为                                                                  | 结果                |
-| ---------------------- | -------------------- | ------------------------------------------------------------------------- | ------------------- |
-| legacy record + 新后端 | options 内（number） | optionOrder 缺失 → 回退 `options.keySet()` 过滤 Map 值 → averageRate 滤掉 | ✓                   |
-| 新 record + 新后端     | options 内（number） | 迭代 optionOrder（不含 averageRate）                                      | ✓                   |
-| 新 record + 旧后端     | options 内（number） | 旧 `ALL_OPTION_KEYS ∩ options` → averageRate 不在 14 内 → 滤掉            | ✓（旧逻辑本就容忍） |
-| legacy record + 旧后端 | options 内（number） | 同上                                                                      | ✓（现状）           |
+**改造**：
+
+- 迭代源改为 `optionOrder`（优先，从 `overviewData.optionOrder` 解析；缺失回退 `options.keySet()` 过滤 Map 值，滤掉 `averageRate` 等标量；再缺失回退 `SecOptionConstants.ALL_OPTION_KEYS` legacy）。
+- 每项 `OverviewOption` 透传 `name`/`description`/`platform`/`scanned`（从 `options[key]` 直取，缺则回退常量/推断）。
+- `confirmedFiles`/`confirmationCoverage` 仍由后端从 `filingStats` 计算 append（不变）。
+
+**关键判定**：
+
+```java
+// optionOrder 解析（优先 optionOrder，回退 keySet 过滤 Map 值，再回退 legacy 14）
+List<String> order = resolveOptionOrder(rawOverview); // 见改造点 3
+for (String key : order) {
+  Object optObj = optionsMap.get(key);
+  if (!(optObj instanceof Map)) continue; // Map 值过滤：滤掉 averageRate 等标量
+  Map<String,Object> opt = (Map<String,Object>) optObj;
+  // 透传 platform/name/description/scanned（缺则回退）
+  String platform = opt.get("platform") instanceof String ? (String) opt.get("platform") : null;
+  String name = opt.get("name") instanceof String ? (String) opt.get("name")
+      : SecOptionConstants.OPTION_DISPLAY_NAMES.getOrDefault(key, key); // legacy 兜底
+  String description = opt.get("description") instanceof String ? (String) opt.get("description")
+      : SecOptionConstants.OPTION_DESCRIPTIONS.get(key); // legacy 兜底
+  boolean scanned = !Boolean.FALSE.equals(opt.get("scanned")) && !opt.isEmpty();
+  // totalFiles/applicableFiles/yesCount/rate 不变
+  // confirmedFiles/confirmationCoverage 后端算（不变）
+}
+```
+
+### 2.2 改造点 2：`buildFileSecOptionItem`（`:1182`）不补 UNSCANNED + 透传 platform
+
+**现状**：`for (String key : SecOptionConstants.ALL_OPTION_KEYS)` 迭代固定 14 项，`rawOptions.get(key)` 缺失补 `UNSCANNED_VALUE`；VO 无 platform。
+
+**改造（v6）**：
+
+- **不再补 UNSCANNED**：插件 Node.js 合并层已把每文件 options 补齐为全 29 key（非本平台 key = N/A），后端直接渲染 `rawOptions`（按 `optionOrder` 序，缺则视为 N/A 或 absent，但不补 UNSCANNED）。
+- 透传 `platform`：从 `SecOptionScanFileDetailEntity.platform` 取（DB 列），写入 VO `FileSecOptionItem.platform`。
+- `filedOptions`（已备案项）逻辑不变：仅保留已扫描且非 N/A 的项标记 FILED。
+
+**关键判定**：
+
+```java
+// v6：直接渲染 rawOptions（插件已补全 29 key N/A），不补 UNSCANNED
+Map<String,String> fullRawOptions = new LinkedHashMap<>();
+for (String key : resolveOptionOrder(recordOverview)) { // 按 optionOrder 序
+  String value = rawOptions.get(key);
+  fullRawOptions.put(key, value != null ? value : SecOptionConstants.N_A_VALUE); // 缺失回退 N/A（不再 UNSCANNED）
+}
+// 透传 platform
+.platform(detail.getPlatform())
+```
+
+> **注意**：legacy record 的 `raw_options` 仅 14 ELF key，`optionOrder` 缺失回退 `ALL_OPTION_KEYS` 14，每项 `rawOptions.get(key)` 命中 YES/NO/N/A（legacy 数据本就全 14 key），渲染与今天一致（零回归）。仅当 legacy 数据某 key 真缺失时回退 N/A（替代原 UNSCANNED），视觉上 N/A 与 UNSCANNED 对前端均为「未启用/不适用」，不影响展示语义。
+
+### 2.3 改造点 3：`extractScanOptionsFromOverviewData`（`:1341`）改数据驱动
+
+**现状**：`for (String key : SecOptionConstants.ALL_OPTION_KEYS) if (optionsMap.containsKey(key)) scanned.add(key)`，取 14 项交集，逗号分隔返回（用于概览 `scanOptions` 字段）。
+
+**改造**：
+
+- 迭代源改为 `optionOrder`（优先）/ `options.keySet()` 过滤 Map 值（回退）/ `ALL_OPTION_KEYS`（legacy 最终回退）。
+- 输出实际产出 key 列表（29 key 中命中的子集），逗号分隔。
+- `averageRate` 等标量自动滤掉（Map 值过滤）。
+
+### 2.4 改造点 4：`enrichOverviewData`（`:1968`）+ `computeFilingCoverage`（`:2026`）改数据驱动
+
+**现状（enrichOverviewData）**：`for (String key : SecOptionConstants.ALL_OPTION_KEYS)` 把 `options` 子对象提升到顶层 14 项扁平；未扫描项注入 `{"scanned": false}`。
+
+**现状（computeFilingCoverage）**：`for (String key : SecOptionConstants.ALL_OPTION_KEYS)` 累加 `applicableFiles`，跳过 `scanned:false`。
+
+**改造**：
+
+- `enrichOverviewData`：迭代源改为 `optionOrder`/Map 值过滤；**删除对固定 14 注入 `scanned:false` 的逻辑**（v3 §2.2 A 方案：插件显式发 `scanned`，后端不推断、不注入——数据驱动最后一点依赖消除）。未扫描项 absent（不在 options 内），不注入。
+- `computeFilingCoverage`：迭代源改为 `optionOrder`/Map 值过滤；累加 `applicableFiles`（`scanned` 非false 的项）；`averageRate` 标量滤掉。
+
+**关键判定**：
+
+```java
+// enrichOverviewData（v6：不注入 scanned:false）
+Map<String,Object> flat = new LinkedHashMap<>();
+for (String key : resolveOptionOrder(original)) {
+  Object optData = optionsMap.get(key);
+  if (optData instanceof Map) {
+    Map<String,Object> optMap = new LinkedHashMap<>((Map<String,Object>) optData);
+    // rate 字符串化（-1 → N/A）不变
+    flat.put(key, optMap);
+  }
+  // else：未扫描项 absent，不注入 scanned:false（v6 删除）
+}
+// computeFilingCoverage（v6：迭代 optionOrder/Map 值）
+for (String key : resolveOptionOrder(flatOverview)) {
+  Object optData = flatOverview.get(key);
+  if (!(optData instanceof Map)) continue; // Map 值过滤
+  Map<String,Object> optMap = (Map<String,Object>) optData;
+  if (Boolean.FALSE.equals(optMap.get("scanned"))) continue;
+  // 累加 applicableFiles
+}
+```
+
+### 2.5 改造点 5：`validateOptionKeys`（`:1802`）改 per-record 白名单
+
+**现状**：`!SecOptionConstants.ALL_OPTION_KEYS.contains(key)` → 拒绝 `"扫描项不在合法范围"`（全局 14 白名单）。
+
+**改造**：
+
+- 改为接收 record 的合法 key 集（`optionOrder`/keySet 过滤 Map 值），per-record 校验。
+- 调用点（`saveFiling:1422`/`listFiling`/`listFilers:1832`）需先反查 record 的 `overviewData`，解析 `optionOrder`/keySet，传入 `validateOptionKeys`。
+- server-side 权威：白名单来自存储的 `overviewData`（非客户端传入），SQL 安全不降级。
+
+**关键判定**：
+
+```java
+// validateOptionKeys（v6：per-record 白名单）
+private DataResult<Void> validateOptionKeys(List<String> optionKeys, Set<String> validKeys) {
+  if (CollectionUtils.isEmpty(optionKeys)) return DataResult.successData(null);
+  for (String key : optionKeys) {
+    if (StrUtil.isBlank(key) || !validKeys.contains(key)) {
+      return DataResult.failureMessage("扫描项不在合法范围: " + key);
+    }
+  }
+  return DataResult.successData(null);
+}
+// 调用点：先反查 record overviewData，解析 optionOrder/keySet
+Set<String> validKeys = resolveValidKeys(recordOverview); // optionOrder 或 keySet 过滤 Map 值
+validateOptionKeys(keys, validKeys);
+```
+
+### 2.6 改造点 6：导出 Sheet1 `buildOptionRows`（`:2336`）加 platform 列
+
+**现状**：`for (String key : SecOptionConstants.ALL_OPTION_KEYS)` 组装 `SecOptionOptionExcelRow`（7 列：optionName/description/yesCount/applicableFiles/rate/confirmedFiles/confirmationCoverage），列名取 `OPTION_DISPLAY_NAMES`。
+
+**改造**：
+
+- 迭代源改为 `optionOrder`/Map 值过滤（29 key）。
+- `SecOptionOptionExcelRow` 加 `platform` 字段（`@ExcelProperty("平台")`），取 `options[key].platform`。
+- `optionName`/`description` 优先取 `options[key].name`/`description`（pass-through），缺则回退 `OPTION_DISPLAY_NAMES`/`OPTION_DESCRIPTIONS`（legacy 兜底）。
+
+**VO 改造**：`SecOptionOptionExcelRow` 加 `private String platform;`（`@ExcelProperty("平台")`，置于 `description` 之后或 `optionName` 之后，列序按设计）。
+
+### 2.7 改造点 7：导出 Sheet2 `buildFileResultRows`（`:2380`）加 file platform + 29 列平铺 + NO 标红
+
+**现状**：`for (String key : SecOptionConstants.ALL_OPTION_KEYS)` 固定 14 列，`setOptionCell(row, col, value)` 按 switch 写 14 字段；`SecOptionFileResultExcelRow` 固定 14 选项字段；`resolveFileCellColor` 已对 NO 标 COLOR_RED（但 14 列固定）。
+
+**改造（v6）**：
+
+- **加文件 platform 列**：`SecOptionFileResultExcelRow` 加 `@ExcelProperty("平台") private String platform;`（置于 `filePath` 之后），取 `detail.getPlatform()`。
+- **29 列平铺**：`SecOptionFileResultExcelRow` 从固定 14 选项字段扩展为 29 选项字段（按 `optionOrder` 序：ELF 14 + PE 8 + Mach-O 7），或改用动态列写入（POI/XSSF 直接写 Cell，表头按 `optionOrder` + `options[key].name`）。
+- **NO 标红**：复用现有 `resolveFileCellColor`（NO → COLOR_RED）；确保 29 列每格均应用颜色样式（POI/XSSF `CellStyle` setFont 红色或 fillForegroundColor 红色填充）。
+- 单元格取值：`rawOptions.get(key)`，缺失回退 N/A（不再 `--`，与 v6 N/A 统一）；命中备案附加 `（已备案）` 后缀（不变）。
+
+**实现选择**（二选一，P2 编码时定）：
+
+- **方案 A（扩展 VO）**：`SecOptionFileResultExcelRow` 加 29 选项字段（bindNow/.../restrict），`@ExcelProperty` 注解表头取 `options[key].name`（需动态表头，EasyExcel 注解模式静态表头不适用）→ 改用 POI/XSSF 直接写表头 + Cell。
+- **方案 B（动态列模型）**：`SecOptionFileResultExcelRow` 仅保留 fileName/filePath/platform + `List<String> optionValues`（29 值），导出时按 `optionOrder` 写表头 + 逐格写值 + 应用颜色样式。
+
+> 推荐**方案 B**（动态列模型）：29 列表头需按 `options[key].name` 动态生成（行业标准 name 可跨平台同名如 PIE/STRIP/ASLR，需加平台后缀区分「PIE (ELF)」「PIE (Mach-O)」），静态注解无法表达；动态写入更灵活。
 
 ---
 
 ## 3. 类设计
 
-### 3.1 DTO（入参，插件→后端 payload）
+### 3.1 DTO 改造
 
-| 类                       | 改动                                                                                                                                                                                                       |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SecOptionScanReportDTO` | fileDetail 子结构（`SecOptionFileDetailDTO` 内嵌或同级）加 `platform` 字段（String，elf/pe/macho）；`overviewData` Map<String,Object> 不变（json 吸收新字段 `name`/`description`/`scanned`/`optionOrder`） |
-
-### 3.2 Entity（DB 表映射）
-
-| 类                              | 改动                                                                                             |
-| ------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `SecOptionScanFileDetailEntity` | 加 `@TableField("platform") private String platform;`（对应 DB 新增 `platform varchar(16)` 列）  |
-| `SecOptionScanRecordEntity`     | **无改动**——`overview_data` json 列吸收 `optionOrder`/`name`/`description`/`scanned`，零字段变化 |
-| `SecOptionFilingEntity`         | **无改动**——`option_key` varchar(64) + `filing_key_hash` 天然支持任意 key                        |
-
-### 3.3 VO（出参，后端→前端）
-
-| 类                                                        | 改动                                                                                                                                                                          |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SecOptionOverviewVO.OverviewOption`                      | 加 `name`、`description` 字段（pass-through 自 `overviewData.options[key]`）；`key/scanned/totalFiles/applicableFiles/yesCount/rate/confirmedFiles/confirmationCoverage` 保留 |
-| `SecOptionFileDetailVO.FileSecOptionItem`                 | 加 `platform` 字段（pass-through 自 `fileDetail.platform`）；`filePath/fileName/rawOptions/options` 保留                                                                      |
-| `SecOptionOptionExcelRow` / `SecOptionFileResultExcelRow` | 列定义改为动态（按 record `optionOrder`/keyset 生成列名与列数）；`name` 取 `overviewData.options[key].name`，缺失回退 `OPTION_DISPLAY_NAMES`                                  |
-
-### 3.4 Service（核心改造）
-
-| 类 / 方法                                                                       | 改动                                                                                                                                    |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `SecOptionScanServiceImpl#reportScan`                                           | 存储时把 `fileDetail.platform` 写入 entity `platform` 字段（MyBatis-Plus `@TableField` 自动映射）                                       |
-| `SecOptionScanServiceImpl#buildOverviewOptions:1061`                            | 迭代 `optionOrder`/keySet 过滤 Map 值；`name/description/scanned` pass-through；`confirmedFiles/confirmationCoverage` 渲染时算          |
-| `SecOptionScanServiceImpl#buildFileSecOptionItem:1173`                          | 按 record `optionOrder`/keySet 过滤 Map 值迭代列；缺失补 `UNSCANNED`；`platform` pass-through                                           |
-| `SecOptionScanServiceImpl#enrichOverviewData:1961`                              | **删除**对固定 14 注入 `scanned:false` 逻辑；保留 `options` 子对象提升到 flat + `rate` 字符串化（`-1` → `N/A`），按实际 key 集处理      |
-| `SecOptionScanServiceImpl#computeFilingCoverage:2021`                           | 按 flat overview 实际 key 集（过滤 Map 值）累加 `applicableFiles`                                                                       |
-| `SecOptionScanServiceImpl#extractScanOptionsFromOverviewData:1341`              | 迭代 `optionOrder`/keySet 过滤 Map 值；自动滤掉 `averageRate` 等标量                                                                    |
-| `SecOptionScanServiceImpl#validateOptionKeys:1802`                              | 改签名接收 `recordId`（或 record entity / overviewData），按 record `optionOrder`/keySet 过滤 Map 值生成 `Set<String> allowedKeys` 校验 |
-| `SecOptionScanServiceImpl#saveFiling:1376` / `#listFiling` / `#listFilers:1818` | 调用 `validateOptionKeys` 时传入 record 上下文（反查 record 取 overview_data）                                                          |
-
-### 3.5 Constants（legacy 兜底，保留）
-
-| 类                   | 改动                                                                                                                                                                                                                                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SecOptionConstants` | **无改动，保留作 legacy 兜底**——`ALL_OPTION_KEYS`（14 ELF key）+ `OPTION_DISPLAY_NAMES` + `OPTION_DESCRIPTIONS` + `UNSCANNED_VALUE`/`N_A_VALUE`/`FILING_VALUE_YES`/`FILING_STATUS_*`/`SCAN_VALUE_*` 常量全部保留；历史 record（无 `optionOrder`/`name`/`description`）回退此常量决定顺序与展示名 |
-
-### 3.6 新增辅助方法（私有，SecOptionScanServiceImpl 内）
+**`SecOptionScanReportDTO.SecOptionFileDetailDTO`**（`:172`）：
 
 ```java
-// 从 overviewData 解析出有序 key 集（optionOrder 优先，无则 keySet 过滤 Map 值，再无则 ALL_OPTION_KEYS 兜底）
-private List<String> resolveOptionKeys(Map<String, Object> overview);
+public static class SecOptionFileDetailDTO {
+  private String filePath;
+  private String fileName;
+  private String platform; // 新增：文件平台 elf/pe/macho（插件魔数判定）
+  private Map<String, String> options; // 全 29 key 补齐（插件补 N/A）
+  // getter/setter 加 platform
+}
+```
 
-// 从 overviewData 解析出 key→optionDetail Map（过滤 averageRate 等标量）
-private Map<String, Map<String, Object>> resolveOptionDetails(Map<String, Object> overview);
+### 3.2 Entity 改造
 
-// 按 recordId 反查 record 取 overview_data，生成 per-record 白名单 Set<String>
-private Set<String> resolveAllowedKeys(Long recordId);
+**`SecOptionScanFileDetailEntity`**：
+
+```java
+@TableField("platform")
+private String platform; // 新增：文件平台 elf/pe/macho（落库）
+```
+
+### 3.3 VO 改造
+
+**`SecOptionOverviewVO.OverviewOption`**（`:228`）：
+
+```java
+public static class OverviewOption {
+  private String key;
+  private String name;        // 新增：pass-through（缺则 legacy 回退）
+  private String description; // 新增：pass-through（缺则 legacy 回退）
+  private String platform;    // 新增：pass-through（elf/pe/macho）
+  private boolean scanned;
+  private Integer totalFiles;
+  private Integer applicableFiles;
+  private Integer yesCount;
+  private String rate;
+  private Integer confirmedFiles;       // 后端算（不变）
+  private String confirmationCoverage;  // 后端算（不变）
+  // getter/setter 加 name/description/platform
+}
+```
+
+**`SecOptionFileDetailVO.FileSecOptionItem`**（`:122`）：
+
+```java
+public static class FileSecOptionItem {
+  private String filePath;
+  private String fileName;
+  private String platform; // 新增：透传 detail.platform
+  private Map<String, String> options;     // 已备案项 FILED（不变）
+  private Map<String, String> rawOptions;  // 全 29 key（插件补 N/A，后端不补 UNSCANNED）
+  // getter/setter 加 platform
+}
+```
+
+**`SecOptionOptionExcelRow`**（Sheet1）：
+
+```java
+@Data
+public class SecOptionOptionExcelRow {
+  @ExcelProperty("安全编译选项") private String optionName;
+  @ExcelProperty("描述") private String description;
+  @ExcelProperty("平台") private String platform; // 新增
+  @ExcelProperty("满足数") private Integer yesCount;
+  @ExcelProperty("实际参与数") private Integer applicableFiles;
+  @ExcelProperty("检测结果（覆盖率）") private String rate;
+  @ExcelProperty("已备案文件数") private Integer confirmedFiles;
+  @ExcelProperty("备案后结果（覆盖率）") private String confirmationCoverage;
+}
+```
+
+**`SecOptionFileResultExcelRow`**（Sheet2）—— 方案 B（动态列模型）：
+
+```java
+@Data
+public class SecOptionFileResultExcelRow {
+  @ExcelProperty("文件名") private String fileName;
+  @ExcelProperty("文件路径") private String filePath;
+  @ExcelProperty("平台") private String platform; // 新增
+  // 29 选项列改为动态写入（POI/XSSF 直接写 Cell），表头按 optionOrder + options[key].name
+  // 或保留 29 个 @ExcelProperty 字段（静态表头，name 跨平台同名需加平台后缀）
+  // P2 编码时定方案 A/B
+}
+```
+
+### 3.4 常量保留（legacy 兜底）
+
+**`SecOptionConstants`**：`ALL_OPTION_KEYS`（14 ELF key）+ `OPTION_DISPLAY_NAMES`/`OPTION_DESCRIPTIONS`（旧 name：SP/NO Rpath/Fstackcheck 等）**保留作 legacy 回退**，不删。legacy record（无 `optionOrder`、`options[key]` 无 `name`/`description`/`platform`/`scanned`）渲染时回退此常量。
+
+### 3.5 新增辅助方法（SecOptionScanServiceImpl）
+
+```java
+// 解析 optionOrder（优先 optionOrder 数组，回退 options.keySet() 过滤 Map 值，再回退 ALL_OPTION_KEYS legacy）
+private List<String> resolveOptionOrder(Map<String,Object> rawOverview);
+
+// 解析合法 key 集（用于 validateOptionKeys per-record 白名单）
+private Set<String> resolveValidKeys(Map<String,Object> recordOverview);
 ```
 
 ---
 
 ## 4. 数据模型设计
 
-### 4.1 `sec_option_scan_record`（概览记录，零迁移）
+### 4.1 `sec_option_scan_record`（概览记录）—— 零 schema 变化
 
-| 列                                                                                                                                                       | 类型             | 改动                                                                                                                                                                                                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                                                                                                                                                     | bigint PK        | —                                                                                                                                                                                                                 |
-| `git_url` / `pipeline_run_id` / `run_number` / `package_name` / `package_path` / `pipeline_name`                                                         | varchar          | —                                                                                                                                                                                                                 |
-| `overview_data`                                                                                                                                          | **MySQL `json`** | **零 schema 改动**——json 列自动吸收新增字段：`optionOrder: [key...]`（30 key 序）、`options[key]` 内联 `name/description/scanned`（per option）、保留 `averageRate`（在 options 内）+ `failedCount`/`failedFiles` |
-| `detection_started_at` / `detection_completed_at` / `status` / `error_message` / `artifact_download_url` / `package_download_accessible` / `create_time` | —                | —                                                                                                                                                                                                                 |
+`overview_data` 是 MySQL `json` 类型，新增 `optionOrder`（29 key 数组）+ `options[key]` 8 字段（含 `name`/`description`/`platform`/`scanned`）+ 保留 `averageRate`（在 options 内）+ `failedCount`/`failedFiles`——全是 JSON 结构变化，json 列自动吸收。**零 schema 迁移**。
 
-**存量数据**：318 records，`overview_data.options[key]` 只有 `{yesCount, applicableFiles, rate}`（无 `name`/`description`/`scanned`/`optionOrder`）——后端渲染时回退 `SecOptionConstants` 兜底，零回归。
+**实测存量**（§2.5.2）：`overview_data` = `{"options":{"nx":{...},"averageRate":22.22,...},"failedCount":0,"failedFiles":[],"totalScannedFiles":15}`。新 record 增 `optionOrder` + 每选项 8 字段；legacy record 无 `optionOrder`、4 字段，回退常量。
 
-### 4.2 `sec_option_scan_file_detail`（文件明细，**ADD 1 列**）
+### 4.2 `sec_option_scan_file_detail`（文件明细）—— ADD 1 列 platform
 
-| 列                                                                          | 类型                         | 改动                                                                                                                          |
-| --------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `id` / `record_id` / `git_url` / `package_name` / `file_path` / `file_name` | —                            | —                                                                                                                             |
-| **`platform`**                                                              | **varchar(16) DEFAULT NULL** | **✅ 新增**（`ADD COLUMN platform varchar(16) DEFAULT NULL COMMENT '文件平台 elf/pe/macho（插件魔数判定）' AFTER file_name`） |
-| `options` / `raw_options`                                                   | json                         | **不变**（仍纯 key→value；platform 不塞进 raw_options，避免污染数据驱动迭代）                                                 |
-| `created_at`                                                                | datetime                     | —                                                                                                                             |
+```sql
+ALTER TABLE sec_option_scan_file_detail
+  ADD COLUMN platform varchar(16) DEFAULT NULL COMMENT '文件平台 elf/pe/macho（插件魔数判定）'
+  AFTER file_name;
+```
 
-**存量数据**：43458 file_details，`platform` 为 NULL——后端渲染时 `platform` 缺失视为 `null`/不展示（legacy record 无 platform 字段，与今天一致）。
+- `options`/`raw_options` 两列不变（仍纯 key→value，全 29 key 补齐 N/A）。
+- `platform` 由插件上报、后端 pass-through 落库；legacy record 该列 NULL（前端按空处理）。
+- **净 schema 迁移：1 列**（§2.5.3 ②）。
 
-### 4.3 `sec_option_filing`（备案，零迁移）
+### 4.3 `sec_option_filing`（备案）—— 零 schema 变化
 
-| 列                | 类型            | 改动                                             |
-| ----------------- | --------------- | ------------------------------------------------ |
-| `option_key`      | varchar(64)     | **不变**（DB 层不限 key 集合，天然支持任意 key） |
-| `filing_key_hash` | char(64) UNIQUE | **不变**（含 optionKey 的 SHA-256）              |
-| 其余              | —               | —                                                |
+`option_key` varchar(64) + `filing_key_hash`（含 optionKey 的 SHA-256）天然支持任意 key；14 项限制纯应用层（`validateOptionKeys`）。白名单改 per-record（按 record `optionOrder`/keySet 校验）= 纯应用层，**零迁移**（§2.5.3 ③）。
 
-14 项限制纯应用层（`validateOptionKeys`），白名单改 per-record 即可，零迁移。
+### 4.4 averageRate 前向兼容（§2.5.5）
 
-### 4.4 净 schema 迁移
+`averageRate` 留 `options` 内（number，与 ELF 脚本字节不变一致）；后端迭代 `options` 作 option 项时通过「Map 值过滤」（`value instanceof Map`）滤掉标量。四象限兼容：
 
-**1 列**：`sec_option_scan_file_detail.platform`。其余全为 JSON 结构变化（`overview_data` json 吸收）+ 应用层逻辑改动。
+| 场景                   | averageRate 位置     | 迭代行为                                                      | 结果 |
+| ---------------------- | -------------------- | ------------------------------------------------------------- | ---- |
+| legacy record + 新后端 | options 内（number） | optionOrder 缺失 → 回退 keySet 过滤 Map 值 → averageRate 滤掉 | ✓    |
+| 新 record + 新后端     | options 内（number） | 迭代 optionOrder（不含 averageRate）                          | ✓    |
+| 新 record + 旧后端     | options 内（number） | 旧 ALL_OPTION_KEYS ∩ options → averageRate 不在 14 内 → 滤掉  | ✓    |
+| legacy record + 旧后端 | options 内（number） | 同上                                                          | ✓    |
 
 ---
 
 ## 5. 性能设计
 
-### 5.1 迭代复杂度
+| 维度         | 影响                                       | 缓解                                                                                  |
+| ------------ | ------------------------------------------ | ------------------------------------------------------------------------------------- |
+| 概览渲染     | 迭代 29 key（vs 14），每 key 多透传 3 字段 | Map 查表 O(1)，可忽略                                                                 |
+| 文件详情渲染 | 每文件 rawOptions 29 entry（vs 14）        | LinkedHashMap 遍历 O(n)，可忽略                                                       |
+| 导出 Sheet1  | 29 行（vs 14）+ platform 列                | 行数翻倍，可忽略                                                                      |
+| 导出 Sheet2  | 29 列平铺（vs 14）+ 颜色样式应用           | POI/XSSF CellStyle 缓存（复用现有 `FormulaGuardStyleApplier` 模式），避免逐格创建样式 |
+| 备案白名单   | per-record 反查 overviewData 解析 keySet   | record 已在 saveFiling 反查（`scanRecord`），复用；keySet 解析 O(n)                   |
+| payload 体积 | fileDetails 每文件 29 entry（vs 8-14）     | 体积增大但 JSON 解析 O(n)，可接受；网络传输压缩                                       |
 
-- `resolveOptionKeys`：O(n)，n = record 实际 key 数（legacy 14，新 record ≤30）。
-- per-record 白名单 `Set<String>.contains`：O(1)。
-- Map 值过滤 `instanceof Map`：单次判定，无额外开销。
-
-### 5.2 内存压力
-
-- `resolveOptionDetails` 复用已解析的 `overviewData` Map，不重复反序列化。
-- per-record 白名单 `Set<String>` 仅在 `validateOptionKeys` 调用时构造，调用结束即释放。
-
-### 5.3 DB 查询增量
-
-- `saveFiling` 原本就 `selectById(recordId)` 反查 record（line 1390），per-record 白名单复用此查询，**零额外 DB 查询**。
-- `listFiling` / `listFilers` 原本按 projectId 查询，per-record 白名单按 projectId 反查 record 集合（一次 `SELECT overview_data FROM sec_option_scan_record WHERE project_id = ?`）——增量 1 次查询，可接受；若 record 量大可加缓存（本次不优化，存量 318 records 量级无压力）。
-
-### 5.4 Excel 导出
-
-动态列数 = record 实际 key 数（legacy 14，新 record ≤30）；Apache POI 写列开销 O(cols × rows)，存量 43458 file_details × 14 列 ≈ 60 万单元格，与今天一致；新 record 30 列 × 文件数 ≈ 2 倍单元格，POI 可承受（SXSSF 流式写）。
+**无性能瓶颈**：所有改造均为 O(n) 线性迭代，n=29（key 数）/ 43458（file_detail 存量），均在毫秒级。
 
 ---
 
 ## 6. API 接口设计
 
-### 6.1 POST `/sec-option/report`（OIDC 路径 `/action-api/build-artifact/sec-option/report`）
+### 6.1 上报接口（不变）
 
-**入参**（`SecOptionScanReportDTO`）：
+`POST /sec-option/report`（OIDC 路径 `/action-api/build-artifact/sec-option/report`）：
 
-- 既有字段不变（`gitUrl`/`pipelineRunId`/`runNumber`/`packageName`/`packagePath`/`pipelineName`/`status`/`errorMessage`/`detectionStartedAt`/`detectionCompletedAt`/`artifactDownloadUrl`）。
-- `overviewData`（Map<String,Object>）吸收新字段：`optionOrder: [key...]`（30 key 序）、`options[key]` 内联 `name`/`description`/`scanned`/`totalFiles`/`applicableFiles`/`yesCount`/`rate`、保留 `averageRate`（在 options 内）+ `failedCount`/`failedFiles`。
-- `fileDetails[]` 每项加 `platform`（elf/pe/macho，per-file 单一）。
+- 入参 `SecOptionScanReportDTO`：`overviewData` Map（json 吸收新字段）、`fileDetails[].platform`（新增）、`fileDetails[].options`（全 29 key 补齐）。
+- DTO 加 `platform` 字段后，Jackson 自动反序列化；存储 `JSON.toJSONString(overviewData)` / `raw_options` blob 不变（json 吸收）。
+- 落库 `platform` 列：`SecOptionScanFileDetailEntity.platform = dto.platform`。
 
-**行为**：后端 pass-through——`overviewData` 整体 JSON 化写入 `sec_option_scan_record.overview_data`（json 列吸收）；`fileDetails[].platform` 写入 `sec_option_scan_file_detail.platform`。
+### 6.2 概览接口（改数据驱动）
 
-**本次接口签名级无变动**（`overviewData` 已是 `Map<String,Object>`、`options` 已是 `Map<String,String>`）——DTO 类零签名变化，仅 fileDetail 子结构加 `platform` 字段。
+`GET /sec-option/overview`：
 
-### 6.2 GET `/sec-option/overview`（概览查询）
+- 返回 `SecOptionOverviewVO`，`records[].overviewData` 为 `List<OverviewOption>`（29 项，按 `optionOrder`）。
+- 每项 8 透传字段（`key`/`name`/`description`/`platform`/`scanned`/`totalFiles`/`applicableFiles`/`yesCount`/`rate`）+ 2 后端计算字段（`confirmedFiles`/`confirmationCoverage`）。
+- `scanOptions` 字段：实际产出 key 逗号分隔（29 中命中的子集）。
 
-**出参**（`SecOptionOverviewVO`）：
+### 6.3 文件详情接口（改数据驱动 + 透传 platform）
 
-- `overviewData.options[]`（List<OverviewOption>）每项加 `name`/`description`（pass-through 自存储 blob）；`key`/`scanned`/`totalFiles`/`applicableFiles`/`yesCount`/`rate`/`confirmedFiles`/`confirmationCoverage` 保留。
-- 列数动态：legacy record 14 项，新 record 按 `optionOrder`（≤30 key）。
+`GET /sec-option/file-detail`：
 
-### 6.3 GET `/sec-option/file-detail`（文件详情）
+- 返回 `SecOptionFileDetailVO`，`fileDetails[].platform`（透传 DB 列）、`rawOptions`（全 29 key，插件补 N/A，后端不补 UNSCANNED）、`options`（已备案项 FILED）。
+- 列序按 `optionOrder` 29 key。
 
-**出参**（`SecOptionFileDetailVO`）：
+### 6.4 导出接口（v6 增量）
 
-- `fileDetails[]` 每项加 `platform`（pass-through）；`filePath`/`fileName`/`rawOptions`/`options` 保留。
-- 列名/描述从概览 `overviewData.options[key].name/description` 取（前端按此迭代）。
+`POST /sec-option/export`：
 
-### 6.4 GET `/sec-option/export`（Excel 导出）
+- **Sheet1「扫描概述」**：每选项行含 `platform` 列（取 `options[key].platform`），29 行按 `optionOrder`，列名 `optionName` 优先取 `options[key].name`（缺则 legacy 回退）。
+- **Sheet2「文件扫描结果」**：文件 platform 列 + 29 选项列平铺（按 `optionOrder`，表头取 `options[key].name` + 平台后缀如「PIE (ELF)」「PIE (Mach-O)」区分同名）+ NO 值单元格红色字体/填充（POI/XSSF，复用 `resolveFileCellColor` COLOR_RED）；YES 正常色、N/A 灰色。
 
-**行为**：Sheet1/Sheet2 列按 record `optionOrder`/keyset 动态生成；列名取 `overviewData.options[key].name`，缺失回退 `OPTION_DISPLAY_NAMES`。
+### 6.5 备案接口（per-record 白名单）
 
-### 6.5 POST `/sec-option/filing/save`（备案保存）
+`POST /sec-option/filing/save`、`GET /sec-option/filing/list`、`GET /sec-option/filers`：
 
-**入参**（`SecOptionFilingDTO`）：携带 `recordId` + filing items（`optionKey`/`filingValue`）。
-
-**白名单**：`validateOptionKeys` 按 record 的 `optionOrder`/`options.keySet()` 过滤 Map 值生成 `allowedKeys` 校验每个 `optionKey`；server-side 权威、SQL 安全不降级。
-
-### 6.6 GET `/sec-option/filing/list` / `/sec-option/filers`（备案列表 / 备案人名单）
-
-**白名单**：query 携带 `projectId`/`recordId` → 反查 record（s）→ `optionOrder`/keyset union 作为白名单校验 `query.getOptionKeys()`。
-
-### 6.7 接口变动检测结论
-
-**无 HTTP 接口路径变化、无 Mapping 注解方法增删**。仅有：
-
-- DTO 子结构加字段（`platform`）——签名级兼容（Map<String,Object> 吸收）。
-- VO 加字段（`name`/`description`/`platform`）——前端可忽略新字段，向后兼容。
-
-按 `generate-frontend-api-doc` skill 判定细则，**本次无前端需要对应适配的接口变动**（前端本次不改，协议先行；前端后续按 `optionOrder` 迭代即可）。自检结论记录「无接口变更（仅 VO/DTO 字段扩展，向后兼容）」。
+- `validateOptionKeys` 改为接收 record 合法 key 集（`optionOrder`/keySet 过滤 Map 值），per-record 校验。
+- 29 key 内合法、notarization（已去）或任意字符串拒绝。
+- SQL 安全：`option_key` 仍走参数化查询（MyBatis `#{}`），白名单在应用层拦截，不降级。
 
 ---
 
 ## 7. 安全设计
 
-### 7.1 per-record 白名单 SQL 安全（核心）
+### 7.1 per-record 白名单 SQL 安全（§2.2）
 
-`validateOptionKeys` 改 per-record 后，**SQL 安全不降级**：
+`validateOptionKeys` 从全局 14 白名单改为 per-record（按 record `overviewData.optionOrder`/keySet 校验）：
 
-- 白名单仍是 server-side 集合判定（`allowedKeys.contains(key)`），`optionKey` 作为参数化查询入参前已通过白名单校验。
-- `allowedKeys` 来源于 record 的 `overview_data`（server-side 权威，非前端传入），前端无法注入任意 key。
-- 杜绝任意 `optionKey` 透传引发 SQL 行展开/聚合异常（如 `optionKey = "'; DROP TABLE--"`）。
+- **server-side 权威**：合法 key 集来自存储的 `overviewData`（非客户端传入），客户端无法注入任意 key 进白名单。
+- **SQL 安全不降级**：`option_key` 仍走 MyBatis 参数化查询（`#{optionKey}`），白名单在应用层拦截非法 key，与原 14 项白名单同等安全。
+- **调用点**：`saveFiling:1422`/`listFiling`/`listFilers:1832` 三处均先反查 record overviewData 再校验。
 
-### 7.2 `optionOrder`/keySet server-side 权威
+### 7.2 optionOrder/keySet server-side 权威
 
-`optionOrder`（30 key 序）与 `options.keySet()` 均来自后端存储的 `overview_data` blob（插件上报 → 后端存储 → 后端渲染时读），**前端无法篡改**。前端迭代 VO 时只能按后端给的 key 集，无法注入新 key。
+`optionOrder`（29 key 序）由插件上报、存储在 `overview_data` json 内；后端迭代时从存储解析（不从客户端请求取），server-side 权威。客户端无法通过修改请求影响列序或白名单。
 
-### 7.3 averageRate Map 值过滤不参与 SQL
+### 7.3 averageRate Map 值过滤
 
-`averageRate` 留在 `options` 内，但后端迭代时通过 `value instanceof Map` 过滤掉，**不参与 SQL 查询、不参与白名单**——杜绝标量混入迭代引发类型转换异常或 SQL 参数化失败。
+`averageRate` 留 `options` 内（标量），后端迭代时通过「Map 值过滤」（`value instanceof Map`）滤掉。防止标量元数据被误当作 option 项渲染或进入白名单。
 
-### 7.4 `platform` 字段只读校验
+### 7.4 导出 NO 标红无安全影响
 
-`fileDetails[].platform` 由插件魔数判定产出（elf/pe/macho），后端 pass-through 存储与渲染，**不做业务校验**（不限制取值范围——若插件产出未知平台值，后端原样存储，前端展示原值）。若未来需校验，加 `Set<String> ALLOWED_PLATFORMS = Set.of("elf","pe","macho")` 判定，但本次不引入（保持 pass-through 语义）。
+Sheet2 NO 值单元格红色字体/填充为展示层样式（POI/XSSF CellStyle），不影响数据完整性或导出安全性。`FormulaGuardStyleApplier` 公式注入守卫仍生效（v6 不改）。
 
-### 7.5 历史数据零回归
+### 7.5 platform 字段无注入风险
 
-存量 318 records / 43458 file_details（无 `optionOrder`/`name`/`description`/`platform`）通过 legacy 兜底（`SecOptionConstants.ALL_OPTION_KEYS` 顺序 + `OPTION_DISPLAY_NAMES`/`OPTION_DESCRIPTIONS` 展示名 + `platform=null` 不展示）保证渲染与今天一致——**零存量回归**。
-
-### 7.6 备案白名单不降级
-
-per-record 白名单相比全局 14 白名单：
-
-- **安全性不降级**：仍是 server-side 集合判定，前端无法注入。
-- **覆盖面扩大**：legacy record 仍 14 key，新 record 30 key——白名单随 record 实际 key 集动态扩大，但不引入新攻击面（key 仍来自 server-side overview_data）。
-
-### 7.7 引用
-
-- 协议自描述：计划文档 §2.2。
-- DB 拉通（BETA 实测）：§2.5。
-- averageRate 兼容：§2.5.5。
-- v4 目录（权威，取代 §2.3）：§2.6。
+`platform` 取值固定 elf/pe/macho（插件魔数判定），后端 pass-through 透传不解释；落库 `varchar(16)` 足够，无 SQL 注入风险（参数化查询）。
 
 ---
 
-## 附录 A：v4 完整 key 目录（30 key，无复用）
+## 8. 引用
 
-| 平台  | key               | name              | description            | 底层                                     |
-| ----- | ----------------- | ----------------- | ---------------------- | ---------------------------------------- |
-| elf   | bindNow           | BIND_NOW          | 立即绑定               | DT_BIND_NOW / DF_BIND_NOW                |
-| elf   | nx                | NX                | 堆栈不可执行           | PT_GNU_STACK 非 PF_X                     |
-| elf   | pic               | PIC               | 地址无关               | -fPIC                                    |
-| elf   | pie               | PIE               | 随机化                 | ET_DYN / DF_1_PIE                        |
-| elf   | relro             | RELRO             | GOT表部分定向只读      | PT_GNU_RELRO                             |
-| elf   | sp                | SP                | 栈保护                 | __stack_chk_fail                         |
-| elf   | rpath             | NO Rpath          | 动态库搜索路径（禁选） | DT_RPATH/DT_RUNPATH                      |
-| elf   | fortify           | FS                | 缓冲区溢出保护         | _FORTIFY_SOURCE                          |
-| elf   | ftrapv            | Ftrapv            | 整数溢出陷阱           | -ftrapv                                  |
-| elf   | strip             | Strip             | 删除符号表             | .symtab/.strtab 缺失                     |
-| elf   | aslr              | ASLR              | 地址空间随机化         | 依赖 PIE                                 |
-| elf   | fvisibility       | Fvisibility       | 符号可见性隐藏         | -fvisibility=hidden                      |
-| elf   | fstackCheck       | Fstackcheck       | 栈检查                 | -fstack-check                            |
-| elf   | stackClash        | Fstackclash       | 栈冲突保护             | -fstack-clash-protection                 |
-| pe    | dep               | DEP               | 数据执行保护           | IMAGE_DLLCHARACTERISTICS_NX_COMPAT       |
-| pe    | dynamicBase       | DynamicBase       | 动态基址（ASLR）       | IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE    |
-| pe    | highEntropyASLR   | HighEntropyASLR   | 高熵地址空间随机化     | IMAGE_DLLCHARACTERISTICS_HIGH_ENTROPY_VA |
-| pe    | cfg               | CFG               | 控制流防护             | IMAGE_DLLCHARACTERISTICS_GUARD_CF        |
-| pe    | safeSEH           | SafeSEH           | 安全异常处理           | Load Config SEHandlerTable/Count         |
-| pe    | gs                | GS                | 栈 Cookie（/GS）       | __security_cookie 符号                   |
-| pe    | authenticode      | Authenticode      | 数字签名               | WIN_CERTIFICATE                          |
-| pe    | peStrip           | PE Strip          | 调试信息剥离           | 无 IMAGE_DEBUG_DIRECTORY                 |
-| macho | mhPie             | MH PIE            | 位置无关可执行         | MH_PIE flag                              |
-| macho | stackCanary       | Stack Canary      | 栈金丝雀               | __stack_chk_fail/__stack_chk_guard       |
-| macho | machoFortify      | Fortify           | 缓冲区溢出保护         | _FORTIFY_SOURCE（_chk 函数）             |
-| macho | machoStrip        | Strip             | 符号表剥离             | LC_SYMTAB nlist 剥离                     |
-| macho | hardenedRuntime   | HardenedRuntime   | 硬化运行时             | LC_CODE_SIGNATURE CS_RUNTIME             |
-| macho | libraryValidation | LibraryValidation | 库验证                 | CS_LIBRARY_VALIDATION                    |
-| macho | restrict          | Restrict          | 限制段                 | __RESTRICT segment                       |
-| macho | notarization      | Notarization      | 公证                   | 公证票据                                 |
+- §2.8（v6 终稿）：去 notarization + 文件详情 N/A 补齐 + 导出平台属性/标红——本设计权威。
+- §2.7（v5）：option.platform + 行业 name——`overviewData.options[key]` 8 字段定义。
+- §2.6（v4）：29 key 互斥（去 notarization 前 30，v6 去 1）——key 目录基础。
+- §2.2（协议）：pass-through + 自描述同构——核心原则。
+- §2.5（DB schema）：file_detail ADD platform 1 列 + record/filing 零迁移。
+- §2.5.5（averageRate 兼容）：Map 值过滤机制。
 
-> 30 key 全部 distinct，每 key 仅属一平台。`optionOrder` 数组为 ELF 14 → PE 8 → Mach-O 8 顺序。
+---
+
+## 9. 与 design-review.html 一致性声明
+
+本 design.md 与同目录 `design-review.html` 属实一致：
+
+- 背景（插件扩三端 v6 + 后端 pass-through）一致。
+- 决策点（pass-through 数据驱动 + v6 增量）一致。
+- schema（file_detail ADD platform 1 列）一致。
+- 前向兼容（averageRate Map 值过滤 + legacy 兜底）一致。
+- 跨仓协同（协议两端同构 + Issue 76）一致。
+- v6 对后端（透传 platform + 不补 UNSCANNED + 导出 platform/标红）一致。
+- 验收风险（回归面大 + EasyExcel 动态列 + per-record 白名单）一致。
