@@ -110,7 +110,7 @@
 | `updateBy`           | String/null | 最后修改人名称（解析自登录用户，查不到回退用户 ID） |
 | `updateTime`         | String/null | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss` |
 
-> `customFlag`（是否自定义）标识已同步覆盖 `pq_basic_metric`、`pq_quality_objective`、`pq_feature_plan` 等指标业务表，语义一致：同步或初始化产出的行写 `0`，人工新增写 `1`（数据库默认值兜底），修改时保留原值；该字段由服务端维护，前端不透传。
+> `customFlag`（是否自定义）标识已同步覆盖 `pq_quality_objective`、`pq_feature_plan` 等指标业务表，语义一致：同步或初始化产出的行写 `0`，人工新增写 `1`（数据库默认值兜底），修改时保留原值；该字段由服务端维护，前端不透传。
 
 单条成功响应示例：
 

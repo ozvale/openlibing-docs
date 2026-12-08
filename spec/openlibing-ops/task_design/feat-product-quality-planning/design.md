@@ -203,7 +203,7 @@ Controller
 
 ## 4. 数据模型
 
-> 2026-12-08 增量：指标业务表统一增加自定义标识列 `custom_flag TINYINT NOT NULL DEFAULT 1`（是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`），覆盖 `pq_basic_metric`、`pq_quality_objective`、`pq_metric_plan`、`pq_feature_plan` 等指标业务表；同步或初始化产出的行写 `0`，人工新增写 `1`，更新保留原值，SQL 追加于 `V20261203__quality_basic.sql`。
+> 2026-12-08 增量：指标业务表统一增加自定义标识列 `custom_flag TINYINT NOT NULL DEFAULT 1`（是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`），覆盖 `pq_quality_objective`、`pq_metric_plan`、`pq_feature_plan` 等指标业务表（`pq_basic_metric` 为同步维护的定义源，不加该字段）；同步或初始化产出的行写 `0`，人工新增写 `1`，更新保留原值，SQL 追加于 `V20261203__quality_basic.sql`。
 
 ### 4.1 公共约定
 

@@ -10,10 +10,9 @@
 
   | 路径 | 覆盖表 | 写入值 |
   | ---- | ------ | ------ |
-  | `ProductQualityBasicMetricSyncService` 同步 | `pq_basic_metric` | 0 |
   | `QaMetricDomainService`/`QaMetricService` 同步 | `qa_metric` | 0 |
   | `QaQualityObjectiveDomainService` 同步 | `qa_quality_objective` | 0 |
-  | `QaAssessmentItemInitService` 初始化 | `qa_test_execution_metric`、`qa_residual_issue_metric`、`qa_key_requirement_assessment`、`qa_assessment_summary`、5 张 DFX/资料评估表 | 0 |
+  | `QaAssessmentItemInitService` 初始化 | `qa_test_execution_metric`、`qa_residual_issue_metric`、5 张 DFX/资料评估表 | 0 |
   | `QaConclusionConvolutionService` 卷积 / `QaAssessmentSummaryDomainService` 自动创建 | `qa_assessment_summary` | 0 |
 
 - 人工新增写 1：策划侧（MetricPlan/FeaturePlan/Objective App Service 的 add）与评估侧（DFX×4、Documentation、KeyRequirement、OutstandingIssue、TestExecution App Service 的 add）显式 `setCustomFlag(1)`，DB 默认值兜底。
@@ -24,8 +23,8 @@
 
 | 分组 | 变更内容 |
 | ---- | -------- |
-| SQL | `V20261203__quality_basic.sql` 追加 14 条 `ALTER TABLE ... ADD COLUMN custom_flag` |
-| `domain.productquality` 实体 | `PqBasicMetric`、`PqQualityObjective`、`PqFeaturePlan` 增加 `customFlag`（Integer） |
+| SQL | `V20261203__quality_basic.sql` 追加 13 条 `ALTER TABLE ... ADD COLUMN custom_flag` |
+| `domain.productquality` 实体 | `PqQualityObjective`、`PqFeaturePlan` 增加 `customFlag`（Integer） |
 | `domain.productquality` mapper | 上述 3 张表 Mapper XML 的 resultMap / insert / update 补充 `custom_flag` 列映射 |
 | `app.service.productquality` | MetricPlan/FeaturePlan/Objective App Service：add 写 1、update 保留原值 |
 | `domain.qualityassessment` 实体 | 11 张评估表实体（`QaMetric`、`QaQualityObjective`、`QaTestExecutionMetric`、`QaOutstandingIssueMetric`、`QaKeyRequirementAssessment`、`QaAssessmentSummary`、5 张 DFX/资料评估表）增加 `customFlag` |

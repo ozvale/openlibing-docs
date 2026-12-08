@@ -11,7 +11,7 @@
 
 ## 3. Mapper XML
 
-- [x] 上述 14 张表对应 Mapper XML 的 resultMap / insert / update 补充 `custom_flag` 列映射。
+- [x] 上述 13 张表对应 Mapper XML 的 resultMap / insert / update 补充 `custom_flag` 列映射。
 
 ## 4. Service
 
