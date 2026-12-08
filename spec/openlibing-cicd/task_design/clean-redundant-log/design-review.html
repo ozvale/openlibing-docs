@@ -70,7 +70,7 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <table>
 <tr><th>终点类型</th><th>终点行为</th><th>判定</th><th>本轮实例</th></tr>
 <tr><td>Controller 全局兜底</td><td>GlobalExceptionHandler 打 1 条带堆栈 error</td><td>中间层 log+throw 纯重复 → 删</td><td>PipelineStatusThirdPartyApiClient ×7、getPipelineRunDetail ×2、ImageServiceImpl、WorkflowCoverage</td></tr>
-<tr><td>Service 外层 catch</td><td>同链路外层 catch 打带堆栈 error 后吞掉</td><td>守卫日志重复 → 信息并入异常消息后删</td><td>RepoServiceImpl ×2、PipelineServiceImpl DUPLICATE 守卫</td></tr>
+<tr><td>Service 外层 catch</td><td>异常被 catch 后<b>就地转 DataResult 返回、不再上抛（异常死亡）</b>——该 catch 即这条链的终点，与全局处理器在 Controller 链路扮演同一角色</td><td>守卫日志重复 → 信息并入异常消息后删</td><td>RepoServiceImpl ×2（终点 updatePipelineRepoWebhooks catch）、DUPLICATE 守卫（终点 updateWhitelistStatus catch）</td></tr>
 <tr><td>MQ 容器</td><td>重试/死信，链路上无人打堆栈</td><td>告警日志保留</td><td>PipelineEventConsumer ×3（死信）、WebHookEventConsumer ×1（重试）</td></tr>
 <tr><td>鉴权专路 handler</td><td>handlePermissionException 原仅单行 warn（无堆栈）</td><td>先补 cause + 终端补 cause 分支，再删</td><td>AuthInterceptor:201</td></tr>
 </table>
@@ -82,6 +82,8 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <tr><td>可由终点上下文恢复（URI 含 projectId、堆栈首帧定位方法）</td><td>直接删；评审复核发现 cost、imageIds 等字段无法从终点恢复，已并入异常消息补齐（commit 8cededcb）</td><td>PipelineServiceImpl:3836/3846、deleteImage、getExecLogs</td></tr>
 <tr><td>只在被删日志里（本地变量，终点拿不到）</td><td>离开作用域前并入异常消息，再删</td><td>deleteRepoWebhook（statusCode/responseBody）、DUPLICATE（count/ids）、createRepoWebhook（sign 账号）</td></tr>
 </table>
+
+<p><b>终端单条日志的排障定位（删后如何追日志）</b>：uri（哪个接口）+ 异常消息（哪个方法、什么参数）+ <b>堆栈首帧（哪个文件哪一行抛出）</b>三个维度都在同一条日志里——堆栈首帧就是原业务日志的行号定位（被删的首帧行号行打印的本来就是堆栈第一帧原文）。检索姿势相应从 logger 名改为业务关键字（消息中的方法名 / uri）。</p>
 
 <p><b>前端影响核对（第 ④ 步的契约面检查）</b>：会向用户回显异常消息的通道只有 <code>handlePermissionException</code> / <code>handleThirdPartyParameterException</code>，本次对其异常消息零改动；<code>globalException</code> 从不回显原始异常消息（ErrorCode 映射/通用文案防线，逻辑未动）；丰富的 3 条消息终点均为吞点（deleteRepoWebhook 异常死于 updatePipelineRepoWebhooks 的 catch、DUPLICATE 死于 updateWhitelistStatus 的 catch 转固定文案），只进日志不进响应。全量单测中 Controller 契约测试零改动原样通过。</p>
 
@@ -103,6 +105,7 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <table>
 <tr><th>决策</th><th>选择</th><th>理由 / 不选原因</th></tr>
 <tr><td>中间层日志：删 vs 降 debug</td><td>直接删</td><td>终点已有同堆栈日志，降级为 debug 仍是无信息量的噪音；仓库现状无依赖该层级日志的告警/排查口径</td></tr>
+<tr><td>全局处理器（终点）何时可动</td><td>默认不动，仅两种触发</td><td>①自身历史遗留：globalException 首帧行号行源自 2024-11「无堆栈双行设计」，2026-04 加全栈后未回收才变冗余，删除即回收遗留物（删后与 coderepo 兜底的单条全栈形态一致）；②中间层删除需补承载能力：handlePermissionException 新增 cause 分支是删 AuthInterceptor 日志的前提（增强非删减）。双 warn 合并属碎片合并，字段全保留</td></tr>
 <tr><td>handlePermissionException 合并后是否保留首帧定位</td><td>保留（并入单条 warn）</td><td>权限拒绝高频，原设计刻意不打全栈只打首帧位置；合并保留全部既有信息，零信息损失</td></tr>
 <tr><td>AuthInterceptor:201 的处理</td><td><b>第二轮恢复修复</b>（初版 2026-12-04 曾回退）</td><td>回退理由是专路 handler 不打 cause 链、删日志丢堆栈；第二轮在 handlePermissionException 补 cause 分支（带 cause 的权限异常打单条 error 含完整堆栈）后删除无损，内部错误从「拦截器 error + 处理器 warn 双打」收敛为「处理器单条 error 全栈」，同时履行 issue 原始要求；PermissionException cause 构造器为 additive，不影响既有调用方</td></tr>
 <tr><td>sendMqRequest:522 与 MQ 死信/重试告警 4 处</td><td>保留</td><td>前者异常被消化为 ApiResponse(500)，是原始堆栈唯一记录；后者不走全局处理器，是 MQ 告警唯一记录——删了会真丢排障信息</td></tr>
