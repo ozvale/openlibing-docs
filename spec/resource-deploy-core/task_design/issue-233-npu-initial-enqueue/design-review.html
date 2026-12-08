@@ -44,21 +44,21 @@
       <section>
         <h2>总体流程</h2>
         <ol>
-          <li>创建环境仍返回 HTTP 201，后台登记宿主集群单设备 NPU 的首次提交。</li>
+          <li>创建环境仍返回 HTTP 201，后台为宿主集群单设备 NPU 执行首次入队。</li>
           <li>遇到 409 时退避，重读最新的 <code>resourceVersion</code> 再尝试。存在同环境条目时由原持有者或恢复流程推进。</li>
           <li>入队成功后沿用现有认领校验，确认持有者才能提交工作负载。</li>
-          <li>持续冲突时最后读一次队列。确认无记录后，通过环境 CAS 写启动失败标记和 <code>NPU_INITIAL_ENQUEUE_CONFLICT</code>，再追加历史。</li>
+          <li>持续冲突时最后读一次队列。确认无记录后，由独立的环境 CAS 写启动失败标记和 <code>NPU_INITIAL_ENQUEUE_CONFLICT</code>，尝试追加历史后正常结束首次入队。</li>
         </ol>
       </section>
       <section>
         <h2>评审决策</h2>
         <dl>
           <dt>重试上限</dt>
-          <dd>最多 8 次写入，采用 5 秒应用层预算，服从更早的启动期限。使用 50–500 ms 的随机指数退避；最后一次确认读取单独使用最多 1 秒的预算。</dd>
+          <dd>首次入队最多 8 次写入，采用 5 秒应用层预算，服从更早的启动期限。受限模型中，其他 7 笔各写入一次，最多导致同一申请丢掉 7 轮。七次退避最多 2.25 秒。最后一次确认读取单独使用最多 1 秒的预算。</dd>
           <dt>终态优先级</dt>
           <dd>就绪、释放、过期或已有启动终判优先保留。入队冲突一旦先写入终态，后续详情和定时清理继续使用它。沿用现有清理回收在途请求产生的迟到对象。</dd>
           <dt>兼容范围</dt>
-          <dd>保留现有返回结构、队列存储和清理机制。详情与设备沿用现有 reason 对象展示新增诊断值。成功写入的历史按现有权限查询。</dd>
+          <dd>保留现有返回结构、队列存储和清理机制。详情与设备沿用现有 reason 对象展示新增诊断值。成功写入的历史按现有权限查询。业务 API 文档同步更新原因码和筛选示例。</dd>
         </dl>
       </section>
       <section>
@@ -66,15 +66,17 @@
         <ul>
           <li>五次冲突后恢复：环境继续，至多一条记录和一次有效提交。</li>
           <li>持续冲突：工作负载为零，过了启动期限后仍查询到入队冲突。</li>
-          <li>验证竞争者已登记、非 409、取消和已有终态，并回归其他入队路径。</li>
+          <li>验证两个队列分区的去重、非 409、取消和已有终态，并回归其他入队路径。</li>
+          <li>用 8 个不同环境竞争同一个 ConfigMap，分别验证受限模型和有额外写者的场景。</li>
         </ul>
       </section>
       <footer>
         <nav aria-label="设计参考">
           <ul>
             <li><a href="https://gitcode.com/openlibing/resource-deploy-core/issues/233">Issue #233</a></li>
-            <li><a href="design.md">详细设计</a></li>
-            <li><a href="tasks.md">实现计划</a></li>
+            <li><a href="https://gitcode.com/openlibing/openlibing-docs/merge_requests/1527">在线查看设计归档 PR</a></li>
+            <li><a href="design.md">详细设计（本地）</a></li>
+            <li><a href="tasks.md">实现计划（本地）</a></li>
           </ul>
         </nav>
       </footer>
