@@ -26,7 +26,7 @@
 ### 涉及表清单（13 张）
 
 - 策划侧（2 张）：`pq_quality_objective`、`pq_feature_plan`（既有 `pq_metric_plan` 不变）。
-- 评估侧（11 张）：`qa_metric`、`qa_quality_objective`、`qa_test_execution_metric`、`qa_residual_issue_metric`、`qa_key_requirement_assessment`、`qa_assessment_summary`、`qa_dfx_compatibility_assessment`、`qa_dfx_network_security_assessment`、`qa_dfx_performance_assessment`、`qa_dfx_reliability_assessment`、`qa_documentation_assessment`。
+- 评估侧（10 张）：`qa_metric`、`qa_quality_objective`、`qa_test_execution_metric`、`qa_residual_issue_metric`、`qa_key_requirement_assessment`、`qa_dfx_compatibility_assessment`、`qa_dfx_network_security_assessment`、`qa_dfx_performance_assessment`、`qa_dfx_reliability_assessment`、`qa_documentation_assessment`（`qa_assessment_summary` 汇总表无自定义行场景，不引入该字段）。
 
 ## 3. 验收标准
 
