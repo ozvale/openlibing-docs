@@ -103,7 +103,6 @@
     <li><b>复用既有能力</b>：<code>useExportTaskSubmit</code>（统一提交入口，含重复提交节流）、<code>notifyHostExportTask</code>（wujie 跨应用通信）、<code>exportTask</code> store（独立运行兜底）、宿主导出浮轮询组件与自动下载逻辑，均零新开发。</li>
     <li><b>页面结构</b>：与仓库管理页一致（header + 表格 + 分页），「导出仓库」按钮位置不变。</li>
     <li><b>响应示例</b>：提交成功 <code>{"code":200,"data":"123","message":"success"}</code>；无权限 <code>{"code":403,"message":"无权限"}</code>。</li>
-    <li><b>样例文件</b>：导出结果 33 列口径见目录下《仓库列表导出示例.xlsx》。</li>
     <li><b>联调注意</b>：前后端<b>同窗发布</b>——旧前端 blob 解析新后端 JSON 会产生「下载到含 JSON 的假 xlsx」假象（与现状失败场景同表现），联调阶段以浮层出现为准判断前后端版本是否配套。</li>
   </ul>
 </div>
