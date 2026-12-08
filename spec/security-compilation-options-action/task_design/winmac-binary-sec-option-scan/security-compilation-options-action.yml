@@ -1,0 +1,266 @@
+# security-compilation-options-action.yml — action.yml 契约视图（P1 设计定稿）
+#
+# FE 需求：安全编译选项插件支持windows和macos的二进制扫描
+# 本文件是 action.yml 的完整 inputs/outputs 契约视图（P1 评审材料）。
+# 变更标注：【不变】/【描述更新】/【废弃保留】/【新增】。
+# runs: node16, main: dist/index.js（不变）
+# 详见设计分析文档 §6 API接口设计、§2.3 选项目录、§2.4.2 设计后 JSON。
+
+name: "openlibing-security-compilation-options-action"
+author: "openLiBing"
+version: 1.1.0 # 【升级】1.0.3 → 1.1.0（新增 PE/Mach-O 检测能力 + 自描述协议）
+description: >-
+  安全编译选项扫描插件 - 检测 ELF/PE/Mach-O 三端二进制安全编译选项开启率
+  （ELF 14 项 + PE 8 项 + Mach-O 8 项 = 22 key；stackClash/fstackCheck 依赖编译器记录段，
+  未开启记录时返回 N/A）。上报协议自描述：overviewData.options[key] 内联 name/description/scanned。
+
+inputs:
+  # 【不变】构建产物文件路径，支持多行指定多个文件
+  artifact-path:
+    description: "构建产物文件路径，支持多行指定多个文件（每行一个路径）。支持 ELF/PE/Mach-O 三端二进制；推荐配合构建步骤的 step output 使用"
+    required: true
+    layout:
+      type: "input"
+      label: "构建产物文件路径"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: "请输入构建产物文件路径"
+
+  # 【不变】结果输出文件路径
+  output:
+    description: "结果输出文件路径"
+    required: false
+    default: "sec-option-result.json"
+    layout:
+      type: "input"
+      label: "结果输出文件路径"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+
+  # 【不变】构建产物压缩包文件名
+  package-name:
+    description: "构建产物压缩包文件名（如 app-1.0.tar.gz）。不传则自动从 artifact-path 推断"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "构建产物压缩包文件名"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+
+  # 【不变】构建产物下载链接
+  artifact-download-url:
+    description: "构建产物下载链接。以/结尾视为URL前缀，插件自动拼接「前缀+产物文件名」；不以/结尾视为完整URL"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "构建产物下载链接"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+
+  # 【描述更新】扫描项列表扩展为 22 key 全集（ELF 14 + PE 8 + Mach-O 8）
+  scan-options:
+    description: |
+      实际扫描项列表（逗号分隔），不传或为空表示扫描默认全集。
+      ELF 14 项（stackClash/fstackCheck 依赖编译器记录段，未开启记录或无记录段时返回 N/A）：
+        bindNow,nx,pic,pie,relro,rpath,sp,strip,fortify,fvisibility,ftrapv,stackClash,fstackCheck,aslr
+      PE 8 项（4 复用 + 4 专属）：
+        nx,pie,sp,strip（复用）, cfg,safeSEH,highEntropyASLR,authenticode（专属）
+      Mach-O 8 项（4 复用 + 4 专属）：
+        pie,sp,fortify,strip（复用）, hardenedRuntime,libraryValidation,restrict,notarization（专属）
+      仅扫描的项会出现在 overviewData/fileDetails 的 options 字段中，未扫描项 key 缺失（absent=未扫描）。
+      跨平台语义：传 PE/Mach-O 专属 key 扫 ELF 产物时，ELF 脚本不产出该 key → 该 key 在该文件为 absent。
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "扫描项列表"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+
+  # 【废弃保留】APIG AppKey（AK/SK 模式），OIDC 模式无需
+  apig-app-key:
+    description: "APIG 网关 AppKey（AK），仅 AK/SK 模式使用。workflow 已声明 permissions: id-token: write 时走 OIDC 免密联邦认证，无需传入"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "APIG AppKey（AK/SK 模式）"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+
+  # 【废弃保留】APIG AppSecret（AK/SK 模式），与 apig-app-key 配套
+  apig-app-secret:
+    description: "APIG 网关 AppSecret（SK），与 apig-app-key 配套，仅 AK/SK 模式使用"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "APIG AppSecret（AK/SK 模式）"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+
+# 【新增】outputs 契约：22 key 全集各输出 rate/total-files/yes-count（沿用 stackClash→cIash 命名规则）
+#   ATOMGIT_OUTPUT（环境变量通道，非 declared output）：概览表 + 平台详情链接，与现状一致。
+outputs:
+  # ===== ELF 14 项 =====
+  bindNow-rate:
+    description: "BIND_NOW 累计通过率（百分比）"
+  bindNow-total-files:
+    description: "BIND_NOW 适用文件数"
+  bindNow-yes-count:
+    description: "BIND_NOW 通过文件数"
+  nx-rate:
+    description: "NX 累计通过率（百分比，跨 ELF/PE）"
+  nx-total-files:
+    description: "NX 适用文件数"
+  nx-yes-count:
+    description: "NX 通过文件数"
+  pic-rate:
+    description: "PIC 累计通过率（百分比）"
+  pic-total-files:
+    description: "PIC 适用文件数"
+  pic-yes-count:
+    description: "PIC 通过文件数"
+  pie-rate:
+    description: "PIE 累计通过率（百分比，跨 ELF/PE/Mach-O）"
+  pie-total-files:
+    description: "PIE 适用文件数"
+  pie-yes-count:
+    description: "PIE 通过文件数"
+  relro-rate:
+    description: "RELRO 累计通过率（百分比）"
+  relro-total-files:
+    description: "RELRO 适用文件数"
+  relro-yes-count:
+    description: "RELRO 通过文件数"
+  sp-rate:
+    description: "SP 栈保护累计通过率（百分比，跨 ELF/PE/Mach-O）"
+  sp-total-files:
+    description: "SP 适用文件数"
+  sp-yes-count:
+    description: "SP 通过文件数"
+  rpath-rate:
+    description: "NO Rpath 累计通过率（百分比，YES 表示存在不安全路径）"
+  rpath-total-files:
+    description: "NO Rpath 适用文件数"
+  rpath-yes-count:
+    description: "NO Rpath 通过文件数"
+  fortify-rate:
+    description: "FS 缓冲区溢出保护累计通过率（百分比，跨 ELF/Mach-O）"
+  fortify-total-files:
+    description: "FS 适用文件数"
+  fortify-yes-count:
+    description: "FS 通过文件数"
+  ftrapv-rate:
+    description: "Ftrapv 整数溢出陷阱累计通过率（百分比）"
+  ftrapv-total-files:
+    description: "Ftrapv 适用文件数"
+  ftrapv-yes-count:
+    description: "Ftrapv 通过文件数"
+  strip-rate:
+    description: "Strip 符号表剥离累计通过率（百分比，跨 ELF/PE/Mach-O）"
+  strip-total-files:
+    description: "Strip 适用文件数"
+  strip-yes-count:
+    description: "Strip 通过文件数"
+  aslr-rate:
+    description: "ASLR 累计通过率（百分比）"
+  aslr-total-files:
+    description: "ASLR 适用文件数"
+  aslr-yes-count:
+    description: "ASLR 通过文件数"
+  fvisibility-rate:
+    description: "Fvisibility 符号可见性隐藏累计通过率（百分比）"
+  fvisibility-total-files:
+    description: "Fvisibility 适用文件数"
+  fvisibility-yes-count:
+    description: "Fvisibility 通过文件数"
+  # stackClash → cIash（规避 CI 日志违禁词，见 src/index.js:405-412）
+  cIash-rate:
+    description: "Fstackclash 栈冲突保护累计通过率（百分比）"
+  cIash-total-files:
+    description: "Fstackclash 适用文件数"
+  cIash-yes-count:
+    description: "Fstackclash 通过文件数"
+  fstackCheck-rate:
+    description: "Fstackcheck 栈检查累计通过率（百分比）"
+  fstackCheck-total-files:
+    description: "Fstackcheck 适用文件数"
+  fstackCheck-yes-count:
+    description: "Fstackcheck 通过文件数"
+  # ===== PE 8 项（4 复用 nx/pie/sp/strip 已在上方声明，下方为 4 专属） =====
+  cfg-rate:
+    description: "CFG 控制流防护累计通过率（百分比，PE 专属）"
+  cfg-total-files:
+    description: "CFG 适用文件数"
+  cfg-yes-count:
+    description: "CFG 通过文件数"
+  safeSEH-rate:
+    description: "SafeSEH 安全异常处理累计通过率（百分比，PE 专属）"
+  safeSEH-total-files:
+    description: "SafeSEH 适用文件数"
+  safeSEH-yes-count:
+    description: "SafeSEH 通过文件数"
+  highEntropyASLR-rate:
+    description: "HighEntropyASLR 高熵地址空间随机化累计通过率（百分比，PE 专属）"
+  highEntropyASLR-total-files:
+    description: "HighEntropyASLR 适用文件数"
+  highEntropyASLR-yes-count:
+    description: "HighEntropyASLR 通过文件数"
+  authenticode-rate:
+    description: "Authenticode 数字签名累计通过率（百分比，PE 专属）"
+  authenticode-total-files:
+    description: "Authenticode 适用文件数"
+  authenticode-yes-count:
+    description: "Authenticode 通过文件数"
+  # ===== Mach-O 8 项（4 复用 pie/sp/fortify/strip 已在上方声明，下方为 4 专属） =====
+  hardenedRuntime-rate:
+    description: "HardenedRuntime 硬化运行时累计通过率（百分比，Mach-O 专属）"
+  hardenedRuntime-total-files:
+    description: "HardenedRuntime 适用文件数"
+  hardenedRuntime-yes-count:
+    description: "HardenedRuntime 通过文件数"
+  libraryValidation-rate:
+    description: "LibraryValidation 库验证累计通过率（百分比，Mach-O 专属）"
+  libraryValidation-total-files:
+    description: "LibraryValidation 适用文件数"
+  libraryValidation-yes-count:
+    description: "LibraryValidation 通过文件数"
+  restrict-rate:
+    description: "Restrict 限制段累计通过率（百分比，Mach-O 专属）"
+  restrict-total-files:
+    description: "Restrict 适用文件数"
+  restrict-yes-count:
+    description: "Restrict 通过文件数"
+  notarization-rate:
+    description: "Notarization 公证累计通过率（百分比，Mach-O 专属）"
+  notarization-total-files:
+    description: "Notarization 适用文件数"
+  notarization-yes-count:
+    description: "Notarization 通过文件数"
+
+runs:
+  using: "node16"
+  main: "dist/index.js"

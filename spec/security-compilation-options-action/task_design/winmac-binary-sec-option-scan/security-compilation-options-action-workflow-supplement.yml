@@ -1,0 +1,99 @@
+# security-compilation-options-action-workflow-supplement.yml — 内嵌实现（须跑通）
+#
+# 目的：在测试仓 openlibing-test 实际触发本 action 扫描含 ELF/PE/Mach-O 的测试产物，
+# 验证上报 overviewData/fileDetails 含三端 key + platform 字段。
+# 自包含：工作流内构造 ELF（gcc）+ PE（mingw-w64）+ Mach-O（Python 构造最小 Mach-O 64 header）测试产物，
+# 不依赖外部预置 fixture，可在 Linux runner 跑通。
+# 前置：本 workflow 引用的 action 版本须已实现 winmac 脚本（P2 完成后发版，@v1.1.0 或 dev 分支）。
+# 详见设计分析文档 §2.1 架构、§2.3 选项目录、§2.4.2 设计后 JSON。
+
+name: sec-option-winmac-supplement
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: ["*"]
+
+permissions:
+  repository: read
+  id-token: write # OIDC 免密联邦认证
+
+jobs:
+  scan-three-platform:
+    name: scan-elf-pe-macho
+    runs-on: ["codearts-hosted", "ubuntu-latest", "x64", "large"]
+    steps:
+      - name: Checkout
+        uses: checkout
+
+      - name: install-cross-toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 gcc python3
+
+      - name: build-test-artifacts
+        id: build-test-artifacts
+        run: |
+          mkdir -p fixtures && cd fixtures
+          # ELF：gcc 编译带 PIE/NX/stack-protector 的最小程序
+          printf 'int main(void){return 0;}\n' > hello.c
+          gcc -fPIE -pie -fstack-protector-strong -o hello.elf hello.c
+          # PE：mingw-w64 编译带 NX/DYNAMICBASE/HighEntropyVA/CFG/GS 的最小程序
+          x86_64-w64-mingw32-gcc -Wl,--nxcompat,--dynamicbase,--high-entropy-va,--guard-cf \
+            -fstack-protector-strong -o hello.exe hello.c
+          # Mach-O：Python 构造最小 Mach-O 64 header（MH_MAGIC_64 + MH_PIE flag）
+          python3 - <<'PY'
+          import struct
+          # magic, cputype(x86_64), cpusubtype(ALL), filetype(EXEC),
+          # ncmds=0, sizeofcmds=0, flags=MH_PIE(0x200000), reserved=0
+          hdr = struct.pack('<IIIIIIII',
+              0xFEEDFACF, 0x01000007, 0x80000003, 0x00000002,
+              0, 0, 0x00200000, 0)
+          open('hello.macho', 'wb').write(hdr)
+          PY
+          # 打包三端产物到一个 tar.gz
+          tar -czf three-platform-artifact.tar.gz hello.elf hello.exe hello.macho
+          echo "artifact-path=$(pwd)/three-platform-artifact.tar.gz" >> "$ATOMGIT_OUTPUT"
+
+      - name: security-compilation-options-scan
+        id: scan
+        uses: openlibing/security-compilation-options-action@v1.1.0
+        with:
+          artifact-path: "${{ steps.build-test-artifacts.outputs.artifact-path }}"
+          artifact-download-url: ""
+
+      - name: verify-three-platform-keys
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          data = json.load(open('sec-option-result.json'))
+          od = data['overviewData']
+          opts = od['options']
+          order = od.get('optionOrder', [])
+          # 断言 optionOrder 含三端 key
+          assert 'nx' in order and 'cfg' in order and 'hardenedRuntime' in order, \
+              f"optionOrder 缺三端 key: {order}"
+          # 断言 options[key] 自描述（name/description/scanned）
+          for k in ('nx', 'cfg', 'hardenedRuntime'):
+              o = opts[k]
+              assert o.get('scanned') is True, f"{k}.scanned 非 true: {o}"
+              assert 'name' in o and 'description' in o, f"{k} 缺自描述字段: {o}"
+          # 断言 fileDetails 含三端 platform
+          fds = data['fileDetails']
+          plats = {fd.get('platform') for fd in fds}
+          assert {'elf', 'pe', 'macho'} <= plats, f"fileDetails 缺三端 platform: {plats}"
+          # 断言 per-file options 只含本平台 key（absent 语义）
+          for fd in fds:
+              p = fd['platform']
+              keys = set(fd['options'].keys())
+              if p == 'elf':
+                  assert 'cfg' not in keys and 'hardenedRuntime' not in keys, \
+                      f"elf 文件不应含 PE/Mach-O key: {keys}"
+              if p == 'pe':
+                  assert 'bindNow' not in keys and 'hardenedRuntime' not in keys, \
+                      f"pe 文件不应含 ELF/Mach-O key: {keys}"
+              if p == 'macho':
+                  assert 'nx' not in keys and 'cfg' not in keys, \
+                      f"macho 文件不应含 nx/cfg: {keys}"
+          print("✅ 三端 key 上报校验通过：optionOrder/options 自描述/fileDetails platform/absent 语义")
+          PY
