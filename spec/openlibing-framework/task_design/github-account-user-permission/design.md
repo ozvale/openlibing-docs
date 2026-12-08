@@ -26,9 +26,10 @@
 
 1. 项目成员模糊查询的平台集合加入 github，SQL 两处查询片段同步增加 github 分支。
 2. 各列表查询增加 `LEFT JOIN user_info_github`，实体增加 `githubLogin` / `githubName`。
-3. 用户看板三条 SQL 增加 `LEFT JOIN user_info_github`，`bindFlag=1/2` 的判断计入 GitHub，导出 Excel 追加两列。
+3. 用户看板三条 SQL 增加 `LEFT JOIN user_info_github`，绑定判断计入 GitHub，导出 Excel 追加 GitHub 用户名列。
 4. 项目成员按 GitHub 账号批量新增：沿用既有批量解析与写入链路，不改代码，用单元测试固化 GitHub 平台的既有行为。
 5. 其余精确匹配的查询与新增链路不改代码，用单元测试固化 GitHub 平台的既有行为。
+6. 用户自测阶段追加的四项调整（项目成员只查 `user_role_info`、成员列表专用 count、看板筛选与 `bindFlag` 新口径、导出列调整）见第 8 节，第 8 节与前文冲突时以第 8 节为准。
 
 ### 1.4 范围边界
 
@@ -41,10 +42,10 @@
 
 调用入口 `ProjectUserServiceImpl.queryProjectUser`。
 
-1. `isFuzzySearchPlatform` 增加 `PLATFORM_GITHUB`，github 账号走 UNION 双表模糊路径（`countProjectUser` + `queryProjectUserByLimit`），不再进入 `commonService.getUser` 精确路径。
-2. `ProjectUserRoleInfoMapper.xml`：
-   - `userQueryWithConditions`：增加 `LEFT JOIN user_info_github github`，查询列增加 `github.account_login`、`github.account_name`；账号筛选增加 github 的 `LIKE CONCAT('%', #{info.accountLogin}, '%')` 分支。
-   - `projectUserQueryWithConditions`：查询列增加两个 `NULL as github_login` / `NULL as github_name`，与上一片段列数对齐；模糊平台判断加入 github。
+1. `isFuzzySearchPlatform` 增加 `PLATFORM_GITHUB`，github 账号走模糊路径，不再进入 `commonService.getUser` 精确路径。
+2. `ProjectUserRoleInfoMapper.xml`（自测阶段已调整为只查 `user_role_info`，见 8.1）：
+   - 查询只读 `user_role_info` 并关联各平台账号表，`LEFT JOIN user_info_github github`，查询列包含 `github.account_login`、`github.account_name`。
+   - 模糊平台的账号筛选使用 `LIKE CONCAT('%', #{info.accountLogin}, '%')`，github 已加入模糊平台集合。
    - `projectAndRepoUserResultMap` 增加 `githubLogin`、`githubName` 映射。
 3. 结果组装：`accountPlatform=github` 且账号未登录平台时，把 `accountLogin` / `accountName` 回填到 `githubLogin` / `githubName`，与 gitcode、gitee、openubmc 的处理一致。
 
@@ -65,9 +66,9 @@
 
 - `userAccountBindMap` 增加 `githubAccountLogin` / `githubAccountName` 映射。
 - `queryUserAccountBindInfo`、`downloadUserAccountBindInfo`、`queryUserAccountBindCount` 三条 SQL 增加 `LEFT JOIN user_info_github github`。
-- `bindFlag=1` 的条件追加 `OR github.user_id IS NOT NULL`；`bindFlag=2` 的条件追加 `AND github.user_id IS NULL`。GitHub 绑定的用户在 `bindFlag=1` 下可见、在 `bindFlag=2` 下不再被归为未绑定。
+- 绑定判断计入 GitHub：按平台判断绑定（github）时使用 `github.user_id IS NOT NULL`，判断未绑定时使用 `github.user_id IS NULL`。仅绑定 GitHub 的用户不再被归为未绑定。
 
-`UserDataDashboardServiceImpl.exportUserData`：表头与数据行在末尾追加“GitHub用户名”“GitHub用户昵称”两列。
+`bindFlag` 取值、用户筛选条件和导出列在自测阶段做了调整，见 8.3。
 
 ### 2.5 项目成员按 GitHub 账号批量新增
 
@@ -99,9 +100,11 @@
 | `UserSpaceRoleEntity`                  | 新增 `githubLogin`、`githubName`                              |
 | `BlacklistUserEntity`                  | 新增 `githubLogin`、`githubName`                              |
 | `UserAccountBindInfoEntity`            | 新增 `githubAccountLogin`、`githubAccountName`                |
-| `UserDataDashboardServiceImpl`         | 导出增加两列                                                  |
-| `ProjectUserRoleInfoMapper.xml`        | 见 2.1                                                        |
-| `UserRoleMapper.xml`                   | 见 2.2                                                        |
+| `UserDataDashboardServiceImpl`         | 导出包含 GitHub 用户名列，见 8.3                              |
+| `ManageController`                     | 看板与导出的 `bindFlag` 改为可选，取值范围 0~7，见 8.3        |
+| `CommonService` / `CommonServiceImpl`  | `getUsers` 改为 `queryByUserNameOrLogin`，见 8.3              |
+| `ProjectUserRoleInfoMapper.xml`        | 见 2.1、8.1                                                   |
+| `UserRoleMapper.xml`                   | 见 2.2、8.2                                                   |
 | `BlacklistUserMapper.xml`              | 见 2.3                                                        |
 | `UserBasicMapper.xml`                  | 见 2.4                                                        |
 
@@ -131,7 +134,12 @@
 | `/manage/system/user/query-blacklist-user`              | `githubLogin`、`githubName`               |
 | `/manage/user-data-dashboard/query-user-data-dashboard` | `githubAccountLogin`、`githubAccountName` |
 
-调用约定不变：查询与新增时传 `accountPlatform=github`、`accountLogin` 为 GitHub 账号名；项目成员批量新增传 `accountPlatform=github` 与 `accountLogins`。导出 Excel 在原 10 列之后追加两列。
+调用约定：查询与新增时传 `accountPlatform=github`、`accountLogin` 为 GitHub 账号名；项目成员批量新增传 `accountPlatform=github` 与 `accountLogins`。
+
+用户看板与导出的入参有两处对外契约调整（不兼容，前端需同步），详见 8.3：
+
+- `bindFlag` 由必填改为可选，取值含义按平台重新定义，范围 0~7。
+- 导出 Excel 由 12 列（各平台用户名 + 昵称）调整为 7 列，只保留各平台用户名。
 
 ## 7. 安全设计
 
@@ -151,11 +159,70 @@
 
 不涉及。新增成员、新增黑名单、导出看板沿用既有 `@LogApi` 配置。
 
+## 8. 自测阶段追加的调整
+
+以下四项是用户自测时提出的调整，均已编码并提交到开发分支，与本节冲突的早期设计以本节为准。
+
+### 8.1 项目成员只查询 `user_role_info`
+
+调用入口 `ProjectUserServiceImpl.queryProjectUser`。
+
+- 项目成员列表不再合并查询 `project_user_role_info`（同步的仓库成员），只查询 `user_role_info` 一张表，总数和列表合并为一条查询。
+- SQL 增加 `userrole.repo_id IS NULL`，只取项目级角色记录。仓库级角色记录 `repo_id` 不为空，不属于项目成员列表范围。生产环境已确认 `user_role_info` 无脏数据，可以使用该条件。
+- 角色条件只在传入 `userRole` 时生效；未传 `userRole` 时返回项目下的全部项目级角色，包括 `committer_project`。
+- 测试环境 EXPLAIN 对比（项目 3）：带 `repo_id IS NULL` 时命中索引 `idx_user_role_info_project_repo`，`key_len=10`、`rows=237`；不带时 `key_len=5`、`rows=3988`。
+- 删除不再使用的 `queryProjectUserByLimit`、`countProjectUser` 和 `source_table` 列。
+
+### 8.2 成员列表专用 count
+
+现象：产业成员（`ProductUserController.queryProductUser`）和系统成员（`SystemUserController.querySystemUser`）两个接口的总数与列表条数不一致，总数偏多。
+
+原因：两个接口的列表 SQL（`querySpaceRoleAndUserByLimit`、`queryUserByLimit`）关联了 `user_basic_info`，没有基础信息记录的角色行不会出现在列表里，但共用的 `count` SQL 没有这个关联，仍会统计这些行。
+
+方案：`UserRoleMapper.xml` 新增 `countUserWithBasicInfo`，筛选条件与 `count` 相同，并增加 `JOIN user_basic_info`。两个接口改用新方法统计。
+
+共用的 `count` 保持不变，其余调用方对应的列表 SQL 不带该关联（`UserBasicServiceImpl`、`PermGroupInternalServiceImpl` 两处、`InternalServerImpl`），改了会造成新的不一致或改变权限可见性判断。
+
+说明：该调整解决“总数比列表多”。如果出现“列表比总数多”，原因是同一用户在同一平台有多条账号记录导致列表重复，需要另行排查。
+
+### 8.3 用户看板筛选、`bindFlag` 与导出列
+
+涉及接口：`ManageController.queryUserDataDashboard`、`ManageController.exportUserData`。
+
+用户筛选：
+
+- `userName` 与 `accountLogin` 可以同时作为查询条件，两者同时传入时取交集。
+- `accountLogin` 与 `accountPlatform` 绑定使用，`accountLogin` 代表 `accountPlatform` 所指平台的账号。只传 `accountLogin` 不传平台时返回“已传入用户账号信息，但未选择账号平台”。
+- `CommonService.getUsers` 改为 `queryByUserNameOrLogin`，对应新增 SQL `UserBasicMapper.queryByUserNameOrLogin`，一条 SQL 完成筛选，替代原来“账号优先于用户名”的分支逻辑。
+- 账号在对应平台查不到时，沿用 `getUser` 的提示（未登录 openLiBing、未关联平台用户 id、用户信息不存在）。未知平台直接返回空结果，避免退化为全量查询。
+- 删除不再使用的 `queryByUserName`、`updateUserEmail`。
+
+`bindFlag` 取值（三条看板 SQL 同步调整）：
+
+| 取值   | 含义                     |
+| ------ | ------------------------ |
+| 空 / 0 | 查询全量                 |
+| 1      | 查询绑定 w3 账号的       |
+| 2      | 查询绑定 gitcode 账号的  |
+| 3      | 查询绑定 gitee 账号的    |
+| 4      | 查询绑定 github 账号的   |
+| 5      | 查询绑定 openubmc 账号的 |
+| 6      | 查询未绑定账号的         |
+| 7      | 查询绑定任一三方账号的   |
+
+- `bindFlag` 由必填改为可选，入参校验范围由 0~2 调整为 0~7。
+- 原取值 1（已绑定）、2（未绑定）的含义已变，属于不兼容调整，前端需同步修改。
+
+导出 Excel：
+
+- 表头依次为：账号标识、用户名、Uniportal用户名、GitCode用户名、Gitee用户名、GitHub用户名、OpenUBMC用户名。
+- 去掉各平台昵称列，只保留用户名，列数由 12 调整为 7。同样属于不兼容调整。
+
 ## 附录：测试策略
 
 - `CommonServiceImplTest`：GitHub 平台的精确解析路径与错误提示。
 - `ThreePartyUserInfoMapperTest`（H2）：补建 `user_info_github`，覆盖 `queryByLogin`、`queryByPlatformAndLogins` 的 github 分支。
 - `ProjectUserServiceImplTest`：github 走模糊路径；结果组装回填 github 账号；按 GitHub 账号批量新增项目成员（成功、未登录平台、已有角色）。
-- `UserDataDashboardServiceImplTest`：导出包含 GitHub 两列。
-- 新增 H2 Mapper 测试：项目成员 UNION 两片段列对齐与 github 模糊匹配；看板 `bindFlag=1/2` 对仅绑定 GitHub 用户的判定；产业、系统成员列表与黑名单列表返回 GitHub 字段。
-- 改动 Java 行增量覆盖率 ≥80%。
+- `UserDataDashboardServiceImplTest`：导出包含 GitHub 用户名列。
+- 新增 H2 Mapper 测试（`GithubAccountMapperH2Test`）：项目成员 github 模糊匹配且只读 `user_role_info`；看板各 `bindFlag` 取值对仅绑定 GitHub 用户的判定；看板用户名与账号同时筛选、平台不匹配、未知平台；产业、系统成员列表与黑名单列表返回 GitHub 字段；成员列表 count 与列表条数一致。
+- 改动 Java 行增量覆盖率 ≥80%（尚未实测）。

@@ -151,6 +151,19 @@
   <p>待串讲后回写。</p>
 </section>
 
+<section>
+  <h2>六、自测阶段追加的调整</h2>
+  <p>以下四项是用户自测时提出的调整，均已编码、测试通过并提交到开发分支。与前文冲突时以本节为准。</p>
+  <table>
+    <tr><th>调整</th><th>内容</th><th>对应提交</th></tr>
+    <tr><td>1. 项目成员只查 user_role_info</td><td>不再合并查询 project_user_role_info；增加 <code>repo_id IS NULL</code> 只取项目级角色；EXPLAIN 对比 rows 从 3988 降到 237。</td><td>72c426c2e</td></tr>
+    <tr><td>2. 成员列表专用 count</td><td>新增 <code>countUserWithBasicInfo</code>，带 <code>JOIN user_basic_info</code>，产业成员、系统成员两个接口改用；共用 <code>count</code> 不变。</td><td>4d9a32b81</td></tr>
+    <tr><td>3. 看板筛选与 bindFlag</td><td>userName 与 accountLogin 可同时作为条件（取交集）；accountLogin 与 accountPlatform 绑定使用；bindFlag 改为可选，取值 0~7 按平台区分。</td><td>e125418fd</td></tr>
+    <tr><td>4. 导出列调整</td><td>去掉各平台昵称列，只保留用户名，共 7 列。</td><td>e125418fd</td></tr>
+  </table>
+  <p><span class="warn">bindFlag 取值含义与导出列属于不兼容调整，前端需同步修改。</span>详见 design.md 第 8 节。</p>
+</section>
+
 </main>
 </body>
 </html>
