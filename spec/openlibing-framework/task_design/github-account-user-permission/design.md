@@ -67,6 +67,7 @@
 - `userAccountBindMap` 增加 `githubAccountLogin` / `githubAccountName` 映射。
 - `queryUserAccountBindInfo`、`downloadUserAccountBindInfo`、`queryUserAccountBindCount` 三条 SQL 增加 `LEFT JOIN user_info_github github`。
 - 绑定判断计入 GitHub：按平台判断绑定（github）时使用 `github.user_id IS NOT NULL`，判断未绑定时使用 `github.user_id IS NULL`。仅绑定 GitHub 的用户不再被归为未绑定。
+- 谓词分组要求：各 `bindFlag` 分支都必须生成独立带括号的条件组，形如 `AND (既有条件 OR github.user_id IS NOT NULL)`、`AND (... AND github.user_id IS NULL)`。禁止把 `OR github.user_id IS NOT NULL` 直接追加在 `<if>` 片段末尾，否则 `OR` 的优先级高于 `AND`，会绕过其他筛选条件。实现上三条 SQL 都用 `<choose>` 互斥生成分支，每个分支自带括号，没有顶层 `OR`。
 
 `bindFlag` 取值、用户筛选条件和导出列在自测阶段做了调整，见 8.3。
 
@@ -118,6 +119,7 @@
 
 - 每条列表 SQL 增加一个按 `user_id` 关联的 `LEFT JOIN`，与现有 gitcode、gitee、openubmc 关联方式相同。
 - `user_info_github.user_id` 是否有索引需在联调环境确认；缺失时按存量平台表的索引口径补建，属于独立的数据库变更。
+- 行放大风险：`LEFT JOIN user_info_github` 按 `user_id` 关联，如果同一 `user_id` 在账号表中存在多行（账号改名、历史数据残留等），列表会出现重复用户，`count` 会比列表条数多。账号表 `user_id` 是否唯一在代码仓内无法确认，需在数据库核实。若存在多行，改为去重关联或使用 `COUNT(DISTINCT ...)`。项目成员、产业成员、系统成员、黑名单列表新增的关联同理。
 - github 模糊查询沿用 `LIKE '%关键字%'`，与现有平台行为一致。
 
 ## 6. API接口设计
@@ -226,3 +228,4 @@
 - `UserDataDashboardServiceImplTest`：导出包含 GitHub 用户名列。
 - 新增 H2 Mapper 测试（`GithubAccountMapperH2Test`）：项目成员 github 模糊匹配且只读 `user_role_info`；看板各 `bindFlag` 取值对仅绑定 GitHub 用户的判定；看板用户名与账号同时筛选、平台不匹配、未知平台；产业、系统成员列表与黑名单列表返回 GitHub 字段；成员列表 count 与列表条数一致。
 - 改动 Java 行增量覆盖率 ≥80%（尚未实测）。
+- 待补充：在 H2 Mapper 测试中构造同一 `user_id` 多行账号数据，验证看板列表无重复用户、count 与列表条数一致；带 `userName` 等其他筛选条件时，GitHub 绑定用户仍须满足这些筛选条件，count 与列表条数一致。

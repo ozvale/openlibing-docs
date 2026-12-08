@@ -23,9 +23,7 @@
   .step { flex:1 1 180px; border:1px solid var(--line); border-radius:8px; padding:12px 14px; background:var(--bg); font-size:14px; }
   .step b { display:block; margin-bottom:4px; color:var(--accent); }
   .arrow { align-self:center; color:var(--muted); font-size:18px; }
-  .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eaf1f8; color:var(--accent); margin-left:6px; }
   .warn { color:var(--warn); }
-  ul { margin:8px 0; padding-left:22px; }
   code { background:#eef2f6; padding:1px 5px; border-radius:4px; font-size:13px; }
 </style>
 </head>
@@ -140,6 +138,7 @@
     <tr><th>风险</th><th>应对</th></tr>
     <tr><td>UNION 两个查询片段的列数不一致会导致 SQL 报错</td><td>两处片段同步增加 GitHub 两列，用 H2 Mapper 测试实际执行 UNION 语句。</td></tr>
     <tr><td>列表 SQL 增加一个关联，<span class="warn">user_info_github.user_id 是否有索引待在联调环境确认</span></td><td>确认缺失时按存量平台表的索引口径补建，属于独立的数据库变更。</td></tr>
+    <tr><td><span class="warn">LEFT JOIN user_info_github 的行放大：同一 user_id 在账号表存在多行时，列表出现重复用户，count 与列表条数不一致</span></td><td><span class="warn">账号表 user_id 是否唯一在代码仓内无法确认，需在数据库核实。</span>若存在多行，改为去重关联或 COUNT(DISTINCT)，并在 H2 Mapper 测试中构造同一 user_id 多行账号数据，验证列表无重复、count 与列表条数一致。产业、系统成员专用 count 同样存在该场景，见 design.md 8.2。</td></tr>
     <tr><td>仅绑定 GitHub 的用户在 bindFlag=2 下不再出现</td><td>这是需求的预期结果；已绑定口径扩大到 GitHub，需在验收时确认。</td></tr>
     <tr><td>前端尚未展示新增字段</td><td>新增字段向后兼容，不影响现有页面。</td></tr>
     <tr><td>回滚</td><td>改动集中在单次提交，回滚该提交即可；无表结构和接口变更。</td></tr>
