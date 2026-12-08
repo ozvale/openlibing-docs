@@ -8,6 +8,13 @@
 - 接口下线五步法：消费方枚举 → 代码级零引用核查 → CCE 运行时证据终审（**观察窗口 ≥3 个月**，月频调用方短窗口漏检——recordPipelineInfo 旧路径曾以「近一月零流量」误判，3 个月窗口发现 3 条真实调用后回退闭环）→ 功能去留确认（零流量 ≠ 可删）→ 用户终审 + 每端点独立删除单元（可单点回退）。
 - 方法学全文：`spec/openlibing-cicd/task_design/clean-redundant-log/`（design.md 第 6 章五步法、design-review.html 判定链路、analysis/ 端点矩阵）。
 
+## AOM 异常监控口径（#573 扩展分析）
+
+- exception_count 的 className 归属是**打日志的 logger 所在类**，不是异常抛出点；NONE 类型 = error 日志未传异常对象（实测占 54.8%），AOM 上全部丢失堆栈。
+- 合入前后基线对比必须同图同窗：24h 仪表盘卡片聚合与 30 天 rank 导出口径不一致（9,697 vs 日均 30,632），跨口径直接比会得出错误结论。
+- APM 异常页面导出的 rank CSV 消息列带实体 ID（pipelineId / project / login / url），top 异常可直接点名根因（实例：残留 webhook 23 万次/30 天由消息列的 pipelineId 定位）；30 天 rank 的 top 4 曾占总量 82%——异常治理先看集中度再逐条分类（预期业务失败 / 环境配置 / 日志噪音 / 缺陷候选）。
+- 同一失败两处日志会表现为**两个序列计数完全相同**（JsonUtils 与 HcClient 各 4,613）——监控侧识别双打冗余的特征信号。
+
 ## Liquibase
 
 - 已执行（history 表有记录）的 changeset **严禁修改内容**（checksum 校验失败会阻断服务启动）；结构变更必须另起新 changeset + preConditions 幂等守卫。
