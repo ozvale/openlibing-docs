@@ -14,7 +14,7 @@ security-compilation-options-action 当前是「单仓流水线」模式：在�
 
 - 该能力**面向用户、可选**：新增「统一 CI 仓多仓批量扫描」配置方式；既有**单仓配置方式完全保留**，两种方式同时支持。
 - **openlibing 社区仓保持之前的单仓配置模式**，不因本变更迁移；本需求**不设置生产统一 CI 仓**。
-- 交付物 = 插件能力（可选归因输入 `repository`）+ 双平台示例模板（随姊妹变更交付：GitCode 静态 include + GitHub 动态矩阵，每仓只描述「仓库 + OBS 产物」，2026-12-08 产物模式）+ README 与 docs 文档；统一 CI 仓模式在测试仓（GitCode security-scan-test / GitHub openlibing-metrics-test）完成 E2E 验证。
+- 交付物 = 插件能力（可选归因输入 `repository`）+ 双平台示例模板（随本变更设计归档交付，见本目录两份 workflow：GitCode 静态 include + GitHub 动态矩阵，每仓只描述「仓库 + OBS 产物」，2026-12-08 产物模式）+ README 与 docs 文档；统一 CI 仓模式在测试仓（GitCode security-scan-test / GitHub openlibing-metrics-test）完成 E2E 验证。
 
 ## 需求要点（用户原话摘要，m00915）
 
@@ -39,5 +39,5 @@ security-compilation-options-action 当前是「单仓流水线」模式：在�
 
 ## 关联
 
-- 姊妹变更（权威定义共享资产）：`spec/code-metrics-action/task_design/multi-repo-batch-scan/`——双平台配置形态（GitCode 静态 include / GitHub `scan-config/repos.json` + setup job + fromJSON）以该 design.md §2.3 为准，`repos.json` 格式（`repository` / `artifact-url` / `artifact-file` 三字段，2026-12-08 产物模式）与模板硬约束（该设计附录 B）同；本变更复用 scoa 侧产物模板片段（下载 → 扫描步骤）不再重复定义。
+- 姊妹变更（共享资产定义）：`spec/code-metrics-action/task_design/multi-repo-batch-scan/`——GitHub `scan-config/repos.json` 格式（`repository` / `artifact-url` / `artifact-file` 三字段，2026-12-08 产物模式）与度量模板以该 design.md §2.3 + 附录 B/D 为准。**模板权威**：本变更（scoa）的产物模式模板以本目录 `security-compilation-options-action-workflow*.yml` 为唯一权威；姊妹仓 `examples/` 仅权威其度量模板与 `repos.json` 字段格式，两处不互抄实现细节。
 - 预调研报告：工作区 `.temp/ci-concurrency-research-report.md`。

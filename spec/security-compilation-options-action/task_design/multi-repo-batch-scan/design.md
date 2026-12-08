@@ -1,6 +1,8 @@
 # design：多仓批量并发安全编译选项扫描（multi-repo-batch-scan）
 
 > 基线：master @ 4c6289b（v1.0.3）｜目标版本：v1.0.4｜测试基线：node --test（Node 内置 runner）｜姊妹变更：code-metrics-action `multi-repo-batch-scan`
+>
+> 文档与模板权威：本文件 `spec/security-compilation-options-action/task_design/multi-repo-batch-scan/design.md` 为设计唯一来源；度量模板与 `repos.json` 字段格式见 `spec/code-metrics-action/task_design/multi-repo-batch-scan/design.md` §2.3 + 附录 B/D。
 
 ## 1. 方案设计
 
@@ -8,7 +10,7 @@
 
 - 该能力**面向用户、可选**：新增「统一 CI 仓多仓批量扫描」配置方式；既有**单仓配置方式完全保留**，两种方式同时支持。
 - **openlibing 社区仓保持之前的单仓配置模式**，不因本变更迁移；**不设置生产统一 CI 仓**。
-- 交付物 = 插件能力（可选归因输入）+ 双平台示例模板（随姊妹变更交付：GitCode 静态 include 模板 + GitHub 动态矩阵模板，每仓只描述「仓库 + OBS 产物」，2026-12-08 修订为产物模式）+ README 与 docs 文档；统一 CI 仓模式在测试仓（GitCode security-scan-test / GitHub openlibing-metrics-test）完成 E2E 验证。
+- 交付物 = 插件能力（可选归因输入）+ 双平台示例模板（随本变更设计归档交付，见本目录两份 workflow：GitCode 静态 include 模板 + GitHub 动态矩阵模板，每仓只描述「仓库 + OBS 产物」，2026-12-08 修订为产物模式）+ README 与 docs 文档；统一 CI 仓模式在测试仓（GitCode security-scan-test / GitHub openlibing-metrics-test）完成 E2E 验证。
 
 ### 1.2 总体方案
 
