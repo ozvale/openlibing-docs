@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>「导出仓库」同步→异步迁移 — 设计串讲</title>
+<style>
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; margin: 0; background: #f5f7fa; color: #2c3e50; }
+  .slide { max-width: 1080px; margin: 24px auto; background: #fff; border-radius: 12px; padding: 36px 48px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+  h1 { font-size: 26px; border-bottom: 3px solid #3472ef; padding-bottom: 12px; }
+  h2 { font-size: 20px; color: #3472ef; margin-top: 28px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+  th, td { border: 1px solid #dce3ec; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #eef3fb; }
+  .flow { background: #f8fafd; border: 1px solid #dce3ec; border-radius: 8px; padding: 16px 20px; font-family: Consolas, monospace; font-size: 13px; line-height: 1.9; white-space: pre; overflow-x: auto; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; margin-right: 6px; }
+  .t-new { background: #e8f5e9; color: #2e7d32; }
+  .t-chg { background: #fff3e0; color: #ef6c00; }
+  .t-del { background: #fce4ec; color: #c62828; }
+  .t-note { background: #e3f2fd; color: #1565c0; }
+  .decision { border-left: 4px solid #3472ef; background: #f4f8ff; padding: 12px 16px; margin: 12px 0; border-radius: 0 8px 8px 0; }
+  .decision b { color: #1a4fc4; }
+  ul { line-height: 1.8; }
+  h3 { font-size: 15px; margin: 18px 0 6px; }
+  .small { font-size: 12px; color: #7a8ba0; }
+</style>
+</head>
+<body>
+
+<div class="slide">
+  <h1>「导出仓库」同步→异步迁移（repo-export-async）</h1>
+  <p><b>Issue</b>：openlibing/openlibing-coderepo#337　|　<b>变更名</b>：repo-export-async　|　<b>仓库</b>：openlibing-coderepo（后端）+ openlibing-web（repos-web 子应用前端，前端开发承接）</p>
+  <ul>
+    <li><b>需求一句话</b>：「导出仓库」从同步 blob 直下发迁移到异步导出中心——提交任务 → 全局导出浮层轮询 → 成功自动下载 / 失败明确提示。</li>
+    <li><b>前置依赖（用户已确认拆分）</b>：branch-list-export 先行建立 ListExport 异步链路（Service / Producer / Consumer / RabbitConfig / EventDTO + <code>processExport</code> type 分发框架），本设计<b>复用</b>该链路，仅评审仓库导出特有改动；链路骨架口径（CAS 状态机、MQ 设计、data 摘要、幂等语义）不在本页重复。</li>
+  </ul>
+  <h2>一、总体流程（端到端）</h2>
+  <div class="flow">用户点击「导出仓库」按钮（既有按钮，仅行为变更）
+   │
+   ├─ 提交侧（HTTP 线程，毫秒级返回）
+   │    POST /openlibing-coderepo/project-repo/export-repo   <span class="tag t-chg">沿用既有路径，仅行为变更</span>
+   │    1 参数校验（projectId / repoId 至少一个）→ 2 菜单权限解析（REPO_EXPORT 既有锚点，无权限 → 同步 403 JSON）
+   │    3 framework 创建导出任务（type=REPO_LIST_EXPORT / fileName / identifier / data=摘要JSON）
+   │    4 发 MQ 导出事件（recordId + type + userId + 查询条件 JSON）
+   │    5 返回 DataResult&lt;String&gt;（导出记录 ID）        <span class="tag t-chg">破坏性契约变更（原为 blob 文件流）</span>
+   │
+   ├─ 消费侧（MQ 有界并发 2-4 × prefetch=1，既有 ListExportConsumer 零改动）
+   │    CAS：导出任务已创建 → 导出文件生成中
+   │    按 type 分发生成（新增一个分支）：REPO_LIST_EXPORT
+   │      → RepoService.generateRepoListExcel（新增方法，原样迁移既有 exportRepoInfo 主链路）
+   │        fresh 权限范围解析（resolveAccessibleRepoScope）→ buildRepoQueryEntity + applyRepoScope
+   │        → queryRepoInfoExport 全量（无 limit）→ 空则返回 null → FAILED「当前筛选条件下无数据」
+   │        → getRepoBranchCount → RepoExportDelegateImpl（33 列，零改动）
+   │    生成字节 → 临时文件 → CAS：正在上传文件
+   │    上传 OBS 导出桶（yyyy-MM-dd/UUID）→ CAS：导出成功 + objectKey
+   │    （任一步失败 → 回写「导出失败：原因」；finally 删临时文件）
+   │
+   └─ 前端全局「导出任务」浮层（既有组件，宿主 openlibing-web）
+        index.vue exportRepoClick 去 blob，改提交任务 + notifyHostExportTask 打开浮层
+        轮询 framework 导出详情 → 生成中/上传中进度展示
+        → 成功自动下载 Excel ／ 失败展示原因</div>
+  <p class="small">与既有链路的衔接：完整镜像 branch-list-export 落地的 ListExport 链路与仓内 UT 原始报告导出、codecheck 静态告警导出的成熟模式 —— framework 导出中心、ExportStatus 状态机、codeMetricsListenerContainerFactory、OBS 上传均原样复用。</p>
+</div>
+
+<div class="slide">
+  <h2>二、与 branch-list-export 的对齐与差异</h2>
+  <table>
+    <tr><th>维度</th><th>branch-list-export（先行设计）</th><th>本设计（repo-export-async）</th></tr>
+    <tr><td>接口路径</td><td>新增 <code>/repo/branch/export</code></td><td><b>沿用既有</b> <code>/project-repo/export-repo</code>，仅行为变更</td></tr>
+    <tr><td>菜单权限锚点</td><td>新常量 PROJECT_BRANCH_EXPORT（menu_url_info 登记为前置）</td><td><b>沿用既有</b> UrlConstant.REPO_EXPORT，无数据操作、无发布前置项</td></tr>
+    <tr><td>提交入口</td><td>submitProjectBranchExport</td><td>新增 submitRepoListExport（同骨架）</td></tr>
+    <tr><td>type</td><td>BRANCH_LIST_EXPORT</td><td>REPO_LIST_EXPORT（新增常量 + processExport 一个分发分支）</td></tr>
+    <tr><td>生成方法</td><td>generateProjectBranchExcel（新 mapper + 新 Delegate）</td><td>generateRepoListExcel（<b>迁移既有 exportRepoInfo 主链路</b>，RepoExportDelegateImpl 复用）</td></tr>
+    <tr><td>Excel 列</td><td>20 列（新 BranchExportDelegateImpl）</td><td>33 列（既有 RepoExportDelegateImpl，<b>零改动</b>）</td></tr>
+    <tr><td>前端按钮</td><td>branches.vue 新增「导出分支」</td><td>index.vue 既有「导出仓库」，仅改点击行为</td></tr>
+    <tr><td>兼容性</td><td>纯新增接口</td><td><b>破坏性契约变更</b>（blob 文件流 → DataResult JSON），须同窗发布</td></tr>
+  </table>
+  <h3>状态与响应矩阵（沿用 branch-list-export §2.4，仅列对外差异）</h3>
+  <table>
+    <tr><th>环节</th><th>场景</th><th>用户可见结果</th></tr>
+    <tr><td rowspan="4">提交接口（同步）</td><td>提交成功</td><td>返回导出记录 ID（DataResult&lt;String&gt;），浮层打开</td></tr>
+    <tr><td>参数缺失</td><td>JSON 业务提示（「项目 ID 或仓库 ID 至少传一个」口径）</td></tr>
+    <tr><td>无权限</td><td>JSON 403「无权限」</td></tr>
+    <tr><td>framework 创建失败</td><td>JSON「提交导出任务失败」</td></tr>
+    <tr><td rowspan="3">异步任务（浮层）</td><td>成功</td><td>「导出成功」→ 自动下载 33 列 Excel</td></tr>
+    <tr><td>无数据</td><td>「导出失败：当前筛选条件下无数据」（不产出空文件）</td></tr>
+    <tr><td>无权限（提交后权限回收）/ 异常</td><td>「导出失败：无权限 / 具体原因」</td></tr>
+  </table>
+</div>
+
+<div class="slide">
+  <h2>三、前端交互设计（openlibing-web，repos-web 子应用，前端开发承接）</h2>
+  <p class="small">完整交互演示已单独成模块：<b><a href="frontend-interaction.html">frontend-interaction.html</a></b>（仓库管理页按钮现状与目标态、点击后全链路时序、浮层状态与联调注意，含页面结构示意，可点击模拟交互）。以下为摘要：</p>
+  <ul>
+    <li><b>工程</b>：页面在 openlibing-repos-web（Vue 3 + Element Plus，wujie 无界子应用，路由 /repo「代码仓管理」）；全局「导出任务」浮层是<b>宿主 openlibing-web</b> 的既有组件。</li>
+    <li><b>仓库管理页</b>：既有「导出仓库」按钮（header，同步进度弹层右侧）<b>不改位置不改文案</b>，仅点击行为变更：`exportRepoClick` 去 blob 直下载，改提交任务 + 打开全局导出浮层。</li>
+    <li><b>状态反馈</b>：提交成功 toast「已提交导出任务」→ notifyHostExportTask 经 wujie 总线 host-export-task 事件通知宿主浮层，轮询 /export/detail：generating 进度 → ready 自动下载、failed 展示原因；非 wujie 独立运行走 pinia exportTask store 兜底（均为既有能力）。</li>
+    <li><b>API 层</b>：api.ts `exportRepo` 移除 `responseType: 'blob'` 与 `exportFile` 直下载调用，改普通 JSON 方法返回 `DataResult&lt;String&gt;`；下载文件名以后端 fileName 为准（代码仓列表&lt;ts&gt;.xlsx）。</li>
+  </ul>
+</div>
+
+<div class="slide">
+  <h2>四、关键决策点</h2>
+  <div class="decision"><b>D1 复用 ListExport 链路，不新建组件</b>：<br>提交/消费骨架、队列、消费者、状态机全部来自 branch-list-export 先行设计；本变更仅 +1 个 type 分发分支。既验证了「新增列表导出只需 type 扩展」的可扩展性，也把评审面收敛到仓库导出特有改动。</div>
+  <div class="decision"><b>D2 沿用既有接口路径与权限锚点</b>：<br>不新增 URL（沿用 <code>/project-repo/export-repo</code>），权限沿用既有 <code>REPO_EXPORT</code> 锚点——平台无数据操作、无发布前置项，与分支导出（需 menu_url_info 登记）不同。接口语义仅从「同步出文件」变「提交任务」。</div>
+  <div class="decision"><b>D3 生成主链路原样迁移，33 列零改动</b>：<br><code>generateRepoListExcel</code> = 既有 <code>exportRepoInfo</code> 的 fresh 范围解析 + 查询 + <code>RepoExportDelegateImpl</code>（33 列、公式注入转义、枚举中文映射、SXSSF 窗口 100）。导出口径与现状完全一致，用户可感知差异仅「下载方式」。</div>
+  <div class="decision"><b>D4 破坏性契约变更，前后端同窗发布</b>：<br>export-repo 响应 blob 文件流 → <code>DataResult&lt;String&gt;</code>。旧前端 + 新后端 = 下载到含错误 JSON 的假 xlsx；新前端 + 旧后端 = JSON 解析失败。<b>不做双协议并存</b>（导出为低频手动操作，影响面小，用户确认可接受）；后端先部署、前端紧随同窗上线，窗口尽量缩短。</div>
+  <div class="decision"><b>D5 旧同步链路整体退役</b>：<br>RepoController.reportExcel / getExportFileTime / RepoService.exportRepoInfo 随本变更删除，替代实现完整承接其查询条件、权限口径与 Excel 列——避免双链路并存带来的权限口径漂移与维护成本。</div>
+</div>
+
+<div class="slide">
+  <h2>五、改动清单与风险</h2>
+  <table>
+    <tr><th>类型</th><th>内容</th></tr>
+    <tr><td><span class="tag t-chg">修改</span></td><td>ListExportService(Impl)（+REPO_LIST_EXPORT 常量、+submitRepoListExport、processExport 分发分支）、RepoController（exportRepo 返回 void → DataResult&lt;String&gt;）、RepoService(Impl)（+generateRepoListExcel）</td></tr>
+    <tr><td><span class="tag t-del">删除（旧同步链路退役）</span></td><td>RepoController.reportExcel / getExportFileTime 私有方法、RepoService.exportRepoInfo 声明/实现</td></tr>
+    <tr><td><span class="tag t-chg">前端（openlibing-web，前端开发承接）</span></td><td>index.vue exportRepoClick 去 blob 改提交任务 + 打开全局导出浮层；api.ts 移除 responseType: 'blob' 与 exportFile；复用既有 useExportTaskSubmit / notifyHostExportTask / exportTask store，浮层与轮询零新开发</td></tr>
+  </table>
+  <h2>六、风险与回滚</h2>
+  <ul>
+    <li><b>发布窗口错位</b>（最大风险）：前后端未同窗 → 导出功能不可用（假 xlsx / JSON 解析失败）。按 §7 方案执行：后端部署窗口尽量缩短、前端紧随同窗上线，BETA 全链路验证后 PROD。</li>
+    <li><b>回滚</b>：前后端一起回滚至同步直下发版本；已生成的 obs_file 任务记录不受影响（framework 清理任务回收）。</li>
+    <li><b>卡死任务</b>（消费中途死亡/消息丢失）：用户重点即可恢复；framework 清理任务回收过期记录；无数据损坏风险。</li>
+    <li><b>性能边界</b>：同 branch-list-export §5——消费有界并发 2-4 × prefetch=1、SXSSF 流式写；仓库导出 33 列较分支 20 列单行 VO 略宽，量级结论不变；导出为低频手动操作，无限流设计。</li>
+  </ul>
+  <h2>七、测试策略</h2>
+  <ul>
+    <li>单测：ListExportServiceImplTest 增补（submitRepoListExport 参数/权限冒泡/创建失败、processExport 分发 REPO_LIST_EXPORT / 无数据 FAILED / 权限 FAILED）、RepoServiceImplTest 增补（generateRepoListExcel 范围落查询/空数据 null/权限异常）、RepoControllerTest 增补（export-repo 契约变更）。</li>
+    <li>不新增测试类（链路骨架测试在 branch-list-export 已建）；不新增表实体/配置类（队列与配置复用既有）。</li>
+    <li>本地联调：提交 → obs_file 记录状态流转 → MQ 队列消费 → OBS 对象 → 下载内容 33 列核对；越权 403；无数据路径；旧链路无残留引用。</li>
+    <li>覆盖率：增量行 ≥ 80%。</li>
+  </ul>
+</div>
+
+</body>
+</html>

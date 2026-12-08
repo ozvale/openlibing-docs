@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>「导出仓库」同步→异步迁移 — 前端交互演示</title>
+<style>
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; margin: 0; background: #f0f2f5; color: #2c3e50; }
+  .page { max-width: 1080px; margin: 24px auto; background: #fff; border-radius: 12px; padding: 36px 48px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+  h1 { font-size: 24px; border-bottom: 3px solid #3472ef; padding-bottom: 12px; }
+  h2 { font-size: 20px; color: #3472ef; margin-top: 28px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; margin-right: 6px; }
+  .t-chg { background: #fff3e0; color: #ef6c00; }
+  .t-note { background: #e3f2fd; color: #1565c0; }
+  .t-new { background: #e8f5e9; color: #2e7d32; }
+  .mock { border: 1px solid #dce3ec; border-radius: 8px; padding: 0; margin: 12px 0; overflow: hidden; }
+  .mock-header { background: #f8fafd; padding: 10px 16px; border-bottom: 1px solid #dce3ec; display: flex; align-items: center; gap: 12px; }
+  .btn { padding: 7px 16px; border-radius: 6px; border: 1px solid #3472ef; background: #3472ef; color: #fff; cursor: pointer; font-size: 13px; }
+  .btn:hover { background: #2857d1; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-outline { background: #fff; color: #3472ef; }
+  .btn-outline:hover { background: #eef3fb; }
+  .badge { font-size: 12px; color: #7a8ba0; margin-left: 4px; }
+  .table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .table th { background: #eef3fb; border: 1px solid #dce3ec; padding: 6px 10px; text-align: left; }
+  .table td { border: 1px solid #dce3ec; padding: 6px 10px; }
+  .overlay { position: fixed; top: 16px; right: 16px; width: 340px; background: #fff; border: 1px solid #dce3ec; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.16); z-index: 99; display: none; }
+  .overlay.show { display: block; }
+  .overlay-header { padding: 10px 14px; border-bottom: 1px solid #e3e8f0; font-weight: bold; display: flex; justify-content: space-between; align-items: center; }
+  .overlay-body { padding: 10px 14px; font-size: 13px; max-height: 300px; overflow-y: auto; }
+  .task { border: 1px solid #e3e8f0; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+  .task-title { font-weight: 600; }
+  .task-status { font-size: 12px; margin: 4px 0; }
+  .st-gen { color: #ef6c00; }
+  .st-up { color: #1565c0; }
+  .st-ready { color: #2e7d32; }
+  .st-fail { color: #c62828; }
+  .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #f0f9eb; color: #529b2e; border: 1px solid #e1f3d8; padding: 9px 20px; border-radius: 6px; font-size: 13px; z-index: 100; display: none; }
+  .toast.warn { background: #fdf6ec; color: #b88230; border-color: #faecd8; }
+  .toast.show { display: block; }
+  .timeline { font-family: Consolas, monospace; font-size: 12.5px; line-height: 2; background: #f8fafd; border: 1px solid #dce3ec; border-radius: 8px; padding: 14px 18px; white-space: pre; overflow-x: auto; }
+  .scenes { display: flex; gap: 10px; margin: 10px 0 0; }
+  .scene { padding: 6px 14px; border: 1px solid #b8c4d4; border-radius: 18px; cursor: pointer; font-size: 13px; background: #fff; }
+  .scene.active { background: #3472ef; color: #fff; border-color: #3472ef; }
+  .note { background: #f4f8ff; border-left: 4px solid #3472ef; padding: 10px 14px; border-radius: 0 6px 6px 0; font-size: 13px; margin: 10px 0; }
+  code { background: #eef3fb; padding: 1px 6px; border-radius: 4px; font-family: Consolas, monospace; font-size: 12.5px; }
+  .small { font-size: 12px; color: #7a8ba0; }
+</style>
+</head>
+<body>
+
+<div class="toast" id="toast"></div>
+
+<div class="overlay" id="overlay">
+  <div class="overlay-header"><span>导出任务</span><span class="badge" id="overlay-count"></span></div>
+  <div class="overlay-body" id="overlay-body"></div>
+</div>
+
+<div class="page">
+  <h1>「导出仓库」同步→异步迁移 — 前端交互演示</h1>
+  <p>本页演示仓库管理页「导出仓库」按钮目标态交互：<b>提交异步导出任务 → 全局「导出任务」浮层轮询 → 成功自动下载 / 失败明确提示</b>。下方 mock 为仓库管理页（index.vue）示意，可点击按钮模拟全链路。</p>
+  <div class="scenes">
+    <div class="scene active" onclick="setScene('ok')">场景一：正常流程</div>
+    <div class="scene" onclick="setScene('nodata')">场景二：无数据</div>
+    <div class="scene" onclick="setScene('noperm')">场景三：无权限</div>
+  </div>
+  <p class="small" id="scene-desc">场景说明：仓库管理页有数据，用户有 REPO_EXPORT 权限 → 提交成功 → 3 秒后任务成功自动下载。</p>
+
+  <h2>仓库管理页（/repo，index.vue）</h2>
+  <div class="mock">
+    <div class="mock-header">
+      <span style="font-weight:bold">代码仓管理</span>
+      <span class="badge">i-competence SIG / 项目视图</span>
+      <span style="flex:1"></span>
+      <span class="tag t-note">既有</span><button class="btn btn-outline" disabled>同步仓库</button>
+      <span class="tag t-chg">行为变更</span><button class="btn" id="export-btn" onclick="clickExport()">导出仓库</button>
+    </div>
+    <table class="table">
+      <tr><th>仓库名称</th><th>所属项目</th><th>开源属性</th><th>状态</th><th>标签</th><th>更新时间</th></tr>
+      <tr><td>openLiBing-cicd</td><td>openLiBing</td><td>主导开源</td><td>正常</td><td>CI/CD</td><td>2026-12-05</td></tr>
+      <tr><td>openLiBing-web</td><td>openLiBing</td><td>主导开源</td><td>正常</td><td>前端</td><td>2026-12-04</td></tr>
+      <tr><td>openLiBing-codecheck</td><td>openLiBing</td><td>参与开源</td><td>正常</td><td>质量</td><td>2026-12-03</td></tr>
+    </table>
+  </div>
+  <div class="note">「导出仓库」为<b>既有按钮</b>（header 同步进度右侧，位置、文案均不变）；仅点击行为变更：<code>exportRepoClick</code> 去 blob 直下载，改提交任务并打开全局导出浮层。</div>
+
+  <h2>点击「导出仓库」后的时序（目标态）</h2>
+  <div class="timeline">exportRepoClick（去掉 responseType: 'blob' / exportFile 直下载）
+  → api.ts exportRepo: POST /openlibing-coderepo/project-repo/export-repo
+  → 响应 DataResult&lt;String&gt;（导出记录 ID）
+  → toast「已提交导出任务，请在导出任务列表查看」
+  → useExportTaskSubmit().submitExport(requestFn, meta)（既有 hook，零新写）
+  → hook 内部 notifyHostExportTask()（wujie 总线 host-export-task 事件 → 宿主 openlibing-web）
+  → 宿主全局「导出任务」浮层打开并轮询 /export/detail
+     generating（导出文件生成中）→ uploading（正在上传文件）
+     → ready：自动下载「代码仓列表&lt;ts&gt;.xlsx」（33 列）
+     → failed：浮层展示失败原因（如「当前筛选条件下无数据」）</div>
+  <div class="note">非 wujie 独立运行场景：复用既有 pinia <code>exportTask</code> store 兜底（同一套提交 / 轮询 / 下载逻辑，均<b>既有能力</b>）；<code>responseType: 'blob'</code> 与 <code>exportFile</code> 调用从前端移除。</div>
+
+  <h2>工程信息</h2>
+  <ul>
+    <li><b>仓库</b>：页面与按钮在 <code>openlibing-web</code> 工程 <code>openlibing-repos-web</code> 子应用（Vue 3 + Element Plus，wujie 无界子应用，路由 /repo）；全局「导出任务」浮层为<b>宿主 openlibing-web</b> 既有组件。</li>
+    <li><b>改动点</b>：index.vue <code>exportRepoClick</code> 去 blob 改提交任务（<code>useExportTaskSubmit().submitExport(requestFn, meta)</code>，hook 内部经 <code>notifyHostExportTask</code> 通知宿主打开浮层）；api.ts <code>exportRepo</code> 改普通 JSON 方法返回 <code>DataResult&lt;String&gt;</code>。</li>
+    <li><b>复用既有能力</b>：<code>useExportTaskSubmit</code>（统一提交入口，含重复提交节流）、<code>notifyHostExportTask</code>（wujie 跨应用通信）、<code>exportTask</code> store（独立运行兜底）、宿主导出浮轮询组件与自动下载逻辑，均零新开发。</li>
+    <li><b>页面结构</b>：与仓库管理页一致（header + 表格 + 分页），「导出仓库」按钮位置不变。</li>
+    <li><b>响应示例</b>：提交成功 <code>{"code":200,"data":"123","message":"success"}</code>；无权限 <code>{"code":403,"message":"无权限"}</code>。</li>
+    <li><b>联调注意</b>：前后端<b>同窗发布</b>——旧前端 blob 解析新后端 JSON 会产生「下载到含 JSON 的假 xlsx」假象（与现状失败场景同表现），联调阶段以浮层出现为准判断前后端版本是否配套。</li>
+  </ul>
+</div>
+
+<script>
+  let scene = 'ok';
+  let taskSeq = 0;
+  const overlay = document.getElementById('overlay');
+  const body = document.getElementById('overlay-body');
+  const btn = document.getElementById('export-btn');
+  const toast = document.getElementById('toast');
+  const sceneDesc = {
+    ok: '场景说明：仓库管理页有数据，用户有 REPO_EXPORT 权限 → 提交成功 → 3 秒后任务成功自动下载。',
+    nodata: '场景说明：当前筛选条件下无数据 → 提交成功，但生成侧空查询 → 任务置为失败并回写原因「当前筛选条件下无数据」。',
+    noperm: '场景说明：用户无 REPO_EXPORT 菜单权限 → 提交接口同步返回 403 JSON，前端 toast 提示，不产生导出任务。'
+  };
+  function setScene(s) {
+    scene = s;
+    document.querySelectorAll('.scene').forEach(e => e.classList.remove('active'));
+    event.target.classList.add('active');
+    document.getElementById('scene-desc').textContent = sceneDesc[s];
+  }
+  function showToast(msg, warn) {
+    toast.textContent = msg;
+    toast.className = warn ? 'toast warn show' : 'toast show';
+    setTimeout(() => toast.classList.remove('show'), 2600);
+  }
+  function clickExport() {
+    if (btn.disabled) return;
+    if (scene === 'noperm') { showToast('提交导出任务失败：无权限（403）', true); return; }
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = '提交中…';
+    setTimeout(() => {
+      btn.textContent = old;
+      btn.disabled = false;
+      showToast('已提交导出任务，请在导出任务列表查看');
+      overlay.classList.add('show');
+      const id = ++taskSeq;
+      const task = document.createElement('div');
+      task.className = 'task';
+      task.innerHTML = '<div class="task-title">代码仓列表.xlsx <span class="badge">#' + id + '</span></div>' +
+        '<div class="task-status st-gen">导出文件生成中…</div>' +
+        '<div class="small">33 列 · 代码仓管理页当前筛选</div>';
+      body.prepend(task);
+      updateCount();
+      setTimeout(() => {
+        const st = task.querySelector('.task-status');
+        if (scene === 'nodata') {
+          st.className = 'task-status st-fail';
+          st.textContent = '导出失败：当前筛选条件下无数据';
+        } else {
+          st.className = 'task-status st-up';
+          st.textContent = '正在上传文件…';
+          setTimeout(() => {
+            st.className = 'task-status st-ready';
+            st.textContent = '导出成功，已自动下载「代码仓列表' + new Date().getTime() + '.xlsx」';
+          }, 1200);
+        }
+      }, 1800);
+    }, 600);
+  }
+  function updateCount() {
+    document.getElementById('overlay-count').textContent = body.children.length + ' 条记录';
+  }
+</script>
+
+</body>
+</html>
