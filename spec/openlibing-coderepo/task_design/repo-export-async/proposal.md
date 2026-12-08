@@ -31,12 +31,14 @@
 - [ ] 权限与列表一致：提交侧无权限同步 403 JSON；消费侧数据范围与列表同口径（fresh 解析）。
 - [ ] 无数据回写任务失败原因「当前筛选条件下无数据」，不产出空文件。
 - [ ] 前后端同窗发布方案确认（发布窗口与回滚步骤见 design.md §7）。
+- [ ] 宿主旧实现已下线：仓库管理页全部用户走 repos-web 子应用（`ReposRouteSwitch` 不再按 `repos_subapp` 权限二选一回落），export-repo 无 blob 调用方残留。
 - [ ] 增量行覆盖率 ≥ 80%。
 
 ## 影响范围
 
 - 代码仓：`openlibing-coderepo`（后端，本次交付）：`ListExportService` 扩展（提交入口 + type 分发分支）、`RepoController` 契约变更、`RepoService` 生成方法迁移、旧同步链路退役。
-- `openlibing-web`（repos-web 子应用前端，由前端开发承接）：index.vue「导出仓库」按钮 `exportRepoClick` 从 blob 下载改提交任务 + 打开全局导出浮层；api.ts 移除 `responseType: 'blob'`。**前后端必须同窗发布**。
+- `openlibing-repos-web`（子应用前端，由前端开发承接）：index.vue「导出仓库」按钮 `exportRepoClick` 从 blob 下载改提交任务 + 打开全局导出浮层；api.ts 移除 `responseType: 'blob'`。**前后端必须同窗发布**。
+- `openlibing-web`（宿主）：仓库管理页双实现（`ReposRouteSwitch` 按 `repos_subapp` 权限二选一）中的宿主旧实现（`apps/web-openlibing/src/views/Repos/index.vue` 的 `exportRepoClick` blob 直下载）不做异步适配，随本迭代下线——全部用户走 repos-web 子应用，不再按 `repos_subapp` 权限回落；契约变更上线前置为宿主旧实现已下线（export-repo 无 blob 调用方残留）或与其同窗下线（详见 design.md §7）。
 - `openlibing-framework` / `openlibing-gateway` / `openlibing-common`：零变更（导出中心底座、路由与鉴权、`DataResult` 均为既有能力）。
 - 平台数据：无（`REPO_EXPORT` 既有注册，`menu_url_info` 无新增操作）。
 - 中间件：无新增（复用 branch-list-export 已声明的 `list_export_queue*` 持久化队列与既有 `spring.rabbitmq.coderepo.*` 配置段）。

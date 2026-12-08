@@ -23,14 +23,14 @@
 
 - [ ] Task R3b: 删除旧同步链路：`RepoController.reportExcel` / `getExportFileTime` 私有方法、`RepoService.exportRepoInfo` 声明/实现（确认无其他引用残留）
 
-### 前端（openlibing-web，repos-web 子应用，前端开发承接）
+### 前端（openlibing-repos-web 子应用，前端开发承接；宿主旧实现随本迭代下线，见 Task R6 前置）
 
-- [ ] Task R5: index.vue `exportRepoClick` 去 blob（移除 `responseType: 'blob'` 与 `exportFile` 直下载）改提交任务 + 复用 `useExportTaskSubmit` / `notifyHostExportTask` 打开全局导出浮层；api.ts `exportRepo` 方法改普通 JSON 返回 `DataResult<String>`
+- [ ] Task R5: 子应用 index.vue `exportRepoClick` 去 blob（移除 `responseType: 'blob'` 与 `exportFile` 直下载）改提交任务 + 复用 `useExportTaskSubmit` / `notifyHostExportTask` 打开全局导出浮层；api.ts `exportRepo` 方法改普通 JSON 返回 `DataResult<String>`。宿主旧实现（`apps/web-openlibing/src/views/Repos/index.vue`，`ReposRouteSwitch` 无 `repos_subapp` 权限时的回落实现）不做异步适配
 
 ### 测试与发布
 
 - [ ] Task R4: 单测增补：`ListExportServiceImplTest`（`submitRepoListExport` 参数校验/权限冒泡/创建失败；`processExport` 分发 `REPO_LIST_EXPORT`、无数据 FAILED、权限 FAILED）、`RepoServiceImplTest`（`generateRepoListExcel` 范围落查询/空数据 null/权限异常）、`RepoControllerTest`（export-repo 契约变更 `DataResult<String>`）；跑全量 `mvn test` + 增量覆盖率 ≥80% + pre-commit 全 Passed + 本地预检视收敛
-- [ ] Task R6: 发布：后端 + 前端**同窗**上线（后端先部署、前端紧随同窗）；BETA 验证 export-repo 全链路（成功/无数据/无权限）后 PROD；确认回滚步骤（前后端一起回滚至同步直下发版本）
+- [ ] Task R6: 发布：后端 + 前端**同窗**上线（后端先部署、前端紧随同窗）；BETA 验证 export-repo 全链路（成功/无数据/无权限）后 PROD；确认回滚步骤（前后端一起回滚至同步直下发版本）；发布前置：宿主旧实现已下线（export-repo 无 blob 调用方残留，全部用户走 repos-web 子应用、不再按 `repos_subapp` 权限回落）或与其同窗下线（design.md §7）
 
 ### 文档
 
