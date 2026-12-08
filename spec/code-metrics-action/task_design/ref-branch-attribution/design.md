@@ -65,38 +65,75 @@ refInput 非空 ──┐
 
 ```ts
 export type BranchSource =
-  | 'ref-branch'        // ref 本身就是分支，直接沿用
-  | 'tip-match'         // 某分支 HEAD 正好是该提交
-  | 'default-branch'    // 默认分支包含该提交
-  | 'lexicographic'     // 多个候选，字典序取首个
-  | 'fallback-default'  // 解析失败，回落默认分支
-  | 'unresolvable';     // 完全无法解析（保留原值）
+  | "ref-branch" // ref 本身就是分支，直接沿用
+  | "tip-match" // 某分支 HEAD 正好是该提交
+  | "default-branch" // 默认分支包含该提交
+  | "lexicographic" // 多个候选，字典序取首个
+  | "fallback-default" // 解析失败，回落默认分支
+  | "unresolvable"; // 完全无法解析（保留原值）
 
 export interface BranchResolution {
   branch: string | null;
   source: BranchSource;
   candidates: string[];
-  commit?: string;      // 解析出的提交（用于同源自检）
-  degraded?: boolean;   // 浅克隆补历史/重查失败，候选集可能不完整
-  reason?: string;      // 降级原因（用于日志）
+  commit?: string; // 解析出的提交（用于同源自检）
+  degraded?: boolean; // 浅克隆补历史/重查失败，候选集可能不完整
+  reason?: string; // 降级原因（用于日志）
 }
 
 type GitRunner = (args: string[], cwd: string) => string; // 参数数组，失败抛错
 
-export function isSafeRef(ref: string): boolean;                                  // 白名单校验（见 §7）
-export function parseContainingRefs(stdout: string, remote?: string, remotes?: string[]): ContainingRef[];   // 纯函数（for-each-ref 输出 → 候选分支，remote 缺省 origin）
-export function stripRemotePrefix(ref: string, remotes: string[]): string;        // 纯函数
-export function pickBranch(candidates: string[], tipBranches: string[], defaultBranch: string | null):
-  { branch: string; source: BranchSource } | null;                                // 纯函数
-export function resolveDefaultBranch(gitCwd: string, run: GitRunner, netRun: GitRunner, remote?: string): string;
+export interface ContainingRef {
+  // for-each-ref 解析出的候选分支
+  name: string; // 去掉 refs/heads/ 或 refs/remotes/<remote>/ 前缀后的分支名
+  sha: string; // 该分支当前指向的提交
+}
+
+export function isSafeRef(ref: string): boolean; // 白名单校验（见 §7）
+export function parseContainingRefs(
+  stdout: string,
+  remote?: string,
+  remotes?: string[],
+): ContainingRef[]; // 纯函数（for-each-ref 输出 → 候选分支，remote 缺省 origin）
+export function stripRemotePrefix(name: string, remote?: string): string; // 纯函数（剥单个远程前缀）
+export function pickBranch(
+  candidates: string[],
+  tipBranches: string[],
+  defaultBranch: string,
+): { branch: string; source: BranchSource } | null; // 纯函数
+export function resolveDefaultBranch(
+  gitCwd: string,
+  run: GitRunner,
+  netRun: GitRunner,
+  remote?: string,
+): string;
 export function resolveBranchForRef(
-  gitCwd: string, ref: string, run?: GitRunner, netRun?: GitRunner,
-  defaultBranch?: string | (() => string)                                        // 惰性求值
+  gitCwd: string,
+  ref: string,
+  run?: GitRunner,
+  netRun?: GitRunner,
+  defaultBranch?: string | (() => string), // 惰性求值
 ): BranchResolution;
-export function resolveReportedBranchWithMeta(gitCwd: string, ref: string, run?: GitRunner, netRun?: GitRunner): { branch: string; commit: string | null };
-export function resolveReportedBranch(gitCwd: string, ref: string, run?: GitRunner, netRun?: GitRunner): string | null;
-export function fallbackReportedBranch(ref: string): string;                      // 无法解析时的兜底值
-export function isSameOrigin(...): boolean;                                       // 同源自检
+export function resolveReportedBranchWithMeta(
+  gitCwd: string,
+  ref: string,
+  run?: GitRunner,
+  netRun?: GitRunner,
+): { branch: string; commit: string | null };
+export function resolveReportedBranch(
+  gitCwd: string,
+  ref: string,
+  run?: GitRunner,
+  netRun?: GitRunner,
+): string;
+export function fallbackReportedBranch(
+  refInput: string,
+  ciBranch: string,
+): string; // 无法解析时的兜底值（优先平台注入的 ciBranch）
+export function isSameOrigin(
+  resolvedCommit: string | null | undefined,
+  headSha: string | null | undefined,
+): boolean; // 同源自检
 ```
 
 内部 I/O：`execGit`（`execFileSync('git', args, {cwd, maxBuffer: 32MB})`，输出超限先告警再抛错）、`runGit`（本地只读）、`runGitNetwork`（`GIT_TERMINAL_PROMPT=0`、`GCM_INTERACTIVE=never`、60s 超时）、`selectRemote`（upstream → origin → 唯一 → 第一个）、`resolveBranchTip`（每候选一次顶端比对）、`deepenHistory`（`fetch --unshallow --no-tags --no-write-fetch-head`，返回 `{ok, error?}`）。单测注入假 runner 覆盖全部分支，保证 100% 增量覆盖率。
@@ -194,8 +231,8 @@ if (refInput) {
 | ----------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------- | -------------------------------- |
 | `isSafeRef(ref)`                                                  | 纯函数     | `git check-ref-format` 口径白名单，非法 ref 不进 argv                           | 字符串输入即可覆盖               |
 | `parseContainingRefs(stdout, remote?, remotes?)`                  | 纯函数     | 解析 `for-each-ref` 输出 → 去远程前缀/去 HEAD/去重                              | 字符串输入即可覆盖               |
-| `stripRemotePrefix(ref, remotes)`                                 | 纯函数     | `<remote>/x` 归一为 `x`                                                         | 字符串输入即可覆盖               |
-| `pickBranch(candidates, tipBranches, defaultBranch \| null)`      | 纯函数     | 三级选取规则                                                                    | 数组输入即可覆盖                 |
+| `stripRemotePrefix(name, remote?)`                                | 纯函数     | `<remote>/x` 归一为 `x`（剥单个远程前缀）                                       | 字符串输入即可覆盖               |
+| `pickBranch(candidates, tipBranches, defaultBranch)`              | 纯函数     | 三级选取规则                                                                    | 数组输入即可覆盖                 |
 | `selectRemote(gitCwd, run, remotes)`                              | I/O 函数   | upstream 远程 → origin → 唯一 → 第一个                                          | 注入 runner                      |
 | `execGit / runGit / runGitNetwork`                                | I/O 函数   | 参数数组封装、32MB 上限、ENOBUFS 告警、超时与禁交互                             | 注入 runner / mock child_process |
 | `deepenHistory(gitCwd, netRun, remote)`                           | I/O 函数   | `fetch --unshallow --no-tags --no-write-fetch-head`，返回 `{ok,error}`          | 注入 runner                      |

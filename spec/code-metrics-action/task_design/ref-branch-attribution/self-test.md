@@ -38,14 +38,14 @@
 
 #### 5.2.1 A 部分：插件端到端验证（GitCode Actions，替代后端服务面联调）
 
-**前置条件**：测试仓 `openlibing-test/security-scan-test` 的 `multi-repo-metrics-scan.yml` 引用本插件分支；矩阵含分支 / tag / 40 位 commitId 三类 `ref`；平台默认全量克隆（不设 `fetch-depth`）。
+**前置条件**：测试仓 `openlibing-test/security-scan-test` 的 `multi-repo-metrics-scan.yml` 引用本插件分支；本轮 run 的矩阵共 4 个项——2 个分支原矩阵项 + 1 个 tag 项 + 1 个 40 位 commitId 项；平台默认全量克隆（不设 `fetch-depth`）。
 
 | 编号 | 场景           | 入参要点                                                        | 期望                                       | 实际结果                                                                                                                                                | 结论 |
 | ---- | -------------- | --------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
 | A1   | 分支形态       | `ref: master`                                                   | `branchName=master`，无网络调用            | 日志 `[branch] ref=master 为分支名，直接上报`；上报成功                                                                                                 | 通过 |
 | A2   | tag 形态       | `ref: v1.0.6`                                                   | 解析为所属分支并上报                       | 日志 `[branch] ref=v1.0.6 不是分支，已解析为 master（依据：默认分支包含该提交；候选：master, release_security_202611）`；recordId `2130133658497208322` | 通过 |
 | A3   | commit 形态    | `ref: 47730efd…f07`                                             | 解析为所属分支并上报                       | 解析为 `master`；recordId `2130133697177079810`                                                                                                         | 通过 |
-| A4   | 矩阵并发       | 4 个矩阵项（2 仓 × 2 ref 形态）                                 | 各 job 独立归因，聚合 job 收齐             | 4 个 scan job + 聚合 job 全部 COMPLETED                                                                                                                 | 通过 |
+| A4   | 矩阵并发       | 4 个矩阵项（2 个分支原矩阵项 + 1 tag + 1 commitId）             | 各 job 独立归因，聚合 job 收齐             | 4 个 scan job + 聚合 job 全部 COMPLETED                                                                                                                 | 通过 |
 | A5   | 分支回归       | `ref=master`（v1.0.7 既有形态）                                 | `branchName` 与 v1.0.7 一致                | 一致；`commitId` 仍为扫描根 HEAD                                                                                                                        | 通过 |
 | A6   | PR 事件回归    | PR 触发                                                         | 不解析，回落平台目标分支                   | 与 v1.0.7 一致                                                                                                                                          | 通过 |
 | A7   | 本地 dist 手测 | `node dist/index.js` + 构造仓（分支 / tag / 短 sha / 非法 ref） | 四类输入均按预期归类并输出 `[branch]` 日志 | 四类均符合预期                                                                                                                                          | 通过 |
