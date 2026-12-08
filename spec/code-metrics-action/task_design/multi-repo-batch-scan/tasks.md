@@ -36,7 +36,7 @@
 - [x] 3.3 `npm run package` 重建 dist（2317kB）；`node dist/index.js` + `INPUT_*` 环境变量本地模拟 CI（多仓正例 + 缺省回归 + scan-root 负例三组冒烟全过；GitCode default 注入形态 `INPUT_SCAN_ROOT='./'` 复现与修复验证）
 - [x] 3.4 pre-commit 全部 Passed（b764e90 与 1fcdf07 两轮提交均过，remote hook PASSED）
 - [ ] 3.5 本地预检视（多子代理多轮，末轮零新增意见）
-- [ ] 3.6 GitHub 模板 `branch` 缺省实现形态实测定稿：a) setup job 预解析（ls-remote / REST default_branch）填值 vs b) checkout `ref` 空串原生回退（免 ref 检出默认分支已实测可行，run `47083964217`）——选定后更新 examples GitHub 模板与 README
+- [x] 3.6 GitHub 模板 `ref` 缺省实现形态定稿：**不纳入标准模板**——setup 白名单显式校验 `ref` 必填、缺失/空值即 fail-fast（免 ref 检出默认分支仅属 `actions/checkout` 平台能力实测，run `47083964217`；需要时按需扩展 setup 预解析或 `ref` 空串回退）
 
 ## 4. E2E 双平台联调（推送后）
 
