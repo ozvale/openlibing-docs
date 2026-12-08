@@ -57,7 +57,7 @@
     <tr><td><code>path</code></td><td>扫描根（缺省 './'= checkout 缺省落点对齐）；不存在即报错，不静默扫错目录；'./'、'.' 归一化为未提供（GitCode default 注入防御）</td></tr>
     <tr><td class="small">pipelineRunId/runNumber/pipelineName</td><td class="small">维持平台上下文（语义=扫描在哪条流水线跑），不改</td></tr>
   </table>
-  <div class="note">改动面：action.yml + src/main.ts 行级覆盖（无新增类/模块）；findGitRoot 向上找 .git 的既有链路保留；dist ncc 重建。多仓标准形态（checkout 落 ./、无 self-checkout）下扫描根 .git 即目标仓 → 缺省推断即正解，三输入成为纯可选覆盖。</div>
+  <div class="note">改动面：action.yml + src/main.ts 接线 + 新增 <code>src/utils/multiRepo.ts</code> 纯函数模块（输入派生、URL 归一化、路径边界校验等决策逻辑独立成模块，覆盖率口径依赖该拆分）；findGitRoot 向上找 .git 的既有链路保留；dist ncc 重建。多仓标准形态（checkout 落 ./、无 self-checkout）下扫描根 .git 即目标仓 → 缺省推断即正解，三输入成为纯可选覆盖。</div>
 </div>
 
 <div class="slide">
@@ -71,7 +71,7 @@
     <tr><td><code>ref</code></td>
       <td>双平台分支名推断语义不同：GitCode checkout 得分支名；GitHub 检出 detached HEAD → 兜底回落<b>CI 仓</b>平台分支，归因错。显式传入消除歧义，且支持分支/tag/commitId 三形态</td>
       <td>多仓模板逐仓传：<code>ref: ${{ matrix.ref }}</code>（与 checkout ref 同源）</td>
-      <td>空 → 推断链扩展：分支（abbrev-ref）→ tag（describe --tags）→ commit（rev-parse --short HEAD）→ 平台兜底（tag/commit 形态 E2E 验证中）</td></tr>
+      <td>空 → 推断链扩展：分支（abbrev-ref）→ tag（describe --tags）→ commit（rev-parse --short HEAD）→ 平台兜底（tag/commit 形态 E2E 已验证：GitCode run 233e63eb / GitHub run 47791622359）</td></tr>
     <tr><td><code>path</code></td>
       <td>现状 sourceDir='./'：目标仓 checkout 到子目录（非约定布局）后会扫错根；扫描根需要可指定</td>
       <td>标准模板<b>不传</b>：checkout path 缺省落工作区根 ./（job 级隔离，多 job 互不共享目录）；仅非约定布局显式传目录名，不存在即报错</td>
@@ -87,7 +87,7 @@
     <tr><td>按平台各用最优形态：GitCode 静态 include 人工维护 / GitHub repos.json + setup job + fromJSON 动态</td><td>GitCode 无 fromJSON 且 strategy 处 needs 上下文不可用（POC 双 run 实证）；GitHub 动态免手工同步 YAML（POC run 46573063944：101 job 全绿）</td></tr>
     <tr><td>不设 <code>max-parallel</code> + <code>fail-fast: false</code></td><td>实测自然并发够用（GH 20 / GC 稳态 12-13），手设只会降速；单仓失败不拖垮全批</td></tr>
     <tr><td>无 marker 步骤（2026-12-07 用户确认双平台去除）；GitHub job 名用 name 表达式 <code>scan-${{ matrix.repo_name }}</code> 只展示仓名</td><td>GitHub 支持 job name 表达式（run 47745666035：job 名仅 scan-code-metrics-action 等）；GitCode job/step name 禁表达式（dispatch 400 实证），网页 job 名拼矩阵值——<b>matrix.include 直存完整 .git URL（2026-12-07 用户定稿）</b>：job 名会带 URL（用户已知悉并接受），换取 checkout/插件 <code>${{ matrix.repository }}</code> 直传（不再 format() 现场构造，run 1a97dd6b 短名/format 为中间态）</td></tr>
-    <tr><td>checkout repository 完整 URL + path 缺省 ./ + 匿名公开仓（v4 实测）</td><td>裸 owner/repo 被插件原样传给 git remote add → fetch 失败（v1/v3 实证）；公开仓无需 token、无需 self-checkout（v4 两 job 全绿）；<b>path 缺省不写 → checkout 落工作区根 ./</b>——矩阵 job 级隔离（GitCode 每 job 独立 pod、GitHub 每 job 独立 runner），多 job 同落 ./ 互不共享目录；标准模板零 path 配置（GitCode 缺省落点 E2E 复核中）</td></tr>
+    <tr><td>checkout repository 完整 URL + path 缺省 ./ + 匿名公开仓（v4 实测）</td><td>裸 owner/repo 被插件原样传给 git remote add → fetch 失败（v1/v3 实证）；公开仓无需 token、无需 self-checkout（v4 两 job 全绿）；<b>path 缺省不写 → checkout 落工作区根 ./</b>——矩阵 job 级隔离（GitCode 每 job 独立 pod、GitHub 每 job 独立 runner），多 job 同落 ./ 互不共享目录；标准模板零 path 配置（GitCode 缺省落点 E2E 已验证：run 233e63eb）</td></tr>
     <tr><td>commitId 无条件取扫描根 rev-parse HEAD</td><td>多仓语义=记录被扫代码真实状态，平台 sha 必然错值；单仓模式 rev-parse HEAD 与平台 sha 同值零回归（E2E 核验）</td></tr>
     <tr><td>插件输入命名与 checkout 参数对齐（repository/ref/path）</td><td>2026-12-07 用户五点修订：与 checkout with: 键同名，模板矩阵字段可直接透传；repository 兼容完整 URL（GitCode）与 owner/name 短写（GitHub）两形态</td></tr>
   </table>
@@ -101,12 +101,12 @@
     <tr><td>实际并发</td><td>峰值 20（Free 计划）</td><td>分波调度：喂入 ~1 job/2s、稳态 12-13、在途 ≤19</td></tr>
     <tr><td>fromJSON / name 表达式 / job-index</td><td>可用 / 可用 / 整数 0 起</td><td>不可用 / 禁用 / 矩阵值字符串</td></tr>
     <tr><td>workflow 注册</td><td>push 分支即触发</td><td>仅默认分支注册（迭代须合入 main 或 dispatch ref:main）</td></tr>
-    <tr><td>跨仓 checkout</td><td>actions/checkout@v4 可落到根；<b>repository 只接受 owner/name 短写</b>（完整 URL 拼非法地址，2026-12-07 实证→setup 派生短写字段）；跨仓免 ref → <b>原生检出目标仓默认分支</b>（2026-12-03 实测）</td><td>repository 必须完整 .git URL（裸仓名 fetch 失败）；矩阵直存完整 URL 后 <code>repository: ${{ matrix.repository }}</code> 直传（run 1a97dd6b 实证 URL 传 with 可用）；公开仓匿名 + 无 self-checkout 可行（v4 实测）；<b>无免 ref 回退</b>（ATOMGIT_REF 跨仓恒空）且 <code>ref: HEAD</code> 不可用 → include 的 ref 字段必填；<b>网页 job 名拼矩阵值</b>（matrix_context 实证）→ 直存完整 URL 后 job 名带 URL（用户已接受）；ref 传 tag/commitId 形态 E2E 验证中</td></tr>
+    <tr><td>跨仓 checkout</td><td>actions/checkout@v4 可落到根；<b>repository 只接受 owner/name 短写</b>（完整 URL 拼非法地址，2026-12-07 实证→setup 派生短写字段）；跨仓免 ref → <b>原生检出目标仓默认分支</b>（2026-12-03 实测）</td><td>repository 必须完整 .git URL（裸仓名 fetch 失败）；矩阵直存完整 URL 后 <code>repository: ${{ matrix.repository }}</code> 直传（run 1a97dd6b 实证 URL 传 with 可用）；公开仓匿名 + 无 self-checkout 可行（v4 实测）；<b>无免 ref 回退</b>（ATOMGIT_REF 跨仓恒空）且 <code>ref: HEAD</code> 不可用 → include 的 ref 字段必填；<b>网页 job 名拼矩阵值</b>（matrix_context 实证）→ 直存完整 URL 后 job 名带 URL（用户已接受）；ref 传 tag/commitId 形态 E2E 已验证（run 233e63eb）</td></tr>
     <tr><td>指定仓默认分支获取</td><td>ls-remote --symref（公开仓匿名）/ REST default_branch（私仓带 token）/ checkout 免 ref 原生回退</td><td>同 ls-remote（私仓匿名失败）→ v5 API default_branch（Bearer token）；checkout 插件无默认分支参数 → branch 必填</td></tr>
     <tr><td>引用私有 action 仓</td><td><b>远程 uses 不可解析私有仓</b>（Set up job 直接 failure，2026-12-07 实测）→ checkout 插件仓 + 本地 <code>uses: ./&lt;path&gt;</code></td><td><code>uses: yanzhaohong/xxx@branch</code> 私有 fork 引用可行（runner 持平台凭证）</td></tr>
     <tr><td>action.yml default 运行期语义（2026-12-07 实测）</td><td>runner 不注入 default（未传=INPUT 缺失→getInput 空）</td><td><b>runner 把 default 注入 INPUT_* env</b>：带回退值的 default 会以字面量覆盖姿态短路插件内派生链（scan-root './' 陷阱实证，1fcdf07 修复）→ 可选输入 default 留空 + 实现归一化回退值</td></tr>
   </table>
-  <div class="note">结论：100 仓量级双平台并发能力实测无阻塞；配置形态按平台各用最优（GitCode 静态 / GitHub 动态），<b>GitCode include 的 repository 直存完整 .git URL（2026-12-07 用户定稿，job 名带 URL 已接受；短名+format() 为中间态）</b>，GitHub repos.json 的 repo 存完整 URL（setup 派生 owner/name 短写字段）。E2E 状态（2026-12-07 终态）：GitCode run b0a1f8a3 全绿（真实度量值+recordId）+ 中间形态 run 1a97dd6b 全绿；GitHub run 47734343069 / 47738777218 / 47745666035 全 job success；<b>五点修订最终形态（URL 直存+零 path+全推断）、tag/commitId 扫描、GitCode checkout path 缺省落点三项均已执行通过（GitCode run 17a2b71d/233e63eb、GitHub run 47791622359，结论见 design.md 附录 D 3a/3b）</b>。</div>
+  <div class="note">结论：100 仓量级双平台并发能力实测无阻塞；配置形态按平台各用最优（GitCode 静态 / GitHub 动态），<b>GitCode include 的 repository 直存完整 .git URL（2026-12-07 用户定稿，job 名带 URL 已接受；短名+format() 为中间态）</b>，GitHub repos.json 直存 <code>repository</code>（owner/name 短写）/ <code>ref</code>，setup 仅派生 <code>repo_name</code>。E2E 状态（2026-12-07 终态）：GitCode run b0a1f8a3 全绿（真实度量值+recordId）+ 中间形态 run 1a97dd6b 全绿；GitHub run 47734343069 / 47738777218 / 47745666035 全 job success；<b>五点修订最终形态（URL 直存+零 path+全推断）、tag/commitId 扫描、GitCode checkout path 缺省落点三项均已执行通过（GitCode run 17a2b71d/233e63eb、GitHub run 47791622359，结论见 design.md 附录 D 3a/3b）</b>。</div>
 </div>
 
 <div class="slide">
@@ -115,13 +115,13 @@
     <tr><th>风险</th><th>缓解</th></tr>
     <tr><td>后端对 gitUrl ≠ CI 仓的接受度</td><td>payload 契约不变、gitUrl 本是数据字段；E2E 上报成功返回 recordId+detailLink（生产端点）；BETA 只读核验不适用（记录落生产库），证据=插件日志字段级输出+服务端回执</td></tr>
     <tr><td>GitHub actions/checkout@v4 detached HEAD</td><td>ref 显式传值短路推断链；缺省推断链含 describe --tags / rev-parse HEAD 兜底（tag/commit 形态，E2E 已验证：GitCode run 233e63eb / GitHub run 47791622359）</td></tr>
-    <tr><td>setup job JSON 解析注入（GitHub）</td><td>repo/branch 白名单正则；repos.json 由 CI 仓主干保护约束维护权限</td></tr>
+    <tr><td>setup job JSON 解析注入（GitHub）</td><td>repository/ref 白名单正则（ref 判类型 + 非空）；repos.json 由 CI 仓主干保护约束维护权限</td></tr>
     <tr><td>100 仓墙钟（GitCode 236s+扫描）</td><td>可接受（换算 40-50 分钟内完成，远优于串行）</td></tr>
     <tr><td>checkout repository 裸仓名 fetch 失败</td><td>已实证规避：矩阵直存完整 .git URL 直传（run 1a97dd6b 实证 URL 传 with 可用）；列表含私有仓时统一写 token 行</td></tr>
     <tr><td>网页 job 名带 URL（GitCode 拼 matrix 值）</td><td>用户 2026-12-07 已知悉并接受（matrix 直存完整 URL 定稿）；checkout 日志与插件 Source directory 行仍可精确定位</td></tr>
     <tr><td>tag/commitId 扫描、GitCode checkout path 缺省落点</td><td>已解除（GitCode run 17a2b71d/233e63eb、GitHub run 47791622359：checkout 三形态双平台走通，path 缺省落点 = 工作区根）；残余约束仅为服务端按分支归档（非分支 ref 需先建立分支视图），见 design.md 附录 C</td></tr>
   </table>
-  <p class="small">依据：spec/code-metrics-action/task_design/multi-repo-batch-scan/design.md（v6 终态，2026-12-07 五点修订：matrix 直存完整 URL、输入名对齐 checkout（repository/ref/path）、推断优先缺省、path 缺省 ./、tag/commitId 与 path 缺省落点 E2E 已验证）；预调研报告 .temp/ci-concurrency-research-report.md；姊妹变更：security-compilation-options-action 同名变更（共用 Issue #89）。</p>
+  <p class="small">依据：spec/code-metrics-action/task_design/multi-repo-batch-scan/design.md（v6 终态，2026-12-07 五点修订：matrix 直存完整 URL、输入名对齐 checkout（repository/ref/path）、推断优先缺省、path 缺省 ./、tag/commitId 与 path 缺省落点 E2E 已验证）；预调研报告 [appendix-ci-concurrency-research.md](./appendix-ci-concurrency-research.md)（随本 PR 归档）；姊妹变更：security-compilation-options-action 同名变更（共用 Issue #89）。</p>
 </div>
 
 </body>

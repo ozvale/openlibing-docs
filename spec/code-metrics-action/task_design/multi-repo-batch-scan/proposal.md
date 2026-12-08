@@ -38,5 +38,5 @@ code-metrics-action 当前只支持「在目标仓自己配置 workflow、扫描
 
 ## 关联
 
-- 预调研报告：`工作区 .temp/ci-concurrency-research-report.md`（双平台并发实测数据与 API 速查）。
+- 预调研报告：[appendix-ci-concurrency-research.md](./appendix-ci-concurrency-research.md)（双平台并发实测数据与 API 速查，随本 PR 归档）。
 - 姊妹变更：security-compilation-options-action 同名变更（多仓构建产物的安全编译选项扫描），统一 CI 仓 workflow 与配置文件格式由本变更定义、两边共用。
