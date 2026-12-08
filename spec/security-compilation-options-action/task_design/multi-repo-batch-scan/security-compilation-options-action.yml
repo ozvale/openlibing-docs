@@ -56,7 +56,7 @@ inputs:
       validation:
         required_message: ""
   repository: # NEW（命名与 checkout 参数一致，2026-12-07 五点修订）
-    description: "扫描目标仓标识（统一 CI 仓多仓批量模式可选传入，与 checkout 的 repository 参数同名同口径）。两种形态：完整 .git URL（GitCode 习惯）或 owner/name 短写（GitHub 习惯）。非空时：完整 URL 归一化后作为上报 gitUrl，短写按工作目录 git remote 推断的 host 拼完整 URL，产物准确归因到目标代码仓，优先于 git remote 推断；值过凭证剥离正则。缺省时：从工作目录 git remote 推断（多仓标准形态 checkout 落 ./ 时，工作区根 .git 即目标仓，推断即正解）"
+    description: "扫描目标仓标识（统一 CI 仓多仓批量模式可选传入，与 checkout 的 repository 参数同名同口径）。两种形态：完整 .git URL（GitCode 习惯）或 owner/name 短写（GitHub 习惯）。非空时：完整 URL 归一化后作为上报 gitUrl；短写的 host 先取工作目录 git remote 推断，无 git 上下文（产物模式不 checkout）时兜底平台默认域名（GitHub → github.com，其余 → gitcode.com），因此产物模式下目标仓不在默认域名时必须用完整 URL；值过凭证剥离正则。缺省时：从工作目录 git remote 推断（多仓标准形态 checkout 落 ./ 时，工作区根 .git 即目标仓，推断即正解）"
     required: false
     default: ""
     layout:

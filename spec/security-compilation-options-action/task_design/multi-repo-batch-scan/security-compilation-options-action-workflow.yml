@@ -7,7 +7,7 @@ name: multi-repo-sec-option-scan
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 20 * * ?" # 与度量流水线（18 点）错峰
+    - cron: "0 0 20 * * ?" # GitCode 6 段 Quartz（秒 分 时 日 月 周）；与度量流水线（18 点）错峰
 
 permissions:
   repository: read
@@ -28,7 +28,7 @@ jobs:
             artifact-file: "openlibing-coderepo-1.0.tar.gz"
     steps:
       # 产物下载：链接即上报给平台的产物下载入口，二者同一个值，不需要维护两份；
-      # OBS 公开读桶或预签名链接可直接下载，需要鉴权时在本步骤自行带入凭证（不经过插件）。
+      # OBS 预签名/带时效链接可直接下载（不要把产物桶设为公开读），需要鉴权时在本步骤自行带入凭证（不经过插件）。
       - name: download-artifact
         id: download
         run: |

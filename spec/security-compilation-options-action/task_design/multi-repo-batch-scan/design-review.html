@@ -24,7 +24,7 @@
 <body>
 
 <div class="slide">
-  <h1>多仓批量并发安全编译选项扫描<br><span style="font-size:16px;color:#57606a">security-compilation-options-action v1.0.3 → v1.0.4 ｜ change: multi-repo-batch-scan ｜ 共用 Issue #89 ｜ FE 需求：【openLiBing】openlibing插件支持CI仓配置运行</span></h1>
+  <h1>多仓批量并发安全编译选项扫描<br><span style="font-size:16px;color:#57606a">security-compilation-options-action v1.0.3 → v1.0.4 ｜ change: multi-repo-batch-scan ｜ 关联业务 Issue #78 ｜ FE 需求：【openLiBing】openlibing插件支持CI仓配置运行</span></h1>
   <h2>需求定位（用户已确认）</h2>
   <table>
     <tr><th>要点</th><th>内容</th></tr>
@@ -53,7 +53,7 @@
   <table>
     <tr><th>输入</th><th>语义</th><th>派生规则</th></tr>
     <tr><td><code>repository</code></td><td>目标仓标识（完整 .git URL 或 owner/name 短写，与 checkout 的 repository 同口径）→ 覆盖上报 gitUrl，过既有凭证剥离正则</td>
-    <td>gitUrl = repository（完整 URL 归一化 / 短写拼 host）∥ remote 推断链<br><span class="small">一行覆盖；scanner/uploader/payload 组装全不动</span></td></tr>
+    <td>gitUrl = repository（完整 URL 归一化 / 短写拼 host：remote 推断 → 无 git 上下文兜底平台默认域名）∥ remote 推断链<br><span class="small">一行覆盖；scanner/uploader/payload 组装全不动</span></td></tr>
   </table>
   <div class="note">为什么只有 1 个输入（姊妹变更是 3 个）：已读 payload 组装——CicdUploader 无 branchName/commitId 字段，<b>gitUrl 是唯一归因缺口</b>；扫描对象由 artifact-path 显式给定，无扫描根歧义；<b>多产物能力（artifact-path 多行、逐包独立结果、逐 key 累加）既有保留</b>。多仓标准形态（checkout 落 ./、无 self-checkout）下工作区根 .git 即目标仓 → 缺省推断即正解；<b>产物模式（OBS 已有产物）没有目标仓工作目录，`repository` 必须显式传</b>。源码中「多仓构建场景统一使用工作流所在代码仓」的过时注释同步废除。</div>
 </div>
@@ -64,7 +64,7 @@
     <tr><th>输入</th><th>目的（现状缺口）</th><th>使用方法（多仓模板传参）</th><th>不传时（缺省推断）</th></tr>
     <tr><td><code>repository</code></td>
       <td>本插件 payload 中 <b>gitUrl 是唯一归因字段</b>（无 branchName/commitId）；现状从工作流所在仓 <code>git remote get-url origin</code> 推断——旧形态（有 self-checkout）下构建的是<b>目标仓</b>产物，gitUrl 却上报 CI 仓，归因错位。源码过时注释「多仓构建场景统一使用工作流所在代码仓」即本变更废除的假设</td>
-      <td>与 checkout 同名键直传：<code>repository: ${{ matrix.repository }}</code>（GitCode 矩阵直存完整 .git URL；GitHub 为 owner/name 短写，插件拼 host 推断完整 URL）；值过既有凭证剥离正则</td>
+      <td>与 checkout 同名键直传：<code>repository: ${{ matrix.repository }}</code>（GitCode 矩阵直存完整 .git URL；GitHub 为 owner/name 短写，插件按 remote 推断 host、无 git 上下文时兜底 github.com，非默认域名请用完整 URL）；值过既有凭证剥离正则</td>
       <td>空 → 既有 remote 推断链不变（标准形态 checkout 落 ./ 时推断=目标仓 URL）</td></tr>
   </table>
   <div class="note">兼容性基线：v1.0.4 仅追加 1 个 optional 输入 + 一行覆盖逻辑（scanner/uploader/payload 组装全不动）；<b>多产物能力不变</b>（artifact-path 多行、逐包独立结果、逐 key 累加既有保留）；存量工作流零改动零回归。</div>
@@ -79,7 +79,7 @@
     <tr><td>【源码扫描形态历史结论】checkout repository 完整 URL 直传 + path 缺省 ./ + 匿名公开仓（v4 实测）</td><td>产物模式不 checkout，此结论仅作为源码扫描形态保留：裸 owner/repo 被插件原样传给 git remote add → fetch 失败（v1/v3 实证）；矩阵直存完整 URL 后 <code>${{ matrix.repository }}</code> 直传（不再 format() 构造）；path 缺省落工作区根 ./（job 级隔离）；v4 两 job 全绿（无需 token、无需 self-checkout）</td></tr>
     <tr><td>按平台各用最优形态（GitCode 静态 include 人工维护 / GitHub repos.json + setup + fromJSON 动态）</td><td>GitCode 无 fromJSON 且 strategy 处 needs 上下文不可用（POC 双 run 实证）；GitHub 动态免手工同步（POC run 46573063944：101 job 全绿）</td></tr>
     <tr><td>构建 job 用 <code>["codearts-hosted","ubuntu-latest","x64","large"]</code></td><td>不适用（2026-12-08：模板不构建，产物下载与扫描用 slim 即可）</td></tr>
-    <tr><td>共享模板资产唯一权威在姊妹变更仓</td><td>examples/（双平台模板 + repos.json 格式）权威在 code-metrics-action；本变更 README 交叉引用，不重复定义</td></tr>
+    <tr><td>模板权威：本变更模板在本地目录，度量模板/字段格式在姊妹仓</td><td>scoa 产物模式模板以本目录两份 workflow 为唯一权威；code-metrics-action 的 examples/ 仅权威度量模板与 repos.json 字段格式，两处不互抄</td></tr>
   </table>
 </div>
 
@@ -88,13 +88,13 @@
   <table>
     <tr><th>风险</th><th>缓解</th></tr>
     <tr><td>build-cmd YAML 特殊字符错位</td><td>不适用（2026-12-08：模板不构建、矩阵不含 build-cmd）</td></tr>
-    <tr><td>产物链接失效 / 大文件下载超时</td><td>下载步骤 curl --retry 3 --connect-timeout 10；产物链接需要鉴权时由下载步骤自带凭证（OBS 公开读桶或预签名链接）</td></tr>
+    <tr><td>产物链接失效 / 大文件下载超时</td><td>下载步骤 curl --retry 3 --connect-timeout 10；产物链接需要鉴权时用预签名/带时效链接（<b>不要把产物桶设为公开读</b>）</td></tr>
     <tr><td>large runner 供给不足排队</td><td>不适用（模板用 slim runner）；矩阵规模由扫描配置决定，与度量流水线错峰</td></tr>
     <tr><td>后端对 gitUrl ≠ CI 仓的接受度</td><td>payload 契约不变、gitUrl 本是数据字段；E2E 后 BETA 核验，异常再评估</td></tr>
     <tr><td>checkout repository 裸仓名 fetch 失败</td><td>已实证规避：矩阵直存完整 .git URL 直传（v1/v3 失败 → v4 全绿）；公开仓匿名，列表含私有仓时统一写 token 行（对公开仓同样有效）</td></tr>
     <tr><td>tag/commitId 扫描、GitCode checkout path 缺省落点</td><td>随姊妹变更附录 D 用例 ①-④ E2E 验证（ref 传 tag/commitId 走通结论、path 缺省落点非 ./ 时模板显式回填），结论同步回写两仓设计</td></tr>
   </table>
-  <p class="small">依据：spec/security-compilation-options-action/task_design/multi-repo-batch-scan/design.md（v6，2026-12-08 产物模式修订同步）；共享资产权威：spec/code-metrics-action/.../design.md §2.2/§2.3 + 附录A/B/D；关联业务 Issue：openlibing/security-compilation-options-action#78。</p>
+  <p class="small">依据：spec/security-compilation-options-action/task_design/multi-repo-batch-scan/design.md（v6，2026-12-08 产物模式修订同步）；模板权威：本目录 workflow 文件（度量模板与 repos.json 字段格式在 spec/code-metrics-action/.../design.md §2.3 + 附录B/D）；关联业务 Issue：openlibing/security-compilation-options-action#78。</p>
 </div>
 
 </body>
