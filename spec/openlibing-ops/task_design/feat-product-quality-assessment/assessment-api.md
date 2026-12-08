@@ -59,10 +59,13 @@
 | `evaluationDescription` | String  | 评价说明                       |
 | `descriptionModifyFlag` | Integer | 评价说明是否人工修改：0否，1是 |
 | `applicationScenario`   | String  | 应用场景                       |
+| `customFlag`            | Integer | 是否自定义：0否，1是           |
 | `createBy`              | String  | 创建人                         |
 | `createTime`            | String  | 创建时间                       |
 | `updateBy`              | String  | 最后修改人                     |
 | `updateTime`            | String  | 最后修改时间                   |
+
+> 说明：`customFlag` 为 5 个模块通用字段，DFX兼容性评估、DFX网络安全评估、DFX性能评估、DFX可靠性评估、资料评估的分页与详情响应均返回该字段；同步或初始化维护的记录为 `0`，人工新增的记录为 `1`。
 
 ## 3. 接口详情
 

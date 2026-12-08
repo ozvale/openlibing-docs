@@ -34,10 +34,19 @@
 按项目维度从运营总览取数，写入 `pq_basic_metric`（实际值 + 点灯状态），并记录同步日志 `pq_sync_log`。
 
 ```
-GET /projects/product-quality/basic-metrics/sync
+POST /projects/product-quality/basic-metrics/sync
 ```
 
-GET 请求无入参，统计区间默认昨天、起始页码 1、页大小 100，由服务内部组装。
+POST 请求体（JSON，均可选，可传空对象）：
+
+| 参数       | 类型      | 必填 | 说明                                       |
+| ---------- | --------- | ---- | ------------------------------------------ |
+| `startDate` | LocalDate | 否   | 统计开始日期，缺省默认昨天                 |
+| `endDate`   | LocalDate | 否   | 统计结束日期，缺省默认昨天                 |
+| `page`      | Integer   | 否   | 起始页码，默认 1                           |
+| `pageSize`  | Integer   | 否   | 每页大小，默认 100，最大 100               |
+
+统计区间为空时默认昨天，不为空时按传入时间查询；起始页码与页大小由服务内部兜底。
 
 ### 响应
 

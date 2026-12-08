@@ -165,6 +165,7 @@ GET /projects/quality-assessment/metrics/getPage?reportId=QA20261121000003&page=
         "descriptionModifyFlag": 0,
         "sourceUpdateTime": "2026-11-20 18:00:00",
         "syncTime": "2026-11-21 02:00:06",
+        "customFlag": 0,
         "createBy": "SYSTEM",
         "createTime": "2026-11-21 02:00:06",
         "updateBy": "SYSTEM",
@@ -257,6 +258,7 @@ Content-Type: application/json
     "conclusionModifyFlag": 1,
     "evaluationDescription": "指标达标，但数据来源存在统计口径风险",
     "descriptionModifyFlag": 1,
+    "customFlag": 0,
     "updateBy": "张三",
     "updateTime": "2026-11-21 10:30:00"
   }
@@ -325,10 +327,11 @@ POST /projects/quality-assessment/metrics/reset-conclusion?reportId=QA2026112100
 | descriptionModifyFlag | int    | 评价描述是否人工修改：0 否，1 是                               |
 | sourceUpdateTime      | string | 来源记录更新时间                                               |
 | syncTime              | string | 最近一次同步时间                                               |
+| customFlag            | int    | 是否自定义：0 否（同步或初始化维护），1 是（人工新增默认值）   |
 | createBy / createTime | string | 创建人 / 创建时间                                              |
 | updateBy / updateTime | string | 最后修改人 / 最后修改时间                                      |
 
-> 说明：业务表 `qa_metric` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。同步产出的行固定写 `0`，人工新增写 `1`，修改保留原值；该字段由服务端维护，`QaMetricResp` 暂未透出，前端无需传参与展示。
+> 说明：业务表 `qa_metric` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。同步产出的行固定写 `0`，人工新增写 `1`，修改保留原值；该字段由服务端维护，`QaMetricResp` 已透出该字段，前端无需传参。
 
 ## 7. 错误码
 
