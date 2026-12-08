@@ -161,7 +161,7 @@ POST /projects/product-quality/metric-plans/add?milestoneId=7
 Content-Type: application/json
 ```
 
-服务端校验里程碑存在后，从里程碑生成 `projectId` 和 `milestoneId`，`milestoneName` 取自请求体（允许前端修改），并写入创建/更新审计字段。新增不写独立操作日志。
+服务端校验里程碑存在后，从里程碑生成 `projectId` 和 `milestoneId`，`milestoneName` 取自请求体（允许前端修改），并写入创建/更新审计字段。新增记录默认为自定义指标（`custom_flag=1`）且**可编辑**（`editable_flag=1`）、不可裁剪（`trimmable_flag=0`），目标值与状态值均未被人工修改（`manual_target_flag=0`、`manual_status_flag=0`）。新增不写独立操作日志。
 
 ## 4. 分页查询
 
