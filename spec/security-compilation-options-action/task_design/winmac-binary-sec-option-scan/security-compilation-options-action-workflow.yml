@@ -1,55 +1,57 @@
-# security-compilation-options-action-workflow.yml — 接入示例（PR + Nightly，≤80 行）
-# 参考 README 现有场景一/二；展示 artifact-path + obs-upload + 本 action 调用。
-# permissions: id-token: write（OIDC 免密联邦认证，无需 apig-app-key/secret）。
-# 详见设计分析文档 §6.3 上报协议、§2.3 选项目录。
+# security-compilation-options-action-workflow.yml — 接入示例（PR + Nightly）
+# 演示在 GitCode workflow 中接入 security-compilation-options-action@v1.1.0
+# 支持 OIDC 免密联邦认证（permissions: id-token: write）与 AKSK 模式双通道
+# 本示例 ≤80 行，覆盖 PR 触发与 Nightly 触发两个场景
 
-name: build-and-scan
+name: sec-option-scan
 
 on:
-  workflow_dispatch:
-  pull_request_target: # PR 流水线：始终读默认分支最新配置
-    branches: ["*"]
-  schedule: # Nightly：每天北京时间 00:00
-    - cron: "0 0 0 * * ?"
+  pull_request:
+    branches: [main, master]
+  schedule:
+    # 每晚 22:00 CST（UTC 14:00）跑 Nightly 全量扫描
+    - cron: "0 14 * * *"
 
 permissions:
-  repository: read
-  id-token: write # OIDC 免密联邦认证
+  id-token: write # OIDC 免密联邦认证，无需传 apig-app-key/apig-app-secret
+  contents: read
 
 jobs:
-  build:
-    name: build-and-scan
-    runs-on: ["codearts-hosted", "ubuntu-latest", "x64", "large"]
+  sec-option-scan:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: checkout
-        with:
-          ref: ${{ atomgit.event.pull_request.merge_commit_sha || atomgit.event.pull_request.head.sha }}
+        uses: actions/checkout@v4
 
-      - name: build
-        id: build
+      - name: Setup build artifacts
         run: |
-          mkdir build && cd build
-          cmake .. -DCMAKE_BUILD_TYPE=Release && make -j$(nproc)
-          ARTIFACT=$(find . -maxdepth 2 -type f \( -name "*.tar.gz" -o -name "*.zip" -o -perm -111 \) | head -1)
-          [ -z "$ARTIFACT" ] && { echo "ERROR: No build artifact found"; exit 1; }
-          echo "artifact-path=${ARTIFACT}" >> "$ATOMGIT_OUTPUT"
+          # 示例：构建产物已由前置 step 产出，落 build-artifacts/ 目录
+          # 支持 ELF（Linux）/PE（Windows）/Mach-O（macOS）三端二进制及归档
+          mkdir -p build-artifacts
+          echo "build-artifacts/app-linux.tar.gz" > artifacts.txt
+          echo "build-artifacts/app-windows.zip" >> artifacts.txt
 
-      - name: upload-artifact-to-obs
-        id: upload-obs
-        uses: obs-upload
-        with:
-          endpoint: "obs.cn-southwest-2.myhuaweicloud.com"
-          bucket: "my-package"
-          access-key: "${{ secrets.OBS_AK }}"
-          secret-key: "${{ secrets.OBS_SK }}"
-          artifact-path: "${{ steps.build.outputs.artifact-path }}"
-          object-prefix: "${{ atomgit.repository }}/${{ atomgit.ref_name }}/${{ atomgit.run_id }}/"
-
-      - name: security-compilation-options-scan
+      - name: Run sec-option scan
         uses: openlibing/security-compilation-options-action@v1.1.0
         with:
-          artifact-path: "${{ steps.build.outputs.artifact-path }}"
-          artifact-download-url: "${{ steps.upload-obs.outputs.primary-url }}"
-          # scan-options 不传 = 扫描默认全集（ELF 14 + PE 8 + Mach-O 8 = 22 key）
-          # scan-options: "nx,pie,sp,strip,cfg,hardenedRuntime"
+          artifact-path: |
+            build-artifacts/app-linux.tar.gz
+            build-artifacts/app-windows.zip
+          package-name: app-${{ github.run_id }}
+          artifact-download-url: https://obs.example.com/builds/
+          # scan-options 不传则扫描全部 30 项（ELF 14 + PE 8 + Mach-O 8）
+          # scan-options: bindNow,nx,pie,dep,dynamicBase,mhPie,hardenedRuntime
+          output: sec-option-result.json
+
+      - name: Print key rates
+        run: |
+          echo "=== ELF 14 key rates ==="
+          echo "bindNow-rate: ${{ steps.sec-option-scan.outputs.bindNow-rate }}%"
+          echo "nx-rate: ${{ steps.sec-option-scan.outputs.nx-rate }}%"
+          echo "pie-rate: ${{ steps.sec-option-scan.outputs.pie-rate }}%"
+          echo "=== PE 8 key rates ==="
+          echo "dep-rate: ${{ steps.sec-option-scan.outputs.dep-rate }}%"
+          echo "dynamicBase-rate: ${{ steps.sec-option-scan.outputs.dynamicBase-rate }}%"
+          echo "=== Mach-O 8 key rates ==="
+          echo "mhPie-rate: ${{ steps.sec-option-scan.outputs.mhPie-rate }}%"
+          echo "hardenedRuntime-rate: ${{ steps.sec-option-scan.outputs.hardenedRuntime-rate }}%"

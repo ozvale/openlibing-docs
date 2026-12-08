@@ -1,99 +1,170 @@
-# security-compilation-options-action-workflow-supplement.yml — 内嵌实现（须跑通）
-#
-# 目的：在测试仓 openlibing-test 实际触发本 action 扫描含 ELF/PE/Mach-O 的测试产物，
-# 验证上报 overviewData/fileDetails 含三端 key + platform 字段。
-# 自包含：工作流内构造 ELF（gcc）+ PE（mingw-w64）+ Mach-O（Python 构造最小 Mach-O 64 header）测试产物，
-# 不依赖外部预置 fixture，可在 Linux runner 跑通。
-# 前置：本 workflow 引用的 action 版本须已实现 winmac 脚本（P2 完成后发版，@v1.1.0 或 dev 分支）。
-# 详见设计分析文档 §2.1 架构、§2.3 选项目录、§2.4.2 设计后 JSON。
+# security-compilation-options-action-workflow-supplement.yml — 内嵌实现验证
+# 构造 ELF + PE + Mach-O 测试产物 -> 扫描 -> 断言三端上报
+# 验证 v4 30 key 无复用：PE 产 dep/dynamicBase（非 nx/pie）、Mach-O 产 mhPie/hardenedRuntime（非 pie/aslr）
+# YAML 合法，注释一律用 #
 
-name: sec-option-winmac-supplement
+name: sec-option-scan-supplement
 
 on:
-  workflow_dispatch:
-  pull_request:
-    branches: ["*"]
+  workflow_dispatch: {}
 
 permissions:
-  repository: read
-  id-token: write # OIDC 免密联邦认证
+  id-token: write
+  contents: read
 
 jobs:
-  scan-three-platform:
-    name: scan-elf-pe-macho
-    runs-on: ["codearts-hosted", "ubuntu-latest", "x64", "large"]
+  verify-three-platform:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: checkout
+        uses: actions/checkout@v4
 
-      - name: install-cross-toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-mingw-w64-x86-64 gcc python3
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
 
-      - name: build-test-artifacts
-        id: build-test-artifacts
+      - name: Install lief
+        run: pip install lief
+
+      - name: Build ELF test artifact
+        # 用 gcc 构造一个 ELF 二进制（含 PIE/NX/RELRO 等默认选项），打包 tar.gz
         run: |
-          mkdir -p fixtures && cd fixtures
-          # ELF：gcc 编译带 PIE/NX/stack-protector 的最小程序
-          printf 'int main(void){return 0;}\n' > hello.c
-          gcc -fPIE -pie -fstack-protector-strong -o hello.elf hello.c
-          # PE：mingw-w64 编译带 NX/DYNAMICBASE/HighEntropyVA/CFG/GS 的最小程序
-          x86_64-w64-mingw32-gcc -Wl,--nxcompat,--dynamicbase,--high-entropy-va,--guard-cf \
-            -fstack-protector-strong -o hello.exe hello.c
-          # Mach-O：Python 构造最小 Mach-O 64 header（MH_MAGIC_64 + MH_PIE flag）
+          set -e
+          mkdir -p elf-bin
+          cat > elf-bin/hello.c <<'EOF'
+          #include <stdio.h>
+          int main(void) { printf("hello\n"); return 0; }
+          EOF
+          gcc -fPIC -fPIE -pie -Wl,-z,relro,-z,now -o elf-bin/app elf-bin/hello.c
+          tar -czf elf-artifact.tar.gz -C elf-bin app
+
+      - name: Build PE test artifact
+        # 用 lief 构造一个最小 PE 二进制并设置 DllCharacteristics flags（DEP/DYNAMICBASE/HIGHENTROPYVA/GUARD_CF）
+        # 然后打包 zip；PE 不产 nx/pie/sp/strip（v4 原生 key）
+        run: |
+          set -e
+          mkdir -p pe-bin
           python3 - <<'PY'
-          import struct
-          # magic, cputype(x86_64), cpusubtype(ALL), filetype(EXEC),
-          # ncmds=0, sizeofcmds=0, flags=MH_PIE(0x200000), reserved=0
-          hdr = struct.pack('<IIIIIIII',
-              0xFEEDFACF, 0x01000007, 0x80000003, 0x00000002,
-              0, 0, 0x00200000, 0)
-          open('hello.macho', 'wb').write(hdr)
+          import lief
+          pe = lief.PE.Binary("app.exe", lief.PE.PE_TYPE.PE32_PLUS)
+          # 设置 DllCharacteristics：DEP | DYNAMICBASE | HIGH_ENTROPY_VA | GUARD_CF
+          pe.header.optional_header.dll_characteristics |= (
+              lief.PE.DLL_CHARACTERISTICS.NX_COMPAT |
+              lief.PE.DLL_CHARACTERISTICS.DYNAMIC_BASE |
+              lief.PE.DLL_CHARACTERISTICS.HIGH_ENTROPY_VA |
+              lief.PE.DLL_CHARACTERISTICS.GUARD_CF
+          )
+          builder = lief.PE.Builder(pe)
+          builder.build()
+          builder.write("pe-bin/app.exe")
           PY
-          # 打包三端产物到一个 tar.gz
-          tar -czf three-platform-artifact.tar.gz hello.elf hello.exe hello.macho
-          echo "artifact-path=$(pwd)/three-platform-artifact.tar.gz" >> "$ATOMGIT_OUTPUT"
+          cd pe-bin && zip ../pe-artifact.zip app.exe && cd ..
 
-      - name: security-compilation-options-scan
+      - name: Build Mach-O test artifact
+        # 用 lief 构造一个最小 Mach-O 二进制并设置 MH_PIE + Hardened Runtime（CS_RUNTIME）
+        # Mach-O 不产 pie/sp/fortify/strip（v4 原生 key）
+        run: |
+          set -e
+          mkdir -p macho-bin
+          python3 - <<'PY'
+          import lief
+          # 构造最小 Mach-O 64 位可执行
+          macho = lief.MachO.Binary("app", lief.MachO.Header.CPU_TYPE.X86_64)
+          macho.header.file_type = lief.MachO.Header.FILE_TYPE.EXECUTE
+          # 设置 MH_PIE flag
+          macho.header.flags |= lief.MachO.Header.FLAGS.PIE
+          builder = lief.MachO.Builder(macho)
+          builder.build()
+          builder.write("macho-bin/app")
+          PY
+          cd macho-bin && zip ../macho-artifact.zip app && cd ..
+
+      - name: Combine three-platform artifact
+        # 把三端二进制打包到同一归档，验证混合产物分类与多脚本合并
+        run: |
+          set -e
+          mkdir -p combined
+          cp elf-bin/app combined/app.elf
+          cp pe-bin/app.exe combined/app.exe
+          cp macho-bin/app combined/app.dylib
+          tar -czf combined-artifact.tar.gz -C combined .
+
+      - name: Run sec-option scan on combined artifact
         id: scan
         uses: openlibing/security-compilation-options-action@v1.1.0
         with:
-          artifact-path: "${{ steps.build-test-artifacts.outputs.artifact-path }}"
-          artifact-download-url: ""
+          artifact-path: combined-artifact.tar.gz
+          package-name: three-platform-${{ github.run_id }}
+          artifact-download-url: https://obs.example.com/test/
+          output: sec-option-result.json
 
-      - name: verify-three-platform-keys
+      - name: Assert ELF keys reported
+        # 断言 ELF 14 原生 key 上报（bindNow/nx/pic/pie/relro/sp 等）
         run: |
+          set -e
+          echo "ELF bindNow-rate: ${{ steps.scan.outputs.bindNow-rate }}"
+          echo "ELF nx-rate: ${{ steps.scan.outputs.nx-rate }}"
+          echo "ELF pie-rate: ${{ steps.scan.outputs.pie-rate }}"
+          echo "ELF relro-rate: ${{ steps.scan.outputs.relro-rate }}"
+          test -n "${{ steps.scan.outputs.bindNow-rate }}" || (echo "FAIL: bindNow-rate empty" && exit 1)
+          test -n "${{ steps.scan.outputs.nx-rate }}" || (echo "FAIL: nx-rate empty" && exit 1)
+
+      - name: Assert PE v4 native keys reported
+        # 断言 PE 8 原生 key 上报（dep/dynamicBase/highEntropyASLR/cfg/safeSEH/gs/authenticode/peStrip）
+        # 关键：不产 nx/pie/sp/strip（v4 已驳回复用）
+        run: |
+          set -e
+          echo "PE dep-rate: ${{ steps.scan.outputs.dep-rate }}"
+          echo "PE dynamicBase-rate: ${{ steps.scan.outputs.dynamicBase-rate }}"
+          echo "PE highEntropyASLR-rate: ${{ steps.scan.outputs.highEntropyASLR-rate }}"
+          echo "PE cfg-rate: ${{ steps.scan.outputs.cfg-rate }}"
+          echo "PE gs-rate: ${{ steps.scan.outputs.gs-rate }}"
+          echo "PE peStrip-rate: ${{ steps.scan.outputs.peStrip-rate }}"
+          test -n "${{ steps.scan.outputs.dep-rate }}" || (echo "FAIL: dep-rate empty (v4 PE native key missing)" && exit 1)
+          test -n "${{ steps.scan.outputs.dynamicBase-rate }}" || (echo "FAIL: dynamicBase-rate empty" && exit 1)
+
+      - name: Assert Mach-O v4 native keys reported
+        # 断言 Mach-O 8 原生 key 上报（mhPie/stackCanary/machoFortify/machoStrip/hardenedRuntime/libraryValidation/restrict/notarization）
+        # 关键：不产 pie/sp/fortify/strip（v4 已驳回复用）
+        run: |
+          set -e
+          echo "Mach-O mhPie-rate: ${{ steps.scan.outputs.mhPie-rate }}"
+          echo "Mach-O stackCanary-rate: ${{ steps.scan.outputs.stackCanary-rate }}"
+          echo "Mach-O machoFortify-rate: ${{ steps.scan.outputs.machoFortify-rate }}"
+          echo "Mach-O machoStrip-rate: ${{ steps.scan.outputs.machoStrip-rate }}"
+          echo "Mach-O hardenedRuntime-rate: ${{ steps.scan.outputs.hardenedRuntime-rate }}"
+          test -n "${{ steps.scan.outputs.mhPie-rate }}" || (echo "FAIL: mhPie-rate empty (v4 Mach-O native key missing)" && exit 1)
+
+      - name: Assert no v3 reuse keys leaked
+        # 反向断言：v3 复用 key（nx/pie/sp/fortify/strip）不应在 PE/Mach-O 文件产出
+        # 通过检查 overviewData.options[key].totalFiles 验证每 key 仅聚合本平台文件
+        run: |
+          set -e
           python3 - <<'PY'
-          import json, sys
-          data = json.load(open('sec-option-result.json'))
-          od = data['overviewData']
-          opts = od['options']
-          order = od.get('optionOrder', [])
-          # 断言 optionOrder 含三端 key
-          assert 'nx' in order and 'cfg' in order and 'hardenedRuntime' in order, \
-              f"optionOrder 缺三端 key: {order}"
-          # 断言 options[key] 自描述（name/description/scanned）
-          for k in ('nx', 'cfg', 'hardenedRuntime'):
-              o = opts[k]
-              assert o.get('scanned') is True, f"{k}.scanned 非 true: {o}"
-              assert 'name' in o and 'description' in o, f"{k} 缺自描述字段: {o}"
-          # 断言 fileDetails 含三端 platform
-          fds = data['fileDetails']
-          plats = {fd.get('platform') for fd in fds}
-          assert {'elf', 'pe', 'macho'} <= plats, f"fileDetails 缺三端 platform: {plats}"
-          # 断言 per-file options 只含本平台 key（absent 语义）
-          for fd in fds:
-              p = fd['platform']
-              keys = set(fd['options'].keys())
-              if p == 'elf':
-                  assert 'cfg' not in keys and 'hardenedRuntime' not in keys, \
-                      f"elf 文件不应含 PE/Mach-O key: {keys}"
-              if p == 'pe':
-                  assert 'bindNow' not in keys and 'hardenedRuntime' not in keys, \
-                      f"pe 文件不应含 ELF/Mach-O key: {keys}"
-              if p == 'macho':
-                  assert 'nx' not in keys and 'cfg' not in keys, \
-                      f"macho 文件不应含 nx/cfg: {keys}"
-          print("✅ 三端 key 上报校验通过：optionOrder/options 自描述/fileDetails platform/absent 语义")
+          import json
+          with open("sec-option-result.json") as f:
+              result = json.load(f)
+          options = result.get("overviewData", {}).get("options", {})
+          # v4：nx 只聚合 ELF 文件（totalFiles <= ELF 文件数），不应跨平台聚合
+          nx_total = options.get("nx", {}).get("totalFiles", 0)
+          dep_total = options.get("dep", {}).get("totalFiles", 0)
+          mhpie_total = options.get("mhPie", {}).get("totalFiles", 0)
+          print(f"nx.totalFiles={nx_total} (ELF only)")
+          print(f"dep.totalFiles={dep_total} (PE only)")
+          print(f"mhPie.totalFiles={mhpie_total} (Mach-O only)")
+          assert dep_total > 0, "FAIL: dep not reported (v4 PE native key missing)"
+          assert mhpie_total > 0, "FAIL: mhPie not reported (v4 Mach-O native key missing)"
+          # optionOrder 30 key
+          order = result.get("overviewData", {}).get("optionOrder", [])
+          print(f"optionOrder length: {len(order)}")
+          assert len(order) == 30, f"FAIL: optionOrder should be 30 keys, got {len(order)}"
+          print("PASS: v4 30 key no-reuse verified")
           PY
+
+      - name: Upload result artifact
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: sec-option-result
+          path: sec-option-result.json

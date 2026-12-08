@@ -2,181 +2,344 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>winmac-binary-sec-option-scan 插件三端扫描 · 设计串讲</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安全编译选项插件 v4 — Windows/macOS 二进制扫描（P1 评审串讲）</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f5f7; color: #1d1d1f; }
-  .slide { max-width: 980px; margin: 24px auto; background: #fff; border-radius: 14px; padding: 36px 48px; box-shadow: 0 2px 14px rgba(0,0,0,.06); }
-  h1 { font-size: 30px; margin: 0 0 8px; }
-  h2 { font-size: 22px; margin: 0 0 16px; padding-bottom: 8px; border-bottom: 2px solid #0066cc; color: #0066cc; }
-  h3 { font-size: 16px; margin: 18px 0 8px; color: #0066cc; }
-  p, li { font-size: 15px; line-height: 1.7; }
-  ul { padding-left: 22px; }
-  .meta { color: #6e6e73; font-size: 13px; margin-bottom: 20px; }
-  table { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 10px 0; }
-  th, td { border: 1px solid #e0e0e0; padding: 8px 10px; text-align: left; vertical-align: top; }
-  th { background: #f0f4fa; }
-  code { background: #f0f0f3; padding: 1px 6px; border-radius: 4px; font-size: 13px; color: #c41e3a; }
-  .callout { background: #e8f4fd; border-left: 4px solid #0066cc; padding: 12px 16px; margin: 14px 0; border-radius: 0 8px 8px 0; font-size: 14px; }
-  .warn { background: #fff3cd; border-left: 4px solid #ffc107; }
-  .ok { background: #d4edda; border-left: 4px solid #28a745; }
-  .flow { font-family: "SF Mono", Consolas, monospace; font-size: 12.5px; background: #fafafa; padding: 14px 18px; border-radius: 8px; white-space: pre; overflow-x: auto; line-height: 1.5; }
-  .small { font-size: 12px; color: #6e6e73; }
+  :root {
+    --bg: #0d1117;
+    --fg: #c9d1d9;
+    --accent: #58a6ff;
+    --accent2: #f0883e;
+    --danger: #f85149;
+    --success: #3fb950;
+    --muted: #8b949e;
+    --card: #161b22;
+    --border: #30363d;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.6;
+  }
+  .slide {
+    min-height: 100vh;
+    padding: 40px 60px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 2.4em; color: var(--accent); margin-bottom: 12px; border-bottom: 2px solid var(--accent); padding-bottom: 8px; }
+  h2 { font-size: 1.8em; color: var(--accent); margin-bottom: 16px; }
+  h3 { font-size: 1.3em; color: var(--accent2); margin: 20px 0 10px; }
+  p { margin-bottom: 10px; }
+  ul, ol { margin: 10px 0 10px 30px; }
+  li { margin-bottom: 6px; }
+  code { background: var(--card); padding: 2px 6px; border-radius: 4px; color: var(--accent2); font-family: "SFMono-Regular", Consolas, monospace; }
+  pre { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 14px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; color: var(--fg); padding: 0; }
+  .meta { color: var(--muted); font-size: 0.95em; margin-bottom: 20px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 0.85em; margin-right: 6px; }
+  .badge-elf { background: #1f6feb33; color: var(--accent); border: 1px solid #1f6feb; }
+  .badge-pe { background: #f0883e33; color: var(--accent2); border: 1px solid var(--accent2); }
+  .badge-macho { background: #3fb95033; color: var(--success); border: 1px solid var(--success); }
+  .badge-danger { background: #f8514933; color: var(--danger); border: 1px solid var(--danger); }
+  .badge-success { background: #3fb95033; color: var(--success); border: 1px solid var(--success); }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+  th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; }
+  th { background: var(--card); color: var(--accent); }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin: 14px 0; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+  .card h4 { color: var(--accent); margin-bottom: 8px; font-size: 1.1em; }
+  .key-list { font-family: monospace; font-size: 0.9em; color: var(--accent2); }
+  .nav { position: fixed; right: 20px; top: 20px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; max-height: 80vh; overflow-y: auto; z-index: 100; font-size: 0.85em; }
+  .nav a { color: var(--muted); text-decoration: none; display: block; padding: 2px 0; }
+  .nav a:hover { color: var(--accent); }
+  .highlight { background: #f0883e22; padding: 1px 4px; border-radius: 3px; }
+  .danger-text { color: var(--danger); }
+  .success-text { color: var(--success); }
+  .page-num { color: var(--muted); font-size: 0.85em; position: absolute; top: 20px; left: 60px; }
 </style>
 </head>
 <body>
 
-<section class="slide">
-  <h1>安全编译选项插件支持 Windows/macOS 二进制扫描</h1>
+<nav class="nav">
+  <strong>目录</strong>
+  <a href="#s1">1. 背景</a>
+  <a href="#s2">2. v3 架构</a>
+  <a href="#s3">3. v4 目录（30 key）</a>
+  <a href="#s4">4. 自描述协议</a>
+  <a href="#s5">5. 决策点（v4 驳回复用）</a>
+  <a href="#s6">6. 衍生决策</a>
+  <a href="#s7">7. 安全设计</a>
+  <a href="#s8">8. 验收标准</a>
+</nav>
+
+<!-- Slide 1: 背景 -->
+<section class="slide" id="s1">
+  <span class="page-num">1 / 8</span>
+  <h1>背景：安全编译选项插件支持 Windows 与 macOS</h1>
   <div class="meta">
-    FE 需求：<code>安全编译选项插件支持windows和macos的二进制扫描</code>　|　
-    仓：<code>security-compilation-options-action</code>　|　模式：Full　|　change-name：<code>winmac-binary-sec-option-scan</code><br>
-    关联 Issue：<a href="https://gitcode.com/openlibing/security-compilation-options-action/issues/76">#76</a>　|　
-    契约锚口：<code>设计分析文档 §2.2 交互协议</code>
+    FE 需求名称：<code>安全编译选项插件支持windows和macos的二进制扫描</code>　|　
+    Issue：<a href="https://gitcode.com/openlibing/security-compilation-options-action/issues/76" style="color:var(--accent)">openlibing/security-compilation-options-action#76</a><br>
+    仓：<code>security-compilation-options-action</code>（插件开发，Full 模式）　|　change-name：<code>winmac-binary-sec-option-scan</code>
   </div>
-  <div class="callout">
-    <b>串讲定位</b>：本材料是 <code>design.md</code> 的提炼，供团队评审；内容均可在 design.md 找到依据，未引入新方案/新类名/新配置键。纯插件/CI 改造，UI 交互章节省略。
-  </div>
-</section>
-
-<section class="slide">
-  <h2>1. 背景与目标</h2>
   <h3>现状</h3>
-  <p>插件仅支持 Linux ELF 14 项扫描（<code>sec_option_scan.py</code> + pyelftools）。跨平台编译产物（Windows PE / macOS Mach-O）无法扫描，覆盖盲区。</p>
-  <h3>目标</h3>
   <ul>
-    <li>新增 PE/Mach-O 检测能力（lief 统一解析），<b>ELF 链路字节级不变、零回归</b>。</li>
-    <li>上报协议自描述化：<code>overviewData.options[key]</code> 内联 <code>name</code>/<code>description</code>/<code>scanned</code> + <code>optionOrder</code> + <code>fileDetails[].platform</code>。</li>
-    <li>22 key 目录：ELF 14 + PE 8 + Mach-O 8（语义复用 + 平台扩展）。</li>
-    <li>后端配套 pass-through 重构（后端仓另出 spec，两仓同批）。</li>
+    <li>插件当前只支持 <span class="badge badge-elf">ELF</span> Linux 二进制的 <strong>14 项</strong>安全编译选项检测，覆盖 Linux/Ascend 产物。</li>
+    <li>Windows（PE）与 macOS（Mach-O）二进制无法纳入安全编译选项度量。</li>
+    <li>14 项检测 key 在「插件 / 后端 / 前端」三仓各存一份常量锁死，新增 key 需三仓同步发版。</li>
   </ul>
+  <h3>本次同时解决两个问题</h3>
+  <ol>
+    <li><strong>新增 PE + Mach-O 检测能力</strong>——在 Linux 链路字节级零回归前提下扩展。</li>
+    <li><strong>协议自描述化</strong>——后端剔除固定 14 项处理逻辑改 pass-through；插件在 <code>overviewData.options[key]</code> 内联展示元数据；前端本次不改、协议先行。</li>
+  </ol>
+  <h3>交付边界</h3>
+  <p>本次只改 <strong>插件仓 + 后端仓</strong>（同 FE 锚点、两条交付链路）。前端仓不改、协议先行。</p>
 </section>
 
-<section class="slide">
-  <h2>2. v3 架构：分类提前 + Linux 隔离 + 独立脚本</h2>
-<div class="flow">src/index.js (Node 编排层)
+<!-- Slide 2: v3 架构 -->
+<section class="slide" id="s2">
+  <span class="page-num">2 / 8</span>
+  <h2>v3 架构：分类提前到 Node.js 层 + Linux 隔离 + 独立脚本</h2>
+  <p>平台分类在 Node.js <code>src/index.js</code> 编排层完成，<strong>在 spawn 任何 Python 脚本之前</strong>判定产物平台构成，再按结果选脚本：</p>
+  <pre><code>src/index.js (Node 编排层)
    │  解析 artifact-path → scanTargets
    ▼
-【新增·分类阶段】spawn classify_artifact.py（机制 A，流式魔数扫描，不解压落盘）
+【分类阶段·新增】classify_artifact.py 流式魔数扫描（机制 A）
    输出: {elf:N, pe:M, macho:K}
    ▼  按分类结果选脚本
    ├─ 仅 ELF         → spawn sec_option_scan.py（原样, pyelftools）       ← Linux 字节级不变
    ├─ 仅 PE/Mach-O   → spawn sec_option_scan_winmac.py（新, lief）         ← 仅此路径装/导入 lief
    └─ 混合           → 两者都 spawn，Node.js 合并 {summary,details}
    ▼
-各自返回 {summary, details}，Node.js 合并 + 写 optionOrder + per-key 累加 + ELF key 补写自描述
+各自返回 {summary, details}（含 platform 字段），Node.js 合并
    ▼
-CicdUploader（不变，原样转发 overviewData/fileDetails）</div>
+CicdUploader（不变，原样转发 overviewData/fileDetails）</code></pre>
   <h3>隔离边界（硬约束）</h3>
-  <table>
-    <tr><th>组件</th><th>约束</th></tr>
-    <tr><td><code>sec_option_scan.py</code></td><td>代码与行为<b>字节级不变</b>；不感知 PE/Mach-O；不 import lief；Linux-only 产物走此脚本与今天完全一致</td></tr>
-    <tr><td><code>sec_option_scan_winmac.py</code></td><td>新脚本，自包含（归档解压同款防护 + lief 解析 + PE/Mach-O 检测器）；不依赖 pyelftools</td></tr>
-    <tr><td><code>classify_artifact.py</code></td><td>新脚本，流式魔数扫描（tarfile/zipfile 成员流式，不解压落盘 → 无 zip-slip 风险）</td></tr>
-    <tr><td>lief 安装</td><td>仅分类判定含 PE/Mach-O 后触发；复用 pip 测速+镜像+临时空目录；<b>Linux-only 永不装 lief</b></td></tr>
-  </table>
+  <ul>
+    <li><code>sec_option_scan.py</code>：<strong>代码与行为字节级不变</strong>，仍是 ELF 唯一入口；不感知 PE/Mach-O；不 import lief；Linux-only 产物回归风险=0。</li>
+    <li><code>sec_option_scan_winmac.py</code>：新脚本，自包含——归档解压（复用同款 zip-slip/tar-slip 防护）+ lief 解析 + PE/Mach-O 检测器；不依赖 pyelftools。</li>
+    <li><code>classify_artifact.py</code>：流式魔数扫描，不解压落盘（机制 A，详见计划文档 §7.4）。</li>
+    <li>lief 安装：仅在分类判定含 PE/Mach-O 后触发；<strong>Linux-only 扫描永不装 lief</strong>。</li>
+  </ul>
 </section>
 
-<section class="slide">
-  <h2>3. 22 key 目录（语义复用 + 平台扩展）</h2>
-  <table>
-    <tr><th>平台</th><th>key 数</th><th>复用</th><th>专属</th></tr>
-    <tr><td>ELF（platform=elf）</td><td>14</td><td>—</td><td>bindNow/nx/pic/pie/relro/sp/rpath/fortify/ftrapv/strip/aslr/fvisibility/fstackCheck/stackClash</td></tr>
-    <tr><td>PE（platform=pe）</td><td>8</td><td>nx(DEP)/pie(DYNAMICBASE)/sp(/GS)/strip</td><td>cfg/safeSEH/highEntropyASLR/authenticode</td></tr>
-    <tr><td>Mach-O（platform=macho）</td><td>8</td><td>pie(MH_PIE)/sp(__stack_chk_fail)/fortify(_chk)/strip(nlist)</td><td>hardenedRuntime/libraryValidation/restrict/notarization</td></tr>
-  </table>
-  <div class="callout">
-    <b>不复用项</b>：<code>aslr</code>/<code>fortify</code>/<code>ftrapv</code> 不做 PE 复用（PE 的 ASLR=DYNAMICBASE 已映射 pie、/GS 已映射 sp，强制复用会重复语义）；<code>nx</code> 不做 Mach-O 复用（macOS 硬件 DEP 强制开启，恒 YES 无信息量）。
+<!-- Slide 3: v4 目录 30 key -->
+<section class="slide" id="s3">
+  <span class="page-num">3 / 8</span>
+  <h2>v4 目录：30 key 无复用（权威，取代 v3 §2.3 复用目录）</h2>
+  <div class="badge badge-danger">v4 关键决策：驳回 v3 的「语义复用」</div>
+  <p>各平台 key 按<strong>原本的 key 值</strong>统计渲染，不再跨平台复用同一 key。<strong>30 key 全部 distinct，每 key 仅属一平台，无跨平台聚合。</strong></p>
+  <div class="grid-3">
+    <div class="card">
+      <h4><span class="badge badge-elf">ELF 14</span>（platform=elf）</h4>
+      <p style="font-size:0.85em;color:var(--muted)">不变，ELF 原生 key</p>
+      <div class="key-list">bindNow<br>nx<br>pic<br>pie<br>relro<br>sp<br>rpath<br>fortify<br>ftrapv<br>strip<br>aslr<br>fvisibility<br>fstackCheck<br>stackClash</div>
+    </div>
+    <div class="card">
+      <h4><span class="badge badge-pe">PE 8</span>（platform=pe）</h4>
+      <p style="font-size:0.85em;color:var(--muted)">全部 PE 原生 key，不复用 ELF</p>
+      <div class="key-list">dep<br>dynamicBase<br>highEntropyASLR<br>cfg<br>safeSEH<br>gs<br>authenticode<br>peStrip</div>
+    </div>
+    <div class="card">
+      <h4><span class="badge badge-macho">Mach-O 8</span>（platform=macho）</h4>
+      <p style="font-size:0.85em;color:var(--muted)">全部 Mach-O 原生 key，不复用 ELF</p>
+      <div class="key-list">mhPie<br>stackCanary<br>machoFortify<br>machoStrip<br>hardenedRuntime<br>libraryValidation<br>restrict<br>notarization</div>
+    </div>
   </div>
+  <h3>关键去复用映射</h3>
+  <table>
+    <tr><th>平台</th><th>v3 复用 key（错）</th><th>v4 原生 key（对）</th><th>底层</th></tr>
+    <tr><td>PE</td><td class="danger-text">nx</td><td class="success-text">dep</td><td>IMAGE_DLLCHARACTERISTICS_NX_COMPAT（DEP）</td></tr>
+    <tr><td>PE</td><td class="danger-text">pie</td><td class="success-text">dynamicBase</td><td>IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE</td></tr>
+    <tr><td>PE</td><td class="danger-text">sp</td><td class="success-text">gs</td><td>__security_cookie（/GS）</td></tr>
+    <tr><td>PE</td><td class="danger-text">strip</td><td class="success-text">peStrip</td><td>无 IMAGE_DEBUG_DIRECTORY</td></tr>
+    <tr><td>Mach-O</td><td class="danger-text">pie</td><td class="success-text">mhPie</td><td>MH_PIE flag</td></tr>
+    <tr><td>Mach-O</td><td class="danger-text">sp</td><td class="success-text">stackCanary</td><td>__stack_chk_fail/__stack_chk_guard</td></tr>
+    <tr><td>Mach-O</td><td class="danger-text">fortify</td><td class="success-text">machoFortify</td><td>_FORTIFY_SOURCE（_chk 函数）</td></tr>
+    <tr><td>Mach-O</td><td class="danger-text">strip</td><td class="success-text">machoStrip</td><td>LC_SYMTAB nlist 剥离</td></tr>
+  </table>
 </section>
 
-<section class="slide">
-  <h2>4. 交互协议（自描述、同构）</h2>
+<!-- Slide 4: 自描述协议 -->
+<section class="slide" id="s4">
+  <span class="page-num">4 / 8</span>
+  <h2>自描述协议：插件→后端 = 后端→前端（同构）</h2>
+  <p>后端不解释 key 集合，只做 storage + auth + filing + forward。<strong>插件是「有哪些 key、每个 key 怎么展示」的唯一真源。</strong></p>
   <h3>overviewData.options[key] 自描述（7 字段）</h3>
-<div class="flow">overviewData: {
-  totalScannedFiles, failedCount, failedFiles,
-  optionOrder: [key...],                    // 新增：展示序（解决 MySQL json 不保序）
-  options: {
-    [key]: { name, description, scanned,    // 新增 3 字段（插件自描述上报）
-             totalFiles, applicableFiles, yesCount, rate },
-    averageRate: number                     // 留 options 内（后端 Map 值过滤容忍）
+  <pre><code>"overviewData": {
+  "totalScannedFiles": 3, "failedCount": 0, "failedFiles": [],
+  "optionOrder": ["bindNow","nx",...,"stackClash",
+                  "dep","dynamicBase",...,"peStrip",
+                  "mhPie","stackCanary",...,"notarization"],  // 30 key 序
+  "options": {
+    "nx":   {"name":"NX","description":"堆栈不可执行","scanned":true,
+             "totalFiles":1,"applicableFiles":1,"yesCount":1,"rate":100.0},
+    "dep":  {"name":"DEP","description":"数据执行保护","scanned":true,
+             "totalFiles":1,"applicableFiles":1,"yesCount":1,"rate":100.0},
+    "mhPie":{"name":"MH PIE","description":"位置无关可执行","scanned":true,
+             "totalFiles":1,"applicableFiles":1,"yesCount":1,"rate":100.0},
+    "averageRate": 88.89   // 留 options 内（不迁顶层，前向兼容）
   }
-}
-fileDetails: [{ filePath, fileName, platform:"elf|pe|macho", options:{key:YES/NO/N/A} }]</div>
-  <div class="callout ok">
-    <b>插件→后端 = 后端→前端（同构）</b>：后端 pass-through，插件产出字段原样转发；filing 衍生字段（confirmedFiles/confirmationCoverage）后端渲染时算。
-  </div>
-  <h3>absent vs N/A</h3>
+}</code></pre>
+  <h3>fileDetails[].platform（per-file 单一）</h3>
+  <pre><code>"fileDetails": [
+  {"filePath":"bin/app.elf","fileName":"app.elf","platform":"elf",
+   "options":{"bindNow":"YES","nx":"YES",...,"stackClash":"N/A"}},
+  {"filePath":"bin/app.exe","fileName":"app.exe","platform":"pe",
+   "options":{"dep":"YES","dynamicBase":"YES",...,"peStrip":"NO"}},
+  {"filePath":"bin/app.dylib","fileName":"app.dylib","platform":"macho",
+   "options":{"mhPie":"YES","stackCanary":"NO",...,"notarization":"NO"}}
+]</code></pre>
+  <h3>absent vs N/A 语义</h3>
   <ul>
-    <li><b>N/A</b>：检测器运行了但对该文件不适用（如 fstackCheck 无记录段）。计入 totalFiles、不计 applicableFiles。</li>
-    <li><b>absent</b>：key 不在本平台脚本产出集（如 elf 文件无 cfg）= 未扫描。后端渲染补 UNSCANNED。</li>
+    <li><strong>absent（key 缺失）</strong>：该 key 不在本平台脚本产出集（如 elf 脚本不产 <code>cfg</code>、macho 脚本不产 <code>nx</code>）。= 未扫描。后端渲染时按 <code>optionOrder</code> 补 <code>UNSCANNED</code>。</li>
+    <li><strong>N/A</strong>：检测器运行了但对该文件不适用（如 <code>fstackCheck</code> 无 <code>.GCC.command.line</code> 记录段）。计入 <code>totalFiles</code>、不计 <code>applicableFiles</code>。</li>
   </ul>
+  <p><strong>averageRate 前向兼容</strong>（计划文档 §2.5.5）：留 <code>options</code> 内（ELF 脚本字节不变），后端迭代时用「Map 值过滤」滤掉标量 <code>averageRate</code>，四象限兼容。</p>
 </section>
 
-<section class="slide">
-  <h2>5. 关键决策点</h2>
+<!-- Slide 5: 决策点（v4 驳回复用） -->
+<section class="slide" id="s5">
+  <span class="page-num">5 / 8</span>
+  <h2>决策点（含 v4 驳回复用）</h2>
   <table>
-    <tr><th>决策点</th><th>选择</th><th>理由</th></tr>
-    <tr><td>检测库</td><td>lief 统一 PE+Mach-O</td><td>驳回 pefile+自解析；路径隔离化解 wheel 重量（仅 winmac 路径装）</td></tr>
-    <tr><td>扫描管线</td><td>分类提前到 Node.js + Linux 字节不变 + 独立 winmac 脚本</td><td>ELF 零回归；新平台能力加法式；各平台检测项/解析库/失败语义互不污染</td></tr>
-    <tr><td>分类机制</td><td>A：流式 classify_artifact.py（不解压落盘）</td><td>无 zip-slip 风险；ELF 脚本字节不变；Linux-only 仅多一次流式扫描</td></tr>
-    <tr><td>端序</td><td>lief 处理（PE/Mach-O 均支持大小端）</td><td>classify 魔数比字节覆盖全部 Mach-O 变体（4 thin + FAT）</td></tr>
-    <tr><td><code>platform</code> 位置</td><td>只在 fileDetails[].platform（per-file）</td><td>聚合层跨文件、混合 record 时歧义</td></tr>
-    <tr><td><code>optionOrder</code></td><td>插件给展示序数组</td><td>MySQL json 列不保序（实测 §2.5.3 ①）</td></tr>
-    <tr><td><code>averageRate</code></td><td>留 options 内（不迁顶层）</td><td>ELF 脚本字节不变；后端 Map 值过滤前向兼容（§2.5.5）</td></tr>
-    <tr><td><code>scanned</code></td><td>插件显式声明（A 方案）</td><td>后端不推断、不注入；数据驱动最后一点依赖消除</td></tr>
+    <tr><th>#</th><th>决策项</th><th>选择</th><th>依据</th></tr>
+    <tr>
+      <td>1</td><td>检测项范围</td>
+      <td><span class="badge badge-danger">v4：驳回复用</span> 各平台独立 key</td>
+      <td>30 key distinct，每 key 仅属一平台，无跨平台聚合</td>
+    </tr>
+    <tr>
+      <td>2</td><td>检测库选型</td>
+      <td>lief 统一处理 PE + Mach-O</td>
+      <td>路径隔离化解 C++ wheel 体积；Linux-only 永不装</td>
+    </tr>
+    <tr>
+      <td>3</td><td>扫描管线架构</td>
+      <td>分类提前到 Node.js 层 + Linux 字节不变 + winmac 独立脚本</td>
+      <td>Linux 链路零回归；新平台代码完全隔离</td>
+    </tr>
+    <tr>
+      <td>4</td><td>后端契约</td>
+      <td>剔除固定 14 项，改 pass-through；协议自描述同构</td>
+      <td>三仓锁死降为两仓协同；新 key 即时降级可见</td>
+    </tr>
+    <tr>
+      <td>5</td><td>分类机制</td>
+      <td>机制 A：classify_artifact.py 流式魔数扫描</td>
+      <td>不解压落盘，无 zip-slip 风险；Linux 脚本字节不变</td>
+    </tr>
+    <tr>
+      <td>6</td><td>scanned 归属</td>
+      <td>A 方案：插件显式声明 <code>scanned:true</code></td>
+      <td>后端不推断、不注入；absent=未扫描</td>
+    </tr>
   </table>
-</section>
-
-<section class="slide">
-  <h2>6. 衍生决策：ELF-only 自描述补写归属（需评审确认）</h2>
-  <div class="warn callout">
-    <b>张力</b>：§2.1 硬约束「<code>sec_option_scan.py</code> 字节级不变」→ ELF 脚本不产 <code>name</code>/<code>description</code>/<code>scanned</code>/<code>optionOrder</code>；而 §2.2 协议要求自描述。
-  </div>
-  <h3>解决方案（design.md §2.2 第 5 点）</h3>
-  <p>由 <b>Node.js 合并层</b>为 ELF 脚本产出的 key 补写 <code>name</code>/<code>description</code>/<code>scanned:true</code> 与 <code>optionOrder</code>——保证协议自描述在 ELF-only 场景也成立，且 ELF 脚本字节级零改动。</p>
-  <h3>winmac 脚本的元数据</h3>
-  <p><code>sec_option_scan_winmac.py</code> 的 <code>compute_summary</code> 直接产出含 <code>name</code>/<code>description</code>/<code>scanned</code> 的 options（新代码，可自带元数据，取自 §2.3 catalog）。Node.js 合并层对 winmac 产出的 key 不重复补写。</p>
-  <div class="callout">
-    <b>需评审确认</b>：此补写落在 Node.js 合并层（而非放宽 ELF 脚本字节不变约束）。备选方案：Node.js 对<b>所有</b> key（ELF + winmac）统一补写元数据（单一来源，winmac 脚本只产 raw stats）——评审时一并定。
-  </div>
-</section>
-
-<section class="slide">
-  <h2>7. 安全设计</h2>
-  <table>
-    <tr><th>维度</th><th>措施</th></tr>
-    <tr><td>lief 安装隔离</td><td>临时空目录 <code>pip install --target</code> + <code>sys.path.insert</code> 隔离导入，防模块遮蔽；Linux-only 链路永不装 lief</td></tr>
-    <tr><td>classify 不解压落盘</td><td>流式魔数扫描（tarfile/zipfile 成员流式），无 zip-slip/tar-slip 风险</td></tr>
-    <tr><td>winmac 归档解压</td><td>复用 ELF 脚本同款 zip-slip/tar-slip 防护（成员名校验、路径归一化、临时目录清理）</td></tr>
-    <tr><td>魔数不依赖后缀</td><td>MZ/FEEDFACE 按内容首字节判定，防改后缀绕过平台分类</td></tr>
-    <tr><td>日志 sanitize</td><td>沿用既有日志脱敏；新脚本遵循同一规范</td></tr>
-    <tr><td>lief 依赖固定</td><td>版本固定，不拉可变 tag，避免供应链风险</td></tr>
-    <tr><td>鉴权通道不变</td><td>OIDC/AKSK 凭证不进命令行/URL，沿用既有 GIT_ASKPASS/Header 通道</td></tr>
-    <tr><td>key 白名单移后端</td><td>插件产出即合法（22 key 来自固定 catalog）；后端 per-record 校验</td></tr>
-  </table>
-</section>
-
-<section class="slide">
-  <h2>8. 验收要点与风险</h2>
-  <h3>验收（11 条，详见 proposal.md）</h3>
+  <h3>v4 驳回复用的理由</h3>
   <ul>
-    <li>ELF 链路（sec_option_scan.py + pyelftools）字节级不变，存量 ELF 扫描零回归</li>
-    <li>PE 8 项 / Mach-O 8 项正确检出；lief 仅 winmac 路径装/导入</li>
-    <li>classify_artifact.py 流式魔数识别（ELF/PE/Mach-O 全部变体，不解压落盘）</li>
-    <li>overviewData.options[key] 自描述 + optionOrder + averageRate 留 options</li>
-    <li>fileDetails[] 含 platform（per-file）；absent vs N/A 语义正确</li>
-    <li>增量行覆盖率 <b>≥100%</b>（Action 插件仓门槛）</li>
-    <li>双平台（GitCode + GitHub）E2E 验证上报三端 key</li>
-    <li>README 同步更新三端扫描能力</li>
+    <li>v3 复用 key（如 <code>nx</code> 同时聚合 ELF + PE）导致跨平台语义混淆：PE 的 DEP 与 ELF 的 PT_GNU_STACK 是不同机制，强行共用 <code>nx</code> 让单 key 聚合失去诊断价值。</li>
+    <li>v4 各平台原生 key 后，<strong>每 key 仅聚合本平台文件</strong>：<code>dep.totalFiles</code> 只数 PE 文件、<code>nx.totalFiles</code> 只数 ELF 文件，度量语义清晰。</li>
+    <li>后端 pass-through 不受影响（数据驱动，迭代任意 key 集）；前端按 <code>optionOrder</code> 迭代即可。</li>
   </ul>
-  <h3>风险</h3>
+</section>
+
+<!-- Slide 6: 衍生决策 -->
+<section class="slide" id="s6">
+  <span class="page-num">6 / 8</span>
+  <h2>衍生决策：winmac 自带元数据 + Node.js 补 ELF</h2>
+  <h3>衍生决策 A（自描述字段来源）</h3>
+  <p><strong>张力</strong>：ELF 脚本字节级不变（硬约束），不能改 <code>compute_summary</code> 加 <code>name</code>/<code>description</code>/<code>scanned</code> 字段；但协议要求 <code>overviewData.options[key]</code> 自描述。</p>
+  <p><strong>方案</strong>：</p>
   <ul>
-    <li><b>FAT/universal Mach-O</b>：lief 返回多 slice，须逐个扫描合并（任一 slice YES 则文件 YES）</li>
-    <li><b>lief 解析退化 Mach-O</b>：supplement workflow 用 Python 构造的最小 Mach-O（ncmds=0）验证管线结构，lief 解析行为需 P2 本地 smoke 实测（断言只校验结构不校验值）</li>
-    <li><b>Node.js 补写自描述</b>：ELF-only 场景的元数据补写逻辑须单测覆盖</li>
+    <li><strong>winmac 脚本自带元数据</strong>：<code>sec_option_scan_winmac.py</code> 的 PE/Mach-O 检测器在 <code>overviewData.options[key]</code> 内联 <code>name</code>/<code>description</code>/<code>scanned:true</code>（与统计字段同层）。</li>
+    <li><strong>Node.js 补 ELF 元数据</strong>：ELF 脚本字节不变不发自描述字段，Node.js 按静态 <code>ELF_OPTION_META</code> 表（14 项 <code>name</code>/<code>description</code>）补写 <code>overviewData.options[key].name/description/scanned:true</code>。</li>
+    <li><strong>PE/Mach-O 元数据由 winmac 脚本自带，Node.js 直接透传</strong>（不重复维护 PE/Mach-O 静态表）。</li>
   </ul>
-  <div class="small">本 design-review.html 与 <code>design.md</code> 属实一致：所有决策、架构、协议、key 目录均可在 design.md 对应章节找到依据。</div>
+  <h3>衍生决策 B：optionOrder 30 key 序</h3>
+  <ul>
+    <li>MySQL <code>json</code> 列不保序（计划文档 §2.5.3 ①），插件按 <code>ELF 14 → PE 8 → Mach-O 8</code> 顺序输出 30 key 静态数组。</li>
+    <li>后端/前端按 <code>optionOrder</code> 决定列序，不依赖 JSON key 顺序。</li>
+    <li>legacy record 无 <code>optionOrder</code> → 后端回退 <code>SecOptionConstants.ALL_OPTION_KEYS</code>（14 ELF key，legacy 兜底常量保留不删）。</li>
+  </ul>
+  <h3>衍生决策 C：stackClash → cIash 输出名改写</h3>
+  <ul>
+    <li><code>clash</code> 是 CI 平台日志违禁词，<code>set-output</code> 行会因该词被整体屏蔽。</li>
+    <li>沿用现有 <code>src/index.js:406</code> 逻辑：<code>key.replace(/clash/gi, 'cIash')</code>，输出名 <code>cIash-rate</code>/<code>cIash-total-files</code>/<code>cIash-yes-count</code>（不影响数值）。</li>
+    <li><code>overviewData.options.stackClash</code> 与 <code>optionOrder</code> 仍用原名 <code>stackClash</code>（只输出名改写）。</li>
+  </ul>
+</section>
+
+<!-- Slide 7: 安全设计 -->
+<section class="slide" id="s7">
+  <span class="page-num">7 / 8</span>
+  <h2>安全设计</h2>
+  <div class="grid-3">
+    <div class="card">
+      <h4>lief 隔离</h4>
+      <ul>
+        <li>仅在分类判定含 PE/Mach-O 后安装/导入</li>
+        <li>Linux-only 扫描永不装 lief</li>
+        <li>复用现有 pip 测速+镜像+临时目录策略</li>
+        <li>lief 版本固定（pin，不追 latest）</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>不解压落盘</h4>
+      <ul>
+        <li><code>classify_artifact.py</code> 流式魔数扫描，不解压归档成员到磁盘</li>
+        <li>无 zip-slip/tar-slip 落盘风险</li>
+        <li><code>sec_option_scan_winmac.py</code> 归档解压复用同款防护</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>魔数不依赖后缀</h4>
+      <ul>
+        <li>ELF <code>\x7fELF</code>、PE <code>MZ</code>(0x4D5A)</li>
+        <li>Mach-O <code>0xFEEDFACE</code>/<code>0xFEEDFACF</code>/<code>0xBEBAFECA</code>(fat)</li>
+        <li>不依赖 <code>.exe</code>/<code>.dll</code>/<code>.dylib</code> 后缀（可被伪造）</li>
+      </ul>
+    </div>
+  </div>
+  <h3>白名单移后端</h3>
+  <p>备案白名单从「全局 14」改为「按 record 的 <code>overviewData.options.keySet()</code> 校验」（per-record、server-side 权威，SQL 安全不降级）。属后端仓改动，插件不维护白名单。</p>
+  <h3>敏感信息</h3>
+  <ul>
+    <li>插件不处理凭证（OIDC 联邦认证 + APIG 签名由 <code>CicdUploader</code> 既有逻辑承载，本次不改）。</li>
+    <li><code>scan-options</code> 输入为 key 列表，不涉及敏感数据。</li>
+    <li><code>ATOMGIT_OUTPUT</code> 概览按现有 <code>sanitize</code> 防换行注入（Ref #37）。</li>
+  </ul>
+</section>
+
+<!-- Slide 8: 验收标准 -->
+<section class="slide" id="s8">
+  <span class="page-num">8 / 8</span>
+  <h2>验收标准（11 条）</h2>
+  <ol>
+    <li><span class="badge badge-elf">ELF</span> <strong>零回归</strong>：现有 14 项 ELF 检测字节级不变；<code>sec_option_scan.py</code> 不 import lief。</li>
+    <li><span class="badge badge-pe">PE</span> <strong>8 项原生 key</strong>：<code>dep</code>/<code>dynamicBase</code>/<code>highEntropyASLR</code>/<code>cfg</code>/<code>safeSEH</code>/<code>gs</code>/<code>authenticode</code>/<code>peStrip</code>，<span class="danger-text">不产 v3 复用 key（nx/pie/sp/strip）</span>。</li>
+    <li><span class="badge badge-macho">Mach-O</span> <strong>8 项原生 key</strong>：<code>mhPie</code>/<code>stackCanary</code>/<code>machoFortify</code>/<code>machoStrip</code>/<code>hardenedRuntime</code>/<code>libraryValidation</code>/<code>restrict</code>/<code>notarization</code>，<span class="danger-text">不产 v3 复用 key（pie/sp/fortify/strip）</span>。</li>
+    <li><strong>自描述协议</strong>：<code>overviewData.options[key]</code> 含 7 字段；<code>averageRate</code> 留 options 内；<code>scanned:true</code> 插件显式声明。</li>
+    <li><strong>optionOrder 30 key</strong>：ELF 14 → PE 8 → Mach-O 8 顺序。</li>
+    <li><strong>fileDetails[].platform</strong> per-file 单一；每 fileDetail 的 options 只含本平台 key。</li>
+    <li><strong>absent vs N/A</strong> 语义正确：跨平台 key absent；同平台内不适用项 N/A。</li>
+    <li><strong>覆盖率 ≥100%</strong>（Action 插件仓硬规则）：<code>classify_artifact.py</code>/<code>sec_option_scan_winmac.py</code>/<code>src/index.js</code> 逐行覆盖。</li>
+    <li><strong>双平台 E2E</strong>：构造 ELF+PE+Mach-O 混合产物，断言三端 key 上报；GitCode + GitHub 双平台回归。</li>
+    <li><strong>action.yml 契约</strong>：7 inputs 不变；30 key outputs；<code>stackClash</code>→<code>cIash</code>；version 1.0.3→1.1.0；<code>runs.using</code> 维持 node16。</li>
+    <li><strong>Phase 4.5 发布收尾</strong>：README + GitHub 环境验证 + 升级版本号 1.1.0 + tag + docs PR；dist 与 src 一致性重建。</li>
+  </ol>
+  <h3>关联</h3>
+  <p>
+    设计权威：<code>/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md</code> §2.6（v4 目录）/ §2.2（协议）/ §2.5（DB）/ §2.5.5（averageRate 兼容）/ §7.4（分类 A）/ §7.5（scanned A）<br>
+    Issue：<a href="https://gitcode.com/openlibing/security-compilation-options-action/issues/76" style="color:var(--accent)">openlibing/security-compilation-options-action#76</a>　|　
+    后端协同仓：<code>openlibing-cicd</code>
+  </p>
 </section>
 
 </body>
