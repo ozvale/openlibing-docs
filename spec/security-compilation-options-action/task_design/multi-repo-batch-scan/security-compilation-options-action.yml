@@ -1,0 +1,112 @@
+# 契约视图：proposed action.yml（security-compilation-options-action v1.0.4）
+# 相对当前 master @ 4c6289b（v1.0.3）的差异仅两处：
+#   1. version 1.0.3 -> 1.0.4
+#   2. 新增一个可选输入：repository（标记 NEW；命名与 checkout 插件参数一致，2026-12-07 五点修订）
+# 其余字段逐字保持不变。
+name: "openlibing-security-compilation-options-action"
+author: "openLiBing"
+version: 1.0.4
+description: "安全编译选项扫描插件 - 检测ELF文件安全编译选项开启率（默认 14 项，stackClash/fstackCheck 依赖编译器记录段，未开启记录时返回 N/A）"
+inputs:
+  artifact-path:
+    description: "构建产物文件路径，支持多行指定多个文件（每行一个路径）。推荐配合构建步骤的 step output 使用"
+    required: true
+    layout:
+      type: "input"
+      label: "构建产物文件路径"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: "请输入构建产物文件路径"
+  output:
+    description: "结果输出文件路径"
+    required: false
+    default: "sec-option-result.json"
+    layout:
+      type: "input"
+      label: "结果输出文件路径"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+  package-name:
+    description: "构建产物压缩包文件名（如 app-1.0.tar.gz）。不传则自动从 artifact-path 推断"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "构建产物压缩包文件名"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+  artifact-download-url:
+    description: "构建产物下载链接。以/结尾视为URL前缀，插件自动拼接「前缀+产物文件名」；不以/结尾视为完整URL"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "构建产物下载链接"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+  repository: # NEW（命名与 checkout 参数一致，2026-12-07 五点修订）
+    description: "扫描目标仓标识（统一 CI 仓多仓批量模式可选传入，与 checkout 的 repository 参数同名同口径）。两种形态：完整 .git URL（GitCode 习惯）或 owner/name 短写（GitHub 习惯）。非空时：完整 URL 归一化后作为上报 gitUrl；短写的 host 先取工作目录 git remote 推断，无 git 上下文（产物模式不 checkout）时兜底平台默认域名（GitHub → github.com，其余 → gitcode.com），因此产物模式下目标仓不在默认域名时必须用完整 URL；值过凭证剥离正则。缺省时：从工作目录 git remote 推断（多仓标准形态 checkout 落 ./ 时，工作区根 .git 即目标仓，推断即正解）"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "目标仓标识（多仓模式）"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+  scan-options:
+    description: |
+      实际扫描项列表（逗号分隔），不传或为空表示扫描默认 14 项（stackClash/fstackCheck 依赖编译器记录段，未开启记录或无记录段时返回 N/A）。
+      可选 key：bindNow,nx,pic,pie,relro,rpath,sp,strip,
+      fortify,fvisibility,ftrapv,stackClash,fstackCheck,aslr
+      仅扫描的项会出现在 overviewData/fileDetails 的 options 字段中，未扫描项 key 缺失
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "扫描项列表"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+  apig-app-key:
+    description: "APIG 网关 AppKey（AK），仅 AK/SK 模式使用。workflow 已声明 permissions: id-token: write 时走 OIDC 免密联邦认证，无需传入"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "APIG AppKey（AK/SK 模式）"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+  apig-app-secret:
+    description: "APIG 网关 AppSecret（SK），与 apig-app-key 配套，仅 AK/SK 模式使用"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "APIG AppSecret（AK/SK 模式）"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+runs:
+  using: "node16"
+  main: "dist/index.js"

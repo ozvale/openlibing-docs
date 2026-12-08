@@ -1,0 +1,65 @@
+# 内嵌实现（supplement）：统一 CI 仓多仓「安全编译选项扫描」—— 动态矩阵形态（repos.json 驱动）
+# 平台：GitHub Actions（GitCode 用法见同目录 security-compilation-options-action-workflow.yml）
+# 定位（2026-12-08 修订）：产物已由各目标仓自己的流水线构建并上传 OBS，本流水线只做「下载 → 扫描 → 上报」，
+# 不 checkout 目标仓、不现场构建；每仓一个轻量扫描 job。
+# 已验证：动态矩阵 fromJSON 展开 101 job 全绿（POC run 46573063944）。
+# 插件引用：发布后切正式版本（v1.0.4 起含 repository 输入）。
+#
+# 配套 scan-config/repos.json（改配置只动这一个文件；三个字段都必填）：
+# 注意 GitHub 侧 repository 用 owner/name 短写（与 actions/checkout 参数同口径）；
+# GitCode 静态模板里则直存完整 .git URL。
+#   {"repos": [
+#     {"repository": "openlibing/repo-a",
+#      "artifact-url": "https://obs.cn-north-4.myhuaweicloud.com/openlibing-artifacts/repo-a/repo-a-1.0.tar.gz",
+#      "artifact-file": "repo-a-1.0.tar.gz"}
+#   ]}
+name: multi-repo-sec-option-scan
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 20 * * *" # GitHub 5 段：分 时 日 月 周；与度量流水线错峰
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.parse.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2，固定 commit SHA（与本仓供应链口径一致）
+      - name: parse-repos
+        id: parse
+        run: |
+          MATRIX=$(node -e "const cfg=require('./scan-config/repos.json'); const repo=/^[\w.-]+\/[\w.-]+$/, url=/^https?:\/\/[\w.:@\/-]+$/, file=/^[\w.-]+$/; cfg.repos.forEach(r=>{if(!repo.test(r.repository)) throw new Error('invalid repository: '+r.repository); if(!url.test(r['artifact-url']||'')) throw new Error('invalid artifact-url: '+r.repository); if(!file.test(r['artifact-file']||'')) throw new Error('invalid artifact-file: '+r.repository)}); process.stdout.write(JSON.stringify({include:cfg.repos.map(r=>({repository:r.repository, 'artifact-url':r['artifact-url'], 'artifact-file':r['artifact-file']}))}))")
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
+  sec-option-scan:
+    needs: setup
+    runs-on: ubuntu-latest # GitHub 托管 runner；GitCode 侧用 ["codearts-hosted","ubuntu-latest","x64","slim"]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    steps:
+      # 无 marker 步骤：job 名/矩阵值即定位锚点
+      - name: download-artifact
+        id: download
+        run: |
+          mkdir -p artifacts
+          curl -fSL --retry 3 --connect-timeout 10 \
+            -o "artifacts/${{ matrix.artifact-file }}" \
+            "${{ matrix.artifact-url }}"
+          echo "artifact-path=artifacts/${{ matrix.artifact-file }}" >> "$GITHUB_OUTPUT"
+
+      - name: security-compilation-options-scan
+        uses: openlibing/security-compilation-options-action@v1.0.4 # 含 repository 输入的发布版本
+        with:
+          artifact-path: ${{ steps.download.outputs.artifact-path }}
+          artifact-download-url: ${{ matrix.artifact-url }}
+          repository: ${{ matrix.repository }}
+
+      - name: result-summary
+        run: echo "=== sec-option repo=${{ matrix.repository }} done ==="
