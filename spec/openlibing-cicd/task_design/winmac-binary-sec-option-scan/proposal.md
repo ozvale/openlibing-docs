@@ -1,67 +1,64 @@
-# winmac-binary-sec-option-scan: 后端 pass-through 重构支持 Windows/macOS 二进制扫描
+# Proposal: 安全编译选项插件支持windows和macos的二进制扫描（后端 v4）
 
-> FE 需求名称：`安全编译选项插件支持windows和macos的二进制扫描`
-> 目标仓：`openlibing-cicd`（openlibing 组织后端仓）
-> 流程模式：Full（契约重构 + schema 迁移 + 跨仓协同）
-> 开发类型：后端开发（走 `gitcode-dev-workflow` 入口）
-> 关联插件仓改动：`security-compilation-options-action` 同 FE、两仓同批交付（详见设计分析文档 §7.1 已决议 v3）
+> FE 需求名称：安全编译选项插件支持windows和macos的二进制扫描
+> 业务 Issue（跨仓引用）：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
+> 仓库：openlibing-cicd（后端开发，Full 模式）
+> change-name：winmac-binary-sec-option-scan
+> spec 版本：v4（驳回复用 key，各平台独立 key）
+> 权威设计源：`sec-option-windows-macos-analysis.md` §2.6（v4 目录，取代 §2.3）、§2.2（协议自描述）、§2.5（DB 拉通）、§2.5.5（averageRate 兼容）
 
-## 需求背景
+## 1. 背景与现状
 
-`security-compilation-options-action` 插件将扩展为三端扫描（ELF/PE/Mach-O），上报 `overviewData` 含自描述字段（`name`/`description`/`scanned` 内联在 `overviewData.options[key]` 中）+ `optionOrder`（展示序数组）+ `fileDetails[].platform`（per-file 单一 elf/pe/macho）+ 新 key（`cfg`/`safeSEH`/`hardenedRuntime` 等 8 个 PE/Mach-O 专属）。`averageRate` 留在 `overviewData.options` 内不迁顶层（与 ELF 脚本字节不变一致），靠后端「Map 值过滤」前向兼容（详见设计分析文档 §2.5.5）。
+`security-compilation-options-action` 插件当前仅扫描 ELF（Linux）二进制，固定产出 14 项安全编译选项 key（`bindNow / nx / pic / pie / relro / sp / rpath / fortify / ftrapv / strip / aslr / fvisibility / fstackCheck / stackClash`）。后端 `openlibing-cicd` 在 `SecOptionScanServiceImpl` 与 `SecOptionConstants` 中把这 14 key 作为**编译期常量**写死，6 处渲染/导出 + 1 处备案白名单全部迭代 `ALL_OPTION_KEYS`，形成「插件 / 后端 / 前端」三仓锁死。
 
-后端 `openlibing-cicd` 现状：固定迭代 14 项（`SecOptionConstants.ALL_OPTION_KEYS`），在 6 处渲染/导出（概览 `buildOverviewOptions:1064` / 文件详情 `buildFileSecOptionItem:1182` / 概览富化 `enrichOverviewData:1968,2026` / Excel 导出 `:2336,2380`）+ 1 处备案白名单（`validateOptionKeys:1802-1812`）硬编码 14，无法接收新 key；`enrichOverviewData` 对固定 14 缺失项注入 `scanned:false`；`extractScanOptionsFromOverviewData:1341` 用 `ALL_OPTION_KEYS ∩ options` 过滤 `averageRate`。
+本次需求要求插件**扩三端**（ELF + Windows PE + macOS Mach-O）。后端须配合进行 pass-through 重构，使后端不再依赖固定 key 集合，从而把三仓锁死降为两仓（插件 + 后端同批交付），前端协议先行不改。
 
-后端改动定位：**在不改变既有对外行为的前提下，从根上消除 14 项硬编码，改 pass-through（数据驱动）**，使插件上报的任意 key 都能被后端存储/渲染/导出/备案接收。前端仓本次不改、协议先行（`overviewData.options[key]` 自描述，前端后续按 `optionOrder`/`options.keySet()` 迭代即可一次性消除自身 14 项硬编码）。
+### 1.1 v4 决策：驳回复用 key，各平台独立 key
 
-详细交互协议、字段级 diff、四端拉通总表见设计分析文档 §2.2 / §2.4 / §2.5.4。
+计划文档 §2.6（用户决策，2026-12-08）驳回 v3 的「语义复用」路线，改为：**30 key 全部 distinct，每 key 仅属一平台，无跨平台 key 共享**。
 
-## 范围
+| 平台                       | key 数 | key 列表（原生）                                                                                                                                                                                                                                                           |
+| -------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ELF（platform="elf"）      | 14     | `bindNow nx pic pie relro sp rpath fortify ftrapv strip aslr fvisibility fstackCheck stackClash`（不变，ELF 原生）                                                                                                                                                         |
+| PE（platform="pe"）        | 8      | `dep dynamicBase highEntropyASLR cfg safeSEH gs authenticode peStrip`（**PE 原生，不复用 ELF**：DEP→`dep` 非 `nx`、DYNAMICBASE→`dynamicBase` 非 `pie`、/GS→`gs` 非 `sp`、调试剥离→`peStrip` 非 `strip`）                                                                   |
+| Mach-O（platform="macho"） | 8      | `mhPie stackCanary machoFortify machoStrip hardenedRuntime libraryValidation restrict notarization`（**Mach-O 原生，不复用 ELF**：MH_PIE→`mhPie` 非 `pie`、栈金丝雀→`stackCanary` 非 `sp`、_FORTIFY_SOURCE→`machoFortify` 非 `fortify`、符号剥离→`machoStrip` 非 `strip`） |
 
-### 后端（openlibing-cicd）
+**v4 对后端的影响**：后端 pass-through 重构逻辑**不变**——后端数据驱动迭代 `optionOrder`（30 key 序）或 `options.keySet()` 过滤 Map 值，容忍任意 key 集。v4 只是 key 集从 v3 的 22 变 30、无跨平台复用；后端零额外逻辑改动。
 
-1. **剔除固定 14 项处理逻辑，改 pass-through（数据驱动）**：
-   - 渲染/导出迭代从 `ALL_OPTION_KEYS` 改为 `overviewData.optionOrder`（有则）或 `options.keySet()` 过滤 Map 值（无 `optionOrder` 时）。
-   - `extractScanOptionsFromOverviewData`（`SecOptionScanServiceImpl.java:1341`）：从「`ALL_OPTION_KEYS ∩ options`」改为「`optionOrder` 或 `options.keySet()` 过滤 Map 值」，保留对 `averageRate` 的过滤（标量自动滤掉）。
-   - `enrichOverviewData` 对固定 14 注入 `scanned:false` 的逻辑**删除**（`scanned` 由插件显式声明，详见设计分析文档 §7.5）。
-   - 备案白名单 `validateOptionKeys`（`:1802-1812`）改 per-record：查 record 的 `overview_data.optionOrder`（或 `options.keySet()` 过滤 Map 值）校验，SQL 安全不降级。
+## 2. 范围（本次后端改动）
 
-2. **DTO + DB 加 `platform` 列**：
-   - `SecOptionScanFileDetailDTO` 新增 `platform` 字段（elf/pe/macho）。
-   - DB `ALTER TABLE sec_option_scan_file_detail ADD COLUMN platform varchar(16) AFTER file_name`（唯一 schema 迁移，详见设计分析文档 §2.5.3 ②）。
+### 2.1 在范围内
 
-3. **`averageRate` 前向兼容**：留在 `options` 内（不迁顶层），后端迭代时用 `value instanceof Map` 判定滤掉标量 `averageRate`（详见设计分析文档 §2.5.5）。
+1. **pass-through 重构**：剔除 `SecOptionScanServiceImpl` 中对 `SecOptionConstants.ALL_OPTION_KEYS` 的固定 14 项迭代（6 处渲染/导出 + `extractScanOptionsFromOverviewData` + `computeFilingCoverage`），改为数据驱动：迭代 `overviewData.optionOrder`（有则）或 `options.keySet()` 过滤 Map 值（无 optionOrder 时，过滤标量 `averageRate` 等）。
+2. **schema 迁移 1 列**：`sec_option_scan_file_detail` ADD COLUMN `platform varchar(16) DEFAULT NULL`（elf/pe/macho），接收插件 `fileDetails[].platform` per-file 字段。
+3. **DTO/Entity/VO 字段扩展**：
+   - `SecOptionScanReportDTO` + fileDetail 子结构接收 `platform`；
+   - `SecOptionScanFileDetailEntity` 加 `platform` 字段；
+   - `SecOptionOverviewVO.OverviewOption` 加 `name`/`description`（插件 pass-through）。
+4. **per-record 白名单**：`validateOptionKeys`（`saveFiling` / `listFiling` / `listFilers` 三调用点）从「全局 14」改为「按 record 的 `overviewData.optionOrder` 或 `options.keySet()` 过滤 Map 值校验」，server-side 权威、SQL 安全不降级。
+5. **`enrichOverviewData` 删除注入逻辑**：原本对固定 14 注入 `scanned:false`，改为插件显式声明 `scanned`（A 方案）；后端不推断、不注入。
+6. **averageRate 前向兼容**：`averageRate` 留在 `overviewData.options` 内（不迁顶层），后端迭代时通过「Map 值过滤」自动滤掉标量 `averageRate`（§2.5.5）。
+7. **legacy 兜底**：`SecOptionConstants`（14 ELF key + `OPTION_DISPLAY_NAMES` + `OPTION_DESCRIPTIONS`）保留作 legacy 兜底常量，**不删**——历史 record（无 `optionOrder` / 无 `name`/`description`）回退此常量决定顺序与展示名。
 
-4. **filing 衍生字段不变**：`confirmedFiles`/`confirmationCoverage` 渲染时算（从 `sec_option_filing` 表 + `applicableFiles` 计算，append 到 VO，非 pass-through）。
+### 2.2 不在范围内
 
-5. **legacy 兜底**：存量 record（无 `optionOrder`、`options[key]` 无 `name`/`description`/`scanned`）展示与今天一致：
-   - key 集合回退 `ALL_OPTION_KEYS`（常量保留作 legacy 兜底，不删）。
-   - 展示名/描述回退 `OPTION_DISPLAY_NAMES`/`OPTION_DESCRIPTIONS`。
-   - 备案白名单按 record `keySet(Map 值)` 校验（legacy 记录天然只有 14 项）。
+- **插件仓改动**（`security-compilation-options-action`）：属「插件开发」交付链路，走 `gitcode-action-development`（P0-P5 + Phase 4.5），与本后端仓拆分两条 PR。
+- **前端仓改动**（`openlibing-cicd-web`）：本次协议先行，前端不改；后续按 `overviewData.optionOrder` 迭代即可一次性消除自身 14 项硬编码。
+- **`overview_data` schema 迁移**：`overview_data` 是 MySQL `json` 类型，新增 `name`/`description`/`scanned`/`optionOrder`/保留 `averageRate` 全为 JSON 结构变化，json 列自动吸收，零迁移。
+- **`sec_option_filing` schema 迁移**：`option_key` varchar(64) + `filing_key_hash`（SHA-256 含 optionKey）天然支持任意 key，零迁移；14 项限制纯应用层。
 
-### 不在本次范围
+## 3. 验收标准
 
-- 前端仓 `openlibing-cicd-web` 不改（协议先行）。
-- 插件仓 `security-compilation-options-action` 改动属「插件开发」链路，走 `gitcode-action-development`，PR/验证/发布独立执行，详见插件仓 spec（同 FE 锚点、跨仓引用本 Issue）。
-- `sec_option_scan.py` ELF 脚本字节级不变（插件仓 Linux 链路零回归）。
-- `package_download_accessible` 后端计算列不动（详见设计分析文档 §2.5.3 ⑤）。
-- 备案表 `sec_option_filing` 零 schema 改动（`option_key` varchar(64) 天然支持任意 key，详见设计分析文档 §2.5.3 ③）。
-- `overview_data` 列零 schema 改动（MySQL `json` 类型自动吸收新字段，详见设计分析文档 §2.5.3 ④）。
+- [ ] **AC-1（schema 迁移）**：`sec_option_scan_file_detail` 已执行 `ADD COLUMN platform varchar(16) DEFAULT NULL COMMENT '文件平台 elf/pe/macho（插件魔数判定）' AFTER file_name`；`SHOW CREATE TABLE` 确认列存在；`SecOptionScanFileDetailEntity` `@TableField("platform") private String platform` 已加。
+- [ ] **AC-2（DTO/VO 字段）**：`SecOptionScanReportDTO` 的 fileDetail 子结构与 `SecOptionScanFileDetailEntity` 接收 `platform`；`SecOptionOverviewVO.OverviewOption` 增加 `name`/`description` 字段，渲染时 pass-through 自 `overviewData.options[key].name/description`。
+- [ ] **AC-3（buildOverviewOptions 数据驱动）**：`SecOptionScanServiceImpl:1064` 不再迭代 `ALL_OPTION_KEYS`，改为迭代 `optionOrder`（有则）或 `options.keySet()` 过滤 Map 值（无 optionOrder 时），每 key 取 `name/description/scanned/totalFiles/applicableFiles/yesCount/rate`；`confirmedFiles/confirmationCoverage` 仍按 `filingStats` 渲染时算。
+- [ ] **AC-4（buildFileSecOptionItem per-record）**：`SecOptionScanServiceImpl:1182` 不再迭代 `ALL_OPTION_KEYS` 补 `UNSCANNED`；改为按 record 的 `optionOrder`/`options.keySet()` 迭代列，缺失 key 补 `UNSCANNED`；`platform` 字段 pass-through 进入 fileDetail VO。
+- [ ] **AC-5（Excel 导出动态列）**：`SecOptionScanServiceImpl:2336, :2380` 不再迭代 `ALL_OPTION_KEYS` 固定列；Sheet1/Sheet2 列名/列数按 record 的 `optionOrder`（或 keyset）动态生成，列名取 `overviewData.options[key].name`，缺失回退 `OPTION_DISPLAY_NAMES`。
+- [ ] **AC-6（extractScanOptionsFromOverviewData）**：`SecOptionScanServiceImpl:1341` 不再用 `ALL_OPTION_KEYS ∩ options`；改为迭代 `optionOrder`（有则）或 `options.keySet()` 过滤 Map 值，自动滤掉 `averageRate` 等标量；返回逗号分隔的实际扫描 key 列表。
+- [ ] **AC-7（enrichOverviewData 删除注入）**：`SecOptionScanServiceImpl:1961-1989` 删除对固定 14 注入 `scanned:false` 的逻辑；`scanned` 由插件显式上报，后端不推断。`computeFilingCoverage:2021-2026` 同步改为按 flat overview 的实际 key 集（过滤 Map 值）累加 `applicableFiles`。
+- [ ] **AC-8（validateOptionKeys per-record）**：`SecOptionScanServiceImpl:1802-1812` 不再用 `ALL_OPTION_KEYS.contains(key)`；改为按 record 的 `optionOrder`/`options.keySet()` 过滤 Map 值生成的 `Set<String>` 校验；`saveFiling:1422` / `listFiling:1625` / `listFilers:1832` 三调用点传入 record 上下文，server-side 权威、SQL 安全不降级。
+- [ ] **AC-9（存量回归）**：BETA 环境存量 318 records / 43458 file_details（实测，§2.5.2）回归通过——概览渲染（顺序按 legacy `ALL_OPTION_KEYS` 兜底）、文件详情（`UNSCANNED` 补全逻辑保留）、Excel 导出（动态列对 legacy record 仍 14 列）、备案白名单（按 record 的 14 key 校验）、averageRate 自动滤过不进迭代；新 record（v4 30 key）渲染正常。
+- [ ] **AC-10（legacy 兜底）**：历史 record（`overview_data.options[key]` 只有 `{yesCount,applicableFiles,rate}`、无 `name/description/scanned/optionOrder`）展示与今天完全一致——`optionOrder` 缺失回退 `ALL_OPTION_KEYS` 顺序、`name/description` 缺失回退 `OPTION_DISPLAY_NAMES`/`OPTION_DESCRIPTIONS`；`SecOptionConstants` 保留作 legacy 兜底，不删。
 
-## 验收标准
-
-- [ ] 概览/文件详情/导出迭代从 `ALL_OPTION_KEYS` 改为 `overviewData.optionOrder`（有则）或 `options.keySet()` 过滤 Map 值（无 `optionOrder` 时）。
-- [ ] `extractScanOptionsFromOverviewData`（`SecOptionScanServiceImpl.java:1341`）改造：从「`ALL_OPTION_KEYS ∩ options`」改为「`optionOrder` 或 `options.keySet()` 过滤 Map 值」，保留 `averageRate` 过滤。
-- [ ] `enrichOverviewData` 对固定 14 注入 `scanned:false` 的逻辑删除（`scanned` 由插件显式声明）。
-- [ ] 备案白名单 `validateOptionKeys` 改 per-record：查 record 的 `overview_data.optionOrder`/`keySet(Map 值)` 校验（SQL 安全不降级）。
-- [ ] `SecOptionScanFileDetailDTO` 新增 `platform` 字段；DB `ALTER TABLE sec_option_scan_file_detail ADD COLUMN platform varchar(16) AFTER file_name`。
-- [ ] `confirmedFiles`/`confirmationCoverage` 渲染时算（不变，从 `sec_option_filing` 表 + `applicableFiles`）。
-- [ ] legacy 兜底：存量 record（无 `optionOrder`、`options[key]` 无 `name`/`description`/`scanned`）展示与今天一致（name 回退 `SecOptionConstants.OPTION_DISPLAY_NAMES`，key 集回退 `ALL_OPTION_KEYS`）。
-- [ ] 存量 318 records / 43458 file_details 回归零破坏（抽样验证，详见设计分析文档 §2.5）。
-- [ ] 增量行覆盖率 ≥80%（后端仓普通仓阈值；用 `.agents/scripts/incremental_coverage.py` 实测）。
-- [ ] 关联 Issue：Refs openlibing/security-compilation-options-action#76（跨仓，完整 URL：https://gitcode.com/openlibing/security-compilation-options-action/issues/76）。
-
-## 关联 Issue
-
-- 跨仓引用：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
-- 关联关键词：`Refs`（仅引用、不自动关闭；Issue 关闭时机为 beta 验收通过而非代码合入）
+> **关联 Issue（跨仓引用完整 URL）**：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
+> 本后端 PR 描述将以 `Refs https://gitcode.com/openlibing/security-compilation-options-action/issues/76` 关联跨仓 Issue（**不使用 `Fixes`**——Issue 关闭时机是 beta 验收通过而非代码合入；多 PR 关联同一 Issue 时 `Fixes` 会被先合入 PR 误关）。
