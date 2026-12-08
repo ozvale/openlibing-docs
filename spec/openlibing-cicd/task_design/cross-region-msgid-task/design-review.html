@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>黄蓝协同安全问题修复 — 设计串讲</title>
+<style>
+  :root { --ink:#1a1a1a; --muted:#6b7280; --line:#e5e7eb; --accent:#c2410c; --ok:#047857; --warn:#b45309; --bg:#fafaf9; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:0 0 64px; font:16px/1.7 "Microsoft YaHei","PingFang SC",system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#111827; color:#fff; padding:40px 48px 32px; }
+  header h1 { margin:0 0 8px; font-size:30px; letter-spacing:.5px; }
+  header p { margin:0; color:#d1d5db; font-size:15px; }
+  main { max-width:1040px; margin:0 auto; padding:0 32px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:28px 32px; margin:28px 0; }
+  h2 { font-size:21px; margin:0 0 18px; padding-bottom:10px; border-bottom:2px solid var(--ink); }
+  h3 { font-size:17px; margin:26px 0 10px; color:var(--accent); }
+  table { width:100%; border-collapse:collapse; margin:14px 0; font-size:14.5px; }
+  th, td { border:1px solid var(--line); padding:9px 12px; text-align:left; vertical-align:top; }
+  th { background:#f3f4f6; font-weight:600; }
+  code { background:#f3f4f6; padding:1px 5px; border-radius:4px; font-size:13.5px; font-family:Consolas,Monaco,monospace; }
+  pre { background:#111827; color:#e5e7eb; padding:16px 18px; border-radius:8px; overflow-x:auto; font-size:13.5px; line-height:1.6; }
+  .flow { display:flex; align-items:stretch; gap:0; flex-wrap:wrap; margin:18px 0; }
+  .flow .step { flex:1 1 150px; min-width:150px; border:1px solid var(--line); border-radius:8px; padding:12px 14px; background:#fcfcfc; position:relative; margin:4px; }
+  .flow .step b { display:block; font-size:13px; color:var(--muted); font-weight:500; margin-bottom:4px; }
+  .flow .step span { font-size:14px; }
+  .flow .step.hot { border-color:var(--accent); background:#fff7ed; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid currentColor; margin-left:6px; }
+  .t-ok { color:var(--ok); } .t-warn { color:var(--warn); } .t-new { color:var(--accent); }
+  .kv { display:grid; grid-template-columns:180px 1fr; gap:8px 18px; font-size:14.5px; }
+  .kv dt { color:var(--muted); }
+  .kv dd { margin:0; }
+  ul { margin:10px 0; padding-left:22px; } li { margin:6px 0; }
+  .note { border-left:4px solid var(--accent); background:#fff7ed; padding:12px 16px; margin:16px 0; font-size:14.5px; }
+  footer { text-align:center; color:var(--muted); font-size:13px; margin-top:36px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>黄蓝协同安全问题修复</h1>
+  <p>设计串讲材料 · 关联 Issue #574 · 目标仓 openlibing-cicd · 基线 upstream/master 0d14df31e</p>
+</header>
+
+<main>
+
+<section>
+  <h2>一、要解决什么</h2>
+  <table>
+    <tr><th style="width:26%">来源</th><th>问题</th><th style="width:28%">后果</th></tr>
+    <tr><td>H-0005（高危）</td><td><code>PUT /cross-region/pipeline-status</code> 应用层无鉴权；旧版回调分支不校验 <code>msgId</code></td><td>任意可访问方可把他人 PR 门禁伪造成成功</td></tr>
+    <tr><td>M-0006（中危）</td><td><code>POST /cross-region/pr-sync/trigger</code> 无鉴权；<code>merge</code> 跳过幂等与 60 秒限流</td><td>可反复打断他人流水线、放大 MQS</td></tr>
+    <tr><td>慢 SQL 排查</td><td>旧表 <code>yellow_region_pipeline</code>(1.4 万行)、<code>gitee_pr_info</code>(1 万行) 除主键外无二级索引</td><td>定位查询全表扫描，3.5~12.4 ms</td></tr>
+  </table>
+  <div class="note">结论：不在旧表上修补。新建一张<strong>以任务为中心</strong>的表，用 MQS <code>msgId</code> 作为唯一任务标识，一次改造同时闭环两份安全报告与慢查询根因。</div>
+</section>
+
+<section>
+  <h2>二、总体流程</h2>
+
+  <h3>2.1 触发 <code>POST /cross-region/pr-sync/trigger</code></h3>
+  <div class="flow">
+    <div class="step"><b>①</b><span>必填校验</span></div>
+    <div class="step"><b>②</b><span>platform / triggerEvent 归一化</span></div>
+    <div class="step"><b>③</b><span>幂等：查新表按 PR 取最新</span></div>
+    <div class="step"><b>④</b><span>限流：Redis 60s 固定窗口</span></div>
+    <div class="step hot"><b>⑤</b><span>发 MQS，拿 <code>msgId</code></span></div>
+    <div class="step hot"><b>⑥</b><span>插入任务记录</span></div>
+    <div class="step"><b>⑦</b><span>返回 <code>msgId</code></span></div>
+  </div>
+  <ul>
+    <li>顺序关键：<strong>先发 MQS 再插记录</strong> —— <code>msg_id</code> 是 NOT NULL 唯一键，先插必然出现空值窗口。</li>
+    <li><code>merge</code> 不再豁免③④；且因黄区对 merge 不回调，记录插入时<strong>直接落 <code>cancel</code> 终态</strong>。</li>
+    <li>MQS 失败 → 不产生任何记录；插入失败 → 重试一次，仍失败则返回失败并打 ERROR 告警。</li>
+  </ul>
+
+  <h3>2.2 回调 <code>PUT /cross-region/pipeline-status</code></h3>
+  <div class="flow">
+    <div class="step"><b>①</b><span>解析 JSON</span></div>
+    <div class="step hot"><b>②</b><span><code>msgId</code> 必填，否则拒绝</span></div>
+    <div class="step hot"><b>③</b><span>按 <code>uk_msg_id</code> 定位任务</span></div>
+    <div class="step"><b>④</b><span>计算复合状态</span></div>
+    <div class="step hot"><b>⑤</b><span>白名单 CAS 迁移</span></div>
+    <div class="step"><b>⑥</b><span>落库并返回内存对象</span></div>
+  </div>
+  <ul>
+    <li>未命中新表 → <strong>直接拒绝</strong>（只认新表；旧链路的状态推进靠 PR 标签事件，不经过本接口）。</li>
+    <li>重复回调 / 非法迁移（CAS 影响 0 行）→ <strong>返回成功 + 当前记录</strong>，让黄区重试立即收敛。</li>
+  </ul>
+
+  <h3>2.3 查询 <code>POST /cross-region/pipelineInfo</code></h3>
+  <ul>
+    <li>带 <code>msgId</code> → 唯一键精确查；不带 → 按 <code>(platform, org, repo, pr_number)</code> 取最新一条。</li>
+    <li>只查新表：旧 webhook 链路有自己的查询口（<code>/pr/machine-interface/cross-region/info</code>），两条链路互不影响。</li>
+  </ul>
+
+  <h3>2.4 保留期清理（新增 xxl-job）</h3>
+  <ul>
+    <li>每天删除超过 <code>retention-days</code>（默认 30）的<strong>终态</strong>记录，单批 1000 行；非终态一律保留，避免把在途任务删掉导致回调无处落库。</li>
+    <li>不引入应用层超时兜底：pipeline 侧已有超时配置，非终态记录保留为历史。</li>
+    <li>清理只作用于新表；旧表滞留记录随旧链路删除。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>三、状态机与数据模型</h2>
+  <table>
+    <tr><th style="width:22%">当前状态</th><th>允许转到</th><th style="width:34%">触发者</th></tr>
+    <tr><td><code>start</code></td><td><code>running</code> / <code>success</code> / <code>failure</code> / <code>cancel</code></td><td>黄区回调、超时收尾</td></tr>
+    <tr><td><code>running</code></td><td><code>success</code> / <code>failure</code> / <code>cancel</code></td><td>黄区回调、超时收尾</td></tr>
+    <tr><td>终态</td><td>无</td><td>—</td></tr>
+    <tr><td>创建即 <code>cancel</code></td><td>无</td><td><code>trigger_event=merge</code></td></tr>
+  </table>
+  <p>实现上不维护状态机表：由目标状态反推允许的前驱集合，直接拼进 <code>WHERE id=? AND status IN (...)</code>。</p>
+
+  <h3>新表 <code>cross_region_pr_sync_task</code> 的三条索引</h3>
+  <table>
+    <tr><th style="width:24%">索引</th><th>命中的查询路径</th></tr>
+    <tr><td><code>uk_msg_id</code></td><td>回调定位、按 msgId 轮询</td></tr>
+    <tr><td><code>idx_pr (platform, org, repo, pr_number, id)</code></td><td>兼容轮询、幂等判断（尾部 id 保证 ORDER BY id DESC LIMIT 1 走索引）</td></tr>
+    <tr><td><code>idx_expire (status, expire_time)</code></td><td>超时收尾</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>四、决策点（串讲重点）</h2>
+  <table>
+    <tr><th style="width:20%">决策</th><th style="width:34%">结论</th><th>为什么不用另一种</th></tr>
+    <tr><td>鉴权落点</td><td>由 APIG 网关负责，应用层不加验签</td><td>网关已是唯一入口，双份验签会让 APIG 报文调整时被迫同步发版</td></tr>
+    <tr><td>任务标识</td><td>MQS <code>msgId</code></td><td>自建 UUID/雪花需黄区同步改造，而黄区已按 <code>msgId</code> 回写</td></tr>
+    <tr><td>打断在途任务</td><td>去掉</td><td>按 <code>msgId</code> 定位后各次运行本就互不可见，保留只留越权口子</td></tr>
+    <tr><td>旧版回调分支</td><td>删除</td><td>字段存在性分叉本身就是绕过点（H-0005 的入口）</td></tr>
+    <tr><td>幂等实现</td><td>查表比对 <code>(event, commitId)</code> + 非终态 + 10 分钟窗口</td><td>纯 Redis 键在 Redis 故障时丢幂等；幂等属"可降级"语义，落库判断更可靠</td></tr>
+    <tr><td>限流键</td><td>含 <code>event</code> 与 <code>commitId</code></td><td>沿用 <code>org:repo:pr</code> 会把"60 秒内来了新 commit"误杀</td></tr>
+    <tr><td>merge 记录</td><td>创建即 <code>cancel</code></td><td>写 <code>success</code> 会让门禁把"已合入"误读成"构建通过"；写 <code>start</code> 会挂到超时</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>五、风险与回滚</h2>
+  <table>
+    <tr><th style="width:26%">风险</th><th>缓解</th></tr>
+    <tr><td>回调协议收紧（旧格式不再支持）</td><td>上线前向黄区确认旧版 <code>pipeline_status</code> 已无发送方</td></tr>
+    <tr><td>旧链路回调缺失</td><td>旧链路不依赖本接口：webhook 入口 + 标签事件（<code>saveData</code>/<code>saveGitCodeData</code>）自行推进旧表状态</td></tr>
+    <tr><td>"消息已发、记录未插"亚秒窗口</td><td>黄区重试天然覆盖；插入失败重试一次；仍失败的 ERROR 日志触发人工补偿</td></tr>
+    <tr><td>回滚</td><td>旧表与旧链路完全保留，回滚只需切回旧代码，无数据迁移</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>六、验收要点</h2>
+  <ul>
+    <li>回调不带 <code>msgId</code> 或 <code>msgId</code> 不匹配 → 拒绝且记录不变。</li>
+    <li><code>merge</code> 与其它事件一样受幂等与限流约束；merge 记录不参与超时收尾、不被误读为通过。</li>
+    <li>同一 PR 带新 <code>commitId</code> 的 <code>update</code> 不被吞掉。</li>
+    <li>旧插件不传 <code>msgId</code> 仍能轮询到最新状态。</li>
+    <li>新链路不再写旧表；增量行覆盖率 ≥ 80%。</li>
+  </ul>
+</section>
+
+<footer>事件流与决策均出自 design.md，未引入额外方案</footer>
+</main>
+</body>
+</html>
