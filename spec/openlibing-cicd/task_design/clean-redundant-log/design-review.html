@@ -27,6 +27,14 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 .note { background: var(--brandsoft); border-radius: 8px; padding: 10px 14px; margin: 14px 0; }
 .note b { color: var(--brand); }
 .update { color: var(--muted); font-size: 12px; border-top: 1px dashed var(--border); margin-top: 24px; padding-top: 10px; }
+.origin { border: 1.5px solid var(--brand); background: var(--brandsoft); border-radius: 8px; padding: 8px 14px; display: inline-block; font-weight: 600; margin: 12px 0 4px; }
+.lane { display: flex; align-items: center; gap: 10px; margin: 7px 0; padding: 9px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; flex-wrap: wrap; }
+.connector { color: var(--muted); font-size: 15px; }
+.dst { flex: 1; min-width: 220px; }
+.verdict { border-radius: 999px; padding: 2px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.cut { background: #FDECEC; color: #B00020; }
+.fix { background: #FFF4E0; color: #9A5B00; }
+.keep { background: var(--brandsoft); color: #004D26; }
 </style>
 </head>
 <body>
@@ -54,6 +62,18 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 
 <p><span class="tag">接口侧</span>同类目标：删除无消费方的死端点，接口面与实际消费方对齐。判定走五步法（消费方枚举 → 代码级零引用核查 → CCE 运行时证据终审（窗口 ≥3 个月）→ 功能去留确认 → 终审与独立回退，见 design.md 第 6 章），删除/暂缓/保留的完整结论见第三、四节。</p>
 
+<div class="chain">
+  <div class="chainbox"><b>① 消费方枚举</b>前端两仓 / 跨仓 Feign / framework 权限种子 / 机机通道交叉比对 → 圈出本地零引用候选</div>
+  <div class="arrow">➜</div>
+  <div class="chainbox"><b>② 代码级零引用核查</b>方法名 + URL 多模式检索（含 resources / 测试目录），划清死链边界，共享方法与 DTO 保留</div>
+  <div class="arrow">➜</div>
+  <div class="chainbox"><b>③ CCE 运行时证据终审</b>按入口日志关键字检索，<b>观察窗口 ≥ 3 个月</b>（月频调用方短窗口漏检——recordPipelineInfo 教训）</div>
+  <div class="arrow">➜</div>
+  <div class="chainbox"><b>④ 功能去留确认</b>零流量 ≠ 可删：功能在用 / 等统一下线窗口 / 结构必留，均保留并记录依据</div>
+  <div class="arrow">➜</div>
+  <div class="chainbox"><b>⑤ 终审与独立回退</b>端点为独立删除单元，发现存活流量可单端点回退，不牵连其余</div>
+</div>
+
 <h2>二、日志判定链路（每条日志的判定步骤）</h2>
 
 <div class="chain">
@@ -66,6 +86,13 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
   <div class="chainbox"><b>④ 信息无损校验</b>逐个核对被删日志的参数在终点是否可得，决定删除方式</div>
 </div>
 
+<p><b>异常传播路由图（第 ③ 步的直观形态）</b>——异常 throw 之后有四条去处，各自终点决定判定：</p>
+<div class="origin">异常 throw（带 cause 链）</div>
+<div class="lane"><span class="connector">↳</span><span class="dst">Controller 链路 → <b>GlobalExceptionHandler 兜底</b>：error 单条全栈</span><span class="verdict cut">中间层纯重复 → 删</span></div>
+<div class="lane"><span class="connector">↳</span><span class="dst">鉴权拦截器 → <b>专路 handler</b>：原仅单行 warn 无堆栈</span><span class="verdict fix">先补 cause 分支再删</span></div>
+<div class="lane"><span class="connector">↳</span><span class="dst">Service 外层 catch → <b>就地转 DataResult</b>（异常死亡，该 catch 即终点）</span><span class="verdict fix">字段并入消息后删</span></div>
+<div class="lane"><span class="connector">↳</span><span class="dst">MQ 监听器 → <b>RabbitMQ 容器</b>：重试 / 死信，链路上无人打堆栈</span><span class="verdict keep">唯一记录 → 保留</span></div>
+
 <p><b>③ 终点类型 → 判定结果</b>：</p>
 <table>
 <tr><th>终点类型</th><th>终点行为</th><th>判定</th><th>本轮实例</th></tr>
@@ -74,6 +101,13 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <tr><td>MQ 容器</td><td>重试/死信，链路上无人打堆栈</td><td>告警日志保留</td><td>PipelineEventConsumer ×3（死信）、WebHookEventConsumer ×1（重试）</td></tr>
 <tr><td>鉴权专路 handler</td><td>handlePermissionException 原仅单行 warn（无堆栈）</td><td>先补 cause + 终端补 cause 分支，再删</td><td>AuthInterceptor:201</td></tr>
 </table>
+
+<p><b>删除方式分叉图（第 ④ 步的直观形态）</b>——被删日志的每个参数终点拿不拿得到，决定三种删法：</p>
+<div class="origin">逐个核对被删日志的参数 → 终点可得吗？</div>
+<div class="lane"><span class="connector">↳</span><span class="dst">全部已在异常消息 / cause 链 / 终点上下文（uri、堆栈首帧）</span><span class="verdict cut">直接删 ×11</span></div>
+<div class="lane"><span class="connector">↳</span><span class="dst">rethrow 时丢了原始异常（无 cause）</span><span class="verdict fix">先补 cause 再删 ×3</span></div>
+<div class="lane"><span class="connector">↳</span><span class="dst">独有字段只在被删日志里（statusCode / count / imageIds / cost…）</span><span class="verdict fix">先并入异常消息再删 ×3</span></div>
+<div class="lane"><span class="connector">↳</span><span class="dst">终点根本无人记录（MQ 容器 / 消化转 ApiResponse 的点）</span><span class="verdict keep">不删：唯一记录，保留 ×4</span></div>
 
 <p><b>④ 信息无损校验 → 删除方式</b>（异常对象是参数载体：本地参数离开作用域前写入 message/cause，终点日志即完整还原）：</p>
 <table>
@@ -123,7 +157,7 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <tr><td>后续批次</td><td>接口侧甲板块已指派黄蓝协同开发（cuishiying），不阻塞本侧；79 处丢堆栈点位待逐条甄别刻意脱敏后再定</td></tr>
 </table>
 
-<p class="update">更新记录：2026-12-03 初版（第一批方案）→ 2026-12-04 实现阶段回退 AuthInterceptor（点位 16→14）→ 2026-12-07 第二轮更新：恢复 AuthInterceptor 修复并补终端 cause 分支、新增 3 处守卫点位、79 处定性修正移出范围、补录判定链路；同日接口删除（16392f9c：job/status + recordPipelineInfo 旧路径）并入同一 PR，recordPipelineInfo 旧路径经「CCE 流量证据回退（39ca2caf）→ 调用方 YangPan 终审确认 → 恢复删除（e9bd08b5）」闭环，保留接口清单 CCE 搜证闭环；评审意见修复（8cededcb）：4 处超时/回滚异常的排障字段并入消息。最终交付：日志 17 处删除 + 2 处合并，接口 2 个端点删除，PR #725 共 5 commit。</p>
+<p class="update">更新记录：2026-12-03 初版（第一批方案）→ 2026-12-04 实现阶段回退 AuthInterceptor（点位 16→14）→ 2026-12-07 第二轮更新：恢复 AuthInterceptor 修复并补终端 cause 分支、新增 3 处守卫点位、79 处定性修正移出范围、补录判定链路；同日接口删除（16392f9c：job/status + recordPipelineInfo 旧路径）并入同一 PR，recordPipelineInfo 旧路径经「CCE 流量证据回退（39ca2caf）→ 调用方 YangPan 终审确认 → 恢复删除（e9bd08b5）」闭环，保留接口清单 CCE 搜证闭环；评审意见修复（8cededcb）：4 处超时/回滚异常的排障字段并入消息。最终交付：日志 17 处删除 + 2 处合并，接口 2 个端点删除，PR #725 共 5 commit。→ 2026-12-08 串讲强化：③④ 步各补一张路由/分叉流程图（lane 徽章可视化判定结论）、接口五步法补横向流程链、终点表补「吞异常」本质与排障定位三维度。</p>
 
 </div>
 </body>
