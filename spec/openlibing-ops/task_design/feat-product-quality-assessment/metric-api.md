@@ -88,7 +88,7 @@ POST /projects/quality-assessment/metrics/sync?reportId=QA20261121000003
 
 ### 3.8 同步规则
 
-1. 以报告 `qa_report.milestone_id` 为条件查询 `pq_metric_plan` 中未删除的记录。
+1. 以报告 `qa_report.milestone_id` 为条件查询 `pq_metric_plan` 中未删除且未裁剪（`trim_flag = 0`）的记录；已裁剪的指标不参与同步。
 2. 一次性查询本报告已有指标记录并按 `source_id` 建立索引，全部来源记录按 `(report_id, source_id)` 唯一键一次性批量写入（`insert ... on duplicate key update`），不再逐条 insert/update：
    - 来源不存在：新增记录。`conclusion` 按上表推导默认值，`conclusion_modify_flag = 0`；`evaluation_description` 默认空，`description_modify_flag = 0`。
    - 来源已存在且 `conclusion_modify_flag = 1`：保留原 `conclusion` 与人工标识，不受来源变化影响。
@@ -97,7 +97,7 @@ POST /projects/quality-assessment/metrics/sync?reportId=QA20261121000003
    - 来源已存在且 `description_modify_flag = 0`：`evaluation_description` 置空恢复默认。
    - 其余来源字段（指标名称、目标值、底线值、实际值、来源状态、来源更新时间）和 `sync_time` 每次同步按来源最新值覆盖；`create_by`、`create_time`、`*_modify_flag` 不被覆盖。
    - 人工修改与同步都先锁定报告行，串行执行，避免人工修改被同步覆盖。
-3. 质量策划中已删除的来源：先在 Java 端比对本报告已有记录与本次来源，得到需要删除的记录 ID，再按 `report_id + id in (...)` 批量物理删除（无 `deleted` 软删除字段），不使用 `not in`；没有需要删除的记录时不执行删除 SQL。
+3. 质量策划中已删除或已裁剪（`trim_flag = 1`）的来源：先在 Java 端比对本报告已有记录与本次来源，得到需要删除的记录 ID，再按 `report_id + id in (...)` 批量物理删除（无 `deleted` 软删除字段），不使用 `not in`；没有需要删除的记录时不执行删除 SQL。即质量策划侧裁剪指标后，再次同步会把报告内对应指标记录一并清除。
 4. 同步完成后按固定评估项编码 `metric_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 Reset 时为灰灯；任一无 Reset 结论按 Redirect > Go With Risk > Go 取最高风险。
 5. 性能：每次同步固定 1 条批量查询 + 1 条批量 upsert，仅当存在来源已删除的记录时再执行 1 条按 ID 批量删除 SQL，与来源记录数量无关。
 

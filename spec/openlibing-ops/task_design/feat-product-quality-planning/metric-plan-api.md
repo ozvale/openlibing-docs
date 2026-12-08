@@ -15,9 +15,10 @@
 | 单条详情     | GET      | `/detail`       | `MetricPlanResp`             |
 | 修改         | POST     | `/update`       | `MetricPlanResp`             |
 | 手动同步     | POST     | `/sync`         | `Integer`                    |
-| 裁剪         | POST     | `/trim`         | `MetricPlanResp`             |
-| 恢复         | POST     | `/restore`      | `MetricPlanResp`             |
-| 已裁剪列表   | GET      | `/trimmed`      | `List<MetricPlanResp>`       |
+| 裁剪         | POST     | `/trim`          | `MetricPlanResp`             |
+| 恢复         | POST     | `/restore`       | `MetricPlanResp`             |
+| 恢复状态默认值 | POST   | `/restore-status` | `MetricPlanResp`            |
+| 已裁剪列表   | GET      | `/trimmed`       | `List<MetricPlanResp>`       |
 | 单条逻辑删除 | POST     | `/delete`       | `null`                       |
 | 批量逻辑删除 | POST     | `/batch-delete` | `null`                       |
 
@@ -25,7 +26,7 @@
 
 ### 2.1 身份认证与权限
 
-所有接口均要求请求携带有效的 `token` Cookie，服务端从 JWT 中读取用户身份，并通过产品质量策划权限白名单校验读写权限。查询接口要求读权限，新增、修改、同步、裁剪、恢复和删除接口要求写权限。
+所有接口均要求请求携带有效的 `token` Cookie，服务端从 JWT 中读取用户身份，并通过产品质量策划权限白名单校验读写权限。查询接口要求读权限，新增、修改、同步、裁剪、恢复、恢复状态默认值和删除接口要求写权限。
 
 ### 2.2 公共 Query 参数
 
@@ -53,6 +54,7 @@
 | `40001` | `度量指标策划数据不存在或已被删除`                   | 查询、修改或删除时记录不存在或已被逻辑删除                 |
 | `40001` | `新增度量指标策划数据失败`                           | 新增数据落库失败                                           |
 | `40001` | `修改度量指标策划数据失败，记录不存在或已被删除`     | 修改时记录不存在或已被逻辑删除                             |
+| `40001` | `恢复度量指标状态默认值失败，记录不存在或已被删除`   | 恢复状态默认值时记录不存在或已被逻辑删除（并发下状态已被其他请求恢复） |
 | `40001` | `删除度量指标策划数据失败，记录不存在或已被删除`     | 删除时记录不存在或已被逻辑删除                             |
 | `40001` | `批量删除失败，部分度量指标策划数据不存在或已被删除` | 批量删除时存在无效 ID                                      |
 | `40001` | `记录度量指标策划数据操作日志失败`                   | 修改或删除操作日志落库失败                                 |
@@ -245,7 +247,20 @@ POST /projects/product-quality/metric-plans/restore?milestoneId=7&id=1
 
 将被裁剪（`trim_flag=1`）的指标恢复为正常状态（`trim_flag=0`），恢复后分页查询重新可见；目标不存在、已删除或未被裁剪时返回业务失败提示。恢复成功后按"里程碑 ID + 指标编码"**物理删除** `pq_metric_plan_trim_record` 中对应的裁剪记录。恢复更新、日志写入与记录删除处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`（`trimFlag=0`）。
 
-## 12. 已裁剪指标查询
+## 12. 恢复状态默认值
+
+```http
+POST /projects/product-quality/metric-plans/restore-status?milestoneId=7&id=1
+```
+
+人工修改过状态值（`manualStatusFlag=1`）的指标可点击"恢复"按钮，消除人工修改的状态值并恢复为默认状态：
+
+- **非自定义指标**（`custom_flag=0`）：按点灯算法由当前实际值与版本级目标值重新计算默认状态（与服务端修改实际值时的重算逻辑一致）；
+- **自定义指标**（`custom_flag=1`，无指标编码）：状态清空为默认值（`NULL`）。
+
+恢复成功后 `manual_status_flag` 置回 `0`，后续手动同步可正常刷新状态。目标记录不存在、已删除或状态未被人工修改时，不产生任何变更（状态未人工修改时接口原样返回当前数据）。恢复更新与日志写入处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`。
+
+## 13. 已裁剪指标查询
 
 ```http
 GET /projects/product-quality/metric-plans/trimmed?milestoneId=7
@@ -253,7 +268,7 @@ GET /projects/product-quality/metric-plans/trimmed?milestoneId=7
 
 返回里程碑内已裁剪（`trim_flag=1`）的指标列表，按 `evaluation_item`（指标评估项）升序、`id` 升序排序，不分页（裁剪指标数量有限）。已逻辑删除的指标不返回。响应联查裁剪记录表，每条数据额外携带 `trimReason`（裁剪原因）、`trimOperator`（裁剪操作人）与 `trimTime`（裁剪操作时间），供前端展示"已裁剪指标"区域并提供恢复入口。成功时 `data` 为 `MetricPlanResp` 数组。
 
-## 13. 独立操作日志
+## 14. 独立操作日志
 
 日志表：`pq_metric_plan_log`。
 
@@ -266,4 +281,4 @@ GET /projects/product-quality/metric-plans/trimmed?milestoneId=7
 | `update_by`      | 操作人名称（解析自登录用户，查不到回退用户 ID） |
 | `update_time`    | 操作时间                         |
 
-新增和查询不写该日志表；修改、单条删除、批量删除、裁剪和恢复会写入。
+新增和查询不写该日志表；修改、单条删除、批量删除、裁剪、恢复和恢复状态默认值会写入。

@@ -154,6 +154,10 @@ POST /projects/product-quality/metric-plans/sync?milestoneId={milestoneId}
 - **MetricPlanResp** 新增字段：`metricCode`、`lightAlgorithm`、`unit`、`manualTargetFlag`、
   `manualStatusFlag`（原 `manualActualFlag`，已更名）、`customFlag`、`editableFlag`、
   `trimmableFlag`、`trimFlag`（前端可用于控制编辑态、裁剪态与同步标识展示）。
+- **恢复状态默认值**：人工修改过状态值（`manual_status_flag = 1`）的指标可调用
+  `POST /projects/product-quality/metric-plans/restore-status` 消除人工修改的状态值，
+  恢复为默认状态（非自定义指标按点灯算法由实际值与目标值重算，自定义指标状态清空），
+  恢复后 `manual_status_flag` 置回 `0`，后续手动同步可正常刷新状态。
 - **裁剪与恢复**：NPU使用(占用)率（`npuAssignedRate`）等可裁剪指标由基础指标数据维护 `trimmable_flag = 1`；
   裁剪通过 `POST /projects/product-quality/metric-plans/trim`（仅 `trimmable_flag = 1` 允许，
   裁剪原因 `trimReason` 必填），裁剪后 `trim_flag = 1`，分页查询不再返回该指标，
