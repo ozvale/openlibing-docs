@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设计串讲：按 GitHub 账号查询与新增人员权限</title>
+<style>
+  :root { --ink:#1f2933; --muted:#616e7c; --line:#d9e2ec; --bg:#f7f9fb; --accent:#0b6bcb; --warn:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif; color:var(--ink); background:#fff; line-height:1.6; }
+  header { background:var(--accent); color:#fff; padding:36px 48px; }
+  header h1 { margin:0 0 8px; font-size:26px; }
+  header p { margin:0; opacity:.9; }
+  main { padding:0 48px 48px; max-width:1120px; }
+  section { padding:28px 0; border-bottom:1px solid var(--line); }
+  section:last-child { border-bottom:none; }
+  h2 { font-size:20px; margin:0 0 16px; }
+  h3 { font-size:16px; margin:20px 0 8px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; background:var(--bg); }
+  th, td { border:1px solid var(--line); padding:8px 12px; text-align:left; vertical-align:top; }
+  th { background:#eaf1f8; }
+  .flow { display:flex; flex-wrap:wrap; gap:10px; align-items:stretch; margin:12px 0; }
+  .step { flex:1 1 180px; border:1px solid var(--line); border-radius:8px; padding:12px 14px; background:var(--bg); font-size:14px; }
+  .step b { display:block; margin-bottom:4px; color:var(--accent); }
+  .arrow { align-self:center; color:var(--muted); font-size:18px; }
+  .warn { color:var(--warn); }
+  code { background:#eef2f6; padding:1px 5px; border-radius:4px; font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>设计串讲：按 GitHub 账号查询与新增人员权限</h1>
+  <p>openlibing-framework · Issue <a style="color:#fff" href="https://gitcode.com/openlibing/openlibing-framework/issues/227">#227</a> · Standard 模式</p>
+</header>
+<main>
+
+<section>
+  <h2>一、总体流程设计</h2>
+  <h3>1. 现状：精确解析链路已支持 GitHub</h3>
+  <div class="flow">
+    <div class="step"><b>入口</b>产业成员 / 系统成员 / 黑名单 / 用户看板：传 <code>accountPlatform=github</code> + <code>accountLogin</code></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>解析</b><code>CommonServiceImpl.getUser</code> / <code>getUsers</code></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>查询</b><code>ThreePartyUserInfoMapper</code> 按平台名选择 <code>user_info_github</code></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>结果</b>得到 openLiBing 用户 id，进入既有的查询或新增逻辑</div>
+  </div>
+  <p>这条链路本次不改代码，只用单元测试固化行为。</p>
+  <h3>2. 本次新增：项目成员按 GitHub 账号新增</h3>
+  <div class="flow">
+    <div class="step"><b>入口</b><code>/project/user/add-project-user</code><br><code>accountPlatform=github</code><br><code>accountLogins</code>：GitHub 账号名列表，一次最多 10 个</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>解析</b><code>commonService.getUser</code> 按账号名批量查 <code>user_info_github</code></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>校验</b>未登录过平台、未关联平台用户的账号记入失败明细；已有该角色的账号提示“数据已存在”</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>写入</b>其余账号写入项目成员，刷新权限缓存，返回成功与失败明细</div>
+  </div>
+  <p>这条链路没有按平台做限制的分支，本次不改代码，由单元测试固化。<span class="warn">约束：</span>只有登录过 openLiBing 的 GitHub 账号才能新增，未登录过的账号提示“用户未登录过openLiBing平台，请确认”，与现有平台一致。</p>
+
+  <h3>3. 本次新增：项目成员 GitHub 模糊查询</h3>
+  <div class="flow">
+    <div class="step"><b>判断</b><code>isFuzzySearchPlatform</code> 加入 github</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>路由</b>跳过精确解析，走 UNION 双表模糊路径</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>SQL</b>平台用户表按 GitHub 账号 <code>LIKE</code>；项目同步账号表按 GitHub 平台 <code>LIKE</code></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>组装</b>未登录平台的 GitHub 账号回填到 <code>githubLogin</code> / <code>githubName</code></div>
+  </div>
+
+  <h3>4. 本次新增：列表与看板展示 GitHub 账号</h3>
+  <div class="flow">
+    <div class="step"><b>列表 SQL</b>项目、产业、系统成员列表与黑名单列表增加 <code>LEFT JOIN user_info_github</code></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>实体</b>增加 <code>githubLogin</code>、<code>githubName</code></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>看板</b><code>bindFlag</code> 的已绑定 / 未绑定判断计入 GitHub</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>导出</b>Excel 末尾追加 GitHub 用户名、昵称两列</div>
+  </div>
+</section>
+
+<section>
+  <h2>二、改动范围</h2>
+  <table>
+    <tr><th>模块</th><th>文件</th><th>改动</th></tr>
+    <tr><td>项目成员</td><td>ProjectUserServiceImpl、ProjectUserRoleInfoMapper.xml、ProjectAndRepoUserRoleAndBasicEntity</td><td>GitHub 模糊查询、结果回填、新增字段</td></tr>
+    <tr><td>项目成员新增</td><td>不改代码；ProjectUserServiceImplTest 补充测试</td><td>按 GitHub 账号批量新增：成功、未登录平台、已有角色</td></tr>
+    <tr><td>产业成员、系统成员</td><td>UserRoleMapper.xml、UserRoleAndBasicInfoEntity、UserSpaceRoleEntity</td><td>列表返回 GitHub 账号</td></tr>
+    <tr><td>黑名单</td><td>BlacklistUserMapper.xml、BlacklistUserEntity</td><td>列表返回 GitHub 账号</td></tr>
+    <tr><td>用户看板</td><td>UserBasicMapper.xml、UserAccountBindInfoEntity、UserDataDashboardServiceImpl</td><td>关联 GitHub、bindFlag、导出两列</td></tr>
+    <tr><td>测试</td><td>CommonServiceImplTest、ThreePartyUserInfoMapperTest、ProjectUserServiceImplTest、UserDataDashboardServiceImplTest、新增 H2 Mapper 测试</td><td>固化精确解析，覆盖模糊查询、列对齐、bindFlag、列表字段</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>三、决策点</h2>
+  <table>
+    <tr><th>决策</th><th>选择</th><th>备选与不选原因</th></tr>
+    <tr>
+      <td>精确匹配查询与项目成员按 GitHub 账号新增是否改代码</td>
+      <td>不改，只补测试</td>
+      <td>新增独立的 GitHub 查询方法：与现有解析链路重复，且会分叉错误提示。</td>
+    </tr>
+    <tr>
+      <td>未登录过平台的 GitHub 账号能否直接加为项目成员</td>
+      <td>不能，沿用现有平台限制</td>
+      <td>允许直接新增：需要为未关联平台用户 id 的账号设计新的成员记录方式，属于新增能力，不在本需求范围。</td>
+    </tr>
+    <tr>
+      <td>产业、系统、黑名单是否做模糊查询</td>
+      <td>沿用精确匹配</td>
+      <td>改为模糊：属于查询行为变更，超出本需求范围，现有平台也未做。</td>
+    </tr>
+    <tr>
+      <td>导出列的位置</td>
+      <td>追加在最后两列</td>
+      <td>插入到其他平台列旁边：会改变现有列的位置，依赖列序的调用方会错位。</td>
+    </tr>
+    <tr>
+      <td>GitHub 模糊查询是否覆盖项目同步账号</td>
+      <td>覆盖，与 gitcode、gitee、openubmc 一致</td>
+      <td>只查平台用户表：同步自代码托管平台、尚未登录平台的 GitHub 成员会查不到。</td>
+    </tr>
+    <tr>
+      <td>前端</td>
+      <td>本次只做后端</td>
+      <td>本仓不含前端，新增字段需前端配合展示。</td>
+    </tr>
+  </table>
+</section>
+
+<section>
+  <h2>四、风险与回滚</h2>
+  <table>
+    <tr><th>风险</th><th>应对</th></tr>
+    <tr><td>UNION 两个查询片段的列数不一致会导致 SQL 报错</td><td>两处片段同步增加 GitHub 两列，用 H2 Mapper 测试实际执行 UNION 语句。</td></tr>
+    <tr><td>列表 SQL 增加一个关联，<span class="warn">user_info_github.user_id 是否有索引待在联调环境确认</span></td><td>确认缺失时按存量平台表的索引口径补建，属于独立的数据库变更。</td></tr>
+    <tr><td><span class="warn">LEFT JOIN user_info_github 的行放大：同一 user_id 在账号表存在多行时，列表出现重复用户，count 与列表条数不一致</span></td><td><span class="warn">账号表 user_id 是否唯一在代码仓内无法确认，需在数据库核实。</span>若存在多行，改为去重关联或 COUNT(DISTINCT)，并在 H2 Mapper 测试中构造同一 user_id 多行账号数据，验证列表无重复、count 与列表条数一致。产业、系统成员专用 count 同样存在该场景，见 design.md 8.2。</td></tr>
+    <tr><td>仅绑定 GitHub 的用户在 bindFlag=2 下不再出现</td><td>这是需求的预期结果；已绑定口径扩大到 GitHub，需在验收时确认。</td></tr>
+    <tr><td>前端尚未展示新增字段</td><td>新增字段向后兼容，不影响现有页面。</td></tr>
+    <tr><td>回滚</td><td>改动集中在单次提交，回滚该提交即可；无表结构和接口变更。</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>五、评审结论</h2>
+  <p>待串讲后回写。</p>
+</section>
+
+<section>
+  <h2>六、自测阶段追加的调整</h2>
+  <p>以下四项是用户自测时提出的调整，均已编码、测试通过并提交到开发分支。与前文冲突时以本节为准。</p>
+  <table>
+    <tr><th>调整</th><th>内容</th><th>对应提交</th></tr>
+    <tr><td>1. 项目成员只查 user_role_info</td><td>不再合并查询 project_user_role_info；增加 <code>repo_id IS NULL</code> 只取项目级角色；EXPLAIN 对比 rows 从 3988 降到 237。</td><td>72c426c2e</td></tr>
+    <tr><td>2. 成员列表专用 count</td><td>新增 <code>countUserWithBasicInfo</code>，带 <code>JOIN user_basic_info</code>，产业成员、系统成员两个接口改用；共用 <code>count</code> 不变。</td><td>4d9a32b81</td></tr>
+    <tr><td>3. 看板筛选与 bindFlag</td><td>userName 与 accountLogin 可同时作为条件（取交集）；accountLogin 与 accountPlatform 绑定使用；bindFlag 改为可选，取值 0~7 按平台区分。</td><td>e125418fd</td></tr>
+    <tr><td>4. 导出列调整</td><td>去掉各平台昵称列，只保留用户名，共 7 列。</td><td>e125418fd</td></tr>
+  </table>
+  <p><span class="warn">bindFlag 取值含义与导出列属于不兼容调整，前端需同步修改。</span>详见 design.md 第 8 节。</p>
+</section>
+
+</main>
+</body>
+</html>
