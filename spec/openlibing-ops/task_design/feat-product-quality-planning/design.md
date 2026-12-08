@@ -203,6 +203,8 @@ Controller
 
 ## 4. 数据模型
 
+> 2026-12-08 增量：指标业务表统一增加自定义标识列 `custom_flag TINYINT NOT NULL DEFAULT 1`（是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`），覆盖 `pq_basic_metric`、`pq_quality_objective`、`pq_metric_plan`、`pq_feature_plan` 等指标业务表；同步或初始化产出的行写 `0`，人工新增写 `1`，更新保留原值，SQL 追加于 `V20261203__quality_basic.sql`。
+
 ### 4.1 公共约定
 
 - 21 张表均位于 OPS MySQL schema，统一 `pq_` 前缀，字符集 `utf8mb4`。
@@ -336,6 +338,7 @@ Controller
 | 实际值            | `actual_value`                  |
 | 目标达成结果      | `achievement_result`            |
 | 目标达成情况说明  | `achievement_description TEXT`  |
+| 是否自定义（2026-12 增量） | `custom_flag TINYINT NOT NULL DEFAULT 1` |
 
 `*` 字段必填，进展 0–100，里程碑同项目；目标达成结果由用户填写，本期不自动计算。
 
@@ -378,6 +381,7 @@ Controller
 | IT实际值     | `it_actual_value`        | 字符串           |
 | 实际值       | `actual_value`           | 字符串           |
 | 状态         | `status`                 | 字符串           |
+| 是否自定义（2026-12 增量） | `custom_flag TINYINT NOT NULL DEFAULT 1` | 0-否（同步或初始化维护），1-是（默认值） |
 
 #### `pq_evaluation_plan`
 
@@ -467,6 +471,7 @@ Controller
 | 规划指标   | `planned_metric TEXT`          |
 | 达成指标   | `achieved_metric TEXT`         |
 | 落地情况   | `implementation_status TEXT`   |
+| 是否自定义（2026-12 增量） | `custom_flag TINYINT NOT NULL DEFAULT 1` |
 
 #### `pq_engineering_stage`
 

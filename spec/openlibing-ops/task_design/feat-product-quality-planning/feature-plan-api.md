@@ -117,6 +117,8 @@
 }
 ```
 
+> 说明：业务表 `pq_feature_plan` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。人工新增写 `1`，修改时服务端保留原值；该字段由服务端维护，`FeaturePlanSaveReq` 与 `FeaturePlanResp` 均不包含该字段，前端无需传参与展示。
+
 ## 3. 新增
 
 ```http

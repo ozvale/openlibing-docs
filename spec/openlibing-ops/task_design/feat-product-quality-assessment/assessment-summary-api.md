@@ -59,6 +59,8 @@
 | `updateBy`              | String  | 是              | 最后修改人（操作人中文名称，按 `user_id` 查询 `openlibing.user_basic_info.user_name`） |
 | `updateTime`            | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                                               |
 
+> 说明：业务表 `qa_assessment_summary` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。点灯卷积、初始化或整体结论不存在时自动创建产出的汇总行写 `0`，人工修改汇总时保留原值；该字段由服务端维护，`QaAssessmentSummaryResp` 暂未透出，前端无需传参与展示。
+
 ### 2.4 恢复整体评估结论规则
 
 恢复用于撤销人工修改过的整体评估结论，恢复为该评估项明细数据的自动卷积结果。

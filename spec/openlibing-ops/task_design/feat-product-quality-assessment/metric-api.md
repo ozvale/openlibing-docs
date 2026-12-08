@@ -328,6 +328,8 @@ POST /projects/quality-assessment/metrics/reset-conclusion?reportId=QA2026112100
 | createBy / createTime | string | 创建人 / 创建时间                                              |
 | updateBy / updateTime | string | 最后修改人 / 最后修改时间                                      |
 
+> 说明：业务表 `qa_metric` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。同步产出的行固定写 `0`，人工新增写 `1`，修改保留原值；该字段由服务端维护，`QaMetricResp` 暂未透出，前端无需传参与展示。
+
 ## 7. 错误码
 
 | code | 场景                                                                                                                             |

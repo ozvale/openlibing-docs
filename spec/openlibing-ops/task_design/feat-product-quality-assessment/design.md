@@ -16,6 +16,11 @@
 1. `qa_assessment_summary` 新增排序字段 `sort_no`，查询统一按 `report_id + sort_no + id` 升序，保证同一报告内评估项展示顺序稳定。
 2. 排序号由 `QaItemCodeConstants.SORT_NO` 维护并随汇总写入落库，15 个原子评估项依次为 1～15，目录级编码默认 0；存量环境需由 DBA 执行增量 DDL 新增列并按 `item_code` 回填。
 
+### 0.2 2026-12-08 增量调整
+
+1. 参照 `pq_metric_plan.custom_flag`，14 张指标/评估项业务表统一增加 `custom_flag TINYINT NOT NULL DEFAULT 1`（是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`），评估侧覆盖 `qa_metric`、`qa_quality_objective`、`qa_test_execution_metric`、`qa_residual_issue_metric`、`qa_key_requirement_assessment`、`qa_assessment_summary` 及 5 张 DFX/资料评估表，策划侧覆盖 `pq_basic_metric`、`pq_quality_objective`、`pq_feature_plan`；SQL 追加于 `V20261203__quality_basic.sql`。
+2. 字段语义：同步或初始化产出的行写 `0`（含 `QaAssessmentItemInitService` 初始化、`QaConclusionConvolutionService` 卷积产出的 summary），人工新增写 `1`，更新保留原值（前端不传该字段，服务端维护）；各 `Resp` 暂未透出 `customFlag`。
+
 ## 1. 设计依据与现状约束
 
 - 需求：Issue [#378](https://gitcode.com/openlibing/openlibing-ops/issues/378)及本轮用户确认的结构调整。

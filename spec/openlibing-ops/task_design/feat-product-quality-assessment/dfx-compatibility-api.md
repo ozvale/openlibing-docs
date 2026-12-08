@@ -71,6 +71,8 @@ DFX兼容性评估接口基础路径：`/projects/quality-assessment/assessments
 | `updateBy`              | String  | 是              | 最后修改人（操作人中文名称）                                         |
 | `updateTime`            | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                             |
 
+> 说明：业务表 `qa_dfx_compatibility_assessment` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。首次查询自动初始化写入的行写 `0`，人工新增写 `1`，修改保留原值；该字段由服务端维护，`QaDfxCompatibilityAssessmentResp` 暂未透出，前端无需传参与展示。
+
 ### 2.5 影响分析统一响应对象
 
 影响分析已合并至统一接口，响应对象统一为 `QaIssueImpactResp`，字段与合并前的 `QaDfxCompatibilityImpactResp` 完全一致，详见 [issue-impact-api.md](./issue-impact-api.md) 第 3.4 节。

@@ -116,6 +116,8 @@ GET /schedule/quality-assessment/sync
   **实际值始终按基础指标刷新**（`manual_status_flag` 原为 `manual_actual_flag`，
   建表脚本 V20261203 已直接按新列名定义，保护语义由"实际值+状态"调整为"仅状态值"）；
 - 同时刷新指标定义字段（名称/评估项/定义/算法/点灯算法/单位/可编辑/可裁剪标志）。
+- `custom_flag` 语义已扩展到 `pq_basic_metric`、`pq_quality_objective`、`pq_feature_plan` 及质量评估各指标/评估项业务表（`qa_metric`、`qa_quality_objective`、`qa_test_execution_metric`、`qa_residual_issue_metric`、`qa_key_requirement_assessment`、`qa_assessment_summary` 及 5 张 DFX/资料评估表）：
+  同步或初始化产出的行写 `0`，人工新增默认 `1`（数据库默认值兜底），更新保留原值，前端不透传该字段。
 
 ```
 POST /projects/product-quality/metric-plans/sync?milestoneId={milestoneId}
