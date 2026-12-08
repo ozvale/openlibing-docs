@@ -47,10 +47,19 @@ GET 请求无入参，统计区间默认昨天、起始页码 1、页大小 100�
 { "code": 200, "messageCn": "成功", "messageEn": "success", "data": 320 }
 ```
 
+**失败响应**（`code` 非 200）：
+
+| code | 场景 | messageCn 示例 |
+|------|------|----------------|
+| 40001 | 业务异常（未录入 basic 指标定义、运营总览接口调用失败等） | `未查询到 basic 指标定义，请先录入质量策划基础指标` |
+| 500 | 未预期系统异常 | `系统异常` |
+
 ### 说明
 
 - 同步执行期间会先写入一条"同步中"日志，成功回填完成状态，失败回填失败状态（`pq_sync_log`）。
 - PR 执行时长[P90]（prDurationP90）目标阈值取接口返回的 `targetMinutes`，缺省 60 分钟。
+- **DolphinScheduler 判定**：HTTP 任务建议使用 `BODY_CONTAINS_SUCCESS` + 条件 `"code":200`，
+  业务失败（40001/500）时 HTTP 状态仍为 200，仅靠状态码无法识别失败。
 
 ---
 
@@ -69,16 +78,30 @@ GET /schedule/quality-assessment/sync
 
 `data`：`String`，同步结果汇总描述。
 
+成功（全部报告同步成功）：
+
 ```json
 { "code": 200, "messageCn": "成功", "messageEn": "success", "data": "质量评估同步完成，成功 12 个，失败 0 个" }
 ```
 
-### 特殊行为
+失败（存在失败报告，`code` 为 50001，汇总描述置于 `messageCn`）：
+
+```json
+{ "code": 50001, "messageCn": "质量评估同步完成，成功 10 个，失败 2 个", "messageEn": "query error", "data": null }
+```
+
+### 特殊行为（均视为同步成功，返回 `code=200`）
 
 - **灰度实例跳过**：`APP_VERSION` 非空且不等于 `stable` 的实例直接返回提示，不执行同步：
   `data = "当前实例为灰度版本，跳过质量评估同步"`。
 - **无有效报告**：`data = "不存在有效质量评估报告，同步跳过"`。
-- 单个报告/任务失败只记录错误日志并计入失败数，不影响其他报告继续同步。
+- 单个报告/任务失败只记录错误日志并计入失败数，不影响其他报告继续同步；
+  **存在失败报告时整体返回 `code=50001`**，供 DolphinScheduler 判定同步失败。
+
+### 说明
+
+- **DolphinScheduler 判定**：HTTP 任务建议使用 `BODY_CONTAINS_SUCCESS` + 条件 `"code":200`，
+  同步失败（50001）时 HTTP 状态仍为 200，仅靠状态码无法识别失败。
 
 ---
 
