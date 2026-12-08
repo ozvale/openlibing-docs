@@ -1,0 +1,67 @@
+# 接入示例：统一 CI 仓多仓批量代码度量扫描（GitCode 版 = 静态 include 人工维护）
+# 扫描范围直接维护在下方 matrix.include（加/删条目即改配置，YAML 即唯一真源，无生成器）；
+# GitHub 版为动态矩阵形态（repos.json + setup job + fromJSON），见 code-metrics-action-workflow-supplement.yml
+#
+# ref 三形态与上报分支（ref-branch-attribution，2026-12-08）：
+#   - ref: master（分支）      → 上报 branchName=master，零解析
+#   - ref: v1.0.5（tag）       → 插件解析该提交所属分支后上报（日志 `[branch]` 行给出候选）
+#   - ref: <40 位 sha>（commit）→ 同上
+#   解析依赖本地 git 分支历史：模板不设 fetch-depth（平台默认全量克隆）；
+#   若自行改浅克隆，插件会自动补一次历史（fetch --unshallow，大仓秒~分钟级）后重查，
+#   补历史失败才回落默认分支并告警（不会中断扫描）。
+name: multi-repo-metrics-scan
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 18 * * ?" # 每天 18:00（GitCode 6 段 Quartz：秒 分 时 日 月 周；GitHub 为 5 段 "0 18 * * *"）
+
+permissions:
+  repository: read
+  id-token: write # OIDC 免密联邦认证
+
+jobs:
+  metrics-scan:
+    runs-on: ["codearts-hosted", "ubuntu-latest", "x64", "slim"]
+    strategy:
+      fail-fast: false # 单仓失败不中断其余仓
+      matrix:
+        include: # 扫描范围在此直接维护；repository 直存完整 .git URL（2026-12-07 用户定稿：checkout/插件直接 ${{ matrix.repository }} 引用，不再 format() 构造；网页 job 名拼矩阵值会带 URL——用户已知悉并接受）；ref 必填（GitCode checkout 无免 ref 回退、无 HEAD 哨兵，附录A 实测；分支/tag/commitId 三形态，checkout 层已实证全走通 run 17a2b71d）；path 可选缺省不写 = checkout 落工作区根（已实证=worker_dir 下 CI org/repo 名目录，job 级隔离互不共享目录）；本 3 仓均公开（无 token 行）
+          - repository: https://gitcode.com/openlibing/openlibing-cicd.git
+            ref: master
+          - repository: https://gitcode.com/openlibing/openlibing-codecheck.git
+            ref: master
+          - repository: https://gitcode.com/openlibing/openlibing-sbom.git
+            ref: master
+    steps:
+      # 无 marker 步骤（2026-12-07 用户确认）：网页 job 名拼矩阵值（repository 完整 URL / ref）即定位锚点；
+      # checkout-target 日志 git remote add origin 行与插件步首行 Source directory 可进一步定位
+
+      # checkout 目标仓（v4 实测 + URL 直传 run 1a97dd6b 实证）：
+      # repository 直接引用矩阵完整 URL（GitCode checkout 吃完整 URL，裸 owner/repo fetch 失败；
+      # 整批在 atomgit.com 域时直接把 include 里的 URL 域名换掉即可）；
+      # path 缺省不写 → 落工作区根（已实证 run 17a2b71d：worker_dir 下 CI org/repo 名目录；非根落点则显式加 path: 行）；
+      # 公开仓匿名即可，无需 token、无需 self-checkout（无 self-checkout 时工作区根 .git 即目标仓，插件推断即正解）
+      - name: checkout-target
+        uses: checkout
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          # token: ${{ secrets.GC_TOKEN }} # 列表含私有仓时统一加此行（对公开仓同样有效）
+
+      - name: code-metrics-scan
+        uses: openlibing/code-metrics-action@v1.0.7 # 待 v1.0.7 发布后生效（tag 发布须单独授权，见 tasks 5.2）
+        with:
+          # 五点修订（2026-12-07）：repository/ref/path 全部缺省——从 checkout 结果推断
+          # （checkout 落 ./ 时扫描根 .git 即目标仓：gitUrl=git remote、branchName=ref 推断链、scanRoot=./）
+          # 需要显式覆盖时与 checkout 同名键直传（透传矩阵字段即可）：
+          # repository: ${{ matrix.repository }}
+          # ref: ${{ matrix.ref }}
+          # path: <子目录> # 仅非约定布局需要（目录不存在时插件明确报错，不静默扫错目录）
+          # exclude-dirs 排除「扫描根内」的机器生成目录（按目标仓产物形态维护）；
+          # checkout 落 ./ 时无兄弟仓目录，无需写仓名：
+          # exclude-dirs: "node_modules,target,dist,coverage"
+
+# 平台提示：GitCode 仅默认分支注册 workflow（迭代须合入默认分支或 dispatch ref: main）；
+# GitHub 侧不要套用本文件——用动态矩阵形态（repos.json + setup job + fromJSON），
+# 完整样例见 code-metrics-action-workflow-supplement.yml（按平台各用最优形态，2026-12-03 用户确认）。
