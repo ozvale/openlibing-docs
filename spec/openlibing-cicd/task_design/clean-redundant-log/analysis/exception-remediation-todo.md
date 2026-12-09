@@ -16,7 +16,7 @@
 | A4  | 小缺陷三处直修（CCE/NFE/分页）        | 28 + 12   | 代码已确认可修 | cicd 仓内                 | 处置中 |
 | B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作     | GitCode 平台（需确认）    | 待讨论 |
 | B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维      | 运维                      | 待讨论 |
-| B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据      | 需确认归属                | 待讨论 |
+| B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据      | 需确认归属                | 处置中 |
 | B4  | 同坐标 autoTrigger 分歧                  | 16,111    | 数据清理       | 黄蓝协同（cuishiying）    | 待讨论 |
 | B5  | 镜像仓不存在                             | 13,124    | 配置清理       | 运维                      | 待讨论 |
 | B6  | repoUrl 未入库                           | 6,199     | 数据补录       | 运维+数据                 | 待讨论 |
@@ -81,7 +81,7 @@
 ### B3 流水线 219...514c webhook 校验失败（114,052 次，12.4%）
 
 - 事实（2026-12-09 定位闭环）：流水线详情被高频拉取（约每 22 秒）触发 webhook 校验 → 目标仓不可访问抛 ISE。**生产 pipeline_info 有行：name=dialing-test、project 3、deleted=0（活着；beta 库为 deleted=1，两环境状态不同）**。其 config_json 的 sources git_url = **gitcode.com/openlibing/openlibing-cicd-test.git，该组织仓已从 GitCode 消失**（API 404；站内搜索仅存 liudongfang/、sky140/ 的个人副本，更新停在 2026-01/2026-07）——`getRepoWebhookList` 收到 404 抛「代码仓不存在」ISE，即本序列与 24h 出站 cicd-test/hooks 938 次错误的来源。
-- 建议动作：修正 dialing-test 的 repo webhook 配置（指向现存仓或清空 webhook 段——清空后 `verifyRepoPipelineWebhook` 直接跳过，ISE 归零）；22 秒轮询源待确认（名称疑似拨测自检）。
+- 决定：**已处置**（2026-12-09）——用户确认 dialing-test 为本团队测试流水线并已修改源目标仓配置；预期 `verify repo webhook failed` 序列与出站 cicd-test/hooks 错误双双归零（待复测）。
 - 待定问题：流水线归属、详情被谁高频拉取（监控轮询？）。
 - 决定：
 
@@ -94,9 +94,8 @@
 
 ### B5 镜像仓不存在（13,124 次）
 
-- 事实：持续查询不存在的镜像仓（`Repository does not exists`）。
-- 建议动作：从完整日志消息定位仓配置后清理。
-- 待定问题：哪个流水线/项目引用了该仓。
+- 事实（2026-12-09 定位闭环）：XXL 任务 `syncImageTagsHandler`（`XxlJobHandler.java:324-329`）**全量遍历 image 表**逐条调 `getImageTags` 拉 SWR 版本列表同步 image_detail——image 表存在指向 SWR 已删除镜像仓的 (org_name, image_name) 记录，每轮（约每 3.3 分钟）必抛「Repository does not exists」（`ImageServiceImpl.java:710` 只打 e.getMessage()，不含 org/image，故消息无法定位当事仓）。出站 URL 指标中 101 条 SWR tags 调用全 0 错误——SWR 的「不存在」报错不走 HTTP 状态码维度，无法从出站指标定位。**与 B1/B3 同构：平台侧删除（SWR 镜像仓）、系统侧引用未清理（image 表记录）。**
+- 建议动作：生产 image 表全量导出（SQL 见讨论记录）对照 SWR 识别死记录后删除/归档；可选代码小修：710 行日志补 orgName/imageName 上下文（一行，属「无上下文日志」家族）。
 - 决定：
 
 ### B6 repoUrl 未入库（6,199 次）
@@ -158,6 +157,8 @@
 - 决定：
 
 ## 讨论记录
+
+- 2026-12-09 **B3 已处置 + B5 定位闭环**：B3——用户确认 dialing-test 为本团队测试流水线并已修改源目标仓（预期 verify ISE 与出站错误归零，待复测）。B5——XXL 任务 `syncImageTagsHandler` 全量遍历 image 表逐条拉 SWR tags，死记录（SWR 侧已删的镜像仓）每轮必炸「Repository does not exists」且日志不带 org/image 无法定位；出站指标 101 条 SWR tags 调用全 0（报错不走 HTTP 状态维度）。定位 SQL：`SELECT id, project_id, org_name, image_name, region, manage_status, last_update_user, last_update_time FROM image ORDER BY last_update_time;`（死记录特征：`syncImagesHandler` 从 SWR 仓库列表 upsert，死仓不再被 touch，`last_update_time` 停在删除前且 `last_update_user` 非「定时任务同步」）。**与 B1/B3 同构模式第三次出现：平台侧删除、系统侧引用未清理。**
 
 - 2026-12-09 **B2/B3 定位闭环**（代码 + beta 库 + GitCode API 三源核实）：B2——XXL 任务 `acceptProjectInvitationHandler`（自动接受项目邀请）每 23 秒用 300073 公共账号 kunpeng-ci-bot 拉 `/user/invite`，账号在 GitCode 存活、403 为 token 失效（修 token 或评估任务必要性与频率）。B3——dialing-test（活着）配置指向 **openlibing/openlibing-cicd-test，该组织仓已从 GitCode 删除**（404，仅存个人副本）→ 每 22 秒详情轮询触发 webhook 校验即炸「代码仓不存在」ISE；修法 = 改配置或清 webhook 段。B1 保持挂账（目标仓 Ascend/pytorch 已钉死，删除需仓管理员）。
 
