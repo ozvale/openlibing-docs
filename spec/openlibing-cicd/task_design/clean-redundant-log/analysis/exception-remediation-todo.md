@@ -66,8 +66,8 @@
 
 ### B1 残留 webhook 投递（231,936 次，25.2%）
 
-- 事实（2026-12-09 核实补充）：GitCode 侧残留 webhook 持续向流水线 `6a4233a970fd485bb5de48b7b7652017` 投 Merge Request Hook；该流水线在 pipeline_info 无记录（beta 库已核实），`checkParam` 拒绝行为正确。rank 按消息（含 pipelineId）分组——231,936 为**单一流水线序列**，全量 91 序列中无其他 WebHookEventServiceImpl IAE 显著序列：A 入口的报错 ≈ 单一残留 webhook 的独角戏，不存在「未配置流水线在 A 入口排队被拒」的群体（未配置流水线在 GitCode 侧本无指向它的 webhook）。入口对照结论：A 入口代码行为正确，根因是 webhook 残留（本条），例行拒绝的 error+全栈日志级别归 C5。
-- 建议动作：先 API 定位 webhook 挂载仓（按回调 URL 含 pipelineId 检索）→ 删除。
+- 事实（2026-12-09 生产库核实）：GitCode 侧残留 webhook 持续向流水线 `6a4233a970fd485bb5de48b7b7652017` 投 Merge Request Hook；**生产 pipeline_info 无该流水线记录（SQL 实证）**，`checkParam` 拒绝行为正确。**pipeline_run_info 历史运行 6 条全部在 gitcode.com/Ascend/pytorch（project 4，PR 37403/39392），最后一次运行 2026-06-26 16:00**——流水线 6 月底后行被物理删除（非白名单关闭：白名单关闭=deleted 置 1 不删行，且已核实无逻辑删除配置——Nacos 三数据集 + 实体注解均无），**webhook 目标仓定位为 Ascend/pytorch**。rank 按消息（含 pipelineId）分组——231,936 为**单一流水线序列**，A 入口的报错 ≈ 单一残留 webhook 的独角戏。例行拒绝的 error+全栈日志级别归 C5。
+- 建议动作：由 Ascend/pytorch 仓管理员删除回调 URL 含 `6a4233a970fd485bb5de48b7b7652017` 的 webhook（个人 PAT 查询 hooks 返回 403，非仓管理员）；或持有该仓 repo token 走系统删除路径。
 - 待定问题：谁有权限删、删除前是否需通知挂载方。
 - 决定：
 
@@ -80,7 +80,7 @@
 
 ### B3 流水线 219...514c webhook 校验失败（114,052 次，12.4%）
 
-- 事实：流水线详情被高频拉取（约每 22 秒）触发 webhook 校验 → 目标仓（openlibing-cicd-test 相关）不可访问抛 ISE。
+- 事实（2026-12-09 生产库核实补充）：流水线详情被高频拉取（约每 22 秒）触发 webhook 校验 → 目标仓（openlibing-cicd-test 相关）不可访问抛 ISE。**生产 pipeline_info 有行：name=dialing-test、project 3、deleted=0（活着；beta 库为 deleted=1，两环境状态不同）**，config_json 非空（sources 的 alias 为空串）。
 - 建议动作：修正该流水线 repo webhook 配置，或确认后下线流水线。
 - 待定问题：流水线归属、详情被谁高频拉取（监控轮询？）。
 - 决定：
@@ -158,6 +158,8 @@
 - 决定：
 
 ## 讨论记录
+
+- 2026-12-09 **B1/B3 生产核实**（用户执行 SQL，扩展分析闭环）：B1——生产 pipeline_info 无 6a4233a9 行（机制确认：查无此人级，与白名单清理无关——白名单关闭=deleted 置 1 不删行且无逻辑删除配置）；pipeline_run_info 历史 6 条运行全在 **gitcode.com/Ascend/pytorch**（project 4），最后运行 2026-06-26——webhook 目标仓钉死为 Ascend/pytorch，个人 PAT 查 hooks 403，删除需仓管理员。B3——生产有行：**dialing-test、project 3、deleted=0（活着）**，beta 与 prod 删除位不同。附带核实：白名单关闭的专属症状是 rank 里 1,661 次/30 天的「当前流水线未开启白名单」序列（事件进门后在启动环节被拒），非 B1 的 IAE。
 
 - 2026-12-09 **A 类四项全部落地**：A1（da310fee）+ A2/A3/A4（ff6847ed，含 7 个新用例，三类 347/347 通过）；随附注释精简 commit 2bc22cf7（按用户检视意见：代码注释只留最小化意图说明，决策过程与 issue 引用不落注释）。PR #725 共 8 commit（描述已同步），待流水线全量复验。A4a 讨论中以探针实证修正机制归因：非数组 body 令 fastjson2 抛 ClassCastException（原 catch 只接 JSONException）、[null] 被宽容入列——修复同时覆盖两形态。
 - 2026-12-09 **A4 已决策**：三处直修合并一个 commit——A4a bisect CCE（用户补充生产堆栈定位：fastjson2 宽容解析 + 泛型擦除，`insertBisectProgress:1042` checkcast 爆点；修法 = 解析后类型校验走既有失败分支）；A4b-1 forks total_page 判空守卫；A4b-2 分页 body 变量纠正（静默数据错误，fork >100 的仓漏第 2+ 页 owner）。三处均为行为修复但只作用于本来就在错的路径（成功路径零变化、无误杀空间），与 A3（纯日志）明确区分；PR 描述需明写行为变化点。
