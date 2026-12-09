@@ -17,14 +17,13 @@
 # ✅ 2026-12-07 五点修订（design.md v6 终态；E2E 已验证：GitCode run 17a2b71d/233e63eb、GitHub run 47791622359）：
 #   matrix 字段名与 checkout 参数对齐（repository/ref/path）；path 可选缺省不写 →
 #   checkout 落工作区根 ./（job 级隔离，多 job 互不共享目录）；插件三输入全缺省走推断
-#   （checkout 落 ./ 时扫描根 .git 即目标仓，gitUrl/branch/tag|commit/scanRoot 全推断）。
+#   （checkout 落 ./ 时扫描根 .git 即目标仓，gitUrl/branch/scanRoot 全推断）。
 # ref 字段：本模板显式必填（setup 白名单校验 r.ref 实际值，缺失/非法即 fail-fast）；
 #   「ref 可选 = 缺省跟目标仓默认分支」未纳入本模板（actions/checkout 免 ref 原生回退，需要时按需扩展）。
-# ref 传 tag / commitId 形态：双平台 checkout 层已实证走通（GitCode run 17a2b71d/233e63eb、
-#   GitHub run 47791622359）；ref-branch-attribution（2026-12-08）起插件会把 tag/commitId
-#   解析到该提交所属分支后上报（日志 `[branch]` 行列出候选分支），不再向服务端上报 tag/sha。
-#   E2E 取证建议：临时把某条目 ref 改成 tag（如 v1.0.5）与 40 位 sha 各一条，确认日志出现
-#   `[branch] … 已解析为 <分支>` 且上报返回 recordId，验证后改回分支。
+# ref 传 tag / 40 位 sha：checkout 层可用（GitCode run 17a2b71d/233e63eb、GitHub run 47791622359），
+#   但插件只按分支上报（ref-branch-attribution 2026-12-09 定稿）：tag/sha 场景扫描照常执行、
+#   跳过上报，日志 warning 提示「tag/commitId 无法上传到 openLiBing 平台」；
+#   E2E 取证应确认该 warning 与「本次未上报」输出同时出现（验证后改回分支）。
 #   actions/checkout（固定 SHA v4.2.2）跨仓 + 公开仓匿名为平台原生行为。
 # 插件引用：插件仓公开时直接远程 uses（owner/repo@ref，无跨仓凭证限制）；
 #   私有插件仓必须本地引用模式（先 checkout 插件仓再 uses: ./<path>）——GitHub 的
@@ -35,7 +34,7 @@
 #   本文件联调期固定公开测试仓插件 commit SHA，发布后切不可移动 tag @v1.0.7（须单独授权）。
 #
 # 配套 scan-config/repos.json（与本 workflow 同仓，改配置只动这一个文件）：
-#   条目字段与 checkout 键名一致：repository = owner/name 短写；ref = 分支/tag/commitId；
+#   条目字段与 checkout 键名一致：repository = owner/name 短写；ref = 分支名；
 #   setup 仅派生 repo_name 展示名：
 #   {"repos": [
 #     {"repository": "openlibing-test/code-metrics-action", "ref": "master"},
@@ -62,7 +61,7 @@ jobs:
       - name: parse-repos
         id: parse
         run: |
-          # 白名单：repository=owner/name 短写；ref 常规字符集（分支 / tag / commitId），
+          # 白名单：repository=owner/name 短写；ref 常规字符集（分支名），
           # 且必须先判类型与非空——缺失 ref 时 r.ref 为 undefined，字符串化后 "undefined"
           # 能命中字符集正则而静默退化为「免 ref 检出默认分支」，须显式拒绝。
           # 派生字段：repo_name（仓名展示）；repository/ref 直透传（与 checkout 同名键逐字段对齐）
@@ -87,7 +86,7 @@ jobs:
           # 完整 URL 会拼成非法地址 → checkout-target failure，2026-12-07 run 47738529594 实证）；
           # repos.json 直存 repository 短写字段——双平台差异见 design.md 附录A）
           repository: ${{ matrix.repository }}
-          ref: ${{ matrix.ref }} # 分支 / tag / commitId（GitCode 侧 checkout 层已实证走通 run 17a2b71d；GitHub 文档口径原生支持）
+          ref: ${{ matrix.ref }} # 分支名（tag/commitId 仅扫描不上报，见 design.md §2.2）
           # path 缺省不写 → checkout 落工作区根 ./（job 级隔离，多 job 互不共享目录）
           # token: ${{ secrets.ROBOT_TOKEN }} # 列表含私有仓时统一加此行（对公开仓同样有效）
 

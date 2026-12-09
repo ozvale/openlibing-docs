@@ -154,3 +154,27 @@ GitCode：静态 include 直接维护（每仓一格：`repository` 完整 `.git
 | 16 容量上限                | 符合   | 产物解压深度/大小限制既有；矩阵规模由扫描配置决定（GitCode include / GitHub repos.json），构建 job 超时风险见附录 A |
 | 17 内部/机机接口           | 符合   | 上报通道鉴权/签名不变；新输入不新增攻击面                                                                           |
 | 18 状态字段自愈            | 不适用 | 无状态机字段                                                                                                        |
+
+## 8. v2 修正：`repository` 改为可选，缺省归 CI 仓（2026-12-09）
+
+### 8.1 变更
+
+- `action.yml` 的 `repository` 保持可选语义，描述改为「不传时归到 CI 仓」；`src/index.js` 入口在 `repository` 为空时**不再执行 `git remote` 推断**，直接用 CI 仓地址（`ATOMGIT_REPOSITORY` / `GITHUB_REPOSITORY`，host 取 `ATOMGIT_REPOSITORY_URL` / `GITHUB_SERVER_URL`）。
+- 上报 `gitUrl` 统一归一为 `https://<host>/<owner>/<name>.git`：显式 `repository` 的 ssh / scp / 无 `.git` 形态同样转换（后端 `repo_info` 以 `.git` 结尾登记、sec-option 按 `git_url` 精确等值，缺后缀会「上报成功但列表查不到」）。
+- `owner/name` 短写的 host 无条件取 CI 仓 host（不再受显式/隐式分支影响）；错误回显剥离 `token@host/…` 前缀。
+
+### 8.2 验证
+
+| 项                                     | 结果                                                                                                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 单测                                   | `node --test` 18/18 通过                                                                                                                                |
+| 增量覆盖率                             | 186/186 = **100%**                                                                                                                                      |
+| E2E（run `c1c19213`，不传 repository） | 两个 job 的 `gitUrl` 均为 `https://gitcode.com/openlibing-test/security-scan-test.git`（CI 仓）；recordId `2130511142836113408` / `2130511131620544512` |
+| 交付                                   | PR https://gitcode.com/openlibing/security-compilation-options-action/merge_requests/51（`7c9f3bd` → `5843f1f` → `82f2867`）                            |
+
+### 8.3 位数 / 编译选项策略按版本绑定（2026-12-09 用户口径修正）
+
+- **结论**：扫描输出与被扫描版本天然绑定——扫 vX 的产物，就必须用 vX 的位数策略（如 x86_64 / aarch64 及其编译选项基线）去判定；用别的版本策略判定 vX，结论没有意义。
+- **配置形态**：策略跟着版本走。矩阵每格 = 「仓库 + 产物（含版本）+ 该版本策略」，`scan-options` / 位数策略随条目传入，插件原样透传给扫描器，不跨版本合并、不做并集或去重。
+- **修复语义**：某版本只要按该版本配置了正确策略，它的报告就是可修复的完整报告；不存在「某位在别的版本缺失 → 该版本不可修复」的推导。
+- **模板要求**：模板注释明确「同一产物的不同版本是不同条目，各自携带本版本策略」；升级版本时新增条目（或改该条目的 artifact 与策略），不复用旧版本的策略值。

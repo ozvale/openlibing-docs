@@ -2,13 +2,12 @@
 # 扫描范围直接维护在下方 matrix.include（加/删条目即改配置，YAML 即唯一真源，无生成器）；
 # GitHub 版为动态矩阵形态（repos.json + setup job + fromJSON），见 code-metrics-action-workflow-supplement.yml
 #
-# ref 三形态与上报分支（ref-branch-attribution，2026-12-08）：
-#   - ref: master（分支）      → 上报 branchName=master，零解析
-#   - ref: v1.0.5（tag）       → 插件解析该提交所属分支后上报（日志 `[branch]` 行给出候选）
-#   - ref: <40 位 sha>（commit）→ 同上
-#   解析依赖本地 git 分支历史：模板不设 fetch-depth（平台默认全量克隆）；
-#   若自行改浅克隆，插件会自动补一次历史（fetch --unshallow，大仓秒~分钟级）后重查，
-#   补历史失败才回落默认分支并告警（不会中断扫描）。
+# ref 只支持分支名（2026-12-09 用户定稿，与当前插件实现一致）：
+#   - ref: master（分支）        → 上报 branchName=master
+#   - ref: <远程分支名>          → 本地无该分支时，插件先查远端引用清单，命中后再上报
+#   - ref: v1.0.5（tag）/ 40 位 sha → 扫描照常执行，但跳过上报
+#     （warning 提示「日志名不存在于分支清单」，并输出「本次未上报」与扫描总体结果）
+#   不再做 tag/sha → 所属分支 的推断；模板不设 fetch-depth（平台默认全量克隆）。
 name: multi-repo-metrics-scan
 
 on:
@@ -26,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false # 单仓失败不中断其余仓
       matrix:
-        include: # 扫描范围在此直接维护；repository 直存完整 .git URL（2026-12-07 用户定稿：checkout/插件直接 ${{ matrix.repository }} 引用，不再 format() 构造；网页 job 名拼矩阵值会带 URL——用户已知悉并接受）；ref 必填（GitCode checkout 无免 ref 回退、无 HEAD 哨兵，附录A 实测；分支/tag/commitId 三形态，checkout 层已实证全走通 run 17a2b71d）；path 可选缺省不写 = checkout 落工作区根（已实证=worker_dir 下 CI org/repo 名目录，job 级隔离互不共享目录）；本 3 仓均公开（无 token 行）
+        include: # 扫描范围在此直接维护；repository 直存完整 .git URL（2026-12-07 用户定稿：checkout/插件直接 ${{ matrix.repository }} 引用，不再 format() 构造；网页 job 名拼矩阵值会带 URL——用户已知悉并接受）；ref 必填且只支持分支名（GitCode checkout 无免 ref 回退、无 HEAD 哨兵，附录A 实测；tag/sha 会被插件跳过上报，见 design.md §2.2）；path 可选缺省不写 = checkout 落工作区根（已实证=worker_dir 下 CI org/repo 名目录，job 级隔离互不共享目录）；本 3 仓均公开（无 token 行）
           - repository: https://gitcode.com/openlibing/openlibing-cicd.git
             ref: master
           - repository: https://gitcode.com/openlibing/openlibing-codecheck.git

@@ -6,7 +6,7 @@
 #
 # 本次变更（ref-branch-attribution，2026-12-08）**不新增/删除任何输入输出**：
 #   仅 ref 的 description 文案更新——由「非空时原样作为 branchName」改为「分支原样上报，
-#   tag/commitId 自动解析到所属分支后上报」，行为语义见 design.md §1-§2。
+#   tag/commitId 只扫描不上报」，行为语义见 design.md §1-§2。
 #   version 仍为 1.0.7（PR #61 追加提交，不升版本）。
 name: "openlibing-code-metrics-action"
 author: "openLiBing"
@@ -74,7 +74,7 @@ inputs:
       validation:
         required_message: ""
   ref: # NEW
-    description: "扫描目标仓的引用（多仓批量模式可选传入，与 checkout 的 ref 参数同名同口径）：分支 / tag / commitId 三形态。非空时：分支名原样作为上报 branchName；tag 或 commitId 会先在本地 git 中解析到该提交所属的分支再上报（规则：分支顶端命中 → 默认分支 → 字典序，候选分支打印到 [branch] 日志），解析不到时回落默认分支并告警。缺省时：推断链 = 分支名（abbrev-ref）→ tag（describe --tags --exact-match）→ commit（rev-parse --short HEAD）→ 平台分支兜底；推断链产出 tag / 短 sha 时同样解析到所属分支后上报（PR 事件回落平台目标分支的行为保持不变）"
+    description: "扫描目标仓的引用（多仓批量模式可选传入，与 checkout 的 ref 参数同名同口径）：仅支持分支名。非空时：分支名原样作为上报 branchName（本地无该分支时先查远端引用清单，命中后再上报）；tag / commitId / 未知引用会被判定为非分支——扫描照常执行、上报跳过，warning 提示「tag/commitId 无法上传到 openLiBing 平台」，summary 输出「本次未上报」。缺省时：推断链 = 分支名（abbrev-ref）→ 平台分支兜底；推断链产出 tag / 短 sha 时同样跳过上报（PR 事件回落平台目标分支的行为保持不变）"
     required: false
     default: ""
     layout:
