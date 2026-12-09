@@ -82,7 +82,7 @@
 
 ### B4 同坐标 autoTrigger 分歧（16,111 次，黄蓝协同 cuishiying）
 
-- 事实：`https://gitcode.com/Ascend/RAGSDK.git` 同坐标解析出 2 行且 autoTrigger 分歧，#541 拒绝逻辑按设计触发；另有 cross-region 端点异常 2 项疑似同根因（51 + 10 次）。
+- 事实：`https://gitcode.com/Ascend/RAGSDK.git` 同坐标解析出 2 行且 autoTrigger 分歧，#541 拒绝逻辑按设计触发；另有 cross-region 端点异常 2 项疑似同根因（22 + 10 次）。
 - 建议动作：DB 判断哪行正确后清理/合并。
 - 待定问题：两行各自录入来源。
 - 决定：
