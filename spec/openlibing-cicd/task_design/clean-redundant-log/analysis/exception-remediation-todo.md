@@ -8,24 +8,24 @@
 
 ## 总览
 
-| ID  | 项                                       | 30 天次数 | 分类             | 仓/责任方                    | 状态   |
-| --- | ---------------------------------------- | --------- | ---------------- | ---------------------------- | ------ |
-| A1  | SecurityUtil.encrypt 空输入噪音           | 292,964   | 代码已确认可修   | openlibing-common（跨仓）    | 已决策 |
-| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修   | cicd 仓内                    | 待讨论 |
-| A3  | noteId is null 日志降级                  | 36,868    | 代码已确认可修   | cicd 仓内                    | 待讨论 |
-| A4  | 小缺陷：ClassCast / NumberFormat ×2      | 28 + 12   | 代码已确认可修   | cicd 仓内                    | 待讨论 |
-| B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作       | GitCode 平台（需确认）       | 待讨论 |
-| B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维        | 运维                         | 待讨论 |
-| B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据        | 需确认归属                   | 待讨论 |
-| B4  | 同坐标 autoTrigger 分歧                  | 16,111    | 数据清理         | 黄蓝协同（cuishiying）       | 待讨论 |
-| B5  | 镜像仓不存在                             | 13,124    | 配置清理         | 运维                         | 待讨论 |
-| B6  | repoUrl 未入库                           | 6,199     | 数据补录         | 运维+数据                    | 待讨论 |
-| C1  | Note Hook 解析失败三连（同源）           | 65,962    | 需一步日志证据   | cicd 仓内                     | 待讨论 |
-| C2  | HwCloudClient MismatchedInput            | 2,079     | 需响应样本       | cicd / 华为云边界待判         | 待讨论 |
-| C3  | verifyRepoPipelineWebhook 外部调用频率  | —         | 行为变更讨论     | cicd 仓内                     | 待讨论 |
-| C4  | JsonUtils/HcClient 双打                 | 4,613 ×2  | 跨仓协调         | 框架仓 + 华为 SDK             | 待讨论 |
-| C5  | 日志分级口径（error→warn 影响 AOM 计数） | —         | 团队对齐         | 团队                         | 待讨论 |
-| C6  | PR 运行 token 为空 → PR 状态静默跳过    | —         | 需一步日志证据   | cicd 仓内                    | 待讨论 |
+| ID  | 项                                       | 30 天次数 | 分类           | 仓/责任方                 | 状态   |
+| --- | ---------------------------------------- | --------- | -------------- | ------------------------- | ------ |
+| A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修 | openlibing-common（跨仓） | 已决策 |
+| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修 | cicd 仓内                 | 待讨论 |
+| A3  | noteId is null 日志降级                  | 36,868    | 代码已确认可修 | cicd 仓内                 | 待讨论 |
+| A4  | 小缺陷：ClassCast / NumberFormat ×2      | 28 + 12   | 代码已确认可修 | cicd 仓内                 | 待讨论 |
+| B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作     | GitCode 平台（需确认）    | 待讨论 |
+| B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维      | 运维                      | 待讨论 |
+| B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据      | 需确认归属                | 待讨论 |
+| B4  | 同坐标 autoTrigger 分歧                  | 16,111    | 数据清理       | 黄蓝协同（cuishiying）    | 待讨论 |
+| B5  | 镜像仓不存在                             | 13,124    | 配置清理       | 运维                      | 待讨论 |
+| B6  | repoUrl 未入库                           | 6,199     | 数据补录       | 运维+数据                 | 待讨论 |
+| C1  | Note Hook 解析失败三连（同源）           | 65,962    | 需一步日志证据 | cicd 仓内                 | 待讨论 |
+| C2  | HwCloudClient MismatchedInput            | 2,079     | 需响应样本     | cicd / 华为云边界待判     | 待讨论 |
+| C3  | verifyRepoPipelineWebhook 外部调用频率   | —         | 行为变更讨论   | cicd 仓内                 | 待讨论 |
+| C4  | JsonUtils/HcClient 双打                  | 4,613 ×2  | 跨仓协调       | 框架仓 + 华为 SDK         | 待讨论 |
+| C5  | 日志分级口径（error→warn 影响 AOM 计数） | —         | 团队对齐       | 团队                      | 待讨论 |
+| C6  | PR 运行 token 为空 → PR 状态静默跳过     | —         | 需一步日志证据 | cicd 仓内                 | 待讨论 |
 
 ## A. 代码层面已确认，可直接修复
 
@@ -105,7 +105,7 @@
 
 ### C1 Note Hook 解析失败三连（22,094 + 21,934 + 21,934 次，同源）
 
-- 事实：三个 handler（Retry/Start/Stop）包的是同一个 `NoteEvent.prepareNoteEvent` 的 ISE（`NoteEvent.java:85`，带 cause）；44k/30 天 ≈ 1,500/天。堆栈已在现有 error 日志里。
+- 事实：三个 handler（Retry/Start/Stop）包的是同一个 `NoteEvent.prepareNoteEvent` 的 ISE（`NoteEvent.java:85`，带 cause）；66k/30 天 ≈ 2,200/天。堆栈已在现有 error 日志里。
 - 建议动作：应用日志 grep `parseNoteEvent error` 拿 cause 链（哪个字段/哪类事件体结构不符）→ 定位后自动降级为 A 类直修；连带缓解 A3 症状。
 - 待定问题：能否拿到生产/灰度日志导出。
 - 决定：
