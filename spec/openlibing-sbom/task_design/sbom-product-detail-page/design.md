@@ -152,7 +152,7 @@ async function goProductDetail(row) {
 - 结构复用现有软件包详情页范式（面包屑 + 返回箭头 + 标题 + 内容区）：
 
 ```
-面包屑：SBOM / 制品详情
+面包屑：SBOM（可点击，回概览）/ 制品详情
 返回箭头：见下方「返回逻辑」
 标题：制品信息 | {{ productName }}
 内容：制品概览信息卡 + <ProductCompositionDetail :product-name="productName" @scan-status-change="..." />
@@ -278,15 +278,16 @@ async function goProductDetail(row) {
 
 ### 8.1 openlibing-web
 
-| 文件                                                                                            | 变更                                                                                                                                                 |
-| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web-openlibing/src/router/routes/modules/noMenu.ts`                                       | 新增 `/apps/sbomManage/sbomProductDetail` 路由（hideInMenu、noKeepAlive、auth `sbom_manage`）                                                        |
-| `apps/web-openlibing/src/views/SbomManagement/ProductDetail/index.vue`                          | 新增详情页（面包屑 + 返回 + 标题 + 成分数据组件 + 空态）                                                                                             |
-| `apps/web-openlibing/src/views/SbomManagement/CompositionAnalysis/ProductCompositionDetail.vue` | 新增，从 `index.vue` 抽出软件成分数据板块及其状态与查询（含筛选工具条、导出下拉、列配置、分页、漏洞刷新、导出弹窗）                                  |
-| `apps/web-openlibing/src/views/SbomManagement/CompositionAnalysis/index.vue`                    | 删除成分数据板块与下钻逻辑；「详情」改路由跳转；旧 `name` 参数改为过滤 + 高亮；工具条「导出声明文档」改为 `导出 ▾` 下拉（概览信息 .xlsx / 声明文档） |
-| `apps/web-openlibing/src/api/sbom/url.ts`、`api.ts`                                             | 新增 `/sbom-api/exportProductList` URL 常量与 `exportSbomProductExcel` 封装                                                                          |
-| `apps/web-openlibing/src/views/MyExports/mapExportRecord.ts`                                    | 新增导出类型标签映射（`SBOM_PRODUCT` → 「SBOM制品概览」）                                                                                            |
-| `apps/web-openlibing/src/views/SbomManagement/common.ts`                                        | 如存在跨板块共享常量/工具，按抽出结果调整引用（无新增抽象）                                                                                          |
+| 文件                                                                                            | 变更                                                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web-openlibing/src/router/routes/modules/noMenu.ts`                                       | 新增 `/apps/sbomManage/sbomProductDetail` 路由（hideInMenu、noKeepAlive、auth `sbom_manage`）；反馈迭代：软件包详情路由 `/apps/sbomManageDetail` 改名 `/apps/sbomManage/sbomPackageDetail`（补旧地址 redirect 兼容存量深链） |
+| `apps/web-openlibing/src/views/SbomManagement/CompositionAnalysis/detail.vue`（软件包详情页）   | 反馈迭代：返回箭头与面包屑制品名改跳对应制品详情页（异常直链缺制品名兜底回概览），面包屑「SBOM / 制品名 / 软件包详情」三级可点击，标题行显示「软件包名称 \| 软件包名」（不依赖默认 tab 取数）                                |
+| `apps/web-openlibing/src/views/SbomManagement/ProductDetail/index.vue`                          | 新增详情页（面包屑 + 返回 + 标题 + 成分数据组件 + 空态）                                                                                                                                                                     |
+| `apps/web-openlibing/src/views/SbomManagement/CompositionAnalysis/ProductCompositionDetail.vue` | 新增，从 `index.vue` 抽出软件成分数据板块及其状态与查询（含筛选工具条、导出下拉、列配置、分页、漏洞刷新、导出弹窗）                                                                                                          |
+| `apps/web-openlibing/src/views/SbomManagement/CompositionAnalysis/index.vue`                    | 删除成分数据板块与下钻逻辑；「详情」改路由跳转；旧 `name` 参数改为过滤 + 高亮；工具条「导出声明文档」改为 `导出 ▾` 下拉（概览信息 .xlsx / 声明文档）                                                                         |
+| `apps/web-openlibing/src/api/sbom/url.ts`、`api.ts`                                             | 新增 `/sbom-api/exportProductList` URL 常量与 `exportSbomProductExcel` 封装                                                                                                                                                  |
+| `apps/web-openlibing/src/views/MyExports/mapExportRecord.ts`                                    | 新增导出类型标签映射（`SBOM_PRODUCT` → 「SBOM制品概览」）                                                                                                                                                                    |
+| `apps/web-openlibing/src/views/SbomManagement/common.ts`                                        | 如存在跨板块共享常量/工具，按抽出结果调整引用（无新增抽象）                                                                                                                                                                  |
 
 ### 8.2 openlibing-sbom
 
@@ -304,7 +305,7 @@ async function goProductDetail(row) {
 
 - `sbom-action`（源码与 `dist`）。
 - `#/sbomPackages` 旧页及其路由。
-- `/apps/sbomManage/sbomPackageDetail` 软件包详情页。
+- `/apps/sbomManage/sbomPackageDetail` 软件包详情页的数据接口（页面返回/面包屑/标题行已随反馈迭代调整，见 §8.1）。
 
 ## 9. 边界与异常场景
 
@@ -316,10 +317,10 @@ async function goProductDetail(row) {
 | 新链接 name 为历史编码值                      | 后端生成侧已 decode→encode，前端 `route.query` 自动解码后查询                                                                                                  |
 | 详情页刷新 / 直接访问                         | guard 恢复项目上下文后正常加载                                                                                                                                 |
 | 从详情返回概览（有来源记录）                  | 还原离开时的筛选 URL，keep-alive 实例命中时不重新请求，仅高亮该制品行并展开制品表                                                                              |
-| 从详情返回概览（无来源记录，直链 / 刷新进入） | 降级为按 `name` 过滤 + 高亮                                                                                                                                    |
+| 从详情返回概览（无来源记录，直链 / 刷新进入） | 降级为全新进入概览（仅带 `projectId`，不带 `name` 筛选），尽力高亮：列表命中该制品则定位高亮，匹配不到则不高亮                                                 |
 | 返回时高亮制品不在当前筛选结果中              | 保持筛选原样，不高亮（不追加过滤）                                                                                                                             |
 | 概览实例已销毁后重建并带返回标记              | 列表返回后消费高亮标记，仅高亮，不追加过滤                                                                                                                     |
-| 方案 A 下从「制品详情」页签再次进入详情       | `back` 记录保留但校验 `projectId` 一致才使用；不一致或不存在时按降级语义过滤 + 高亮                                                                            |
+| 方案 A 下从「制品详情」页签再次进入详情       | `back` 记录保留但校验 `projectId` 一致才使用；不一致或不存在时按降级语义全新进入（不带 `name` 筛选）+ 尽力高亮                                                 |
 | 制品概览信息未命中（制品已删除 / 名称不存在） | 卡片显示「制品不存在」空态，成分数据区同样为空，不报错                                                                                                         |
 | `vulSeverity` 参数非法（非级别值且非 `all`）  | 忽略该参数，不套用筛选                                                                                                                                         |
 | 页签栏切换（方案 A）                          | 「制品详情」页签与 SBOM 页签并存；点 SBOM 页签回概览，再点「制品详情」页签按 URL 重新挂载，并从 `sessionStorage` 快照恢复筛选/排序/分页后查询（`noKeepAlive`） |
@@ -345,7 +346,7 @@ async function goProductDetail(row) {
   - 手工/浏览器验证：
     1. 旧链接打开 → 过滤 + 高亮 + 不展开；
     2. 行内「详情」→ 新路由详情页数据正确；
-    3. 返回 → 概览筛选/分页与离开时完全一致（不重新请求）且高亮该制品行；直链进入详情后返回 → 降级为过滤 + 高亮；
+    3. 返回 → 概览筛选/分页与离开时完全一致（不重新请求）且高亮该制品行；直链进入详情后返回 → 全新进入概览（不带 `name` 筛选），列表命中制品则高亮、未命中则不高亮；
     4. 详情页刷新、直接访问、无权限、缺少 name；
     5. 详情页内筛选/分页/漏洞刷新/导出功能回归；
     6. 概览信息卡字段与概览行一致；动态属性跟随概览表动态属性列（随项目配置，最多 15 项；配置满 15 项时换行布局合理，未填写显示 `-`）；漏洞块点击联动筛选（总数块 = 全部类型，0 值块不可点击）；概览页漏洞块跳转携带 `vulSeverity`，套用后 URL 已清理；
