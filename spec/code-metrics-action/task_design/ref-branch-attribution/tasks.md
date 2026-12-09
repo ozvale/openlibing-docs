@@ -1,3 +1,7 @@
+> **v2 修正（2026-12-09，同一需求、不升版本）**：tag / commitId 只扫描不上报，`ref` 仅接受分支名。
+> §1–§5 记录的是 v1「推断所属分支」的实现（`branchResolver.ts` 已删除，仅作历史留存）；
+> **当前有效实现在 §7**，设计与验证据此为准。
+
 # tasks：ref 为 tag / commitId 时归因到所属分支
 
 > 目标仓 `repos/code-metrics-action`，分支 `feat-multi-repo-scan`（PR #61 追加提交，v1.0.7 不升版本）。
@@ -61,3 +65,17 @@
 - [x] 6.2 spec 漂移检测：design.md 回填最终 API / 校验口径 / 覆盖率与 E2E 证据；tasks.md 回填最终结果
 - [x] 6.3 新增 `self-test.md`（需求开发自验证，执行留证后版本）与 `archive.md`（交付归档）
 - [ ] 6.4 增量 docs PR：分支 `spec-code-metrics-action-ref-branch-attribution-archive` → 待用户确认参数后创建
+
+## 7. v2 修正：ref 只支持分支名（2026-12-09）
+
+- [x] 7.1 删除 v1 推断模块：`src/utils/branchResolver.ts` + `test/branchResolver.test.ts`（推断存在归属歧义且需网络补历史）
+- [x] 7.2 新增 `src/utils/refKind.ts`：`isSafeRef` / `isCommitSha` / `stripRemotePrefix` / `needsInventory` / `parseRefInventory` / `classifyRef` / `buildUnsupportedRefMessage` / `planRefAttribution`（纯函数，零 git I/O）
+- [x] 7.3 `src/main.ts`：`readRefInventory`（`for-each-ref` 读 branches/tags/remotes，失败返回 null）+ `planRefAttribution`；tag/commit/unknown/illegal 置 `skipUploadReason` 并打 warning（文案补主语「检出引用 … 指向 tag / 为 commitId」）
+- [x] 7.4 `src/scanner.ts`：OBS 上传与 report 调用前加 `!options.skipUpload` 门禁；摘要在分支单元格标「（未上报）」、明细行输出「本次未上报：<原因>」，跳过时不输出 recordId
+- [x] 7.5 README「分支归因」章节与 `action.yml` 的 `ref` 描述改为「只支持分支名」，写明 tag/commitId 的跳过上报行为与替代做法
+- [x] 7.6 单测：15 suites / **148 tests 全绿**（`npx jest`）；`npx tsc --noEmit` 0 错误
+- [x] 7.7 增量覆盖率：`incremental_coverage.py --base upstream/master --ignore-absent` → **127/127 = 100%（PASS）**
+- [x] 7.8 本地预检视：2 轮（0 阻塞 / 1 重要 / 6 建议 → 修复后纯复检 0 新增），意见已全部修复
+- [x] 7.9 `dist/` 重建；`pre-commit` 全部 Passed（含 gitleaks）
+- [x] 7.10 E2E（GitCode，run `4455a0c1`）：`master` 上报 recordId `2130589654411661313`；tag / commitId 两条目打印 warning（「检出引用 …」，矩阵只把 ref 传给 checkout、插件 ref 留空）+ 「本次未上报」、无 recordId；显式 `ref` 的「ref=<值> …」文案由单测覆盖；扫描结果均正常输出
+- [x] 7.11 交付：PR https://gitcode.com/openlibing/code-metrics-action/merge_requests/62（commit `ac425a3` → `d62b8c2` → `6a2fda6` → `eed17b6`，不升版本号）

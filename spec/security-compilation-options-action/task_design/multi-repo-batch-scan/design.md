@@ -14,8 +14,8 @@
 
 ### 1.2 总体方案
 
-- **插件侧（本变更核心，2026-12-07 五点修订后形态）**：新增 1 个可选输入 `repository`——**命名与 checkout 插件参数一致**（姊妹变更同名约定，matrix 字段可直传）；缺省时行为与 v1.0.3 完全一致，且缺省时走既有 git remote 推断——多仓标准形态（checkout 落工作区根 `./`、无 self-checkout）下扫描根 `.git` 即目标仓，推断即正解，插件输入成为纯可选覆盖。多仓场景归因缺口只有 `gitUrl` 一项（payload 无 branch/commit 字段），多产物扫描能力（`artifact-path` 多行）既有。
-- **用户统一 CI 仓侧（2026-12-08 产物模式定稿）**：每仓一格只描述「仓库 + 产物」三元组（`repository` 完整 `.git` URL / `artifact-url` OBS 链接 / `artifact-file` 文件名），产物由各目标仓自己的流水线构建并上传 OBS；统一 CI 仓不 checkout、不构建，只做「下载 → 扫描 → 上报」。配置形态按平台各用最优（2026-12-03 用户拍板）：GitCode 静态 include 人工维护（`repository` 直存完整 `.git` URL）；GitHub `scan-config/repos.json` + setup job + fromJSON 动态展开（`repository` 用 `owner/name` 短写，插件按 remote 推断 host、无 git 上下文时兜底平台默认域名；非默认域名请用完整 URL）。job 用 slim 规格，与度量流水线 cron 错峰；网页 job 名拼矩阵值即定位锚点（GitCode 矩阵值不再放 URL，见附录 A）。
+- **插件侧（本变更核心，2026-12-07 五点修订后形态）**：新增 1 个可选输入 `repository`——**命名与 checkout 插件参数一致**（姊妹变更同名约定，matrix 字段可直传）；缺省（不传）时**归到 CI 仓**（2026-12-09 行为变更：不再按目标仓 `git remote` 推断——产物模式不 checkout，扫描根 `.git` 本就指向 CI 仓）；目标仓与 CI 仓同域名时可用 `owner/name` 短写，跨域名（自建实例 / GHES）必须传完整 URL。多仓场景归因缺口只有 `gitUrl` 一项（payload 无 branch/commit 字段），多产物扫描能力（`artifact-path` 多行）既有。
+- **用户统一 CI 仓侧（2026-12-08 产物模式定稿）**：每仓一格只描述「仓库 + 产物」三元组（`repository` 完整 `.git` URL / `artifact-url` OBS 链接 / `artifact-file` 文件名），产物由各目标仓自己的流水线构建并上传 OBS；统一 CI 仓不 checkout、不构建，只做「下载 → 扫描 → 上报」。配置形态按平台各用最优（2026-12-03 用户拍板）：GitCode 静态 include 人工维护（`repository` 直存完整 `.git` URL）；GitHub `scan-config/repos.json` + setup job + fromJSON 动态展开（`repository` 用 `owner/name` 短写，host 取 CI 仓 host；目标仓与 CI 仓不同域名时请用完整 URL）。job 用 slim 规格，与度量流水线 cron 错峰；网页 job 名拼矩阵值即定位锚点（GitCode 矩阵值不再放 URL，见附录 A）。
 - **分层原则**：插件只认 `artifact-path`（多产物，既有）+ `repository`（归因，可选覆盖）；仓库属性（构建命令、产物路径模式）属于 workflow 矩阵，不进插件。
 
 ### 1.3 关键决策
@@ -40,17 +40,17 @@
 
 ### 2.2 输入契约与派生规则（action.yml v1.0.3 → v1.0.4；输入名对齐 checkout，2026-12-07 五点修订）
 
-新增 1 个可选输入，**缺省 = 现行为（git remote 推断）**：
+新增 1 个可选输入，**缺省 = 上报 CI 仓地址（不再做目标仓 `git remote` 推断）**：
 
-| 输入         | 类型   | 默认 | 语义                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------ | ------ | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repository` | string | 空   | 目标仓标识，**两种形态**：完整 `.git` URL（GitCode 形态）或 `owner/name` 短写（GitHub 形态，与 `actions/checkout` 的 `repository` 参数同口径）。**非空时**：完整 URL 归一化后作为上报 `gitUrl`；短写的 host 先取工作目录 git remote 推断，**无 git 上下文（产物模式不 checkout）时按平台上下文兜底**（GitHub → `github.com`，其余 → `gitcode.com`）——因此产物模式下目标仓不在平台默认域名时必须用完整 URL。缺省：既有 git remote 推断链（多仓标准形态 checkout 落 `./`，工作区根 `.git` 即目标仓，推断即正解）。两种来源同样过既有凭证剥离正则 |
+| 输入         | 类型   | 默认 | 语义                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------ | ------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repository` | string | 空   | 目标仓标识，**两种形态**：完整 `.git` URL（GitCode 形态）或 `owner/name` 短写（GitHub 形态，与 `actions/checkout` 的 `repository` 参数同口径）。**非空时**：完整 URL 归一化后作为上报 `gitUrl`；短写的 host 取 **CI 仓 host**（CI 仓克隆地址 → 平台 server URL → `github.com` / `gitcode.com` 兜底），不再受工作目录 `git remote` 影响——因此目标仓与 CI 仓不同域名（自建实例 / GHES）时必须用完整 URL。协议仅接受 `https` / `ssh`（含 `git+ssh` / `ssh+git`），`http`、`git+https`、`git` 明确拒绝。缺省（空）：上报 `gitUrl` 取 **CI 仓地址**——即工作流工作目录所在仓（`repo-url` 未显式传时按扫描根/工作目录的 `git remote` 或平台 `ATOMGIT_REPOSITORY` / `GITHUB_REPOSITORY` 推导，结果仍是 CI 仓）；**不再**按目标仓 `git remote` 推断（2026-12-09 行为变更，见 §8.1 与兼容矩阵）。两种来源同样过既有凭证剥离正则 |
 
 派生规则（`src/index.js` 改动点，一行覆盖）：
 
 ```text
-gitUrl = getInput('repository') ? (完整 URL 归一化 || 短写拼 host：remote 推断 → 平台兜底 github.com/gitcode.com)（凭证剥离）
-      : (git remote 推断 + 凭证剥离)
+gitUrl = getInput('repository') ? (完整 URL 归一化 || 短写拼 CI 仓 host)（凭证剥离；协议白名单 https/ssh）
+      : (CI 仓地址：有 CI 上下文取平台仓库变量，本地调试取工作目录 git remote；+ 凭证剥离)
 ```
 
 `SecOptionScanner` / `CicdUploader` / payload 组装 / 多产物循环 / setOutput / ATOMGIT_OUTPUT 中文概览全部不动。
@@ -69,14 +69,14 @@ GitCode：静态 include 直接维护（每仓一格：`repository` 完整 `.git
 
 产物由各目标仓自己的流水线构建并上传 OBS；统一 CI 仓只做「下载 → 扫描 → 上报」，因此：不 checkout 目标仓（工作区里没有目标仓源码，也不产生跨仓 token 需求）、不现场构建（100 个仓不重复构建 100 次）、不含 `build-cmd` / `artifact-pattern` 字段，job 用 slim 规格即可。产物链接需要鉴权时在下载步骤自行带入凭证（预签名/带时效链接；**不要把产物桶设为公开读**），插件不接触下载凭证。
 
-模板要点：矩阵字段即「仓库 + 产物」三元组（`repository` / `artifact-url` / `artifact-file`），按需增删即改配置；`artifact-download-url` 与下载用同一个链接（上报的平台下载入口，不必维护两份）；`repository` 必须显式传（产物扫描 job 无目标仓工作目录，`git remote` 推断不可用——缺省推断仅对场景一/二/三的源码扫描形态有意义）；`fail-fast: false` 保证单仓产物缺失不中断其余仓；与度量流水线 cron 错峰调度；无 marker 步骤（网页 job 名拼矩阵值即定位锚点）；一仓多产物时 `artifact-path` 可多行传入。
+模板要点：矩阵字段即「仓库 + 产物」三元组（`repository` / `artifact-url` / `artifact-file`），按需增删即改配置；`artifact-download-url` 与下载用同一个链接（上报的平台下载入口，不必维护两份）；`repository` 缺省时上报 CI 仓地址（见 §8.1）；要归因到目标仓**必须显式传**（完整 `.git` URL 或 `owner/name` 短写）；`fail-fast: false` 保证单仓产物缺失不中断其余仓；与度量流水线 cron 错峰调度；无 marker 步骤（网页 job 名拼矩阵值即定位锚点）；一仓多产物时 `artifact-path` 可多行传入。
 
 ## 3. 类设计
 
 - **实现口径（2026-12-07 落地修订）**：归因派生逻辑抽为纯函数模块 `src/utils/repository.js`（`extractCleanGitUrl` / `isFullGitUrl` / `isValidRepoShortName` / `extractHostFromGitUrl` / `resolveGitUrl`）；`src/index.js` 仅保留 `getInput('repository')`、入口形态 fail-fast 与 `gitUrl = resolveGitUrl(...)` 一行装配。原设计为「无新增模块」，因 Action 插件仓增量行覆盖率门禁（≥100%，entry 主流程由 E2E 覆盖）需要可直接单测的纯函数边界而拆出，属 Phase 3 工具链口径决定，行为契约与设计一致。`dist/` 用 ncc 重建保持 src/dist 一致。
 - **凭证剥离补齐（在既有 Ref #38 基础上）**：多 `@`（密码本身含 `@`）、无 scheme 的 scp 形态 userinfo、query/fragment（`?token=`）三类同样剥除；`ssh://` 端口不用于短写拼接 https host。
-- **完整 URL 协议白名单**：仅接受 http(s)/ssh/git/git+ssh/ssh+git/git+https（scheme 大小写不敏感），拒绝 `javascript:`/`data:` 等非 git 传输协议；带 query/fragment 的 URL 入口即报错（不静默截断），避免不可控内容进入上报 payload。
-- 测试：`test/` 新增 `repository` 覆盖用例（node --test 既有 runner），覆盖：非空覆盖归因（完整 URL / `owner/name` 短写两形态）/ 缺省走推断链（现行为回归，checkout 落 `./` 场景推断即目标仓）/ URL 内嵌凭证剥离仍生效（含多 `@`、scp 形态、query/fragment）/ 协议白名单与大小写 / ssh 端口不用于短写拼接。
+- **完整 URL 协议白名单**：仅接受 `https` / `ssh`（含 `git+ssh` / `ssh+git`，scheme 大小写不敏感并统一小写）；`http`、`git`、`git+https` 明确拒绝，`javascript:`/`data:` 等非 git 传输协议同样拒绝；带 query/fragment 的 URL 入口即报错（不静默截断），避免不可控内容进入上报 payload。
+- 测试：`test/` 新增 `repository` 覆盖用例（node --test 既有 runner），覆盖：非空覆盖归因（完整 URL / `owner/name` 短写两形态）/ 缺省 = CI 仓地址（2026-12-09 行为变更）/ URL 内嵌凭证剥离仍生效（含多 `@`、scp 形态、query/fragment）/ 协议白名单与大小写 / ssh 端口不用于短写拼接。
 
 ## 4. 数据模型设计
 
@@ -89,19 +89,20 @@ GitCode：静态 include 直接维护（每仓一格：`repository` 完整 `.git
 
 ## 6. API接口设计
 
-- **action.yml 输入契约**：`repository`（v1.0.4 新增，命名对齐 checkout，缺省留空走推断）；其余输入（artifact-path/output/package-name/artifact-download-url/scan-options/apig-app-key/apig-app-secret）与输出不变；上报 API（`/action-api/build-artifact/sec-option/report` OIDC 通道 / AKSK 通道）与 payload 契约**不变**。
+- **action.yml 输入契约**：`repository`（v1.0.4 新增，命名对齐 checkout；**缺省空 → 上报 CI 仓地址**，不再推断目标仓；要归因目标仓须显式传）；其余输入（artifact-path/output/package-name/artifact-download-url/scan-options/apig-app-key/apig-app-secret）与输出不变；上报 API（`/action-api/build-artifact/sec-option/report` OIDC 通道 / AKSK 通道）与 payload 契约**不变**。
 - **README**：新增「场景四：统一 CI 仓多仓批量扫描（可选）」章节，交叉引用姊妹变更仓的双平台模板用法（GitCode 静态 include 维护 / GitHub repos.json + setup + fromJSON）；既有场景一/二章节不动。docs 仓（GitCode openlibing/docs）插件总览同步版本与用法。
 - **兼容矩阵**：
 
-| 使用方式                                        | repository | 行为                                                                                  |
-| ----------------------------------------------- | ---------- | ------------------------------------------------------------------------------------- |
-| 存量单仓工作流（v1.0.3 及以前写法）             | 缺省       | 与 v1.0.3 逐字段一致（gitUrl 仍从工作目录推断）                                       |
-| 矩阵模式 · 标准形态（checkout 落工作区根 `./`） | 缺省或传   | 归因推断即目标仓（扫描根 `.git` = 目标仓；显式传入则覆盖——完整 URL / 短写两形态均可） |
+| 使用方式                                        | repository | 行为                                                                                                                                                                                |
+| ----------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 存量单仓工作流（v1.0.3 及以前写法）             | 缺省       | **行为变更（2026-12-09）**：`gitUrl` 由「工作目录 `git remote` 推断」改为「CI 仓地址」。单仓工作流中 CI 仓通常即目标仓，多数场景同值；工作目录与目标仓不一致时须显式传 `repository` |
+| 矩阵模式 · 标准形态（checkout 落工作区根 `./`） | 缺省或传   | 缺省 = CI 仓；显式传入则覆盖（完整 URL / `owner/name` 两形态均可）                                                                                                                  |
+| 产物模式（统一 CI 仓，不 checkout 目标仓）      | 缺省或传   | 缺省 = CI 仓；要归因到各目标仓**必须显式传** `repository`（推荐完整 `.git` URL，短写 host 无 git 上下文时按平台兜底）                                                               |
 
 ## 7. 安全设计
 
 - **鉴权**：不涉及变化。OIDC/AKSK 上报双通道不动；产物模式不 checkout 任何仓、不需要跨仓 token；产物链接需要鉴权时由下载步骤自行带入凭证（预签名/带时效链接；不要把产物桶设为公开读），插件不接触下载凭证。
-- **敏感信息**：`repository` 过既有凭证剥离逻辑（scheme userinfo / scp 形态 / query-fragment 三类）；完整 URL 仅接受 http(s)/ssh/git 系协议（大小写不敏感），其余协议与 query/fragment 入口 fail-fast；插件日志无新增敏感输出。
+- **敏感信息**：`repository` 过既有凭证剥离逻辑（scheme userinfo / scp 形态 / query-fragment 三类）；完整 URL 仅接受 `https` / `ssh`（含 `git+ssh` / `ssh+git`，大小写不敏感），`http` / `git` / `git+https` 及其余协议与 query/fragment 入口 fail-fast 并回显原值；插件日志无新增敏感输出。
 - **硬编码**：无新增硬编码地址/凭证；cicdUrl 沿用既有（gitleaks:allow 已登记）。
 - **审计日志**：不涉及。归因审计链由 payload `gitUrl` + detailLink 承载（既有机制）。
 - **输入校验**：`repository` 是数据字段（不上 run:），信任级别与既有 gitUrl 相同，入口校验完整 URL / `owner/name` 短写两形态；模板不含任何 `run:` 类仓库属性输入（2026-12-08 产物模式：不构建、不 checkout）。
@@ -121,7 +122,7 @@ GitCode：静态 include 直接维护（每仓一格：`repository` 完整 `.git
 
 ## 附录B 测试策略
 
-1. **单元测试**（node --test，沿用 test/ 结构）：`repository` 非空覆盖（完整 URL / `owner/name` 短写两形态）/ 缺省回归（checkout 落 `./` 场景推断即目标仓）/ 凭证剥离仍生效。
+1. **单元测试**（node --test，沿用 test/ 结构）：`repository` 非空覆盖（完整 URL / `owner/name` 短写两形态）/ 缺省 → CI 仓地址（**不再**走目标仓 `git remote` 推断）/ 凭证剥离仍生效。
 2. **本地模拟 CI**：ncc 重建 dist 后，`INPUT_REPOSITORY` 环境变量（getInput 已兼容连字符/下划线两种形态）直接 `node dist/index.js`，校验日志与 payload 组装。
 3. **E2E 双平台（2026-12-08 产物模式）**：GitCode security-scan-test 用 `multi-repo-sec-option-artifact.yml`（matrix 两仓：`repository` + runner 自带 ELF 打包后上传/下载模拟 OBS 产物 + `artifact-url`/`artifact-file`），**无 checkout、无构建、无 token**，插件 `repository` 显式传；验证点：每仓独立 job、产物下载成功、扫描与上报成功、日志 `gitUrl` = 目标仓、BETA 只读库核验上报行 `git_url` 正确。GitHub openlibing-metrics-test 的动态矩阵形态（repos.json + setup + fromJSON）随姊妹变更同日验证。
 4. **覆盖率**：Action 插件仓增量行覆盖率 ≥100%（node --test 覆盖率导出；工具链口径 Phase 3 定，必要时 dev-only 引入转换工具，不影响运行时依赖）。
@@ -154,3 +155,29 @@ GitCode：静态 include 直接维护（每仓一格：`repository` 完整 `.git
 | 16 容量上限                | 符合   | 产物解压深度/大小限制既有；矩阵规模由扫描配置决定（GitCode include / GitHub repos.json），构建 job 超时风险见附录 A |
 | 17 内部/机机接口           | 符合   | 上报通道鉴权/签名不变；新输入不新增攻击面                                                                           |
 | 18 状态字段自愈            | 不适用 | 无状态机字段                                                                                                        |
+
+## 8. v2 修正：`repository` 改为可选，缺省归 CI 仓（2026-12-09）
+
+### 8.1 变更
+
+- `action.yml` 的 `repository` 保持可选语义，描述改为「不传时归到 CI 仓」；`src/index.js` 入口在 `repository` 为空时**不再执行 `git remote` 推断**，直接用 CI 仓地址（`ATOMGIT_REPOSITORY` / `GITHUB_REPOSITORY`，host 取 `ATOMGIT_REPOSITORY_URL` / `GITHUB_SERVER_URL`）。
+- 上报 `gitUrl` 统一归一为 `https://<host>/<owner>/<name>.git`：显式 `repository` 的 ssh / scp / 无 `.git` 形态同样转换（后端 `repo_info` 以 `.git` 结尾登记、sec-option 按 `git_url` 精确等值，缺后缀会「上报成功但列表查不到」）。
+- `owner/name` 短写的 host 无条件取 CI 仓 host（不再受显式/隐式分支影响）；错误回显剥离 `token@host/…` 前缀。
+- **协议白名单收窄（2026-12-09 复审）**：仅接受 `https` / `ssh`（含 `git+ssh` / `ssh+git`，scheme 大小写不敏感并统一小写）；`http`、`git+https`、`git` 明确拒绝并回显原值——GitCode 未提供 http 克隆入口，不再为统一端口规则兼容 http。
+- **端口规则随之简化**：`https` 保留显式端口；`ssh` 与 `git+ssh` 丢弃显式端口（SSH 默认 22），避免把「脚本形态远程」原样拼成不可达链接。
+
+### 8.2 验证
+
+| 项                                     | 结果                                                                                                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 单测                                   | `node --test` 18/18 通过                                                                                                                                |
+| 增量覆盖率                             | 行覆盖 **100%**（插件仓门槛）；`repository.js` 行 100% / 分支 96.83%                                                                                    |
+| E2E（run `c1c19213`，不传 repository） | 两个 job 的 `gitUrl` 均为 `https://gitcode.com/openlibing-test/security-scan-test.git`（CI 仓）；recordId `2130511142836113408` / `2130511131620544512` |
+| 交付                                   | PR https://gitcode.com/openlibing/security-compilation-options-action/merge_requests/51（`7c9f3bd` → `5843f1f` → `82f2867` → `19895f8`）                |
+
+### 8.3 位数 / 编译选项策略按版本绑定（2026-12-09 用户口径修正）
+
+- **结论**：扫描输出与被扫描版本天然绑定——扫 vX 的产物，就必须用 vX 的位数策略（如 x86_64 / aarch64 及其编译选项基线）去判定；用别的版本策略判定 vX，结论没有意义。
+- **配置形态**：策略跟着版本走。矩阵每格 = 「仓库 + 产物（含版本）+ 该版本策略」，`scan-options` / 位数策略随条目传入，插件原样透传给扫描器，不跨版本合并、不做并集或去重。
+- **修复语义**：某版本只要按该版本配置了正确策略，它的报告就是可修复的完整报告；不存在「某位在别的版本缺失 → 该版本不可修复」的推导。
+- **模板要求**：模板注释明确「同一产物的不同版本是不同条目，各自携带本版本策略」；升级版本时新增条目（或改该条目的 artifact 与策略），不复用旧版本的策略值。
