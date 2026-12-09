@@ -14,13 +14,13 @@
 
 **修复**（5 处落库点统一模式：更新计数后按 `issueCount <= 0` 回写）：
 
-| 链路 | 位置 | 动作 |
-|---|---|---|
-| PR Web 审批 | `ShieldResultDetailOperation.problemPRAudit` | 通过 → is_pass=true |
-| PR 评论批量过审 | `ShieldResultDetailOperation.batchPassPR` | 全部过审 → is_pass=true |
-| PR 撤销 | `ProblemShieldServiceImpl.prRevoke` | 重算后仍有未解决 → is_pass=false |
-| 版本 Web 审批 | `ShieldResultDetailOperation.problemAudit` | 通过 → is_pass=true |
-| 版本撤销 | `ProblemShieldServiceImpl.revoke` | 重算后仍有未解决 → is_pass=false |
+| 链路            | 位置                                         | 动作                             |
+| --------------- | -------------------------------------------- | -------------------------------- |
+| PR Web 审批     | `ShieldResultDetailOperation.problemPRAudit` | 通过 → is_pass=true              |
+| PR 评论批量过审 | `ShieldResultDetailOperation.batchPassPR`    | 全部过审 → is_pass=true          |
+| PR 撤销         | `ProblemShieldServiceImpl.prRevoke`          | 重算后仍有未解决 → is_pass=false |
+| 版本 Web 审批   | `ShieldResultDetailOperation.problemAudit`   | 通过 → is_pass=true              |
+| 版本撤销        | `ProblemShieldServiceImpl.revoke`            | 重算后仍有未解决 → is_pass=false |
 
 注意 `batchPassPR` 原逻辑在无 pending 问题时直接跳过更新，修复后统一走计数 + 回写。
 
