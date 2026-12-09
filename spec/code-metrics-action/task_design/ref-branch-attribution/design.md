@@ -228,10 +228,10 @@ await scanner.scan({ ..., skipUpload: Boolean(skipUploadReason) });
 
 ## 附录 A：验证策略
 
-1. **单测（jest）**：`refKind` 全函数分支（含清单为 null、remote 前缀 tag、`refs/remotes/.../tag`、`needsInventory` 短路、非法字符）；实测 15 suites / **142 用例全绿**。
-2. **增量覆盖率**：Action 插件仓门槛 100%，`incremental_coverage.py --base upstream/master` 实测 **118/118 = 100%**。
-3. **E2E（GitCode，已执行）**：`openlibing-test/security-scan-test` 的 `multi-repo-metrics-scan.yml`（run `5d8293f2`）——`master` 上报成功（recordId `2130511158846967810`）；`ref=v1.0.6` 输出 warning「ref=v1.0.6 指向 tag。…跳过上报」、摘要「本次未上报」、无 recordId；`ref=47730ef…` 输出 warning「ref=47730ef… 为 commitId。…跳过上报」、无 recordId；扫描结果均正常输出。
-4. **回归**：同流水线内 scoa@master 正常上报（recordId `2130511179893985281`），证明跳过逻辑只作用于非分支 ref。
+1. **单测（jest）**：`refKind` 全函数分支（含清单为 null、remote 前缀 tag、`refs/remotes/.../tag`、`needsInventory` 短路、非法字符）；实测 15 suites / **148 用例全绿**（`refKind.test.ts` 31 例）。
+2. **增量覆盖率**：Action 插件仓门槛 100%，`incremental_coverage.py --base upstream/master` 实测 **127/127 = 100%**。
+3. **E2E（GitCode，已执行）**：`openlibing-test/security-scan-test` 的 `multi-repo-metrics-scan.yml`（run `4455a0c1`）——`master` 上报成功（recordId `2130589654411661313`）；tag 与 commit 两条目只扫描、输出 warning 与「本次未上报」、无 recordId（该矩阵把 tag/commit 只传给 checkout，插件 `ref` 留空，故文案为「检出引用 v1.0.6 / 47730ef…」；显式 `ref` 时的「ref=<值> …」文案由单测覆盖）；扫描结果均正常输出。
+4. **回归**：同流水线内 scoa@master 正常上报（recordId `2130589681896935426`），证明跳过逻辑只作用于非分支 ref。
 5. **README**：`ref` 输入说明与「分支归因」章节改为只支持分支名，并给出跳过上报的 warning/摘要示例。
 
 ## 附录 B：风险与对策

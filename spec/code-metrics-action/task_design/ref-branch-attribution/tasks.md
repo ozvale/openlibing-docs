@@ -73,9 +73,9 @@
 - [x] 7.3 `src/main.ts`：`readRefInventory`（`for-each-ref` 读 branches/tags/remotes，失败返回 null）+ `planRefAttribution`；tag/commit/unknown/illegal 置 `skipUploadReason` 并打 warning（文案补主语「检出引用 … 指向 tag / 为 commitId」）
 - [x] 7.4 `src/scanner.ts`：OBS 上传与 report 调用前加 `!options.skipUpload` 门禁；摘要在分支单元格标「（未上报）」、明细行输出「本次未上报：<原因>」，跳过时不输出 recordId
 - [x] 7.5 README「分支归因」章节与 `action.yml` 的 `ref` 描述改为「只支持分支名」，写明 tag/commitId 的跳过上报行为与替代做法
-- [x] 7.6 单测：15 suites / **142 tests 全绿**（`npx jest`）；`npx tsc --noEmit` 0 错误
-- [x] 7.7 增量覆盖率：`incremental_coverage.py --base upstream/master --ignore-absent` → **118/118 = 100%（PASS）**
+- [x] 7.6 单测：15 suites / **148 tests 全绿**（`npx jest`）；`npx tsc --noEmit` 0 错误
+- [x] 7.7 增量覆盖率：`incremental_coverage.py --base upstream/master --ignore-absent` → **127/127 = 100%（PASS）**
 - [x] 7.8 本地预检视：2 轮（0 阻塞 / 1 重要 / 6 建议 → 修复后纯复检 0 新增），意见已全部修复
 - [x] 7.9 `dist/` 重建；`pre-commit` 全部 Passed（含 gitleaks）
-- [x] 7.10 E2E（GitCode，run `5d8293f2`）：`master` 上报 recordId `2130511158846967810`；`ref=v1.0.6` 打印 tag warning + 「本次未上报」、无 recordId；`ref=47730ef…` 打印 commitId warning、无 recordId；扫描结果均正常输出
-- [x] 7.11 交付：PR https://gitcode.com/openlibing/code-metrics-action/merge_requests/62（commit `ac425a3` → `d62b8c2` → `6a2fda6`，不升版本号）
+- [x] 7.10 E2E（GitCode，run `4455a0c1`）：`master` 上报 recordId `2130589654411661313`；tag / commitId 两条目打印 warning（「检出引用 …」，矩阵只把 ref 传给 checkout、插件 ref 留空）+ 「本次未上报」、无 recordId；显式 `ref` 的「ref=<值> …」文案由单测覆盖；扫描结果均正常输出
+- [x] 7.11 交付：PR https://gitcode.com/openlibing/code-metrics-action/merge_requests/62（commit `ac425a3` → `d62b8c2` → `6a2fda6` → `eed17b6`，不升版本号）

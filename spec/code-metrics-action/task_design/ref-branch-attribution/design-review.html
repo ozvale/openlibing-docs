@@ -89,8 +89,8 @@ skipUpload → 跳过 OBS 上传与 report，扫描结果照常输出</pre>
 
   <h2>7. 验证与风险</h2>
   <ul>
-    <li>单测 114 例全绿（<code>refKind.test.ts</code> 44 例）；<code>refKind.ts</code> / <code>sanitize.ts</code> 增量行覆盖率 <b>100%（118/118）</b>。</li>
-    <li>E2E（GitCode <code>openlibing-test/security-scan-test</code>）：分支 job 上报 recordId <code>2131278879749849607</code>；<code>ref=v1.0.6</code> 与 <code>ref=47730ef</code> 两 job 仅扫描、无 recordId；<code>ref</code> 含空格与控制符 → 引号回显并告警。</li>
+    <li>单测 148 例全绿（<code>refKind.test.ts</code> 31 例）；<code>refKind.ts</code> / <code>sanitize.ts</code> 增量行覆盖率 <b>100%（127/127）</b>。</li>
+    <li>E2E（GitCode <code>openlibing-test/security-scan-test</code>，run <code>4455a0c1</code>）：分支 job 上报 recordId <code>2130589654411661313</code>；<code>ref=v1.0.6</code> 与 <code>ref=47730ef</code> 两 job 仅扫描、无 recordId；<code>ref</code> 含空格与控制符 → 引号回显并告警。</li>
     <li>风险：ref 拼错不猜（跳过上报）；<code>refs/tags/*</code> 显式形态；超长 ref 值截断；零网络不依赖远端。</li>
   </ul>
 

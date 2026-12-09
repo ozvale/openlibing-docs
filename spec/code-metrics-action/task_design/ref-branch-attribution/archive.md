@@ -84,11 +84,11 @@ v1 的「tag/commitId 推断所属分支」在实现与预检视中暴露两类�
 | 项          | 结果                                                                                                                                                            |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | tsc         | 0 错误                                                                                                                                                          |
-| jest        | 15 suites / 142 tests 全绿                                                                                                                                      |
-| 增量覆盖率  | 118/118 = **100%**（Action 仓阈值 100%）                                                                                                                        |
+| jest        | 15 suites / 148 tests 全绿                                                                                                                                      |
+| 增量覆盖率  | 127/127 = **100%**（Action 仓阈值 100%）                                                                                                                        |
 | pre-commit  | 全部 Passed（含 gitleaks）                                                                                                                                      |
 | 本地预检视  | 2 轮，末轮 0 新增意见                                                                                                                                           |
-| E2E GitCode | run `5d8293f2`：master recordId `2130511158846967810`；tag / commitId 两条均 warning + 未上报、无 recordId；同流水线 scoa@master recordId `2130511179893985281` |
+| E2E GitCode | run `4455a0c1`：master recordId `2130589654411661313`；tag / commitId 两条均 warning + 未上报、无 recordId；同流水线 scoa@master recordId `2130589681896935426` |
 
 ### 6.4 遗留
 

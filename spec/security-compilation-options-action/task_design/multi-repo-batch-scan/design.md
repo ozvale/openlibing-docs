@@ -75,7 +75,7 @@ GitCode：静态 include 直接维护（每仓一格：`repository` 完整 `.git
 
 - **实现口径（2026-12-07 落地修订）**：归因派生逻辑抽为纯函数模块 `src/utils/repository.js`（`extractCleanGitUrl` / `isFullGitUrl` / `isValidRepoShortName` / `extractHostFromGitUrl` / `resolveGitUrl`）；`src/index.js` 仅保留 `getInput('repository')`、入口形态 fail-fast 与 `gitUrl = resolveGitUrl(...)` 一行装配。原设计为「无新增模块」，因 Action 插件仓增量行覆盖率门禁（≥100%，entry 主流程由 E2E 覆盖）需要可直接单测的纯函数边界而拆出，属 Phase 3 工具链口径决定，行为契约与设计一致。`dist/` 用 ncc 重建保持 src/dist 一致。
 - **凭证剥离补齐（在既有 Ref #38 基础上）**：多 `@`（密码本身含 `@`）、无 scheme 的 scp 形态 userinfo、query/fragment（`?token=`）三类同样剥除；`ssh://` 端口不用于短写拼接 https host。
-- **完整 URL 协议白名单**：仅接受 http(s)/ssh/git/git+ssh/ssh+git/git+https（scheme 大小写不敏感），拒绝 `javascript:`/`data:` 等非 git 传输协议；带 query/fragment 的 URL 入口即报错（不静默截断），避免不可控内容进入上报 payload。
+- **完整 URL 协议白名单**：仅接受 `https` / `ssh`（含 `git+ssh` / `ssh+git`，scheme 大小写不敏感并统一小写）；`http`、`git`、`git+https` 明确拒绝，`javascript:`/`data:` 等非 git 传输协议同样拒绝；带 query/fragment 的 URL 入口即报错（不静默截断），避免不可控内容进入上报 payload。
 - 测试：`test/` 新增 `repository` 覆盖用例（node --test 既有 runner），覆盖：非空覆盖归因（完整 URL / `owner/name` 短写两形态）/ 缺省 = CI 仓地址（2026-12-09 行为变更）/ URL 内嵌凭证剥离仍生效（含多 `@`、scp 形态、query/fragment）/ 协议白名单与大小写 / ssh 端口不用于短写拼接。
 
 ## 4. 数据模型设计
@@ -102,7 +102,7 @@ GitCode：静态 include 直接维护（每仓一格：`repository` 完整 `.git
 ## 7. 安全设计
 
 - **鉴权**：不涉及变化。OIDC/AKSK 上报双通道不动；产物模式不 checkout 任何仓、不需要跨仓 token；产物链接需要鉴权时由下载步骤自行带入凭证（预签名/带时效链接；不要把产物桶设为公开读），插件不接触下载凭证。
-- **敏感信息**：`repository` 过既有凭证剥离逻辑（scheme userinfo / scp 形态 / query-fragment 三类）；完整 URL 仅接受 http(s)/ssh/git 系协议（大小写不敏感），其余协议与 query/fragment 入口 fail-fast；插件日志无新增敏感输出。
+- **敏感信息**：`repository` 过既有凭证剥离逻辑（scheme userinfo / scp 形态 / query-fragment 三类）；完整 URL 仅接受 `https` / `ssh`（含 `git+ssh` / `ssh+git`，大小写不敏感），`http` / `git` / `git+https` 及其余协议与 query/fragment 入口 fail-fast 并回显原值；插件日志无新增敏感输出。
 - **硬编码**：无新增硬编码地址/凭证；cicdUrl 沿用既有（gitleaks:allow 已登记）。
 - **审计日志**：不涉及。归因审计链由 payload `gitUrl` + detailLink 承载（既有机制）。
 - **输入校验**：`repository` 是数据字段（不上 run:），信任级别与既有 gitUrl 相同，入口校验完整 URL / `owner/name` 短写两形态；模板不含任何 `run:` 类仓库属性输入（2026-12-08 产物模式：不构建、不 checkout）。
