@@ -25,7 +25,7 @@
 | design.md          | 方案设计、两类判定标准、实现逻辑、接口下线五步法                                                                                                         |
 | tasks.md           | 15 项任务完成记录（日志 13 + 接口 2）                                                                                                                    |
 | design-review.html | 设计串讲：判定链路、决策点、前后对比                                                                                                                     |
-| analysis/          | 本地分析明细：141 端点矩阵（endpoint-matrix.csv）、日志点位清单（log-sites.csv，含 rule 分类与 verdict 处置）、候选清单报告（cicd-redundancy-report.md）、非冗余异常健康度基线（exception-health-baseline.md + 30 天 APM rank 原始数据 apm-exception-rank-30d-20261208.csv） |
+| analysis/          | 本地分析明细：141 端点矩阵（endpoint-matrix.csv）、日志点位清单（log-sites.csv，含 rule 分类与 verdict 处置）、候选清单报告（cicd-redundancy-report.md）、非冗余异常健康度基线（exception-health-baseline.md + 30 天 APM rank 原始数据 apm-exception-rank-30d-20261208.csv）、处置待办与逐条讨论记录（exception-remediation-todo.md）、整改效果跟踪表（exception-remediation-effect.xlsx：基线次数 / 修改方案 / 清理日期 / 改后复测） |
 
 ## 非冗余异常健康度基线（2026-12-08 扩展分析）
 

@@ -2,6 +2,7 @@
 
 > 生成日期：2026-12-09 ｜ 依据：[exception-health-baseline.md](exception-health-baseline.md)（30 天 APM 基线，2026-12-08）
 > 用途：逐条讨论处置决定。每条含代码事实、建议修复、待定问题；**「决定」列由讨论回填**。每轮讨论结论修正后提交一次 commit（区分各轮修正），随 docs PR 合入。
+> 效果跟踪：各条修复的效果记录（基线次数 / 修改方案 / 清理日期 / 改后复测）见同目录 [exception-remediation-effect.xlsx](exception-remediation-effect.xlsx)。
 
 状态流转：`待讨论 → 已决策 → 处置中 → 关闭`
 
