@@ -11,7 +11,7 @@
 | ID  | 项                                       | 30 天次数 | 分类           | 仓/责任方                 | 状态   |
 | --- | ---------------------------------------- | --------- | -------------- | ------------------------- | ------ |
 | A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修 | openlibing-common（跨仓） | 已决策 |
-| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修 | cicd 仓内                 | 待讨论 |
+| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修 | cicd 仓内                 | 已决策 |
 | A3  | noteId is null 日志降级                  | 36,868    | 代码已确认可修 | cicd 仓内                 | 待讨论 |
 | A4  | 小缺陷：ClassCast / NumberFormat ×2      | 28 + 12   | 代码已确认可修 | cicd 仓内                 | 待讨论 |
 | B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作     | GitCode 平台（需确认）    | 待讨论 |
@@ -26,7 +26,6 @@
 | C4  | JsonUtils/HcClient 双打                  | 4,613 ×2  | 跨仓协调       | 框架仓 + 华为 SDK         | 待讨论 |
 | C5  | 日志分级口径（error→warn 影响 AOM 计数） | —         | 团队对齐       | 团队                      | 待讨论 |
 | C6  | PR 运行 token 为空 → PR 状态静默跳过     | —         | 需一步日志证据 | cicd 仓内                 | 待讨论 |
-
 ## A. 代码层面已确认，可直接修复
 
 ### A1 SecurityUtil.encrypt 空输入噪音（292,964 次，31.9%）
@@ -38,10 +37,10 @@
 
 ### A2 prepareCommentTableEndInfo NPE（3,388 次）
 
-- 代码事实：`PipelineServiceImpl.java:6951/6964` 对 `configJson.getPipelineRepoWebhooks()` / `getEventTriggers()` 返回 null 直接 `.stream()`；configJson 存在但字段缺失的流水线必炸（与 top2 残留 webhook 同族数据形态）。
-- 建议修复：空值防护，或 ConfigJson 解析时默认空集合。
-- 待定问题：具体 null 字段可从现有日志堆栈确认（堆栈已带）；防护粒度（本方法 vs ConfigJson 反序列化统一默认）。
-- 决定：
+- 代码事实（2026-12-09 beta 库实证后修正定性）：`prepareCommentTableEndInfo`（现 6958/6970 行）对 `configJson.getPipelineRepoWebhooks()` / `getEventTriggers()` 返回 null 直接 `.stream()`。**纯代码缺陷**：beta 库 32 条流水线中 16 条 config_json 缺这两键（两键恒同时缺、无空数组形态），全部是未在本系统配置过 PR 能力的同步流水线（Nightly-CI / Version 类，`sources` 键全有、本地配置段整块缺）——**「未配置」是合法数据形态，非脏数据**。触发链路：华为云状态上报入口（recordPipelineInfo → reflashCommentPipelineInfo）的守卫只查 prId 与 configJson 非空、不查 webhook 段，未配置流水线经此入口直抵 NPE；webhook 入口有 checkParam 拦截（即 top2/B1 的 IAE 表现）。
+- 建议修复：局部空值防护——null 视为「未配置」，走既有「无匹配 webhook」空表尾路径。
+- 待定问题：无。
+- 决定：**局部空值防护，不留新日志**（2026-12-09）——未配置是正常形态，补日志反而是新噪音；消息内容零变化。原拟挂的 D1「configJson 写入源头排查」撤销：DB 已确认无 bug 写入、无数据治理需求。附带记录：source_pipeline_id 存在跨项目重复（beta 2 组），`selectList().getFirst()` 取行不确定，防护后无害化。
 
 ### A3 noteId is null 日志降级（36,868 次）
 
@@ -61,7 +60,7 @@
 
 ### B1 残留 webhook 投递（231,936 次，25.2%）
 
-- 事实：GitCode 侧残留 webhook 持续向流水线 `6a4233a970fd485bb5de48b7b7652017` 投 Merge Request Hook；该流水线在 pipeline_info 无记录，`checkParam` 拒绝行为正确。
+- 事实（2026-12-09 核实补充）：GitCode 侧残留 webhook 持续向流水线 `6a4233a970fd485bb5de48b7b7652017` 投 Merge Request Hook；该流水线在 pipeline_info 无记录（beta 库已核实），`checkParam` 拒绝行为正确。rank 按消息（含 pipelineId）分组——231,936 为**单一流水线序列**，全量 91 序列中无其他 WebHookEventServiceImpl IAE 显著序列：A 入口的报错 ≈ 单一残留 webhook 的独角戏，不存在「未配置流水线在 A 入口排队被拒」的群体（未配置流水线在 GitCode 侧本无指向它的 webhook）。入口对照结论：A 入口代码行为正确，根因是 webhook 残留（本条），例行拒绝的 error+全栈日志级别归 C5。
 - 建议动作：先 API 定位 webhook 挂载仓（按回调 URL 含 pipelineId 检索）→ 删除。
 - 待定问题：谁有权限删、删除前是否需通知挂载方。
 - 决定：
@@ -133,7 +132,7 @@
 
 ### C5 日志分级口径（横切）
 
-- 事实：A3 等 error→warn 调整会改变 AOM 异常计数（基线对比时需说明）；NONE 类型占 54.8% 的根因之一就是大量 error 未带异常对象。
+- 事实：A3 等 error→warn 调整会改变 AOM 异常计数（基线对比时需说明）；NONE 类型占 54.8% 的根因之一就是大量 error 未带异常对象；B1 的 23 万次例行拒绝（error+全栈）即属此类。
 - 建议动作：团队对齐 error 级别的使用标准（脏输入/数据条件 vs 真异常），可作为 79 处未传异常对象甄别的姊妹项。
 - 待定问题：标准制定归属（规范/编码规范资产）。
 - 决定：
@@ -148,3 +147,4 @@
 ## 讨论记录
 
 - 2026-12-09 **A1 已决策**：只做 (b)（cicd 仓内 `sendMQMessageByStatus:6146` 补 isNotBlank 守卫）；跨仓 common 修改不做，专注本仓。讨论中修正高频调用点归因（原记 PipelineEventProducer:248，实为 sendMQMessageByStatus:6146，另两处调用均有守卫），已同步基线报告与 Issue #573 评论。衍生观察转 C6（PR 运行 token 为空 → PR 状态静默跳过）。
+- 2026-12-09 **A2 已决策**：局部空值防护、不留新日志（null=未配置走空表尾路径，消息内容零变化）。beta 库实证（只读账号）修正定性：config_json 缺键为「未配置」合法形态（16/32，两键恒同缺，Nightly-CI/Version 类未配置 PR 能力的同步流水线），**纯代码缺陷、非脏数据**，原拟挂的 D1 撤销。触发链路为华为云状态上报入口无未配置检查（webhook 入口有 checkParam 拦截）。B1 补事实：231,936 为单一流水线序列（beta 无该流水线记录），A 入口代码行为正确、根因在平台残留，例行拒绝日志级别归 C5。附带记录：source_pipeline_id 跨项目重复（beta 2 组）风险在案。
