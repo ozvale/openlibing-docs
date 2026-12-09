@@ -94,8 +94,9 @@
 
 ### B5 镜像仓不存在（13,124 次）
 
-- 事实（2026-12-09 定位闭环）：XXL 任务 `syncImageTagsHandler`（`XxlJobHandler.java:324-329`）**全量遍历 image 表**逐条调 `getImageTags` 拉 SWR 版本列表同步 image_detail——image 表存在指向 SWR 已删除镜像仓的 (org_name, image_name) 记录，每轮（约每 3.3 分钟）必抛「Repository does not exists」（`ImageServiceImpl.java:710` 只打 e.getMessage()，不含 org/image，故消息无法定位当事仓）。出站 URL 指标中 101 条 SWR tags 调用全 0 错误——SWR 的「不存在」报错不走 HTTP 状态码维度，无法从出站指标定位。**与 B1/B3 同构：平台侧删除（SWR 镜像仓）、系统侧引用未清理（image 表记录）。**
-- 建议动作：生产 image 表全量导出（SQL 见讨论记录）对照 SWR 识别死记录后删除/归档；可选代码小修：710 行日志补 orgName/imageName 上下文（一行，属「无上下文日志」家族）。
+- 事实（2026-12-09 定位闭环 + 生产表画像）：XXL 任务 `syncImageTagsHandler`（cron `0 30 5,14 * * ?`，**每日 2 趟**）全量遍历 image 表（**生产 1,214 行**：1,198 同步来源 + 16 手工管理）逐条调 `getImageTags` 拉 SWR 版本列表——**死记录 ≈ 437 次/天 ÷ 2 趟/天 ≈ 219 条**（SWR 侧已删的镜像仓，占 18%），每趟固定炸 219 次。日志不带 org/image（710 行只打 e.getMessage()）、SWR 报错不走 HTTP 状态维度（出站 101 条 tags 调用全 0），故消息无法定位。冻结时间不可区分死活（SWR 无新上传的休眠仓同样冻结；559 条冻结在 03-10/03-12 ≈ 死 219 + 休眠 340）。**与 B1/B3 同构：平台侧删除、系统侧引用未清理。**
+- 根因（用户核实）：`syncImageReposHandler`（cron `0 0 5,14 * * ?`）只做 SWR 列表 → **insertOrUpdate 单向同步，无反向清理**——SWR 消失的仓本地记录成为孤儿。
+- 建议动作：① 补反向清理（`syncImageReposHandler` 加 diff 分支：SWR 缺失的同步来源记录 → `manage_status` 标记归档，**不动 16 条手工记录**——可能为「本地建未推 SWR」合法态；先 dry-run 出清单人工确认）；② 一次性清掉 ~219 条死记录（B5 序列即刻归零）；③ 可选小修：710 行日志补 org/image 上下文。与 B1「删流水线反注册 webhook」合并为「平台删除联动清理」立项（三次同构问题的治本）。
 - 决定：
 
 ### B6 repoUrl 未入库（6,199 次）
@@ -157,6 +158,8 @@
 - 决定：
 
 ## 讨论记录
+
+- 2026-12-09 **B5 量化定案**（用户提供 XXL cron + image 表导出）：`syncImageTagsHandler` 每日 2 趟（05:30/14:30）→ **死记录 ≈ 437/2 ≈ 219 条**（占 image 表 1,214 行的 18%）；`syncImageReposHandler` 只 upsert 无反向清理（用户核实记忆中的 job 即此，缺清理分支）。修复升级为：反向清理 job（dry-run 先行、只清同步来源、标记归档）+ 一次性清理 219 条；与 B1 反注册合并为「平台删除联动清理」议题。
 
 - 2026-12-09 **B3 已处置 + B5 定位闭环**：B3——用户确认 dialing-test 为本团队测试流水线并已修改源目标仓（预期 verify ISE 与出站错误归零，待复测）。B5——XXL 任务 `syncImageTagsHandler` 全量遍历 image 表逐条拉 SWR tags，死记录（SWR 侧已删的镜像仓）每轮必炸「Repository does not exists」且日志不带 org/image 无法定位；出站指标 101 条 SWR tags 调用全 0（报错不走 HTTP 状态维度）。定位 SQL：`SELECT id, project_id, org_name, image_name, region, manage_status, last_update_user, last_update_time FROM image ORDER BY last_update_time;`（死记录特征：`syncImagesHandler` 从 SWR 仓库列表 upsert，死仓不再被 touch，`last_update_time` 停在删除前且 `last_update_user` 非「定时任务同步」）。**与 B1/B3 同构模式第三次出现：平台侧删除、系统侧引用未清理。**
 
