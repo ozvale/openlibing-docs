@@ -169,10 +169,10 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
     <tr><th>链接来源</th><th>URL 形态</th><th>打开后行为</th></tr>
     <tr><td>后端新 <code>detailLink</code> / <code>sbomRef</code></td><td><code>/apps/sbomManage/sbomProductDetail?projectId=&amp;name=</code></td><td><span class="tag new">直达详情页</span></td></tr>
     <tr><td>概览行内「详情」</td><td><code>/apps/sbomManage/sbomProductDetail?projectId=&amp;name=</code></td><td><span class="tag new">直达详情页</span></td></tr>
-    <tr><td>详情页成分表行内「详情」（软件包）</td><td><code>/apps/sbomManageDetail?packageId=&amp;productName=&amp;projectId=</code></td><td><span class="tag keep">沿用现有实现：新增「软件包详情」页签</span></td></tr>
+    <tr><td>详情页成分表行内「详情」（软件包）</td><td><code>/apps/sbomManage/sbomPackageDetail?packageId=&amp;productName=&amp;projectId=</code></td><td><span class="tag keep">沿用现有实现：新增「软件包详情」页签</span></td></tr>
     <tr><td>历史 sbom-action 输出</td><td><code>/apps/sbomManage?projectId=&amp;name=</code></td><td><span class="tag keep">概览过滤 + 高亮，不下钻</span></td></tr>
     <tr><td>详情页返回（有来源记录）</td><td>概览离开时的完整 URL（含筛选参数）</td><td><span class="tag keep">筛选原样保留（不重查）+ 高亮该制品行</span></td></tr>
-    <tr><td>详情页返回（直链 / 刷新进入）</td><td><code>/apps/sbomManage?projectId=&amp;name=</code></td><td><span class="tag keep">降级：概览过滤 + 高亮</span></td></tr>
+    <tr><td>详情页返回（直链 / 刷新进入）</td><td><code>/apps/sbomManage?projectId=</code></td><td><span class="tag keep">降级：全新进入（不带筛选）+ 尽力高亮</span></td></tr>
   </table>
 </div>
 
@@ -184,7 +184,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
     <button class="btn" id="btn-scheme-b" onclick="setScheme('B')">方案 B：同页签切换</button>
   </div>
   <div class="hint" id="scheme-note">方案 A：点击「详情」后顶部页签栏新增「制品详情」页签，SBOM 页签保留；左上角「← 返回」或点击 SBOM 页签切回概览，「制品详情」页签保留可再次进入。</div>
-  <div class="hint">点击表格行内的「详情」进入详情页；点击详情页左上角返回箭头回到概览，筛选条件与离开时一致并高亮刚才那行（不再重新请求）。详情页成分表每行「详情」按现有逻辑（<code>goDetail(row)</code> → <code>/apps/sbomManageDetail</code>）新增「软件包详情」页签，返回后回到制品详情页。地址栏文本随交互变化。</div>
+  <div class="hint">点击表格行内的「详情」进入详情页；点击详情页左上角返回箭头回到概览，筛选条件与离开时一致并高亮刚才那行（不再重新请求）。详情页成分表每行「详情」按现有逻辑（<code>goDetail(row)</code> → <code>/apps/sbomManage/sbomPackageDetail</code>）新增「软件包详情」页签，返回后回到制品详情页。地址栏文本随交互变化。</div>
 
   <!-- 概览 -->
   <div id="view-overview">
@@ -310,7 +310,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
         <span class="tb-item" id="tab-detail-p" onclick="showDetail()">制品详情</span>
         <span class="tb-item" id="tab-pkg-p" onclick="showPkgDetail()">软件包详情</span>
       </div>
-      <div class="mock-bar"><span class="dot"></span><span id="url-pkg">/apps/sbomManageDetail?packageId=1024&amp;productName=openEuler-24.03&amp;projectId=3</span></div>
+      <div class="mock-bar"><span class="dot"></span><span id="url-pkg">/apps/sbomManage/sbomPackageDetail?packageId=1024&amp;productName=openEuler-24.03&amp;projectId=3</span></div>
       <div class="mock-body">
         <div class="crumb">SBOM <span style="padding:0 6px">/</span><span class="cur">制品详情</span> <span style="padding:0 6px">/</span><span class="cur">软件包详情</span></div>
         <div class="back-row">
@@ -337,7 +337,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
     <tr>
       <td>D1</td><td>新详情路由</td>
       <td><code>/apps/sbomManage/sbomProductDetail</code>，隐藏菜单、<code>noKeepAlive</code>、<code>auth: sbom_manage</code>；<code>noKeepAlive</code> 重新挂载时筛选/排序/分页由 <code>sessionStorage</code> 快照恢复</td>
-      <td>与现有 <code>/apps/sbomManageDetail</code>（软件包详情）区分；权限与 SBOM 菜单一致</td>
+      <td>与现有 <code>/apps/sbomManage/sbomPackageDetail</code>（软件包详情）区分；权限与 SBOM 菜单一致</td>
     </tr>
     <tr>
       <td>D2</td><td>旧链接行为</td>
@@ -356,7 +356,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
     </tr>
     <tr>
       <td>D5</td><td>返回行为</td>
-      <td>返回概览时还原离开时的筛选 URL（sessionStorage 记录），并标记高亮该制品；无来源记录（直链/刷新）降级为 <code>?projectId=&amp;name=</code> 过滤 + 高亮</td>
+      <td>返回概览时还原离开时的筛选 URL（sessionStorage 记录），并标记高亮该制品；无来源记录（直链/刷新）降级为 <code>?projectId=</code> 全新进入（不带 name 筛选），仅尽力高亮、匹配不到则不高亮</td>
       <td>筛选状态不丢、不重复请求；返回后仍定位在原制品，符合列表页 → 详情页 → 返回的交互</td>
     </tr>
     <tr>
@@ -376,7 +376,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
     </tr>
     <tr>
       <td>D9</td><td>详情页成分表行内「详情」（软件包）</td>
-      <td>沿用现有实现 <code>goDetail(row)</code> → <code>/apps/sbomManageDetail?packageId=&amp;productName=&amp;projectId=</code>，进入即新增「软件包详情」页签，本次不改造该页</td>
+      <td>沿用现有实现 <code>goDetail(row)</code> → <code>/apps/sbomManage/sbomPackageDetail?packageId=&amp;productName=&amp;projectId=</code>，进入即新增「软件包详情」页签，本次不改造该页</td>
       <td>现状路由未设 <code>hideInTab</code>，与平台页签规则一致；返回后制品详情页漏洞筛选保持</td>
     </tr>
     <tr>
@@ -414,7 +414,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
   <ul class="tight">
     <li>旧链接打开：项目上下文恢复、列表过滤 + 高亮、停留在概览。</li>
     <li>行内「详情」进入新详情页，成分数据、筛选、分页、漏洞刷新正常；「导出 ▾」（SPDX/CycloneDX、Excel、声明文档明细）与「列配置」均可正常使用。</li>
-    <li>返回箭头回到概览：筛选 / 分页与离开时完全一致（不重新请求），并高亮上次进入详情的制品行；直链进入详情后返回降级为过滤 + 高亮。</li>
+    <li>返回箭头回到概览：筛选 / 分页与离开时完全一致（不重新请求），并高亮上次进入详情的制品行；直链进入详情后返回降级为全新进入（不带筛选），列表命中该制品才高亮。</li>
     <li>页签形态按评审结论验证：方案 A 新增「制品详情」页签并可切回 SBOM 页签；方案 B 无新页签。</li>
     <li>详情页顶部概览信息卡：固定字段与概览行一致，<b>动态属性跟随概览表动态属性列（随项目配置，最多 15 项）</b>、未填写显示 <code>-</code>；配置满 15 项时信息卡换行布局仍合理；点击漏洞级别块后成分数据按该级别筛选（总数块 = 全部类型，0 值块不可点击）；概览页漏洞块点击跳转详情并套用筛选，套用后 URL 不再带 <code>vulSeverity</code>。</li>
     <li>成分表每行「详情」新增「软件包详情」页签（现有 <code>sbomManageDetail</code>，本次不改造）；返回制品详情页签后漏洞筛选与列表状态不变（组件重新挂载后由 <code>sessionStorage</code> 快照恢复筛选/排序/分页）。</li>
@@ -482,7 +482,7 @@ function showPkgDetail(name, ver, id){
   }
   showView('pkg');
   document.getElementById('url-pkg').textContent =
-    '/apps/sbomManageDetail?packageId=' + pkgMeta.id + '&productName=openEuler-24.03&projectId=3';
+    '/apps/sbomManage/sbomPackageDetail?packageId=' + pkgMeta.id + '&productName=openEuler-24.03&projectId=3';
   document.getElementById('pkg-name').textContent = pkgMeta.name;
   document.getElementById('pkg-name2').textContent = pkgMeta.name;
   document.getElementById('pkg-ver').textContent = pkgMeta.ver;

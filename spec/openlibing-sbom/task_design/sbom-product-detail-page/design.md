@@ -24,7 +24,7 @@
 | 点击「详情」 | 顶部页签栏新增「制品详情」页签，SBOM 页签保留                                                                                                                                                       | 不新增页签，SBOM 页签内容切换为详情                                                                                                                               |
 | 左上角返回   | 切回 SBOM 页签并还原离开时的筛选状态 + 高亮该制品行（见 1.3「详情页返回」）；「制品详情」页签保留，可再次进入                                                                                       | 同左，切回概览内容                                                                                                                                                |
 | 路由 meta    | `hideInMenu`、`noKeepAlive`、`auth: 'sbom_manage'`（不设 `hideInTab`）                                                                                                                              | 同左，另加 `hideInTab: true`                                                                                                                                      |
-| 平台先例     | 代码检查详情 `/apps/codecheck/detail`、软件包详情 `/apps/sbomManageDetail`、流水线详情                                                                                                              | `transitionPrDetail`（PR 详情-过渡）                                                                                                                              |
+| 平台先例     | 代码检查详情 `/apps/codecheck/detail`、软件包详情 `/apps/sbomManage/sbomPackageDetail`、流水线详情                                                                                                  | `transitionPrDetail`（PR 详情-过渡）                                                                                                                              |
 | 优点         | 1. 与平台其他详情页形态一致；2. 概览页签独立保留，返回路径稳定，列表筛选 / 分页状态不丢；3. 通过 detailLink / sbomRef / 刷新直达时，顶部有「制品详情」页签可辨识当前位置；4. 可从页签栏一键切回概览 | 1. 页签栏不增加页签；2. 始终停留在 SBOM 页签内，列表 ↔ 详情同一上下文                                                                                             |
 | 缺点         | 1. 页签栏多一个常驻页签（同一页签复用，不堆积，可手动关闭）；2. 页签标题固定为「制品详情」，不支持同时打开多个制品对比；3. 返回依赖页面内「← 返回」或点击 SBOM 页签                                 | 1. 页签标题仍是概览页的，直达 / 刷新详情 URL 时当前页签与内容不一致；2. 切到其他页签再回到 SBOM 页签时显示的是概览，详情无页签可回；3. 与平台多数详情页形态不一致 |
 
@@ -38,7 +38,7 @@
 | 概览行内「详情」                          | `/apps/sbomManage/sbomProductDetail?projectId=<id>&name=<name>`                         | 直达制品详情页                                                                        |
 | 历史 sbom-action 输出（旧 detailLink）    | `/apps/sbomManage?projectId=<id>&name=<name>`                                           | 概览页过滤 + 高亮该制品，不下钻                                                       |
 | 详情页返回（有来源记录）                  | 概览离开时的完整 URL（含筛选参数，取自 sessionStorage 记录的 `route.fullPath`）         | 筛选条件与离开时完全一致（不重新请求），并高亮该制品行                                |
-| 详情页返回（无来源记录，直链 / 刷新进入） | `/apps/sbomManage?projectId=<id>&name=<name>`                                           | 概览过滤 + 高亮（降级，沿用旧链接语义）                                               |
+| 详情页返回（无来源记录，直链 / 刷新进入） | `/apps/sbomManage?projectId=<id>`                                                       | 全新进入概览（不带 name 筛选），仅尽力高亮该制品行（匹配不到则不高亮）                |
 | 概览页漏洞块点击                          | `/apps/sbomManage/sbomProductDetail?projectId=<id>&name=<name>&vulSeverity=<级别\|all>` | 进入详情并按该级别筛选成分数据（替代原页内下钻联动）；`vulSeverity` 消费后从 URL 移除 |
 | 旧 hash 页                                | `/#/sbomPackages?productName=<name>`                                                    | 不涉及，保持现状                                                                      |
 
@@ -60,7 +60,7 @@
   └─ 左上角返回
        ├─ 有来源记录 → router.push(记录的概览 fullPath) + 标记高亮制品名
        │                （概览 keep-alive 实例命中：不重新请求，筛选原样保留，仅高亮）
-       └─ 无来源记录 → router.push(/apps/sbomManage?projectId=&name=)（过滤 + 高亮降级）
+       └─ 无来源记录 → 写 highlight 标记 + router.push(/apps/sbomManage?projectId=)（全新进入，尽力高亮）
 
 后端 openlibing-sbom
   addAndPublishProduct ──▶ detailLink = {domain}/apps/sbomManage/sbomProductDetail?projectId=&name=
@@ -163,7 +163,7 @@ async function goProductDetail(row) {
 - 返回逻辑（与 1.3 返回语义一致）：
   - 读取 `sbom-product-detail:back`（概览跳转前写入的 `{ fullPath, name }`）：
     - 命中且 `projectId` 与当前一致 → 写 `sbom-product-detail:highlight = name`，`router.push(record.fullPath)` 还原概览筛选 URL；**保留 `back` 记录不删除**（方案 A 下从「制品详情」页签再次进入详情仍需还原筛选），由概览页消费 `highlight` 后清除 `highlight`；
-    - 未命中或 `projectId` 不一致（直链 / 刷新进入 / 跨项目）→ `router.push({ name: 'sbomManage', query: { projectId, name } })`，降级为「过滤 + 高亮」。
+    - 未命中或 `projectId` 不一致（直链 / 刷新进入 / 跨项目）→ 先写 `sbom-product-detail:highlight = name`，再 `router.push({ name: 'sbomManage', query: { projectId } })`，降级为「全新进入 + 尽力高亮」：概览不带 `name` 筛选（全量列表从头进入），高亮仅在列表命中该制品行时生效，匹配不到则不高亮；
   - 返回不发起任何详情页额外请求；概览侧命中 keep-alive 实例时也不重新请求列表。
 - 成分数据区工具条（随 `ProductCompositionDetail` 整体迁移，**不得丢失**）：筛选条件、`导出 ▾`（SPDX / CycloneDX 全量制品数据、Excel 软件成分数据、查看软件包声明文档明细）、成分表 `列配置`、分页、漏洞刷新；对应 `SbomExportDialog` / `NoticeExportDialog` 等弹窗与 `NOTICE 导出入口白名单` 逻辑一并迁入。
 - 成分表操作列「详情」（软件包）**沿用现状**：`goDetail(row)` → `router.push({ name: 'sbomManageDetail', query: { packageId: row.id, productName, projectId } })`；`sbomManageDetail` 未设 `hideInTab`，点击即新增「软件包详情」页签（`noKeepAlive: true`），本需求不改造该页面。
@@ -194,7 +194,7 @@ async function goProductDetail(row) {
 ```
 
 - 页签形态：默认不设 `hideInTab`（方案 A，顶部页签栏新增「制品详情」页签）；若评审选方案 B，则追加 `hideInTab: true`（同页签切换）。页签 key 默认取 `meta.title`，切换制品时复用同一页签。
-- 不复用 `/apps/sbomManageDetail`（该路由为软件包详情，参数为 `packageId`/`productName`，语义不同）。
+- 不复用 `/apps/sbomManage/sbomPackageDetail`（该路由为软件包详情，参数为 `packageId`/`productName`，语义不同）。
 - 保留 `noKeepAlive`（对齐平台详情页惯例）：组件在切页签后销毁重建，筛选/排序/分页由 `ProductCompositionDetail` 的 `sessionStorage` 快照恢复，保证从「软件包详情」页签返回后状态不变。
 
 ### 2.5 后端：对外链接适配与概览导出接口
@@ -304,7 +304,7 @@ async function goProductDetail(row) {
 
 - `sbom-action`（源码与 `dist`）。
 - `#/sbomPackages` 旧页及其路由。
-- `/apps/sbomManageDetail` 软件包详情页。
+- `/apps/sbomManage/sbomPackageDetail` 软件包详情页。
 
 ## 9. 边界与异常场景
 
