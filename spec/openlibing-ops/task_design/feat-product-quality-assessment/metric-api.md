@@ -2,7 +2,7 @@
 
 ## 1. 概述
 
-度量指标达成情况数据由质量评估报告所属里程碑从质量策划表 `pq_metric_plan` 同步而来，**每个来源指标对应一条记录**。记录指标名称、目标值、底线值、实际值、来源状态、评估结论与评价描述。评估结论与评价描述允许人工维护，其余字段只读。
+度量指标达成情况数据由质量评估报告所属里程碑从质量策划表 `pq_metric_plan` 同步而来，**每个来源指标对应一条记录**。记录指标名称、目标值、单位、底线值、实际值、来源状态、评估结论与评价描述。评估结论与评价描述允许人工维护，其余字段只读。目标值与实际值仅存数值（同步时自动剥离来源值携带的单位），单位单独存储在 `unit` 字段。
 
 - 同步：支持手动同步（前端按钮）和自动同步（DolphinScheduler 定时调用 `POST /schedule/quality-assessment/sync`），两者共用同一业务逻辑。
 - 创建报告：创建质量评估报告（`POST /projects/quality-assessment/reports/add`）时自动同步本模块数据并刷新评估项灯色，前端无需再额外调用同步接口。
@@ -69,8 +69,9 @@ POST /projects/quality-assessment/metrics/sync?reportId=QA20261121000003
 | -------------------- | ------------------------- | ------------------------------------------------------ |
 | `sourceId`           | `id`                      | 质量策划来源记录 ID                                    |
 | `metricName`         | `metric_name`             | 度量指标                                               |
-| `targetValue`        | `version_target_value`    | 目标值                                                 |
-| `actualValue`        | `actual_value`            | 实际值                                                 |
+| `targetValue`        | `version_target_value`    | 目标值，仅存数值；来源值携带单位时同步前剥离           |
+| `unit`               | `unit`                    | 单位，目标值与实际值仅存数值，单位单独存储             |
+| `actualValue`        | `actual_value`            | 实际值，仅存数值；来源值携带单位时同步前剥离           |
 | `sourceStatus`       | `status`                  | 来源状态                                               |
 | `sourceUpdateTime`   | `update_time`             | 来源记录更新时间                                       |
 | `baselineValue`      | —                         | 质量策划暂无底线值字段，同步时置空，可通过人工方式补充 |
@@ -95,7 +96,7 @@ POST /projects/quality-assessment/metrics/sync?reportId=QA20261121000003
    - 来源已存在且 `conclusion_modify_flag = 0`：按最新来源状态重新推导 `conclusion` 默认值。
    - 来源已存在且 `description_modify_flag = 1`：保留原 `evaluation_description` 与人工标识。
    - 来源已存在且 `description_modify_flag = 0`：`evaluation_description` 置空恢复默认。
-   - 其余来源字段（指标名称、目标值、底线值、实际值、来源状态、来源更新时间）和 `sync_time` 每次同步按来源最新值覆盖；`create_by`、`create_time`、`*_modify_flag` 不被覆盖。
+   - 其余来源字段（指标名称、目标值、单位、底线值、实际值、来源状态、来源更新时间）和 `sync_time` 每次同步按来源最新值覆盖；`create_by`、`create_time`、`*_modify_flag` 不被覆盖。
    - 人工修改与同步都先锁定报告行，串行执行，避免人工修改被同步覆盖。
 3. 质量策划中已删除或已裁剪（`trim_flag = 1`）的来源：先在 Java 端比对本报告已有记录与本次来源，得到需要删除的记录 ID，再按 `report_id + id in (...)` 批量物理删除（无 `deleted` 软删除字段），不使用 `not in`；没有需要删除的记录时不执行删除 SQL。即质量策划侧裁剪指标后，再次同步会把报告内对应指标记录一并清除。
 4. 同步完成后按固定评估项编码 `metric_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 Reset 时为灰灯；任一无 Reset 结论按 Redirect > Go With Risk > Go 取最高风险。
@@ -155,9 +156,10 @@ GET /projects/quality-assessment/metrics/getPage?reportId=QA20261121000003&page=
         "reportId": "QA20261121000003",
         "sourceId": 11,
         "metricName": "需求交付及时率",
-        "targetValue": "95%",
+        "targetValue": "95",
+        "unit": "%",
         "baselineValue": null,
-        "actualValue": "96%",
+        "actualValue": "96",
         "sourceStatus": "绿灯",
         "conclusion": "Go",
         "conclusionModifyFlag": 0,
@@ -317,9 +319,10 @@ POST /projects/quality-assessment/metrics/reset-conclusion?reportId=QA2026112100
 | reportId              | string | 质量评估报告 ID                                                |
 | sourceId              | long   | 质量策划来源记录 ID                                            |
 | metricName            | string | 度量指标                                                       |
-| targetValue           | string | 目标值                                                         |
+| targetValue           | string | 目标值，仅存数值                                               |
+| unit                  | string | 单位，目标值与实际值仅存数值，单位单独存储                     |
 | baselineValue         | string | 底线值                                                         |
-| actualValue           | string | 实际值                                                         |
+| actualValue           | string | 实际值，仅存数值                                               |
 | sourceStatus          | string | 来源状态：绿灯/黄灯/红灯/灰灯                                  |
 | conclusion            | string | 有效评估结论：人工修改过取人工值，否则为按来源状态推导的默认值 |
 | conclusionModifyFlag  | int    | 评估结论是否人工修改：0 否，1 是                               |
@@ -332,6 +335,8 @@ POST /projects/quality-assessment/metrics/reset-conclusion?reportId=QA2026112100
 | updateBy / updateTime | string | 最后修改人 / 最后修改时间                                      |
 
 > 说明：业务表 `qa_metric` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。同步产出的行固定写 `0`，人工新增写 `1`，修改保留原值；该字段由服务端维护，`QaMetricResp` 已透出该字段，前端无需传参。
+>
+> 说明：业务表 `qa_metric` 已增加 `unit` 列（`VARCHAR(32) DEFAULT NULL`，单位，与 `pq_metric_plan.unit` 一致，实体字段 `unit`）。目标值与实际值仅存数值（同步时自动剥离来源值携带的单位），单位通过 `unit` 字段单独存储并由 `QaMetricResp` 透出，前端无需传参。
 
 ## 7. 错误码
 

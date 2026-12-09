@@ -74,9 +74,10 @@
 | `metricAttribute`    | String | 否   | 最大 128 字符   | 指标属性                               |
 | `metricAlgorithm`    | String | 否   | 最大 65535 字符 | 指标算法文本                           |
 | `ownerName`          | String | 否   | 最大 128 字符   | 责任人                                 |
-| `versionTargetValue` | String | 否   | 最大 255 字符   | 版本级目标值                           |
+| `versionTargetValue` | String | 否   | 最大 255 字符   | 版本级目标值，仅存数值；若携带单位（如 `85.5%`），服务端剥离单位后入库 |
 | `itActualValue`      | String | 否   | 最大 255 字符   | IT实际值                               |
-| `actualValue`        | String | 否   | 最大 255 字符   | 实际值                                 |
+| `actualValue`        | String | 否   | 最大 255 字符   | 实际值，仅存数值；若携带单位（如 `12.5min`），服务端剥离单位后入库 |
+| `unit`               | String | 否   | 最大 32 字符    | 单位，目标值与实际值仅存数值，单位单独存储 |
 | `status`             | String | 否   | 最大 64 字符    | 状态                                   |
 
 ### 2.5 响应对象 `MetricPlanResp`
@@ -90,7 +91,7 @@
 | `metricCode`         | String/null | 指标编码，由基础指标映射维护             |
 | `metricName`         | String/null | 指标名称                                 |
 | `lightAlgorithm`     | String/null | 默认点灯算法                             |
-| `unit`               | String/null | 单位                                     |
+| `unit`               | String/null | 单位，目标值与实际值仅存数值，单位单独存储 |
 | `evaluationItem`     | String/null | 指标评估项                               |
 | `metricDefinition`   | String/null | 指标定义                                 |
 | `metricAlgorithm`    | String/null | 指标算法文本                             |
@@ -193,6 +194,20 @@ Content-Type: application/json
 
 修改采用全字段保存语义，保留主键、项目/里程碑归属和创建审计字段，更新请求字段（含 `milestoneName`，写入 `milestone_name` 列）、更新人和更新时间。
 
+字段级可编辑规则（请求中不可编辑字段的取值会被忽略，保留原值）：
+
+- **非系统指标**（`customFlag != 0`）：所有字段可编辑；
+- **系统指标**（`customFlag = 0`）按 `editableFlag` 判断：
+  - `editableFlag = 1`：仅目标值、状态、责任人可编辑，其余字段禁用；
+  - `editableFlag != 1`：仅状态、责任人可编辑，其余字段禁用。
+
+其他修改规则：
+
+- **单位单独存储**：目标值与实际值仅存数值，请求值若携带单位（如 `85.5%`、`12.5min`），服务端剥离单位后入库；系统指标的单位由基础指标同步维护，仅非系统指标可通过请求体 `unit` 字段维护；系统指标的实际值由基础指标同步维护，不允许人工修改；
+- **状态重算**（系统指标 `customFlag = 0`）：实际值变化，或编辑目标值且状态未被人工修改（原 `manual_status_flag=0`）时，按点灯算法由当前实际值与版本级目标值重新计算状态；自动重算的状态不属于人工修改，`manual_status_flag` 保留原值；
+- **人工指定状态**：其余场景状态取请求值，与原值不同时标记人工修改（`manual_status_flag=1`）；
+- **目标值人工修改标记**：目标值与原值不同则 `manual_target_flag=1`，否则保留原值。
+
 业务修改与 `pq_metric_plan_log` 日志写入处于同一事务：日志保存修改前和修改后的完整 JSON 快照；任一步骤失败均回滚。
 
 ## 7. 单条逻辑删除
@@ -224,7 +239,7 @@ Content-Type: application/json
 POST /projects/product-quality/metric-plans/sync?milestoneId=7
 ```
 
-按项目从 `pq_basic_metric` 刷新非自定义指标并补齐业务表缺失的基础指标，人工修改过的目标值与状态值不覆盖。被裁剪（`trim_flag=1`）的指标同步时保持隐藏，不因同步自动恢复。成功时 `data` 为实际同步（更新 + 补齐插入）的指标条数。
+按项目从 `pq_basic_metric` 刷新非自定义指标并补齐业务表缺失的基础指标，人工修改过的目标值与状态值不覆盖。同步写入的目标值与实际值仅存数值（来源值若携带单位，剥离后入库），单位取自基础指标 `unit` 字段单独存储。被裁剪（`trim_flag=1`）的指标同步时保持隐藏，不因同步自动恢复。成功时 `data` 为实际同步（更新 + 补齐插入）的指标条数。
 
 ## 10. 裁剪
 
