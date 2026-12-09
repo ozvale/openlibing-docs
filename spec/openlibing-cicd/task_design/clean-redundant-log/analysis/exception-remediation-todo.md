@@ -1,0 +1,149 @@
+# 非冗余异常处置待办（Issue #573 扩展分析 · 讨论稿）
+
+> 生成日期：2026-12-09 ｜ 依据：[exception-health-baseline.md](exception-health-baseline.md)（30 天 APM 基线，2026-12-08）
+> 用途：逐条讨论处置决定。每条含代码事实、建议修复、待定问题；**「决定」列由讨论回填**。每轮讨论结论修正后提交一次 commit（区分各轮修正），随 docs PR 合入。
+
+状态流转：`待讨论 → 已决策 → 处置中 → 关闭`
+
+## 总览
+
+| ID  | 项                                       | 30 天次数 | 分类             | 仓/责任方                    | 状态   |
+| --- | ---------------------------------------- | --------- | ---------------- | ---------------------------- | ------ |
+| A1  | SecurityUtil.encrypt 空输入噪音           | 292,964   | 代码已确认可修   | openlibing-common（跨仓）    | 已决策 |
+| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修   | cicd 仓内                    | 待讨论 |
+| A3  | noteId is null 日志降级                  | 36,868    | 代码已确认可修   | cicd 仓内                    | 待讨论 |
+| A4  | 小缺陷：ClassCast / NumberFormat ×2      | 28 + 12   | 代码已确认可修   | cicd 仓内                    | 待讨论 |
+| B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作       | GitCode 平台（需确认）       | 待讨论 |
+| B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维        | 运维                         | 待讨论 |
+| B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据        | 需确认归属                   | 待讨论 |
+| B4  | 同坐标 autoTrigger 分歧                  | 16,111    | 数据清理         | 黄蓝协同（cuishiying）       | 待讨论 |
+| B5  | 镜像仓不存在                             | 13,124    | 配置清理         | 运维                         | 待讨论 |
+| B6  | repoUrl 未入库                           | 6,199     | 数据补录         | 运维+数据                    | 待讨论 |
+| C1  | Note Hook 解析失败三连（同源）           | 65,962    | 需一步日志证据   | cicd 仓内                     | 待讨论 |
+| C2  | HwCloudClient MismatchedInput            | 2,079     | 需响应样本       | cicd / 华为云边界待判         | 待讨论 |
+| C3  | verifyRepoPipelineWebhook 外部调用频率  | —         | 行为变更讨论     | cicd 仓内                     | 待讨论 |
+| C4  | JsonUtils/HcClient 双打                 | 4,613 ×2  | 跨仓协调         | 框架仓 + 华为 SDK             | 待讨论 |
+| C5  | 日志分级口径（error→warn 影响 AOM 计数） | —         | 团队对齐         | 团队                         | 待讨论 |
+| C6  | PR 运行 token 为空 → PR 状态静默跳过    | —         | 需一步日志证据   | cicd 仓内                    | 待讨论 |
+
+## A. 代码层面已确认，可直接修复
+
+### A1 SecurityUtil.encrypt 空输入噪音（292,964 次，31.9%）
+
+- 代码事实（2026-12-09 修正归因）：`SecurityUtil.encrypt`（openlibing-common `SecurityUtil.java:76-84`）捕获 CryptoException 后打无上下文 error 并吞掉返回 null；`AESUtil.encrypt`（`AESUtil.java:119-121`）对 null 输入必抛；同文件 `decrypt` 对空输入是 warn+skip——语义不对称。**高频调用方为 `PipelineServiceImpl.sendMQMessageByStatus`（6146 行，流水线状态更新消息，无守卫）**；cicd 另两处调用均有守卫（6081 行 isNotBlank 包裹；sendPrOpEvent 上游 5931 行 checkPrParam）。消费端 PrOpEventConsumer:74 对空 token isNotBlank 跳过解密——null 为设计内输入。
+- 建议修复：(a) common 的 encrypt 补 blank 预检（对齐 decrypt，治本全局）；(b) 6146 行补 isNotBlank 守卫（对齐同文件 6081 行写法，逐字节等价、零行为变化）。
+- 待定问题：框架仓修改流程/owner；(a)+(b) 是否都做。
+- 决定：**只做 (b)**（2026-12-09）——cicd 仓内 `sendMQMessageByStatus:6146` 补 isNotBlank 守卫；跨仓 common 修改不做，专注本仓。附带结论：消费端对空 token 的跳过为设计内行为，不改变；(a)+(b) 对「PR 运行 token 为空 → PR 状态静默跳过」均无影响，转 C6 跟踪。
+
+### A2 prepareCommentTableEndInfo NPE（3,388 次）
+
+- 代码事实：`PipelineServiceImpl.java:6951/6964` 对 `configJson.getPipelineRepoWebhooks()` / `getEventTriggers()` 返回 null 直接 `.stream()`；configJson 存在但字段缺失的流水线必炸（与 top2 残留 webhook 同族数据形态）。
+- 建议修复：空值防护，或 ConfigJson 解析时默认空集合。
+- 待定问题：具体 null 字段可从现有日志堆栈确认（堆栈已带）；防护粒度（本方法 vs ConfigJson 反序列化统一默认）。
+- 决定：
+
+### A3 noteId is null 日志降级（36,868 次）
+
+- 代码事实：`sameTableNoteId` 仅在 `PipelineStartEventHandler:230`（评论启动成功路径）写入；查不到 = 首评未建立（正常时序）或启动链路先失败（流水线 d4ac... 正是 C1 解析失败当事者，症状同源）。
+- 建议修复：该日志 error→warn；C1 修复后预计大半消失。
+- 待定问题：与 C5 联动（改变 AOM 异常计数口径，确认无告警依赖）。
+- 决定：
+
+### A4 小缺陷直修（28 + 12 次）
+
+- 代码事实：`PipelineEventConsumer` flush bisect ClassCastException（28）、`PrServiceImpl` get forks NumberFormatException（12）——类型/数值边界，形态明确。
+- 建议修复：读代码定位边界点后直修，随任一后续 PR 搭车。
+- 待定问题：无（可并入 cicd 仓内批量修复 issue）。
+- 决定：
+
+## B. 代码行为正确，修复动作在平台/数据/凭证侧
+
+### B1 残留 webhook 投递（231,936 次，25.2%）
+
+- 事实：GitCode 侧残留 webhook 持续向流水线 `6a4233a970fd485bb5de48b7b7652017` 投 Merge Request Hook；该流水线在 pipeline_info 无记录，`checkParam` 拒绝行为正确。
+- 建议动作：先 API 定位 webhook 挂载仓（按回调 URL 含 pipelineId 检索）→ 删除。
+- 待定问题：谁有权限删、删除前是否需通知挂载方。
+- 决定：
+
+### B2 kunpeng-ci-bot 403（110,318 次，12.0%）
+
+- 事实：XXL 任务拉 project:300073 邀请列表持续 403（`XxlJobHandler.java:904-916`）。
+- 建议动作：修复凭证/授权，或确认任务用途后下线。
+- 待定问题：该同步任务的业务用途、bot 归属。
+- 决定：
+
+### B3 流水线 219...514c webhook 校验失败（114,052 次，12.4%）
+
+- 事实：流水线详情被高频拉取（约每 22 秒）触发 webhook 校验 → 目标仓（openlibing-cicd-test 相关）不可访问抛 ISE。
+- 建议动作：修正该流水线 repo webhook 配置，或确认后下线流水线。
+- 待定问题：流水线归属、详情被谁高频拉取（监控轮询？）。
+- 决定：
+
+### B4 同坐标 autoTrigger 分歧（16,111 次，黄蓝协同 cuishiying）
+
+- 事实：`https://gitcode.com/Ascend/RAGSDK.git` 同坐标解析出 2 行且 autoTrigger 分歧，#541 拒绝逻辑按设计触发；另有 cross-region 端点异常 2 项疑似同根因（51 + 10 次）。
+- 建议动作：DB 判断哪行正确后清理/合并。
+- 待定问题：两行各自录入来源。
+- 决定：
+
+### B5 镜像仓不存在（13,124 次）
+
+- 事实：持续查询不存在的镜像仓（`Repository does not exists`）。
+- 建议动作：从完整日志消息定位仓配置后清理。
+- 待定问题：哪个流水线/项目引用了该仓。
+- 决定：
+
+### B6 repoUrl 未入库（6,199 次）
+
+- 事实：AuthInterceptor 查 repo info 失败（`https://gitcode.com/AvadaKedavr...`），拒绝或放行语义待确认。
+- 建议动作：完整消息确认 repoUrl 后补录或确认按非法访问拒绝。
+- 待定问题：该 repoUrl 的调用来源。
+- 决定：
+
+## C. 需一步证据或讨论
+
+### C1 Note Hook 解析失败三连（22,094 + 21,934 + 21,934 次，同源）
+
+- 事实：三个 handler（Retry/Start/Stop）包的是同一个 `NoteEvent.prepareNoteEvent` 的 ISE（`NoteEvent.java:85`，带 cause）；44k/30 天 ≈ 1,500/天。堆栈已在现有 error 日志里。
+- 建议动作：应用日志 grep `parseNoteEvent error` 拿 cause 链（哪个字段/哪类事件体结构不符）→ 定位后自动降级为 A 类直修；连带缓解 A3 症状。
+- 待定问题：能否拿到生产/灰度日志导出。
+- 决定：
+
+### C2 HwCloudClient MismatchedInput（2,079 次）
+
+- 事实：华为云响应反序列化不匹配。
+- 建议动作：取实际响应样本判断 schema 漂移（改 DTO）或偶发（不修）。
+- 待定问题：样本获取渠道。
+- 决定：
+
+### C3 verifyRepoPipelineWebhook 外部调用频率（B3 伴生设计问题）
+
+- 事实：流水线详情每次拉取都实时调 GitCode hooks API 校验（`PipelineServiceImpl.java:1507`），B3 场景即每 22 秒一次外部调用。
+- 建议动作：校验结果缓存/降频/仅配置页触发——属行为变更。
+- 待定问题：校验的实时性要求。
+- 决定：
+
+### C4 JsonUtils/HcClient 双打（4,613 ×2 次）
+
+- 事实：同一解析失败两处日志，与 PR #725 清理的中间层双打同构；但 JsonUtils 源码不在本地工作区（框架仓）、HcClient 是华为 SDK 内部类。
+- 建议动作：确认 JsonUtils 归属仓后按 PR #725 模式去重（保留一处）。
+- 待定问题：框架仓修改路径。
+- 决定：
+
+### C5 日志分级口径（横切）
+
+- 事实：A3 等 error→warn 调整会改变 AOM 异常计数（基线对比时需说明）；NONE 类型占 54.8% 的根因之一就是大量 error 未带异常对象。
+- 建议动作：团队对齐 error 级别的使用标准（脏输入/数据条件 vs 真异常），可作为 79 处未传异常对象甄别的姊妹项。
+- 待定问题：标准制定归属（规范/编码规范资产）。
+- 决定：
+
+### C6 PR 运行但 token 为空 → PR 状态静默跳过（A1 讨论中衍生，2026-12-09 新增）
+
+- 事实：消费端对空 token 的 PR 写操作（标签/固定评论/commit status）按设计跳过（`checkPrParam` info 级日志 + `pushGitCodeCommitStatus` javadoc 明示仅 token 非空才调 GitCode API）。若存在「PR 触发但 token 为空」的运行，其 PR 状态更新会被静默跳过——A1 的 (a)/(b) 修复均不改变此行为。
+- 建议动作：应用日志 grep `PR param is empty` / `not PR pipeline` 确认是否存在此类运行；存在则评估是补 token 解析（生产端 resolve）还是确认跳过可接受。
+- 待定问题：日志获取渠道。
+- 决定：
+
+## 讨论记录
+
+- 2026-12-09 **A1 已决策**：只做 (b)（cicd 仓内 `sendMQMessageByStatus:6146` 补 isNotBlank 守卫）；跨仓 common 修改不做，专注本仓。讨论中修正高频调用点归因（原记 PipelineEventProducer:248，实为 sendMQMessageByStatus:6146，另两处调用均有守卫），已同步基线报告与 Issue #573 评论。衍生观察转 C6（PR 运行 token 为空 → PR 状态静默跳过）。

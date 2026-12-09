@@ -3,6 +3,7 @@
 > 分析日期：2026-12-08 ｜ 关联 Issue：#573 ｜ 业务 PR：#725
 > 数据窗口：近 30 天（APM 异常 rank，91 个序列）+ 24 小时（AOM 仪表盘导出，2026-12-07 16:56 → 2026-12-08 16:56）
 > 背景：需求评审扩展议题「清理冗余之外，非冗余的异常是否正常」。结论：**top 4 序列占 30 天异常总量 82%，根因全部可定位**（框架日志噪音缺陷 / 调用方残留 / 配置漂移 / 凭证失效），不存在「未知原因」的大头；程序缺陷候选集中在长尾（合计不足 1%）。本报告同时作为 PR #725 合入后的异常量对比基线。
+> 修正记录：2026-12-09——#1 高频调用点归因修正（原误记 `PipelineEventProducer.java:248`，实为 `PipelineServiceImpl.sendMQMessageByStatus:6146`，该处无守卫、另两处调用均有守卫），并记录处置决定（只做 cicd 仓内守卫修复，跨仓不做）。
 
 ## 1. 数据来源与口径
 
@@ -28,7 +29,7 @@
 
 | #   | 序列（类名 / 异常类型 / 消息）                                          | 30 天次数 | 占比  | 判定                           | 根因定位（代码证据）                                                                                                                                                                        | 处置建议                                                             |
 | --- | ----------------------------------------------------------------------- | --------- | ----- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1   | SecurityUtil / NONE / `encrypt error`                                   | 292,964   | 31.9% | 日志噪音缺陷（框架仓）         | `SecurityUtil.encrypt` 捕获 CryptoException 后打无上下文 error 并吞掉返回 null（openlibing-common `SecurityUtil.java:76-84`）；`AESUtil.encrypt` 对 null 输入必抛 CryptoException（`AESUtil.java:119-121`）；高频调用方 `PipelineEventProducer.java:248`——无 repo token 的流水线每次发事件都产生一条；与 `decrypt` 对空输入 warn+跳过的语义不对称 | 框架仓整改：空输入对齐 decrypt 的 warn+skip 语义（或至少带上输入特征），需框架侧协调 |
+| 1   | SecurityUtil / NONE / `encrypt error`                                   | 292,964   | 31.9% | 日志噪音缺陷（框架仓）         | `SecurityUtil.encrypt` 捕获 CryptoException 后打无上下文 error 并吞掉返回 null（openlibing-common `SecurityUtil.java:76-84`）；`AESUtil.encrypt` 对 null 输入必抛 CryptoException（`AESUtil.java:119-121`）；高频调用方为 `PipelineServiceImpl.sendMQMessageByStatus`（6146 行，流水线状态更新消息，无守卫）——无 repo token 的流水线每次状态转移（INIT/QUEUED/RUNNING）都产生一条；cicd 另两处调用均有守卫（6081 行 isNotBlank 包裹、sendPrOpEvent 上游 checkPrParam），消费端对空 token isNotBlank 跳过——null 为设计内输入；与 `decrypt` 对空输入 warn+跳过的语义不对称 | **已决策（2026-12-09）**：只做 cicd 仓内修复——`sendMQMessageByStatus:6146` 补 isNotBlank 守卫（对齐同文件 6081 行写法，消息逐字节等价、零行为变化）；跨仓 common 修改不做 |
 | 2   | WebHookEventServiceImpl / IllegalArgumentException / `WebHookEvent error; pipelineId:6a4233a970fd485bb5de48b7b7652017` | 231,936   | 25.2% | 预期业务失败（调用方残留）     | GitCode 侧残留 webhook 持续向流水线 `6a4233a970fd485bb5de48b7b7652017` 投 Merge Request Hook；该流水线在 pipeline_info 无记录（或 configJson 为空）→ `prepareWebHookEvent` 查库 if 不成立 → projectId / pipelineRepoWebhooks / eventTriggers 整组缺失 → `checkParam` 抛 IAE（`WebHookEvent.java:98-120`），终点 catch 记录（`WebHookEventServiceImpl.java:60-67`）——拒绝行为正确，日志被污染 | 删除 GitCode 侧该残留 webhook（目标流水线已定位，一刀消掉 25%）      |
 | 3   | PipelineServiceImpl / IllegalStateException / `verify repo webhook failed pipelineId:2195194520ba40b293dd6f404cbd149c` | 114,052 | 12.4% | 配置/数据漂移                  | 流水线 `2195194520ba40b293dd6f404cbd149c` 的详情被高频拉取（约每 22 秒一次）→ `verifyRepoPipelineWebhook`（`PipelineServiceImpl.java:1379-1408`）→ `getRepoWebhookList` 调 GitCode hooks API 抛 ISE（`RepoServiceImpl.java:107-142`：代码仓不存在/无权限）→ 对应 24h 出站 cicd-test/hooks 938 次错误 | 核对该流水线的 repo webhook 配置：目标仓已不可访问则修正配置或下线该流水线 |
 | 4   | XxlJobHandler / NONE / `Failed to get gitcode invitations...code:403`   | 110,318   | 12.0% | 凭证/权限失效                  | XXL 定时任务用 `kunpeng-ci-bot` 拉取 project:300073 的邀请列表，`GET /user/invite`（`XxlJobHandler.java:904-916`）持续返回 403——对应 24h 出站 `/api/v5/user/invite` 1,098 次错误                | 修复 kunpeng-ci-bot 凭证/授权，或下线该同步任务                      |
@@ -77,7 +78,7 @@
 1. 删除 GitCode 侧残留 webhook（#2，25%，目标流水线已定位）
 2. 修复 kunpeng-ci-bot 凭证或调整 project 300073 邀请同步任务（#4，12%）
 3. 处置流水线 `219...514c` 的 webhook 校验失败（#3，12%）
-4. openlibing-common `SecurityUtil.encrypt` 空输入整改（#1，32%，框架仓，需协调框架侧）
+4. `SecurityUtil.encrypt` 空输入噪音（#1，32%）——**已决策（2026-12-09）**：只做 cicd 仓内修复（`sendMQMessageByStatus:6146` 补 isNotBlank 守卫，消息逐字节等价）；跨仓 common 修改不做
 5. 黄蓝协同板块：同坐标数据分歧等 3 项（第 4 节，指派 cuishiying）
 6. 程序缺陷候选立项（第 5 节，合计不足 1%）
 7. JsonUtils / HcClient 双打纳入下一批冗余清理候选（第 6 节）
