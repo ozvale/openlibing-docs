@@ -13,7 +13,7 @@
 | A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修 | openlibing-common（跨仓） | 已决策 |
 | A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修 | cicd 仓内                 | 已决策 |
 | A3  | noteId is null 日志移位降级              | 36,868    | 代码已确认可修 | cicd 仓内                 | 已决策 |
-| A4  | 小缺陷：ClassCast / NumberFormat ×2      | 28 + 12   | 代码已确认可修 | cicd 仓内                 | 待讨论 |
+| A4  | 小缺陷三处直修（CCE/NFE/分页）        | 28 + 12   | 代码已确认可修 | cicd 仓内                 | 已决策 |
 | B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作     | GitCode 平台（需确认）    | 待讨论 |
 | B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维      | 运维                      | 待讨论 |
 | B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据      | 需确认归属                | 待讨论 |
@@ -51,12 +51,16 @@
 - 待定问题：无。
 - 决定：**日志移位 + 降级**（2026-12-09）——36,868 次为纯日志噪音（功能在 else 分支正常兜住、用户无感），锚点缺失根因随 C1 修复痊愈。
 
-### A4 小缺陷直修（28 + 12 次）
+### A4 小缺陷直修（28 + 12 次 + 1 处静默数据错误）
 
-- 代码事实：`PipelineEventConsumer` flush bisect ClassCastException（28）、`PrServiceImpl` get forks NumberFormatException（12）——类型/数值边界，形态明确。
-- 建议修复：读代码定位边界点后直修，随任一后续 PR 搭车。
-- 待定问题：无（可并入 cicd 仓内批量修复 issue）。
-- 决定：
+- 代码事实（2026-12-09 定位闭环，用户补充生产堆栈）：
+  - **A4a bisect ClassCast（28 次，全部为同一任务 d925b858 的重复失败）**：堆栈实锤 `insertBisectProgress:1042` 增强 for 的 checkcast。机制三层叠加——`getPullRequestList:1093-1095` 不看 HTTP 状态码直接 `parseArray`；fastjson2 对数组内的字符串元素（错误响应形态）宽容解析、不抛直接塞入 List；泛型擦除骗过编译器，遍历时才炸。既有 catch（1096）只接 JSONException，从未生效。
+  - **A4b-1 forks NFE（12 次）**：`PrServiceImpl:1411` `Integer.parseInt(response.header("total_page"))` 无守卫，200 响应缺头即 NFE → catch 吞掉返回空列表（连第一页数据都丢，且带 60 分钟 Redis 缓存）。
+  - **A4b-2 分页复制粘贴 bug（静默，监控不可见）**：`PrServiceImpl:1427` 分页循环解析的是第一页的 `response.body()` 而非当前页 `httpResponse.body()`——fork 多的仓（>100）第 2+ 页 owner 全部丢失、第一页重复添加；fork ≤100 的仓碰巧正确。
+- 建议修复：A4a 解析后全元素 instanceof 校验，不合法走 985 行既有失败分支（DataResult.build + SafeHttpLogUtil 脱敏响应体）；A4b-1 total_page 判空守卫、缺省按 1 页；A4b-2 `response` → `httpResponse`。
+- 分类说明：三处均为**行为修复**（非纯日志）——A4a 崩溃→受控失败（任务结局 FAILED 不变，失败质量改善：可读消息、零部分写入、XXL 重刷收敛）；A4b-1 异常吞掉→守卫默认（缺头时从空列表变拿到第一页）；A4b-2 静默数据错误→正确数据。成功路径零变化（校验对合法数据恒过，无误杀空间——PR 数据必为对象，字符串元素必为错误响应）。
+- 待定问题：无。
+- 决定：**三处直修，合并一个 commit 进 cicd 仓**（2026-12-09），各配用例锁行为：A4a 造含字符串元素的 body 断言走失败分支；A4b-1 缺头断言默认 1 页；A4b-2 两页数据断言第二页 owner 被解析。PR 描述明写行为变化点（尤其 A4b-2）。可与 A2/A3 组合同批。
 
 ## B. 代码行为正确，修复动作在平台/数据/凭证侧
 
@@ -155,6 +159,7 @@
 
 ## 讨论记录
 
+- 2026-12-09 **A4 已决策**：三处直修合并一个 commit——A4a bisect CCE（用户补充生产堆栈定位：fastjson2 宽容解析 + 泛型擦除，`insertBisectProgress:1042` checkcast 爆点；修法 = 解析后类型校验走既有失败分支）；A4b-1 forks total_page 判空守卫；A4b-2 分页 body 变量纠正（静默数据错误，fork >100 的仓漏第 2+ 页 owner）。三处均为行为修复但只作用于本来就在错的路径（成功路径零变化、无误杀空间），与 A3（纯日志）明确区分；PR 描述需明写行为变化点。
 - 2026-12-09 **A3 已决策**：日志移位（移入 `sameTableMode` 分支，仅固定评论模式缺锚点时告警）+ 降级 warn，行为不动。数据事实：36,868 次全部来自 Ascend/AscendNPU-IR 的 `pipeline_npuir-smoke`（projectId 300057，24h 80+ 次运行）prId 5951——纯日志噪音，用户无感（else 分支正常兜住）；锚点缺失根因随 C1。同流水线一族的真实功能故障单独立项：新增 C7（NPUIR-DT 标签删除失败 1,140 次，prId 5961）。
 - 2026-12-09 **A1 已决策**：只做 (b)（cicd 仓内 `sendMQMessageByStatus:6146` 补 isNotBlank 守卫）；跨仓 common 修改不做，专注本仓。讨论中修正高频调用点归因（原记 PipelineEventProducer:248，实为 sendMQMessageByStatus:6146，另两处调用均有守卫），已同步基线报告与 Issue #573 评论。衍生观察转 C6（PR 运行 token 为空 → PR 状态静默跳过）。
 - 2026-12-09 **A2 已决策**：局部空值防护、不留新日志（null=未配置走空表尾路径，消息内容零变化）。beta 库实证（只读账号）修正定性：config_json 缺键为「未配置」合法形态（16/32，两键恒同缺，Nightly-CI/Version 类未配置 PR 能力的同步流水线），**纯代码缺陷、非脏数据**，原拟挂的 D1 撤销。触发链路为华为云状态上报入口无未配置检查（webhook 入口有 checkParam 拦截）。B1 补事实：231,936 为单一流水线序列（beta 无该流水线记录），A 入口代码行为正确、根因在平台残留，例行拒绝日志级别归 C5。附带记录：source_pipeline_id 跨项目重复（beta 2 组）风险在案。
