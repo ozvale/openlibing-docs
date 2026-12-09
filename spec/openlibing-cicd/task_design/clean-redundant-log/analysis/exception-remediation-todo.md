@@ -12,7 +12,7 @@
 | --- | ---------------------------------------- | --------- | -------------- | ------------------------- | ------ |
 | A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修 | openlibing-common（跨仓） | 已决策 |
 | A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修 | cicd 仓内                 | 已决策 |
-| A3  | noteId is null 日志降级                  | 36,868    | 代码已确认可修 | cicd 仓内                 | 待讨论 |
+| A3  | noteId is null 日志移位降级              | 36,868    | 代码已确认可修 | cicd 仓内                 | 已决策 |
 | A4  | 小缺陷：ClassCast / NumberFormat ×2      | 28 + 12   | 代码已确认可修 | cicd 仓内                 | 待讨论 |
 | B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作     | GitCode 平台（需确认）    | 待讨论 |
 | B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维      | 运维                      | 待讨论 |
@@ -26,6 +26,7 @@
 | C4  | JsonUtils/HcClient 双打                  | 4,613 ×2  | 跨仓协调       | 框架仓 + 华为 SDK         | 待讨论 |
 | C5  | 日志分级口径（error→warn 影响 AOM 计数） | —         | 团队对齐       | 团队                      | 待讨论 |
 | C6  | PR 运行 token 为空 → PR 状态静默跳过     | —         | 需一步日志证据 | cicd 仓内                 | 待讨论 |
+| C7  | PrLabel NPUIR-DT 标签删除失败            | 1,140     | 需一步日志证据 | cicd 仓内                 | 待讨论 |
 ## A. 代码层面已确认，可直接修复
 
 ### A1 SecurityUtil.encrypt 空输入噪音（292,964 次，31.9%）
@@ -44,10 +45,11 @@
 
 ### A3 noteId is null 日志降级（36,868 次）
 
-- 代码事实：`sameTableNoteId` 仅在 `PipelineStartEventHandler:230`（评论启动成功路径）写入；查不到 = 首评未建立（正常时序）或启动链路先失败（流水线 d4ac... 正是 C1 解析失败当事者，症状同源）。
-- 建议修复：该日志 error→warn；C1 修复后预计大半消失。
-- 待定问题：与 C5 联动（改变 AOM 异常计数口径，确认无告警依赖）。
-- 决定：
+- 代码事实（2026-12-09 讨论定案）：`reflashCommentPipelineInfo` 的该日志（现 6403 行）放在 `sameTableMode` 判定**之前**、无条件打——但 else 分支（新增评论+删旧评论）是设计内正常路径，对新增评论模式流水线 sameTableNoteId 为 null 无关紧要；固定评论模式缺锚点时 else 分支也能正确降级。relation 锚点唯一写入点是 `PipelineStartEventHandler:226-232`（PR 打开链路）。
+- 数据事实：36,868 次全部来自一对 (pipelineId, prId)——Ascend/AscendNPU-IR 仓的 `pipeline_npuir-smoke`（projectId 300057，24h 80+ 次运行、约每 18 分钟一次）prId 5951；锚点缺失与同流水线 172 次 `run pipeline error` 启动链路失败相互印证。同流水线一族另有 PrLabel 删除失败 1,140 次（见 C7）与 addComment 失败 4 次。
+- 建议修复：日志移入 `sameTableMode` 分支（仅固定评论模式缺锚点时告警），error→warn 保留 pipelineId/prId 字段；新增评论模式零日志；行为不动。
+- 待定问题：无。
+- 决定：**日志移位 + 降级**（2026-12-09）——36,868 次为纯日志噪音（功能在 else 分支正常兜住、用户无感），锚点缺失根因随 C1 修复痊愈。
 
 ### A4 小缺陷直修（28 + 12 次）
 
@@ -144,7 +146,15 @@
 - 待定问题：日志获取渠道。
 - 决定：
 
+### C7 PrLabel NPUIR-DT 标签删除失败（1,140 次，A3 讨论中归位，2026-12-09 新增）
+
+- 事实：`PrLabelServiceImpl` `Delete label(NPUIR-DT-RUNNING;NPUIR-DT-SUCC;NPUIR-DT-FAIL) failed`——**真实功能故障**（PR 状态标签未删除，用户可见），此前归在基线报告「长尾补充」，现归位：与 A3 同流水线 `pipeline_npuir-smoke`（prId 5961，同仓 Ascend/AscendNPU-IR）。NONE 类型未带异常对象，失败原因（token 权限 / 标签不存在 / GitCode API 限制）需一步证据。
+- 建议动作：先把异常对象或响应码带入日志（属「79 处未传异常对象」家族），再定位修复。
+- 待定问题：无。
+- 决定：
+
 ## 讨论记录
 
+- 2026-12-09 **A3 已决策**：日志移位（移入 `sameTableMode` 分支，仅固定评论模式缺锚点时告警）+ 降级 warn，行为不动。数据事实：36,868 次全部来自 Ascend/AscendNPU-IR 的 `pipeline_npuir-smoke`（projectId 300057，24h 80+ 次运行）prId 5951——纯日志噪音，用户无感（else 分支正常兜住）；锚点缺失根因随 C1。同流水线一族的真实功能故障单独立项：新增 C7（NPUIR-DT 标签删除失败 1,140 次，prId 5961）。
 - 2026-12-09 **A1 已决策**：只做 (b)（cicd 仓内 `sendMQMessageByStatus:6146` 补 isNotBlank 守卫）；跨仓 common 修改不做，专注本仓。讨论中修正高频调用点归因（原记 PipelineEventProducer:248，实为 sendMQMessageByStatus:6146，另两处调用均有守卫），已同步基线报告与 Issue #573 评论。衍生观察转 C6（PR 运行 token 为空 → PR 状态静默跳过）。
 - 2026-12-09 **A2 已决策**：局部空值防护、不留新日志（null=未配置走空表尾路径，消息内容零变化）。beta 库实证（只读账号）修正定性：config_json 缺键为「未配置」合法形态（16/32，两键恒同缺，Nightly-CI/Version 类未配置 PR 能力的同步流水线），**纯代码缺陷、非脏数据**，原拟挂的 D1 撤销。触发链路为华为云状态上报入口无未配置检查（webhook 入口有 checkParam 拦截）。B1 补事实：231,936 为单一流水线序列（beta 无该流水线记录），A 入口代码行为正确、根因在平台残留，例行拒绝日志级别归 C5。附带记录：source_pipeline_id 跨项目重复（beta 2 组）风险在案。
