@@ -317,7 +317,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
         <div class="crumb"><span class="lk" onclick="showOverview()">SBOM</span> <span style="padding:0 6px">/</span><span class="lk" onclick="showDetail()">openEuler-24.03</span> <span style="padding:0 6px">/</span><span class="cur">软件包详情</span></div>
         <div class="back-row">
           <div class="back" title="返回" onclick="showDetail()">←</div>
-          <div class="detail-title">软件包信息 | <span id="pkg-name">kernel</span></div>
+          <div class="detail-title">软件包名称 | <span id="pkg-name">kernel</span></div>
         </div>
         <div class="ov-card">
           <div class="ov-fixed">
@@ -326,7 +326,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
             <div><span class="ov-k">License</span><span class="ov-v" id="pkg-license">GPL-2.0</span></div>
             <div><span class="ov-k">所属制品</span><span class="ov-v">openEuler-24.03</span></div>
           </div>
-          <div class="note">该页为现有「软件包详情」页面（路由 <code>sbomManageDetail</code>，<code>noKeepAlive: true</code>，未设 <code>hideInTab</code>），本次需求不改造其数据接口；返回箭头与面包屑已随反馈迭代调整：返回箭头与面包屑制品名一级跳回<b>对应制品详情页</b>（异常直链缺制品名时兜底回概览），面包屑为「SBOM / 制品名 / 软件包详情」三级（SBOM 一级回概览、制品名一级回制品详情），可点击样式与制品详情页一致。仍用于验证导航链路：新增页签 → 返回制品详情页签时，制品详情页的漏洞筛选与列表状态保持不变；因制品详情路由同为 <code>noKeepAlive</code>，返回时组件重新挂载，筛选/排序/分页由 <code>sessionStorage</code> 快照恢复。</div>
+          <div class="note">该页为现有「软件包详情」页面（路由 <code>sbomManageDetail</code>，<code>noKeepAlive: true</code>，未设 <code>hideInTab</code>），本次需求不改造其数据接口；返回箭头与面包屑已随反馈迭代调整：返回箭头与面包屑制品名一级跳回<b>对应制品详情页</b>（query 传 <code>name</code>，与制品详情页读取口径一致；异常直链缺制品名时兜底回概览），面包屑为「SBOM / 制品名 / 软件包详情」三级（SBOM 一级回概览、制品名一级回制品详情），可点击样式与制品详情页一致；标题行显示「软件包名称 | 软件包名」（取软件包详情接口数据，不依赖默认 tab 加载）。仍用于验证导航链路：新增页签 → 返回制品详情页签时，制品详情页的漏洞筛选与列表状态保持不变；因制品详情路由同为 <code>noKeepAlive</code>，返回时组件重新挂载，筛选/排序/分页由 <code>sessionStorage</code> 快照恢复。</div>
         </div>
       </div>
     </div>
@@ -378,7 +378,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
     </tr>
     <tr>
       <td>D9</td><td>详情页成分表行内「详情」（软件包）</td>
-      <td>沿用现有实现 <code>goDetail(row)</code> → <code>/apps/sbomManage/sbomPackageDetail?packageId=&amp;productName=&amp;projectId=</code>，进入即新增「软件包详情」页签；该页数据接口不改造，返回箭头与面包屑已随反馈迭代调整（返回跳对应制品详情页，异常直链兜底回概览；面包屑「SBOM / 制品名 / 软件包详情」三级可点击）</td>
+      <td>沿用现有实现 <code>goDetail(row)</code> → <code>/apps/sbomManage/sbomPackageDetail?packageId=&amp;productName=&amp;projectId=</code>，进入即新增「软件包详情」页签；该页数据接口不改造，返回箭头与面包屑已随反馈迭代调整（返回跳对应制品详情页，异常直链兜底回概览；面包屑「SBOM / 制品名 / 软件包详情」三级可点击），标题行显示「软件包名称 | 软件包名」</td>
       <td>现状路由未设 <code>hideInTab</code>，与平台页签规则一致；返回后制品详情页漏洞筛选保持</td>
     </tr>
     <tr>
@@ -419,7 +419,7 @@ tr.selected .name-link{color:var(--el-blue);font-weight:600}
     <li>返回箭头回到概览：筛选 / 分页与离开时完全一致（不重新请求），并高亮上次进入详情的制品行；直链进入详情后返回降级为全新进入（不带筛选），列表命中该制品才高亮。</li>
     <li>页签形态按评审结论验证：方案 A 新增「制品详情」页签并可切回 SBOM 页签；方案 B 无新页签。</li>
     <li>详情页顶部概览信息卡：固定字段与概览行一致，<b>动态属性跟随概览表动态属性列（随项目配置，最多 15 项）</b>、未填写显示 <code>-</code>；配置满 15 项时信息卡换行布局仍合理；点击漏洞级别块后成分数据按该级别筛选（总数块 = 全部类型，0 值块不可点击）；概览页漏洞块点击跳转详情并套用筛选，套用后 URL 不再带 <code>vulSeverity</code>。</li>
-    <li>成分表每行「详情」新增「软件包详情」页签（现有 <code>sbomManageDetail</code>，数据接口不改造）；返回箭头与面包屑制品名回到对应制品详情页（缺制品名的异常直链兜底回概览），返回后漏洞筛选与列表状态不变（组件重新挂载后由 <code>sessionStorage</code> 快照恢复筛选/排序/分页）。</li>
+    <li>成分表每行「详情」新增「软件包详情」页签（现有 <code>sbomManageDetail</code>，数据接口不改造）；返回箭头与面包屑制品名回到对应制品详情页（缺制品名的异常直链兜底回概览），标题行显示「软件包名称 | 软件包名」（直链进非默认 tab 时同样能取到名称），返回后漏洞筛选与列表状态不变（组件重新挂载后由 <code>sessionStorage</code> 快照恢复筛选/排序/分页）。</li>
     <li>后端 <code>detailLink</code> / <code>sbomRef</code> 均为新 detail URL，软降级行为不变。</li>
     <li>概览「导出 ▾」→「导出概览信息（.xlsx）」：按当前筛选/排序导出全部制品（忽略分页），列含固定列 + 全部动态属性列；提交后可在「我的导出」看到任务并下载；筛选结果为空时该项置灰。</li>
     <li>风险：大文件拆分回归（中）、前后端发布顺序（中）、概览 keep-alive 下的 query 重放（中）。</li>

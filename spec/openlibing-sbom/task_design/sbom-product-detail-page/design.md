@@ -166,7 +166,7 @@ async function goProductDetail(row) {
     - 未命中或 `projectId` 不一致（直链 / 刷新进入 / 跨项目）→ 先写 `sbom-product-detail:highlight = name`，再 `router.push({ name: 'sbomManage', query: { projectId } })`，降级为「全新进入 + 尽力高亮」：概览不带 `name` 筛选（全量列表从头进入），高亮仅在列表命中该制品行时生效，匹配不到则不高亮；
   - 返回不发起任何详情页额外请求；概览侧命中 keep-alive 实例时也不重新请求列表。
 - 成分数据区工具条（随 `ProductCompositionDetail` 整体迁移，**不得丢失**）：筛选条件、`导出 ▾`（SPDX / CycloneDX 全量制品数据、Excel 软件成分数据、查看软件包声明文档明细）、成分表 `列配置`、分页、漏洞刷新；对应 `SbomExportDialog` / `NoticeExportDialog` 等弹窗与 `NOTICE 导出入口白名单` 逻辑一并迁入。
-- 成分表操作列「详情」（软件包）**沿用现状**：`goDetail(row)` → `router.push({ name: 'sbomManageDetail', query: { packageId: row.id, productName, projectId } })`；`sbomManageDetail` 未设 `hideInTab`，点击即新增「软件包详情」页签（`noKeepAlive: true`）。该页数据接口不改造；反馈迭代已调整其返回与面包屑：返回箭头跳对应制品详情页（异常直链缺制品名时兜底回概览），面包屑为「SBOM / 制品名 / 软件包详情」三级（SBOM 一级回概览、制品名一级回制品详情）。
+- 成分表操作列「详情」（软件包）**沿用现状**：`goDetail(row)` → `router.push({ name: 'sbomManageDetail', query: { packageId: row.id, productName, projectId } })`；`sbomManageDetail` 未设 `hideInTab`，点击即新增「软件包详情」页签（`noKeepAlive: true`）。该页数据接口不改造；反馈迭代已调整其返回、面包屑与标题行：返回箭头跳对应制品详情页（query 参数与制品详情页读取口径一致，传 `name`；异常直链缺制品名时兜底回概览），面包屑为「SBOM / 制品名 / 软件包详情」三级（SBOM 一级回概览、制品名一级回制品详情），标题行显示「软件包名称 | 软件包名」（取软件包详情接口数据，不依赖默认 tab 加载，加载前显示 `--`）。
 
 - 顶部「制品概览信息」卡（位于标题行下、成分数据板块上）：
   - 字段与概览列表行一致（同源、统计口径一致），按三区域布局：
