@@ -10,10 +10,10 @@
 
 | ID  | 项                                       | 30 天次数 | 分类           | 仓/责任方                 | 状态   |
 | --- | ---------------------------------------- | --------- | -------------- | ------------------------- | ------ |
-| A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修 | openlibing-common（跨仓） | 已决策 |
-| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修 | cicd 仓内                 | 已决策 |
-| A3  | noteId is null 日志移位降级              | 36,868    | 代码已确认可修 | cicd 仓内                 | 已决策 |
-| A4  | 小缺陷三处直修（CCE/NFE/分页）        | 28 + 12   | 代码已确认可修 | cicd 仓内                 | 已决策 |
+| A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修 | openlibing-common（跨仓） | 处置中 |
+| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修 | cicd 仓内                 | 处置中 |
+| A3  | noteId is null 日志移位降级              | 36,868    | 代码已确认可修 | cicd 仓内                 | 处置中 |
+| A4  | 小缺陷三处直修（CCE/NFE/分页）        | 28 + 12   | 代码已确认可修 | cicd 仓内                 | 处置中 |
 | B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作     | GitCode 平台（需确认）    | 待讨论 |
 | B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维      | 运维                      | 待讨论 |
 | B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据      | 需确认归属                | 待讨论 |
@@ -159,6 +159,7 @@
 
 ## 讨论记录
 
+- 2026-12-09 **A 类四项全部落地**：A1（da310fee）+ A2/A3/A4（ff6847ed，含 7 个新用例，三类 347/347 通过）；随附注释精简 commit 2bc22cf7（按用户检视意见：代码注释只留最小化意图说明，决策过程与 issue 引用不落注释）。PR #725 共 8 commit（描述已同步），待流水线全量复验。A4a 讨论中以探针实证修正机制归因：非数组 body 令 fastjson2 抛 ClassCastException（原 catch 只接 JSONException）、[null] 被宽容入列——修复同时覆盖两形态。
 - 2026-12-09 **A4 已决策**：三处直修合并一个 commit——A4a bisect CCE（用户补充生产堆栈定位：fastjson2 宽容解析 + 泛型擦除，`insertBisectProgress:1042` checkcast 爆点；修法 = 解析后类型校验走既有失败分支）；A4b-1 forks total_page 判空守卫；A4b-2 分页 body 变量纠正（静默数据错误，fork >100 的仓漏第 2+ 页 owner）。三处均为行为修复但只作用于本来就在错的路径（成功路径零变化、无误杀空间），与 A3（纯日志）明确区分；PR 描述需明写行为变化点。
 - 2026-12-09 **A3 已决策**：日志移位（移入 `sameTableMode` 分支，仅固定评论模式缺锚点时告警）+ 降级 warn，行为不动。数据事实：36,868 次全部来自 Ascend/AscendNPU-IR 的 `pipeline_npuir-smoke`（projectId 300057，24h 80+ 次运行）prId 5951——纯日志噪音，用户无感（else 分支正常兜住）；锚点缺失根因随 C1。同流水线一族的真实功能故障单独立项：新增 C7（NPUIR-DT 标签删除失败 1,140 次，prId 5961）。
 - 2026-12-09 **A1 已决策**：只做 (b)（cicd 仓内 `sendMQMessageByStatus:6146` 补 isNotBlank 守卫）；跨仓 common 修改不做，专注本仓。讨论中修正高频调用点归因（原记 PipelineEventProducer:248，实为 sendMQMessageByStatus:6146，另两处调用均有守卫），已同步基线报告与 Issue #573 评论。衍生观察转 C6（PR 运行 token 为空 → PR 状态静默跳过）。
