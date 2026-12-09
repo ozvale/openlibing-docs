@@ -40,16 +40,16 @@ refInput 非空 ─→ 读取本地 ref 清单（git for-each-ref） ─→ clas
 
 ### 1.3 关键决策
 
-| 决策                | 结论                                                                                  | 依据                                                     |
-| ------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 支持范围            | `ref` 只支持分支名；tag / commitId 不再推断                                           | 用户 2026-12-09 决定；推断无法保证归属唯一               |
-| tag / commitId 处理 | 扫描照常、**上报直接跳过**，打 warning                                                | 用户要求：不阻断扫描，让用户在 workflow 输出看到总体结果 |
-| 无法确认的 ref      | 本地清单查不到（拼错、未检出、`refs/tags/*`、`HEAD` 等）一律跳过上报                  | 宁可不报，也不把数据挂到错误分支                         |
-| 归一口径            | `<remote>/<branch>` 命中清单才剥成短名；不在清单中的前缀**不剥**                      | 避免把 `origin/x` 静默上报成不存在的 `x`                 |
-| 提示文案            | 复用 v1 句式，补主语（「检出引用 v1.0.6 指向 tag。…」「ref=47730ef 为 commitId。…」） | 日志可读性；E2E 取证点                                   |
-| 网络                | 零网络：只读本地 ref 清单，删除 `ls-remote` / `fetch --unshallow`                     | 性能与安全；清单缺失时降级为 best effort                 |
-| 版本                | 同一需求修正，**不升级版本号**                                                        | 用户明确要求                                             |
-| PR 事件             | 不进入本流程                                                                          | PR 检出的是合并提交，语义与分支扫描不同                  |
+| 决策                | 结论                                                                                                         | 依据                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| 支持范围            | `ref` 只支持分支名；tag / commitId 不再推断                                                                  | 用户 2026-12-09 决定；推断无法保证归属唯一               |
+| tag / commitId 处理 | 扫描照常、**上报直接跳过**，打 warning                                                                       | 用户要求：不阻断扫描，让用户在 workflow 输出看到总体结果 |
+| 无法确认的 ref      | 本地清单查不到（拼错、未检出、`refs/tags/*`、`HEAD` 等）一律跳过上报                                         | 宁可不报，也不把数据挂到错误分支                         |
+| 归一口径            | `<remote>/<branch>` 命中清单才剥成短名；不在清单中的前缀**不剥**                                             | 避免把 `origin/x` 静默上报成不存在的 `x`                 |
+| 提示文案            | 两条路径分别取证：显式 ref 为「ref=<值> <原因>」；未传 ref 的 detached tag/短 sha 为「检出引用 <值> <原因>」 | 日志可读性；E2E 取证点；与 §2.5 一致                     |
+| 网络                | 零网络：只读本地 ref 清单，删除 `ls-remote` / `fetch --unshallow`                                            | 性能与安全；清单缺失时降级为 best effort                 |
+| 版本                | 同一需求修正，**不升级版本号**                                                                               | 用户明确要求                                             |
+| PR 事件             | 不进入本流程                                                                                                 | PR 检出的是合并提交，语义与分支扫描不同                  |
 
 ### 1.4 与 v1 的差异（删除项）
 
@@ -124,6 +124,8 @@ if kind == 'branch': return { branchName: resolveBranchName(value, inventory), s
 return { branchName: value, skipUploadReason: buildUnsupportedRefMessage(kind) }
 ```
 
+> 空 `ref` 不走本函数：调用方按推断链结果处理——推断为分支则正常上报；推断为 detached tag / 短 sha 则同 `tag`/`commit` 分支跳过上报（§2.3 `else if`），推断值不作为 ref 原值回填。
+
 `resolveBranchName`：命中 `branches` 直接返回；命中 `<remote>/<branch>` 且短名在 `branches` 中才归一；`stripRemotePrefix` 后的名字在 `branches` 中才采用；否则原样返回。
 
 ### 2.3 `src/main.ts` 接线
@@ -139,7 +141,10 @@ if (refInput) {
   const plan = planRefAttribution(refInput, inventory, ciBranch);
   branchName = plan.branchName;
   skipUploadReason = plan.skipUploadReason;
-  if (skipUploadReason) core.warning(`[branch] ${skipUploadReason}`);
+  if (skipUploadReason) {
+    // 显式 ref 带 ref=<值> 前缀；推断路径文案自带「检出引用」主语（见 §2.5）
+    core.warning(sanitize(refInput ? `ref=${refInput} ${skipUploadReason}` : skipUploadReason));
+  }
 } else if (gitRoot && branchName && (branchName === tagName || branchName === shortSha)) {
   // 未显式传 ref 但检出 detached tag / 短 sha：同样跳过上报，仅扫描并输出
   const kind = branchName === tagName ? "tag" : "commit";
@@ -159,13 +164,17 @@ await scanner.scan({ ..., skipUpload: Boolean(skipUploadReason) });
 
 ### 2.5 日志与文案
 
-| ref 形态 | 级别         | 文案                                                                                                                                                               |
-| -------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| branch   | debug / info | `[branch] ref=master 为分支名，直接上报`                                                                                                                           |
-| tag      | warning      | `[branch] 检出引用 v1.0.6 指向 tag。tag 无法上传到 openLiBing 平台（服务端按分支登记扫描记录），本次仅执行扫描并输出结果，跳过上报；如需上报请改用分支名`          |
-| commit   | warning      | `[branch] 检出引用 47730ef 为 commitId。commitId 无法上传到 openLiBing 平台（服务端按分支登记扫描记录），本次仅执行扫描并输出结果，跳过上报；如需上报请改用分支名` |
-| unknown  | warning      | `[branch] ref=xxx 在本地未找到对应分支（也不是 tag/commitId）。为避免把数据挂到错误分支，本次仅执行扫描并输出结果，跳过上报；请确认 ref 为分支名`                  |
-| illegal  | warning      | `[branch] ref 不是合法的 git 分支名（含非法字符），本次仅执行扫描并输出结果，跳过上报`                                                                             |
+| 路径                        | ref 形态 | 级别    | 文案                                                                                                                                      |
+| --------------------------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 任意                        | branch   | info    | 采集输出 `branchName: <分支短名>`，无额外归因提示                                                                                         |
+| 显式 `ref`                  | tag      | warning | `ref=<值> 指向 tag。tag 无法上传到 openLiBing 平台（服务端按分支登记扫描记录），本次仅执行扫描并输出结果，跳过上报；如需上报请改用分支名` |
+| 显式 `ref`                  | commitId | warning | `ref=<值> 为 commitId。commitId 无法上传到 openLiBing 平台（…），…跳过上报；…`                                                            |
+| 显式 `ref`                  | unknown  | warning | `ref=<值> 在本地未找到对应分支（也不是 tag/commitId）。为避免把数据挂到错误分支，…跳过上报；请确认 ref 为分支名`                          |
+| 显式 `ref`                  | illegal  | warning | `ref=<值> 不是合法的 git 分支名（含空格/控制符/不可见字符或超长），…跳过上报`                                                             |
+| 未传 `ref`（detached 检出） | tag      | warning | `检出引用 <tag> 指向 tag。…跳过上报；如需上报请改用分支名`                                                                                |
+| 未传 `ref`（detached 检出） | 短 sha   | warning | `检出引用 <短sha> 为 commitId。…跳过上报；如需上报请改用分支名`                                                                           |
+
+> 口径：warning 统一经 `core.warning(sanitize(refInput ? `ref=${refInput} ${skipUploadReason}` : skipUploadReason))` 输出；跳过上报时摘要与明细同步标「未上报」。
 
 ---
 
@@ -221,7 +230,7 @@ await scanner.scan({ ..., skipUpload: Boolean(skipUploadReason) });
 
 1. **单测（jest）**：`refKind` 全函数分支（含清单为 null、remote 前缀 tag、`refs/remotes/.../tag`、`needsInventory` 短路、非法字符）；实测 15 suites / **142 用例全绿**。
 2. **增量覆盖率**：Action 插件仓门槛 100%，`incremental_coverage.py --base upstream/master` 实测 **118/118 = 100%**。
-3. **E2E（GitCode，已执行）**：`openlibing-test/security-scan-test` 的 `multi-repo-metrics-scan.yml`（run `5d8293f2`）——`master` 上报成功（recordId `2130511158846967810`）；`ref=v1.0.6` 打 tag warning、摘要「本次未上报」、无 recordId；`ref=47730ef…` 打 commitId warning、无 recordId；扫描结果均正常输出。
+3. **E2E（GitCode，已执行）**：`openlibing-test/security-scan-test` 的 `multi-repo-metrics-scan.yml`（run `5d8293f2`）——`master` 上报成功（recordId `2130511158846967810`）；`ref=v1.0.6` 输出 warning「ref=v1.0.6 指向 tag。…跳过上报」、摘要「本次未上报」、无 recordId；`ref=47730ef…` 输出 warning「ref=47730ef… 为 commitId。…跳过上报」、无 recordId；扫描结果均正常输出。
 4. **回归**：同流水线内 scoa@master 正常上报（recordId `2130511179893985281`），证明跳过逻辑只作用于非分支 ref。
 5. **README**：`ref` 输入说明与「分支归因」章节改为只支持分支名，并给出跳过上报的 warning/摘要示例。
 

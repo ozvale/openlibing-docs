@@ -6,8 +6,8 @@
 #   - ref: master（分支）        → 上报 branchName=master
 #   - ref: <远程分支名>          → 读取本地引用清单，命中（含 <remote>/<branch> 归一）后上报
 #   - ref: v1.0.5（tag）/ 40 位 sha → 扫描照常执行，但跳过上报
-#     （warning 提示「检出引用 v1.0.5 指向 tag。…」/「检出引用 47730ef 为 commitId。…」，
-#      并输出「本次未上报：<原因>」与扫描总体结果；不出现 recordId）
+#     （warning：「ref=v1.0.5 指向 tag。…」/「ref=47730ef 为 commitId。…」；未显式传 ref 的
+#       detached 检出为「检出引用 …」。两类都输出「本次未上报：<原因>」与扫描总体结果；不出现 recordId）
 #   不再做 tag/sha → 所属分支 的推断；零网络，仅读本地引用清单，模板不设 fetch-depth。
 name: multi-repo-metrics-scan
 
