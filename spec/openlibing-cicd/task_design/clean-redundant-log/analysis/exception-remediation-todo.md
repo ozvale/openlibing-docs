@@ -8,25 +8,26 @@
 
 ## 总览
 
-| ID  | 项                                       | 30 天次数 | 分类           | 仓/责任方                 | 状态   |
-| --- | ---------------------------------------- | --------- | -------------- | ------------------------- | ------ |
-| A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修 | openlibing-common（跨仓） | 处置中 |
-| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修 | cicd 仓内                 | 处置中 |
-| A3  | noteId is null 日志移位降级              | 36,868    | 代码已确认可修 | cicd 仓内                 | 处置中 |
-| A4  | 小缺陷三处直修（CCE/NFE/分页）        | 28 + 12   | 代码已确认可修 | cicd 仓内                 | 处置中 |
-| B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作     | GitCode 平台（需确认）    | 待讨论 |
-| B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维      | 运维                      | 待讨论 |
-| B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据      | 需确认归属                | 处置中 |
-| B4  | 同坐标 autoTrigger 分歧                  | 16,111    | 数据清理       | 黄蓝协同（cuishiying）    | 待讨论 |
-| B5  | 镜像仓不存在                             | 13,124    | 配置清理       | 运维                      | 待讨论 |
-| B6  | repoUrl 未入库                           | 6,199     | 数据补录       | 运维+数据                 | 待讨论 |
-| C1  | Note Hook 解析失败三连（同源）           | 65,962    | 需一步日志证据 | cicd 仓内                 | 待讨论 |
-| C2  | HwCloudClient MismatchedInput            | 2,079     | 需响应样本     | cicd / 华为云边界待判     | 待讨论 |
-| C3  | verifyRepoPipelineWebhook 外部调用频率   | —         | 行为变更讨论   | cicd 仓内                 | 待讨论 |
-| C4  | JsonUtils/HcClient 双打                  | 4,613 ×2  | 跨仓协调       | 框架仓 + 华为 SDK         | 待讨论 |
-| C5  | 日志分级口径（error→warn 影响 AOM 计数） | —         | 团队对齐       | 团队                      | 待讨论 |
-| C6  | PR 运行 token 为空 → PR 状态静默跳过     | —         | 需一步日志证据 | cicd 仓内                 | 待讨论 |
-| C7  | PrLabel NPUIR-DT 标签删除失败            | 1,140     | 需一步日志证据 | cicd 仓内                 | 待讨论 |
+| ID  | 项                                       | 30 天次数 | 分类                 | 仓/责任方                 | 状态   |
+| --- | ---------------------------------------- | --------- | -------------------- | ------------------------- | ------ |
+| A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修       | openlibing-common（跨仓） | 处置中 |
+| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修       | cicd 仓内                 | 处置中 |
+| A3  | noteId is null 日志移位降级              | 36,868    | 代码已确认可修       | cicd 仓内                 | 处置中 |
+| A4  | 小缺陷三处直修（CCE/NFE/分页）           | 28 + 12   | 代码已确认可修       | cicd 仓内                 | 处置中 |
+| B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作           | GitCode 平台（需确认）    | 待讨论 |
+| B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维            | 运维                      | 待讨论 |
+| B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据            | 需确认归属                | 处置中 |
+| B4  | 同坐标 autoTrigger 分歧                  | 16,111    | 数据清理             | 黄蓝协同（cuishiying）    | 待讨论 |
+| B5  | 镜像仓不存在                             | 13,124    | 代码修复（反向清理） | cicd 仓内                 | 处置中 |
+| B6  | repoUrl 未入库                           | 6,199     | 数据补录             | 运维+数据                 | 待讨论 |
+| C1  | Note Hook 解析失败三连（同源）           | 65,962    | 需一步日志证据       | cicd 仓内                 | 待讨论 |
+| C2  | HwCloudClient MismatchedInput            | 2,079     | 需响应样本           | cicd / 华为云边界待判     | 待讨论 |
+| C3  | verifyRepoPipelineWebhook 外部调用频率   | —         | 行为变更讨论         | cicd 仓内                 | 待讨论 |
+| C4  | JsonUtils/HcClient 双打                  | 4,613 ×2  | 跨仓协调             | 框架仓 + 华为 SDK         | 待讨论 |
+| C5  | 日志分级口径（error→warn 影响 AOM 计数） | —         | 团队对齐             | 团队                      | 待讨论 |
+| C6  | PR 运行 token 为空 → PR 状态静默跳过     | —         | 需一步日志证据       | cicd 仓内                 | 待讨论 |
+| C7  | PrLabel NPUIR-DT 标签删除失败            | 1,140     | 需一步日志证据       | cicd 仓内                 | 待讨论 |
+
 ## A. 代码层面已确认，可直接修复
 
 ### A1 SecurityUtil.encrypt 空输入噪音（292,964 次，31.9%）
@@ -97,7 +98,15 @@
 - 事实（2026-12-09 定位闭环 + 生产表画像）：XXL 任务 `syncImageTagsHandler`（cron `0 30 5,14 * * ?`，**每日 2 趟**）全量遍历 image 表（**生产 1,214 行**：1,198 同步来源 + 16 手工管理）逐条调 `getImageTags` 拉 SWR 版本列表——**死记录 ≈ 437 次/天 ÷ 2 趟/天 ≈ 219 条**（SWR 侧已删的镜像仓，占 18%），每趟固定炸 219 次。日志不带 org/image（710 行只打 e.getMessage()）、SWR 报错不走 HTTP 状态维度（出站 101 条 tags 调用全 0），故消息无法定位。冻结时间不可区分死活（SWR 无新上传的休眠仓同样冻结；559 条冻结在 03-10/03-12 ≈ 死 219 + 休眠 340）。**与 B1/B3 同构：平台侧删除、系统侧引用未清理。**
 - 根因（用户核实）：`syncImageReposHandler`（cron `0 0 5,14 * * ?`）只做 SWR 列表 → **insertOrUpdate 单向同步，无反向清理**——SWR 消失的仓本地记录成为孤儿。
 - 建议动作：① 补反向清理（`syncImageReposHandler` 加 diff 分支：SWR 缺失的同步来源记录 → `manage_status` 标记归档，**不动 16 条手工记录**——可能为「本地建未推 SWR」合法态；先 dry-run 出清单人工确认）；② 一次性清掉 ~219 条死记录（B5 序列即刻归零）；③ 可选小修：710 行日志补 org/image 上下文。与 B1「删流水线反注册 webhook」合并为「平台删除联动清理」立项（三次同构问题的治本）。
-- 决定：
+- 决定（2026-12-09，commit `1c909d3a`，PR #725）：**标记归档（软删）而非物理删除**。理由：① 判定依据是「本轮 SWR 列表不含」的推断而非删除事件，标记可逆（改回 manage_status 即恢复）；② image 行被 image_detail（image_id 关联）与操作日志引用，物理删行孤儿化下游；③ manage_status 是既有状态字段（NORMAL/PATH_CONFLICT/JOB_MISSING 在用），顺既有语义；④ 与 B1/B3 同口径——平台侧删除、系统侧留痕挂账。实施内容：
+  - `syncImageReposHandler` 末尾对 SWR 缺失的同步来源行归档（`manage_status=DELETED`）；手工行（last_update_user 非定时任务同步）与本轮拉取失败的项目豁免；jobParam=`dry-run` 只打清单不落库
+  - `syncImageTagsHandler` 跳过归档行（报错源头消除）
+  - 镜像列表过滤归档行（`manage_status IS NULL OR <> 'DELETED'`，兼容生产 1,212/1,214 行 NULL 存量——`<>` 对 NULL 不成立会被误排除）
+  - SWR 重建同名镜像时归档行随 upsert 恢复 NORMAL（防永久隐藏）
+  - `ImageManageStatusEnums` 补 DELETED 枚举值；710 行日志补 org/image 上下文
+  - 测试：XxlJobHandlerTest 39/39、ImageServiceImplTest 50/50（含归档/dry-run/跳过/复活/列表过滤 5 个新用例）
+  - 首跑建议：部署后先以 `dry-run` 参数手动触发一轮核对清单，再放开正常调度
+  - 挂账（后续项，不属本 issue）：① 手工行若 SWR 侧已删，页面仍展示且点开报错——建议前端区分展示「该镜像在 SWR 侧已不存在」（16/1,214 行，量级小）；② 与 B1 合并「平台删除联动清理」立项待用户拍板
 
 ### B6 repoUrl 未入库（6,199 次）
 
@@ -158,6 +167,8 @@
 - 决定：
 
 ## 讨论记录
+
+- 2026-12-09 **B5 已实施**（commit `1c909d3a`，PR #725 第九批）：软删标记方案落地。用户三连问定案设计边界：①「为什么不直接删」——判定是推断非事件、image 行有下游引用、manage_status 为既有状态字段、与 B1/B3 同口径留痕；②「数据不都来自 SWR 吗」——image 表是管理台账非缓存：1,198/1,214 行为同步来源，16 行手工登记（绑定构建任务，SWR 不知道其存在语义），故反向清理对手工行豁免；③「那边删了这边展示吗」——改动前列表无任何过滤照常展示且状态仍是 NORMAL（最差形态）；实施后归档行从列表隐藏、tags 同步跳过。讨论中发现并补掉三个缺口：列表过滤须 `IS NULL OR <> 'DELETED'`（生产 1,212/1,214 行 manage_status 为 NULL，纯 `<>` 会误排空值行）、SWR 重建同名镜像须随 upsert 恢复 NORMAL（防永久隐藏）、常量落位 `ImageManageStatusEnums.DELETED`。挂账两项：手工行页面区分展示「SWR 侧已不存在」（前端需求，16 行量级小）；与 B1 合并「平台删除联动清理」立项待拍板。首跑建议 dry-run 核对清单。平台删除按钮为物理删（image+image_detail 同删），不属本问题。
 
 - 2026-12-09 **B5 量化定案**（用户提供 XXL cron + image 表导出）：`syncImageTagsHandler` 每日 2 趟（05:30/14:30）→ **死记录 ≈ 437/2 ≈ 219 条**（占 image 表 1,214 行的 18%）；`syncImageReposHandler` 只 upsert 无反向清理（用户核实记忆中的 job 即此，缺清理分支）。修复升级为：反向清理 job（dry-run 先行、只清同步来源、标记归档）+ 一次性清理 219 条；与 B1 反注册合并为「平台删除联动清理」议题。
 
