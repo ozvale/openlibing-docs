@@ -73,15 +73,15 @@
 
 ### B2 kunpeng-ci-bot 403（110,318 次，12.0%）
 
-- 事实：XXL 任务拉 project:300073 邀请列表持续 403（`XxlJobHandler.java:904-916`）。
-- 建议动作：修复凭证/授权，或确认任务用途后下线。
+- 事实（2026-12-09 定位闭环）：XXL 任务 `acceptProjectInvitationHandler`（自动接受 gitcode 项目邀请，约每 23 秒执行）按 projectId 查 `project_common_account_info` 项目公共账号，用其 token 调 `GET /user/invite`（`XxlJobHandler.java:738-768/904-916`）持续 403。**bot = kunpeng-ci-bot（300073 的项目公共账号，生产配置）**；GitCode 上该账号**存在**（id 6a4648ca...）——403 为 **token 失效/权限范围问题**（非账号删除）。beta 库 300073 的 gitcode 公共账号为空（环境差异）；项目名称需生产 hw_project_info 核实（beta 无行）。对应 24h 出站 `/api/v5/user/invite` 1,098 次错误。
+- 建议动作：更新生产 `project_common_account_info` 中 300073 的 gitcode_token（运维）；或确认该邀请自动接受任务的必要性并评估降频（拉取邀请列表无需 20 秒级频率）。
 - 待定问题：该同步任务的业务用途、bot 归属。
 - 决定：
 
 ### B3 流水线 219...514c webhook 校验失败（114,052 次，12.4%）
 
-- 事实（2026-12-09 生产库核实补充）：流水线详情被高频拉取（约每 22 秒）触发 webhook 校验 → 目标仓（openlibing-cicd-test 相关）不可访问抛 ISE。**生产 pipeline_info 有行：name=dialing-test、project 3、deleted=0（活着；beta 库为 deleted=1，两环境状态不同）**，config_json 非空（sources 的 alias 为空串）。
-- 建议动作：修正该流水线 repo webhook 配置，或确认后下线流水线。
+- 事实（2026-12-09 定位闭环）：流水线详情被高频拉取（约每 22 秒）触发 webhook 校验 → 目标仓不可访问抛 ISE。**生产 pipeline_info 有行：name=dialing-test、project 3、deleted=0（活着；beta 库为 deleted=1，两环境状态不同）**。其 config_json 的 sources git_url = **gitcode.com/openlibing/openlibing-cicd-test.git，该组织仓已从 GitCode 消失**（API 404；站内搜索仅存 liudongfang/、sky140/ 的个人副本，更新停在 2026-01/2026-07）——`getRepoWebhookList` 收到 404 抛「代码仓不存在」ISE，即本序列与 24h 出站 cicd-test/hooks 938 次错误的来源。
+- 建议动作：修正 dialing-test 的 repo webhook 配置（指向现存仓或清空 webhook 段——清空后 `verifyRepoPipelineWebhook` 直接跳过，ISE 归零）；22 秒轮询源待确认（名称疑似拨测自检）。
 - 待定问题：流水线归属、详情被谁高频拉取（监控轮询？）。
 - 决定：
 
@@ -158,6 +158,8 @@
 - 决定：
 
 ## 讨论记录
+
+- 2026-12-09 **B2/B3 定位闭环**（代码 + beta 库 + GitCode API 三源核实）：B2——XXL 任务 `acceptProjectInvitationHandler`（自动接受项目邀请）每 23 秒用 300073 公共账号 kunpeng-ci-bot 拉 `/user/invite`，账号在 GitCode 存活、403 为 token 失效（修 token 或评估任务必要性与频率）。B3——dialing-test（活着）配置指向 **openlibing/openlibing-cicd-test，该组织仓已从 GitCode 删除**（404，仅存个人副本）→ 每 22 秒详情轮询触发 webhook 校验即炸「代码仓不存在」ISE；修法 = 改配置或清 webhook 段。B1 保持挂账（目标仓 Ascend/pytorch 已钉死，删除需仓管理员）。
 
 - 2026-12-09 **B1/B3 生产核实**（用户执行 SQL，扩展分析闭环）：B1——生产 pipeline_info 无 6a4233a9 行（机制确认：查无此人级，与白名单清理无关——白名单关闭=deleted 置 1 不删行且无逻辑删除配置）；pipeline_run_info 历史 6 条运行全在 **gitcode.com/Ascend/pytorch**（project 4），最后运行 2026-06-26——webhook 目标仓钉死为 Ascend/pytorch，个人 PAT 查 hooks 403，删除需仓管理员。B3——生产有行：**dialing-test、project 3、deleted=0（活着）**，beta 与 prod 删除位不同。附带核实：白名单关闭的专属症状是 rank 里 1,661 次/30 天的「当前流水线未开启白名单」序列（事件进门后在启动环节被拒），非 B1 的 IAE。
 
