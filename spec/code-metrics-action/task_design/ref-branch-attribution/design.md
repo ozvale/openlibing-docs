@@ -34,7 +34,7 @@ refInput 非空 ─→ 读取本地 ref 清单（git for-each-ref） ─→ clas
                                                     输出「本次未上报：<原因>」
 ```
 
-- `refInput` 为空：沿用既有推断链（CI 平台注入分支 / tag / 短 sha），**行为不变**（v1.0.6 起既有逻辑）。
+- `refInput` 为空：沿用既有推断链（CI 平台注入分支 → tag / 短 sha），分支形态行为不变；但若检出点本身就是 tag / 短 sha（detached HEAD），同样按非分支处理——扫描照常、跳过上报并打 warning（与 `action.yml` 描述一致）。
 - PR 事件：沿用既有「回落到平台目标分支」行为，不进入本流程。
 - 无 `.git`（未 checkout 或扫描根不是 git 仓）：保留原有告警并跳过干净仓自动推断，`ref` 按 best effort 直接作为分支名使用（见 §附录 B）。
 
@@ -115,10 +115,10 @@ classifyRef(ref, inventory):
   → 'unknown'                     # 拼错/未检出，不猜
 ```
 
-`planRefAttribution`：
+`planRefAttribution`（空 `ref` 不在本函数内判定，由调用方按推断链结果处理）：
 
 ```
-if refInput 为空: return { branchName: ciBranch || '', skipUploadReason: '' }
+if refInput 为空: return { branchName: ciBranch || '', skipUploadReason: '' }   # 仅兜底，见 2.3
 kind ← classifyRef(value, inventory)
 if kind == 'branch': return { branchName: resolveBranchName(value, inventory), skipUploadReason: '' }
 return { branchName: value, skipUploadReason: buildUnsupportedRefMessage(kind) }
@@ -131,13 +131,19 @@ return { branchName: value, skipUploadReason: buildUnsupportedRefMessage(kind) }
 ```ts
 const { needsInventory, planRefAttribution } = require("./utils/refKind");
 // ...
-let branchName = /* 既有推断链结果 */;
+let branchName = /* 既有推断链结果（平台分支 / tag / 短 sha） */;
 let skipUploadReason = "";
 if (refInput) {
-  const plan = planRefAttribution(refInput, readRefInventory(gitRoot), ciBranch);
+  // 完整 sha / 非法 / refs/tags/* / HEAD 时 needsInventory=false，不读清单（0 次 git 调用）
+  const inventory = needsInventory(refInput) ? readRefInventory(gitRoot) : null;
+  const plan = planRefAttribution(refInput, inventory, ciBranch);
   branchName = plan.branchName;
   skipUploadReason = plan.skipUploadReason;
   if (skipUploadReason) core.warning(`[branch] ${skipUploadReason}`);
+} else if (gitRoot && branchName && (branchName === tagName || branchName === shortSha)) {
+  // 未显式传 ref 但检出 detached tag / 短 sha：同样跳过上报，仅扫描并输出
+  const kind = branchName === tagName ? "tag" : "commit";
+  skipUploadReason = `检出引用 ${sanitize(branchName)} ${buildUnsupportedRefMessage(kind)}`;
 }
 // ...
 await scanner.scan({ ..., skipUpload: Boolean(skipUploadReason) });
@@ -209,7 +215,7 @@ await scanner.scan({ ..., skipUpload: Boolean(skipUploadReason) });
 | 输入白名单 | 拒绝空白/控制字符、零宽与双向覆写、变体选择符、Hangul 填充、`<` `>`、超长（>255）；放行 git 合法特殊字符与 CJK 可见字符 |
 | 敏感信息   | 只读本地引用，不拼 URL、不读凭证、不发起网络请求；日志只输出 ref 短值                                                   |
 | 失败语义   | 清单读取失败 → 按 best effort（fail-open，仅告警），不阻断扫描；上报跳过是**显式业务决策**，非异常降级                  |
-| 数据污染   | 非分支 ref 一律不上报，杜绝把 tag/sha 写入 `branchName`                                                                 |
+| 数据污染   | 非分支 ref 一律不上报（含空 `ref` 时推断出 tag / 短 sha 的 detached HEAD），杜绝把 tag/sha 写入 `branchName`            |     |
 
 ## 附录 A：验证策略
 

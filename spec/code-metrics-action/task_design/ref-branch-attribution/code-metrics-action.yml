@@ -4,10 +4,11 @@
 #   2. 新增三个可选输入：repository / ref / path（标记 NEW；命名与 checkout 插件参数一致，2026-12-07 五点修订）
 # 其余字段逐字保持不变。
 #
-# 本次变更（ref-branch-attribution，2026-12-08）**不新增/删除任何输入输出**：
+# 本次变更（ref-branch-attribution，2026-12-08 交付 v1 / 2026-12-09 v2 修正）**不新增/删除任何输入输出**：
 #   仅 ref 的 description 文案更新——由「非空时原样作为 branchName」改为「分支原样上报，
 #   tag/commitId 只扫描不上报」，行为语义见 design.md §1-§2。
-#   version 仍为 1.0.7（PR #61 追加提交，不升版本）。
+#   v2 同时删除 branchResolver.ts、新增 refKind.ts（内部结构变化，契约不变）。
+#   version 仍为 1.0.7（v1 = PR #61、v2 修正 = PR #62，均不升版本）。
 name: "openlibing-code-metrics-action"
 author: "openLiBing"
 version: 1.0.7

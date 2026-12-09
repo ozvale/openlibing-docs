@@ -4,10 +4,11 @@
 #
 # ref 只支持分支名（2026-12-09 用户定稿，与当前插件实现一致）：
 #   - ref: master（分支）        → 上报 branchName=master
-#   - ref: <远程分支名>          → 本地无该分支时，插件先查远端引用清单，命中后再上报
+#   - ref: <远程分支名>          → 读取本地引用清单，命中（含 <remote>/<branch> 归一）后上报
 #   - ref: v1.0.5（tag）/ 40 位 sha → 扫描照常执行，但跳过上报
-#     （warning 提示「日志名不存在于分支清单」，并输出「本次未上报」与扫描总体结果）
-#   不再做 tag/sha → 所属分支 的推断；模板不设 fetch-depth（平台默认全量克隆）。
+#     （warning 提示「检出引用 v1.0.5 指向 tag。…」/「检出引用 47730ef 为 commitId。…」，
+#      并输出「本次未上报：<原因>」与扫描总体结果；不出现 recordId）
+#   不再做 tag/sha → 所属分支 的推断；零网络，仅读本地引用清单，模板不设 fetch-depth。
 name: multi-repo-metrics-scan
 
 on:

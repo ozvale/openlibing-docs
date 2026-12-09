@@ -1,7 +1,12 @@
 # 需求开发自验证 — issue_89_【openLiBing】openlibing插件支持CI仓配置运行
 
 > 团队：openLiBing | 月度：202612 | issue 编号：89 | issue 标题：【openLiBing】openlibing插件支持CI仓配置运行
-> 本次自验证对应变更：`ref` 为 tag / commitId 时归因到所属分支（design.md，change-name `ref-branch-attribution`）。
+> 本次自验证对应变更：`ref` 只支持分支名——tag / commitId / 未知 / 非法一律「扫描照常、跳过上报」（design.md，change-name `ref-branch-attribution`；详见 §5.4 v2）。
+
+---
+
+> **文档状态（2026-12-09 v2 修正）**：§5.1–§5.3 为 **v1 历史记录**（当时 `ref` 为 tag / commitId 会推断所属分支并上报），已作废，仅作追溯留存；
+> 当前交付与验证以 **§5.4 v2 修正验证**为准——`ref` 只支持分支名，tag / commitId / 未知 / 非法一律「扫描照常、跳过上报」。
 
 ---
 
