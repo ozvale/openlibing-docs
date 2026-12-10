@@ -6,6 +6,7 @@
 - 分支基线：`feat-multi-repo-scan`（fork `yanzhaohong/security-compilation-options-action`），目标 `master`
 - 交付分支 HEAD：`19895f8`；基线 `master` @ `4c6289b`（v1.0.3）
 - 版本：`action.yml` `version: 1.0.4`（tag 见「遗留与待办」）
+- 归档 PR：https://gitcode.com/openlibing/openlibing-docs/pull/1543（分支 `spec-security-compilation-options-action-multi-repo-batch-scan-archive`）
 - 归档日期：2026-12-10
 
 ## 1. 交付内容
