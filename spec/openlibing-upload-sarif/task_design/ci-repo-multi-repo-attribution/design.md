@@ -83,9 +83,11 @@ gitRootRelation = none | target | platform | other
 inferredTargetUrl = gitRootRelation == 'target' 且 remote 可解析 ? remote 归一化 : ''
 repoUrl   = repository ? resolveGitUrl(repository, remoteUrl||平台值, IS_GITHUB)
                        : inferredTargetUrl || buildCallbackRepoUrl()   # 单仓仍为现行为
-skipReport = ref 非空 且 非 isLocalBranchName(gitRoot, ref)      # 非分支 → 跳过上报
+skipReport = ref 为 40 位 sha
+             || (relation ∈ {target, platform} 且 ref 非 isLocalBranchName(gitRoot, ref))
+             # 有目标仓工作副本时校验分支名；无工作副本（other/none）无法校验，按声明值上报
 branch    = ref 非空 ?
-              (skipReport ? 平台值（仅日志展示） : ref)              # 分支名原样上报
+              (skipReport ? 平台值（仅日志展示） : ref)              # 分支名 / 声明值上报
             : relation == 'target' ? 扫描根当前分支（abbrev-ref；detached → 平台分支 + 告警）
                                    : resolveBranch()                 # platform/other/none：平台值
 commitId  = relation == 'target' ? (git rev-parse HEAD @ gitRoot) || 平台 sha
@@ -126,6 +128,7 @@ isLocalBranchName(gitRoot, ref):
 - 是分支名：`branch = ref` 原样上报，`commitId` 按 §2.2 取（`target` → HEAD，其余 → 平台 sha）。
 - 非分支（tag / commitId / 未知）：**跳过本次上报**（不上传 OBS、不回调，`outputs.result=skipped`）并输出 WARN，提示改填分支名。
 - 只读本地 git 引用，**不发起任何网络 git 操作**（无 `ls-remote`、无 `fetch --unshallow`），与零网络原则一致。
+- 无目标仓工作副本（`other` / `none`，产物模式或扫描根无 `.git`）时无本地引用可校验：`ref` **按声明值上报**并告警（tag 与分支名不可区分，由调用方保证）；40 位 commitId 在所有身份下都跳过上报。
 
 ### 2.5 日志与可观测性
 
