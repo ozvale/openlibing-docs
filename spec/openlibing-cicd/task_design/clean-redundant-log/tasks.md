@@ -1,6 +1,6 @@
 # clean-redundant-log — 实现任务（冗余清理：异常日志 + 冗余接口）
 
-## 进度: 16/16 complete（PR #725 五 commit：5f4693c3 / 16392f9c / 39ca2caf / e9bd08b5 / 8cededcb，分支 clean-redundant-log-573；最终全量单测 2201/2201）
+## 进度: 16/16 complete，另含本地预检视修复 commit `6a55fde5`（R1 处置）与 `e03b1083`（R2 处置）；R1/R2/R3 三轮收敛（末轮零新增，台账见 analysis/local-pre-review-ledger.md）。原业务 PR #725 / docs PR #1522 已关闭（关闭前解除与 issue #573 的平台关联），以分支 `clean-redundant-log-573` 与 `spec-openlibing-cicd-clean-redundant-log` 重建 PR；最终全量单测 2201/2201
 
 ### 日志清理（Task 1-13，commit 5f4693c3）
 
