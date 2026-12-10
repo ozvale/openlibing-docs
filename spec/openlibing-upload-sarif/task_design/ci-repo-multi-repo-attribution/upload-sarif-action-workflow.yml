@@ -22,7 +22,7 @@ jobs:
       matrix:
         include: # 扫描范围在此维护：repository 存完整 .git URL（GitCode 形态）
           - repository: https://gitcode.com/openlibing/repo-a.git
-            ref: master # 分支 / tag / commitId（tag/commit 会解析为所属分支上报）
+            ref: master # 只接受分支名（tag / commitId 会跳过上报）
             sarif-url: https://obs.cn-north-4.myhuaweicloud.com/openlibing-artifacts/repo-a/spotbugs.sarif
             sarif-file: spotbugs.sarif
           - repository: https://gitcode.com/openlibing/repo-b.git

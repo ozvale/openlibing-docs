@@ -19,7 +19,7 @@
 ## 2. 代码
 
 - [ ] 2.1 新增 `src/utils/repository.js`：`extractCleanGitUrl` / `isFullGitUrl` / `isValidRepoShortName` / `extractHostFromGitUrl` / `resolveGitUrl` / `resolveObsRepoName`（与 scoa 同口径，差异写注释）
-- [ ] 2.2 新增 `src/utils/branchResolver.js`：`isSafeRef` / `parseContainingRefs` / `pickBranch` / `resolveDefaultBranch` / `resolveBranchForRef` / `execGit` / `runGitNetwork`（参数数组、32MB 上限、60s 超时）
+- [x] 2.2 新增 `src/utils/refName.js`：`isSafeRef` / `isLocalBranchName` / `runGit`（参数数组、32MB 上限；只读本地引用，零网络）
 - [ ] 2.3 `src/index.js` 接线：读取 3 输入 → `scanRoot` 派生与校验 → `gitRoot` → 多仓判定 → `repoUrl` / `branch` / `commitId` / `obsRepoName` 派生；归因失败 warning 不中断
 - [ ] 2.4 OBS 路径仓名改为 `obsRepoName`（结构不变）
 - [ ] 2.5 日志：`[repo]` / `[branch]` / `[commit]` 固定前缀 + commitId 来源标注
@@ -28,7 +28,7 @@
 ## 3. 测试（P3）
 
 - [ ] 3.1 单测 `test/repository.test.js`：两形态 / 残缺 URL 拒绝 / 凭证剥离（多 `@`、scp、query）/ 协议白名单 / host 提取 / 仓名净化
-- [ ] 3.2 单测 `test/branch-resolver.test.js`：`isSafeRef` 分支、`pickBranch` 三级、`resolveBranchForRef` 8 条路径、默认分支惰性求值
+- [x] 3.2 单测 `test/ref-name.test.js`：`isSafeRef` 全分支、`isLocalBranchName` 本地/远程/无 gitRoot/remote 失败、`runGit`
 - [ ] 3.3 接线回归 `test/platform-context.test.js` 扩充：三输入缺省 payload 与 v1.0.2 逐字段一致；仅 path 显式不触发多仓
 - [ ] 3.4 覆盖率：`npm test`（c8）增量行覆盖率 100%（出示实测值）
 - [ ] 3.5 `npm test` 全量通过 + `node dist/index.js` 模拟 CI 跑通两形态

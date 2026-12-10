@@ -15,7 +15,7 @@
 
 - **插件侧**：新增 3 个可选输入 `repository` / `ref` / `path`（命名对齐 `actions/checkout` 参数），**推断优先、显式覆盖**：
   - `repository` 非空 → 覆盖回调 `repoUrl` 与 OBS 路径中的仓名；
-  - `ref` 非空 → 覆盖回调 `branch`（tag / commitId 先解析为所属分支）；
+  - `ref` 非空 → 覆盖回调 `branch`（**只接受本地可见分支名**；tag / commitId / 未知 ref → 跳过上报 `result=skipped`）；
   - `path` 非空 → 覆盖扫描根（用于 git 推断、SARIF uri 归一化根、`source_path` 兜底根）；
   - 三者全缺省 → 保持 v1.0.2 行为（平台上下文）。
 - **多仓判定门控**（决定「是否启用扫描根 git 推断」，避免单仓行为漂移）：
@@ -25,17 +25,17 @@
 
 ### 1.3 关键决策
 
-| 决策                   | 结论                                                                                  | 理由                                                     |
-| ---------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 输入命名               | `repository` / `ref` / `path`，与 checkout 同名                                       | 与 cm/scoa 一致，矩阵字段可直传；用户已有心智模型        |
-| 缺省语义               | 全部缺省 = v1.0.2 行为                                                                | 单仓存量工作流零改动；插件仓兼容性硬要求（C44）          |
-| git 推断是否无条件启用 | 否，多仓判定门控                                                                      | 单仓 PR 事件（合并提交、detached）不能被误改成短 sha     |
-| `commitId` 取值        | 多仓模式：扫描根 `git rev-parse HEAD` → `ref` 为 40 位 sha → 平台 sha；单仓：平台 sha | 产物模式可能无 checkout，必须有回落链；单仓零回归        |
-| OBS 仓名               | `repository` 派生（完整 URL 取末段、短写取 name）→ 否则平台仓名                       | 否则多仓产物在 OBS 混在 CI 仓目录，无法按仓追溯          |
-| 分支归因               | tag / sha → `for-each-ref --contains` 找所属分支，级联选取；失败回落平台分支 + 告警   | 平台按分支归档；与 cm ref-branch-attribution 同款规则    |
-| 归因失败语义           | fail-open：warning + 回落，不中断上传                                                 | 上传是主流程，归因是附加信息；与现行为一致               |
-| 实现结构               | 归因派生抽为纯函数模块（`repository.js` / `branchResolver.js`），`index.js` 只做接线  | 覆盖率门禁（插件仓 100%）需要可单测边界                  |
-| 版本                   | 1.0.2 → 1.0.3                                                                         | 新增可选输入、向后兼容；按用户 2026-12-09 口径递增补丁号 |
+| 决策                   | 结论                                                                                                                              | 理由                                                         |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 输入命名               | `repository` / `ref` / `path`，与 checkout 同名                                                                                   | 与 cm/scoa 一致，矩阵字段可直传；用户已有心智模型            |
+| 缺省语义               | 全部缺省 = v1.0.2 行为                                                                                                            | 单仓存量工作流零改动；插件仓兼容性硬要求（C44）              |
+| git 推断是否无条件启用 | 否，多仓判定门控                                                                                                                  | 单仓 PR 事件（合并提交、detached）不能被误改成短 sha         |
+| `commitId` 取值        | `target`：扫描根 `git rev-parse HEAD`；`platform` / `other` / `none`：平台 sha                                                    | 产物模式可能无 checkout；单仓零回归                          |
+| OBS 仓名               | `repository` 派生（完整 URL 取末段、短写取 name）→ 否则平台仓名                                                                   | 否则多仓产物在 OBS 混在 CI 仓目录，无法按仓追溯              |
+| 分支归因               | `ref` 只接受本地可见分支名（`refs/heads/*`、`refs/remotes/<remote>/*`）；tag / commitId / 未知 ref 不推断所属分支，跳过上报并告警 | 平台按分支归档；与 code-metrics-action v1.0.7 同口径，零网络 |
+| 归因失败语义           | fail-open：warning + 回落，不中断上传                                                                                             | 上传是主流程，归因是附加信息；与现行为一致                   |
+| 实现结构               | 归因派生抽为纯函数模块（`repository.js` / `branchResolver.js`），`index.js` 只做接线                                              | 覆盖率门禁（插件仓 100%）需要可单测边界                      |
+| 版本                   | 1.0.2 → 1.0.3                                                                                                                     | 新增可选输入、向后兼容；按用户 2026-12-09 口径递增补丁号     |
 
 ## 2. 实现逻辑设计
 
@@ -55,11 +55,11 @@
 
 新增 3 个可选输入，**默认一律留空**（GitCode runner 会把 `default` 注入 `INPUT_*`，非空 default 会以字面量短路插件内推断，见 cm design 附录 A）：
 
-| 输入         | 类型   | 默认 | 语义                                                                                                                                                                                                                                                   |
-| ------------ | ------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `repository` | string | 空   | 目标仓标识：完整 `.git` URL（GitCode 形态）或 `owner/name` 短写（GitHub 形态）。非空时作为回调 `repoUrl` 与 OBS 仓名来源；完整 URL 剥内嵌凭证与尾部斜杠；短写按扫描根 remote host 拼完整 URL（推断不出按平台上下文兜底）。非上述两形态即入口 fail-fast |
-| `ref`        | string | 空   | 目标仓引用：分支 / tag / commitId 三形态。非空时作为 `branch` 归因输入：分支名直接上报；tag / commitId 解析为所属分支后上报（规则见 §2.4）。须为合法 git 引用名，非法值不进入 git 参数                                                                 |
-| `path`       | string | 空   | 扫描根目录（相对 workspace）。缺省 `workspace`（现行为）；`'./'` 与 `'.'` 归一化为未提供。目录不存在、或 realpath 后越出工作区即报错                                                                                                                   |
+| 输入         | 类型   | 默认 | 语义                                                                                                                                                                                                                                                            |
+| ------------ | ------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repository` | string | 空   | 目标仓标识：完整 `.git` URL（GitCode 形态）或 `owner/name` 短写（GitHub 形态）。非空时作为回调 `repoUrl` 与 OBS 仓名来源；完整 URL 剥内嵌凭证与尾部斜杠；短写按扫描根 remote host 拼完整 URL（推断不出按平台上下文兜底）。非上述两形态即入口 fail-fast          |
+| `ref`        | string | 空   | 目标仓引用，**只接受分支名**。本地 `refs/heads/<ref>` 或 `refs/remotes/<remote>/<ref>` 可见即原样作为回调 `branch`；tag / commitId / 未知 ref 跳过上报（不上传 OBS、不回调，`result=skipped`）并告警（规则见 §2.4）。须为合法 git 引用名，非法值不进入 git 参数 |
+| `path`       | string | 空   | 扫描根目录（相对 workspace）。缺省 `workspace`（现行为）；`'./'` 与 `'.'` 归一化为未提供。目录不存在、或 realpath 后越出工作区即报错                                                                                                                            |
 
 派生规则（`src/index.js` 接线，**推断优先、输入仅覆盖**）：
 
@@ -68,26 +68,32 @@ workspaceRoot = WORKSPACE || GITHUB_WORKSPACE || cwd              # 现行为
 scanRoot      = path 归一化后非空 ? resolve(workspaceRoot, path)（校验存在 + 在工作区内）
                                   : workspaceRoot
 gitRoot       = findGitDir(scanRoot) ? dirname(...) : ''
+platformIdentity = { host: 平台 repoUrl 的 host, owner/repo: *_REPOSITORY }
+scanRootIdentity = remote 为完整 URL ? { host, owner/repo } : null
+targetIdentity   = repository 非空 ? { host（短写按扫描根/平台 host 补全）, owner/repo } : null
 multiRepo     = repository 非空
                 || (gitRoot 且 remoteUrl 可解析为完整 URL 且 ≠ 平台仓标识)
-gitRootIsTarget = gitRoot 且（repository 显式时 remote 与目标仓一致；未显式时 = multiRepo）
-                # 产物模式下 CI 仓自身被 checkout 时，工作区 .git 属于 CI 仓，
-                # 其 HEAD / 本地分支不能用来做目标仓归因（2026-12-09 测试仓形态暴露）
+gitRootRelation = none | target | platform | other
+                # target   : 身份与 targetIdentity 严格相等（host + owner/repo）；
+                #            或未显式 repository 且判定为 multiRepo（扫描根即目标仓）
+                # platform : 未显式 repository 且扫描根即平台仓（单仓）
+                # other    : 显式 repository 但扫描根不是它（产物模式下 CI 仓被 checkout）
+                # 跨主机同名仓（host 不同）不算同一仓：isRepoUrlOf 只比路径，不能用于该判定
 
-inferredTargetUrl = multiRepo 且 gitRootIsTarget 且 remote 可解析 ? remote 归一化 : ''
+inferredTargetUrl = gitRootRelation == 'target' 且 remote 可解析 ? remote 归一化 : ''
 repoUrl   = repository ? resolveGitUrl(repository, remoteUrl||平台值, IS_GITHUB)
                        : inferredTargetUrl || buildCallbackRepoUrl()   # 单仓仍为现行为
-branch    = ref ? (gitRootIsTarget ? resolveBranchForRef(gitRoot, ref)   # 分支/tag/sha → 分支
-                                  : ref)                                 # 无目标仓副本：按声明值上报
-                : (multiRepo 且 gitRootIsTarget) ? 推断链（分支名 → tag → sha → 解析所属分支 → 平台分支）
-                                                 : resolveBranch()       # 现行为
-commitId  = multiRepo ? (gitRootIsTarget ? git rev-parse HEAD @ gitRoot : '')
-                         || (ref 为 40 位 sha ? ref : '')
-                         || 平台 sha                                      # 逐级回落 + 日志标来源
-                       : 平台 sha                                         # 现行为
+skipReport = ref 非空 且 非 isLocalBranchName(gitRoot, ref)      # 非分支 → 跳过上报
+branch    = ref 非空 ?
+              (skipReport ? 平台值（仅日志展示） : ref)              # 分支名原样上报
+            : relation == 'target' ? 扫描根当前分支（abbrev-ref；detached → 平台分支 + 告警）
+                                   : resolveBranch()                 # platform/other/none：平台值
+commitId  = relation == 'target' ? (git rev-parse HEAD @ gitRoot) || 平台 sha
+                                 : 平台 sha
 obsRepoName = repository ? 从 repository 解析 owner/repo 末段（净化后）
                          : inferredTargetUrl ? 从 inferredTargetUrl 解析末段（净化后）
                                              : resolveRepoBaseName()     # 现行为
+obsOwner  = multiRepo ? 目标仓 owner（净化后） : ''                     # OBS 键区分段，见 §2.3
 ```
 
 约束：
@@ -99,49 +105,52 @@ obsRepoName = repository ? 从 repository 解析 owner/repo 末段（净化后�
 
 ### 2.3 OBS 路径与仓名
 
-- 路径结构不变：`{toolPrefix}/{repoName}/{yyyyMMdd.HH}/{runId|manual}/{fileName}`。
+- 路径结构：`{toolPrefix}/{repoName}/{yyyyMMdd.HH}/{runId|manual}[/{owner}]/{fileName}`。
 - 仅 `repoName` 的**取值来源**扩展（`repository` 显式时取目标仓），桶结构、工具前缀、时间片、runId 规则均不动。
-- 后端按回调 `obsUrl` 消费，不解析路径；仓名变化不影响既有消费方（E2E 核验平台侧展示）。
+- `{owner}` 段**仅多仓模式追加**：不同 owner 的同名仓在同一次矩阵运行中会算出相同的仓名 / 时间片 / runId / 文件名，不加该段就会写入同一个对象键（后写覆盖先写，两次回调拿到同一份下载地址）。单仓模式不追加，对象键与 v1.0.2 完全一致。
+- **关键外部约束（2026-12-09 核实 `openlibing-codecheck`）**：后端 `ObsBucketServiceImpl#validateAccessPolicy` 校验对象键第 2 段（仓名段）必须等于 `scanRun.repo`（即 `repoUrl` 路径末段），并要求段数 ≥5、前缀匹配 `^(tool)-results/`、后缀 `.sarif`。因此 `owner` 只能作为**新增段**，绝不能并入仓名段——否则上传与回调都成功，下载解析会因「对象归属仓库与上报仓库不一致」全部失败。
+- 后端按回调 `obsUrl` 下载，`obsUrl` 结构不变；新增 owner 段不改变回调契约。
 
-### 2.4 分支归因（`ref` 为 tag / commitId 时）
+### 2.4 `ref` 口径（只接受分支名）
+
+口径对齐 `code-metrics-action` v1.0.7（PR #62）：**不推断 tag / commitId 的所属分支**。
 
 ```text
-resolveBranchForRef(gitRoot, ref):
-  1. git rev-parse --verify --quiet <ref>^{commit}
-  2. 分支形态（refs/heads|refs/remotes 命中）→ 直接返回分支名（零网络）
-  3. git for-each-ref --contains <commit> --format='%(refname) %(objectname)' refs/remotes/ refs/heads/
-  4. 候选为空且浅克隆 → 一次 fetch --unshallow --no-tags --no-write-fetch-head 后重查
-  5. 选取：分支顶端命中 → 默认分支 → 字典序首个（日志列全部候选）
-  6. 失败：回落默认分支（<remote>/HEAD → ls-remote --symref → 本地 master/main → ls-remote --heads）
-     → 仍失败则保留原值 + 告警
+isLocalBranchName(gitRoot, ref):
+  1. 无 gitRoot → false
+  2. git rev-parse --verify --quiet refs/heads/<ref>
+  3. git remote → 逐个 git rev-parse --verify --quiet refs/remotes/<remote>/<ref>
+  4. 任一命中 → 是分支名；否则 → tag / commitId / 未知
 ```
 
-- 只允许本地 git 对象与 git 自身网络操作（补历史 / 探测默认分支），不调用平台 REST。
-- 远程名不写死：当前分支 upstream 远程 → `origin` → 唯一远程 → 第一个远程。
-- 网络调用 60s 超时、禁交互（`GIT_TERMINAL_PROMPT=0`、`GCM_INTERACTIVE=never`）。
+- 是分支名：`branch = ref` 原样上报，`commitId` 按 §2.2 取（`target` → HEAD，其余 → 平台 sha）。
+- 非分支（tag / commitId / 未知）：**跳过本次上报**（不上传 OBS、不回调，`outputs.result=skipped`）并输出 WARN，提示改填分支名。
+- 只读本地 git 引用，**不发起任何网络 git 操作**（无 `ls-remote`、无 `fetch --unshallow`），与零网络原则一致。
 
 ### 2.5 日志与可观测性
 
-| 场景          | 级别    | 文案锚点                                                                   |
-| ------------- | ------- | -------------------------------------------------------------------------- |
-| 多仓模式输入  | info    | `[repo] repository=… ref=… path=…`（凭证脱敏后）                           |
-| 归因结果      | info    | `[branch] ref=v1.0.2 已解析为 master（依据：默认分支包含该提交；候选：…）` |
-| 回落          | warning | `[branch] ref=… 未能解析到所属分支，已回落平台分支 <ciBranch>`             |
-| commitId 来源 | info    | `[commit] commitId=<sha>（来源：扫描根 HEAD / ref / 平台）`                |
-| 仓名净化      | warning | `[obs] repository 派生仓名非法，已回落平台仓名`                            |
-| 单仓模式      | debug   | `单仓模式：沿用平台上下文归因`                                             |
+| 场景          | 级别    | 文案锚点                                                                                                                 |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 多仓模式输入  | info    | `[repo] repository=… ref=… path=…（扫描根身份：target/platform/other/none）`（凭证脱敏后）                               |
+| 归因结果      | info    | `[branch] ref=release_2026 为分支名，直接上报`                                                                           |
+| 非分支跳过    | warning | `[WARN] ref=<ref> 不是本地可见的分支名（tag / commitId / 未知 ref）；平台按分支登记扫描记录，本次跳过上报…请改填分支名`  |
+| commitId 来源 | info    | `[commit] commitId=<sha>（来源：scan-root / platform）`                                                                  |
+| 仓名净化      | warning | `[obs] repository 派生仓名非法，已回落平台仓名`                                                                          |
+| 产物模式缺省  | warning | `[WARN] 未传 ref：branch/commitId 取自流水线仓上下文…可能不属于目标仓 <repo>`                                            |
+| 日志脱敏      | 约定    | 所有回显仓库地址 / 远端地址的日志统一经 `describeRepoRef`（先剥 userinfo 与 query/fragment，再清控制字符），顺序不可颠倒 |
+| 单仓模式      | debug   | `单仓模式：沿用平台上下文归因`（显式 `ref` 仍按 §2.4 判定是否为分支名）                                                  |
 
 ## 3. 类设计
 
-| 单元                                                                                                                                                                                                                           | 文件                                          | 职责                                                                                     | 可测性                     |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------- |
-| `extractCleanGitUrl` / `isFullGitUrl` / `isValidRepoShortName` / `extractHostFromGitUrl` / `isRepoUrlOf` / `resolveGitUrl`                                                                                                     | `src/utils/repository.js`（新增）             | 与 scoa 同款的形态校验、URL 归一化、短写拼 host、remote 与平台仓比较                     | 字符串输入即可覆盖         |
-| `sanitizeRepoName` / `repoNameFromInput` / `resolveObsRepoName`                                                                                                                                                                | `src/utils/repository.js`                     | 从 URL 解析 owner/repo 末段并净化；非法回落平台仓名（OBS key 注入防护）                  | 纯函数                     |
-| `isSafeRef` / `isSafeRemoteName` / `parseContainingRefs` / `pickBranch` / `selectRemote` / `resolveDefaultBranch` / `isShallowRepository` / `deepenHistory` / `matchBranchRef` / `resolveBranchForRef` / `logBranchResolution` | `src/utils/branchResolver.js`（新增，瘦身版） | ref 白名单、候选分支解析、级联选取、默认分支四级探测、浅克隆补历史、分级日志             | 注入 runner                |
-| `execGit` / `runGit` / `runGitNetwork`                                                                                                                                                                                         | `src/utils/branchResolver.js`                 | 参数数组调用、32MB 上限、60s 超时、禁交互                                                | 注入/mock                  |
-| `resolveAttribution` / `inferBranchFromGit` / `resolveScanRoot` / `findGitRoot` / `isWithinWorkspace` / `normalizePathInput` / `isFullSha`                                                                                     | `src/utils/attribution.js`（新增）            | 编排：path 校验 → gitRoot → remote → 多仓判定 → repoUrl/branch/commitId/obsRepoName 派生 | 注入 run/netRun + 临时目录 |
+| 单元                                                                                                                                       | 文件                               | 职责                                                                                     | 可测性                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------- |
+| `extractCleanGitUrl` / `isFullGitUrl` / `isValidRepoShortName` / `extractHostFromGitUrl` / `isRepoUrlOf` / `resolveGitUrl`                 | `src/utils/repository.js`（新增）  | 与 scoa 同款的形态校验、URL 归一化、短写拼 host、remote 与平台仓比较                     | 字符串输入即可覆盖         |
+| `sanitizeRepoName` / `repoNameFromInput` / `resolveObsRepoName`                                                                            | `src/utils/repository.js`          | 从 URL 解析 owner/repo 末段并净化；非法回落平台仓名（OBS key 注入防护）                  | 纯函数                     |
+| `isSafeRef` / `isLocalBranchName` / `runGit`                                                                                               | `src/utils/refName.js`（新增）     | ref 白名单、本地分支判定（只读本地引用）、本地 git 执行                                  | 注入 runner                |
+| `runGit`（本地只读）                                                                                                                       | `src/utils/refName.js`             | 参数数组调用、32MB 输出上限、禁交互                                                      | 注入/mock                  |
+| `resolveAttribution` / `inferBranchFromGit` / `resolveScanRoot` / `findGitRoot` / `isWithinWorkspace` / `normalizePathInput` / `isFullSha` | `src/utils/attribution.js`（新增） | 编排：path 校验 → gitRoot → remote → 多仓判定 → repoUrl/branch/commitId/obsRepoName 派生 | 注入 run/netRun + 临时目录 |
 
-依赖方向：`index.js` → `repository.js` / `branchResolver.js`；两个 utils 互不依赖（`repository.js` 不 import `branchResolver.js`）。日志清洗复用既有 `sanitizeLogValue`（`src/index.js:172`），路径处理复用 `sanitizePath`（`:184`）。
+依赖方向：`index.js` → `repository.js` / `refName.js` / `attribution.js`；utils 互不依赖。日志清洗复用既有 `sanitizeLogValue`（`src/index.js:172`），路径处理复用 `sanitizePath`（`:184`）。
 
 ## 4. 数据模型设计
 
@@ -149,12 +158,12 @@ resolveBranchForRef(gitRoot, ref):
 
 ## 5. 性能设计
 
-| 场景               | 新增调用                                                         | 量级                                |
-| ------------------ | ---------------------------------------------------------------- | ----------------------------------- |
-| 单仓（三输入缺省） | 0（保持现状）                                                    | 无变化                              |
-| 多仓·分支形态      | `rev-parse` / `for-each-ref` / 可选 `remote` 各 1 次（本地只读） | < 50 ms                             |
-| 多仓·tag/sha       | 上述 + 每候选一次顶端比对；浅克隆 +1 次 `fetch --unshallow`      | 全量克隆 < 300 ms；补历史受网络影响 |
-| 归因失败           | +0~4 次 `ls-remote`（60s 超时）                                  | 本地 < 20 ms，最坏 60s×2 后降级     |
+| 场景               | 新增调用                                                         | 量级               |
+| ------------------ | ---------------------------------------------------------------- | ------------------ |
+| 单仓（三输入缺省） | 0（保持现状）                                                    | 无变化             |
+| 多仓·分支形态      | `rev-parse` / `for-each-ref` / 可选 `remote` 各 1 次（本地只读） | < 50 ms            |
+| 多仓·tag/sha       | 0（不解析、直接跳过上报）                                        | 无网络、无额外开销 |
+| 归因失败           | 0（全部本地只读，无网络调用）                                    | 本地 < 20 ms       |
 
 相对 SARIF 上传主体（OBS 上传 + 回调）可忽略；单 job 串行、无并发与内存影响。
 
@@ -164,24 +173,25 @@ resolveBranchForRef(gitRoot, ref):
 - 回调接口（`/openlibing-...`，OIDC + APIG）与 payload 契约**不变**，后端无需改动。
 - 输入兼容矩阵：
 
-| 使用方式                             | repository | ref        | path | 行为                                                 |
-| ------------------------------------ | ---------- | ---------- | ---- | ---------------------------------------------------- |
-| 存量单仓工作流（v1.0.2 写法）        | 缺省       | 缺省       | 缺省 | 与 v1.0.2 逐字段一致                                 |
-| 多仓·标准形态（checkout 落工作区根） | 缺省或显式 | 缺省或显式 | 缺省 | 扫描根即目标仓，推断即正解                           |
-| 多仓·产物模式（无 checkout）         | **必填**   | 建议填     | 缺省 | 无 git 上下文时用显式值；commitId 回落 ref(sha)/平台 |
-| 单仓 monorepo 子路径                 | 缺省       | 缺省       | 显式 | 仅改扫描根，不触发多仓判定                           |
+| 使用方式                             | repository | ref        | path | 行为                                                                 |
+| ------------------------------------ | ---------- | ---------- | ---- | -------------------------------------------------------------------- |
+| 存量单仓工作流（v1.0.2 写法）        | 缺省       | 缺省       | 缺省 | 与 v1.0.2 逐字段一致                                                 |
+| 多仓·标准形态（checkout 落工作区根） | 缺省或显式 | 缺省或显式 | 缺省 | 扫描根即目标仓，推断即正解                                           |
+| 多仓·产物模式（无 checkout）         | **必填**   | 必填分支名 | 缺省 | 无 git 上下文时用显式分支名；commitId 取平台 sha；tag/SHA 会跳过上报 |
+| 单仓 monorepo 子路径                 | 缺省       | 缺省       | 显式 | 仅改扫描根，不触发多仓判定                                           |
 
 ## 7. 安全设计
 
-| 维度     | 结论                                                                                                                                                |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 鉴权     | 不变：OIDC 免密，`permissions: id-token: write`；不接触用户令牌                                                                                     |
-| 敏感信息 | `repository` 过凭证剥离（scheme userinfo / scp 形态 / query-fragment）；日志、OBS key、payload 均只用净化后的 URL/仓名                              |
-| 命令注入 | 全部 git 调用走 `execFileSync('git', args)` 参数数组，不经 shell；`ref` 先过 `isSafeRef` 白名单，非法值不进入 argv；`repository` 不参与任何命令拼接 |
-| 路径穿越 | `path` realpath 后校验位于工作区内；`repository` 派生仓名净化后进入 OBS key，拒绝 `../`                                                             |
-| 供应链   | 既有 OIDC 客户端版本不动；不新增运行时依赖（git 用 runner 自带）                                                                                    |
-| 失败语义 | 归因失败 fail-open（warning + 回落），与现行为一致；上传失败仍 fail-fast（现行为）                                                                  |
-| 审计     | `[repo]` / `[branch]` / `[commit]` 固定前缀日志，可事后核对归因是否被误改                                                                           |
+| 维度     | 结论                                                                                                                                                                                                        |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 鉴权     | 不变：OIDC 免密，`permissions: id-token: write`；不接触用户令牌                                                                                                                                             |
+| 敏感信息 | `repository` 过凭证剥离（scheme userinfo / scp 形态 / query-fragment）；**日志回显统一走 `describeRepoRef`（先脱敏后清洗）**，OBS key、payload 只用净化后的 URL/仓名；`codecheck_task_url` 回显同样剥 query |
+| 仓库身份 | 归因按「host + 完整 owner/repo」严格比较：跨主机同名仓不被认为同一仓，避免用另一平台的 HEAD/分支给目标仓归因（`isRepoUrlOf` 只比路径，仅用于多仓门控）                                                      |
+| 命令注入 | 全部 git 调用走 `execFileSync('git', args)` 参数数组，不经 shell；`ref` 先过 `isSafeRef` 白名单，非法值不进入 argv；`repository` 不参与任何命令拼接                                                         |
+| 路径穿越 | `path` realpath 后校验位于工作区内；`repository` 派生仓名净化后进入 OBS key，拒绝 `../`                                                                                                                     |
+| 供应链   | 既有 OIDC 客户端版本不动；不新增运行时依赖（git 用 runner 自带）                                                                                                                                            |
+| 失败语义 | 归因失败 fail-open（warning + 回落），与现行为一致；上传失败仍 fail-fast（现行为）                                                                                                                          |
+| 审计     | `[repo]` / `[branch]` / `[commit]` 固定前缀日志，可事后核对归因是否被误改                                                                                                                                   |
 
 ## 附录 A 平台能力基线（引用既有结论）
 
@@ -193,7 +203,8 @@ resolveBranchForRef(gitRoot, ref):
 
 1. **单测**（node --test）：
    - `repository.js`：完整 URL / 短写两形态、残缺 URL 拒绝、凭证剥离（多 `@`、scp、query/fragment）、协议白名单、host 提取、仓名派生与净化（`../`、超长、非法字符）。
-   - `branchResolver.js`：`isSafeRef` 全分支；`pickBranch` 三级选取；`resolveBranchForRef` 注入 runner 覆盖 8 条路径（ref-branch / tip-match / default-branch / lexicographic / fallback-default / unresolvable / 浅克隆补历史成功 / 失败降级）+ 默认分支惰性求值 + 非 origin 远程。
+   - `refName.js`：`isSafeRef` 全分支；`isLocalBranchName` 覆盖本地命中 / 远程命中 / 无 gitRoot / remote 列表失败；`runGit` 真实调用。
+   - `attribution.js`：`ref` 为 tag / 40 位 sha → `skipReport=true` 并告警；本地 / 远程分支名 → 原样上报；`target` 且 detached HEAD → 回落平台分支并告警。
    - `index.js` 接线：三输入缺省回归（payload 与 v1.0.2 一致）、`repository`/`ref`/`path` 覆盖、多仓判定门控（仅 path 不算）、OBS 仓名随 `repository` 变化。
 2. **本地模拟**：`npm run build` 后 `node dist/index.js` + `INPUT_REPOSITORY`/`INPUT_REF`/`INPUT_PATH` 环境变量跑通；`node -c dist/index.js` 验语法。
 3. **E2E**：GitCode `security-scan-test` 2 仓矩阵（产物模式，`repository` + `sarif-url`）+ GitHub `openlibing-metrics-test` 动态矩阵；逐 job 核对回调 payload 与 OBS 路径。
@@ -206,7 +217,7 @@ resolveBranchForRef(gitRoot, ref):
 | 单仓 PR 事件被误判多仓               | `branch` 被改成短 sha，PR 扫描归因错                                                                                               | 多仓判定门控：仅 `repository` 显式或 remote ≠ 平台仓；remote 不可解析保守按单仓                                                                                        |
 | **产物模式下 CI 仓自身被 checkout**  | 工作区 `.git` 属于 CI 仓，若直接取 HEAD/本地分支会把 CI 仓的分支与提交当成目标仓的（静默错值）                                     | 新增 `gitRootIsTarget` 判定（repository 显式时要求 remote 与目标仓一致）：非目标仓工作副本时 `commitId` 回落 ref sha / 平台 sha，`branch` 按 `ref` 声明值上报并打 WARN |
 | 产物模式无 git 上下文                | `commitId` 回落平台 sha（CI 仓提交）                                                                                               | 文档要求产物模式显式传 `ref`；日志标明 `commitId` 来源                                                                                                                 |
-| 浅克隆无分支历史                     | 无法解析所属分支                                                                                                                   | `fetch --unshallow` 补一次历史；失败回落默认分支 + warning                                                                                                             |
+| 浅克隆无分支历史                     | 判定不出分支名 → 跳过上报                                                                                                          | 输出 WARN 提示改填分支名；不补历史、不发起网络                                                                                                                         |
 | OBS 仓名与历史数据不一致             | 平台按路径检索的历史产物断档                                                                                                       | 仅显式 `repository` 时改变；单仓零变化；文档说明                                                                                                                       |
 | `ref` 为 tag 但提交不在任何分支      | 归因不精确                                                                                                                         | 回落默认分支 + 告警；需要精确归属时传分支名                                                                                                                            |
 | 产物模式 SARIF 的 uri 是机器绝对路径 | 产物模式无目标仓 `.git`，`normalizeSarifUriFiles` 只能以 workspace 为根剥离，绝对路径无法归一化 → 告警路径不可读、指纹跨机器不稳定 | 约定产物端输出的 `artifactLocation.uri` 必须是**仓库相对路径**（模板注释写明）；源码模式下插件按扫描根 `resolveRepoRoot` 归一化，天然满足                              |
@@ -231,3 +242,16 @@ resolveBranchForRef(gitRoot, ref):
 | 16 容量上限            | 符合   | matrix 平台上限（GH 256）；OBS 单文件大小限制既有                              |
 | 17 内部/机机接口       | 符合   | 上报通道鉴权不变；新输入不新增攻击面                                           |
 | 18 状态字段自愈        | 不适用 | 无状态机字段                                                                   |
+
+## 附录 D PR #39 检视意见回应（2026-12-09）
+
+| #   | 意见                                                       | 判定                           | 处置                                                                                                                                                                      |
+| --- | ---------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 仓库地址中的凭证写入流水线日志                             | 成立                           | 新增统一日志出口 `describeRepoRef`（`extractCleanGitUrl` → `scrub`），覆盖 `[repo]`、工作副本不匹配 WARN、`codecheck_task_url` 回显；补日志断言用例                       |
+| 2   | 不同主机上的同名仓混用分支和提交                           | 成立                           | 新增 `repoIdentityOf` / `sameRepoIdentity`（host + owner/repo）；布尔 `gitRootIsTarget` 升级为 `gitRootRelation` 四态；`isRepoUrlOf` 保留给多仓门控（路径级，容忍镜像仓） |
+| 3   | 矩阵中同名目标仓覆盖彼此的 SARIF 对象                      | 成立，但**不可按建议改仓名段** | 见 §2.3 后端硬约束：owner 作为 runId 之后的**新增段**，仓名段不动；单仓键格式零变化                                                                                       |
+| 4   | 产物模式未传 `ref` 时 `branch`/`commitId` 取 CI 仓值       | 成立                           | 保留 fail-open，新增明确 WARN（说明并非目标仓值）+ README 契约说明；不改为报错                                                                                            |
+| 5   | 单仓显式 `ref`（tag/SHA）被跳过归因                        | 口径已收敛                     | 与 code-metrics-action v1.0.7 对齐：`ref` 只接受分支名；tag / commitId / 未知 ref 一律跳过上报（`result=skipped`）并告警，`ref` 缺省仍保持平台值（零回归）                |
+| 6   | README「commitId 三级取」「tag/commitId 解析」与实现不一致 | 成立                           | README / action.yml / 本 §2.2 同步为单仓与多仓分述                                                                                                                        |
+
+设计偏差记录：`design.md` 原 §2.3 断言「后端按 obsUrl 消费，不解析路径」，经核实 `openlibing-codecheck` `ObsBucketServiceImpl#validateAccessPolicy` 会校验对象键第 2 段等于上报仓名，该断言已更正（见 §2.3），并据此否掉了「owner 并入仓名段」的方案。

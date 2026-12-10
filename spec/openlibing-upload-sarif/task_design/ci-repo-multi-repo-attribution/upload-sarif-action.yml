@@ -19,7 +19,7 @@ inputs:
       validation:
         required_message: ""
   ref:
-    description: "目标仓引用（与 checkout 参数同名，支持分支 / tag / commitId 三形态）。非空时作为回调 branch 的归因输入：分支名原样上报；tag / commitId 先解析为该提交所属分支再上报（规则：分支顶端命中 → 默认分支 → 字典序首个，候选见 [branch] 日志；浅克隆候选为空时补一次 fetch --unshallow 后重查），解析不到回落平台分支并告警。ref 须为合法 git 引用名，非法值不进入 git 参数。缺省时单仓沿用平台上下文，多仓模式从扫描根 git 元数据推断"
+    description: "目标仓引用（与 checkout 参数同名），只接受分支名。本地 refs/heads/<ref> 或 refs/remotes/<remote>/<ref> 可见即原样作为回调 branch 上报；tag / commitId / 未知 ref 不推断所属分支，跳过本次上报（不上传 OBS、不回调，result=skipped）并告警。ref 须为合法 git 引用名，非法值不进入 git 参数。缺省时单仓沿用平台上下文，多仓模式取扫描根本地分支（detached HEAD 回落平台分支并告警）"
     required: false
     default: ""
     layout:

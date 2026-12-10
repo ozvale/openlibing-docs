@@ -34,8 +34,8 @@
 1. **零回归**：`repository` / `ref` / `path` 三输入全缺省时，回调 payload 的 `repoUrl` / `branch` / `commitId` 与 OBS 对象路径与 v1.0.2 逐字段一致（单测 + E2E 各验证一次）。
 2. **归因正确**：显式传 `repository` 时，`repoUrl` 为该目标仓真实地址（完整 URL 归一化 / `owner/name` 短写拼 host），OBS 路径中的仓名同步为目标仓。
 3. **推断即正确**：多仓标准形态（目标仓 checkout 落工作区根、插件输入全缺省）下，`repoUrl` / `branch` / `commitId` 从扫描根 git 元数据推断，无需显式传参。
-4. **ref 三形态**：`ref` 支持分支 / tag / commitId；tag 与 commitId 解析为该提交所属分支后上报，选取规则「分支顶端命中 → 默认分支 → 字典序」，日志列出候选。
-5. **失败可解释**：解析不到所属分支回落平台分支并告警；`commitId` 取不到扫描根 HEAD 时按 `ref`（若为 40 位 sha）→ 平台 sha 回落，日志标明来源；归因失败**不中断上传**。
+4. **`ref` 只接受分支名**：本地可见分支名（`refs/heads/*` 或 `refs/remotes/<remote>/*`）原样上报；tag / commitId / 未知 ref 不推断所属分支，跳过上报（不上传 OBS、不回调，`result=skipped`）并告警（与 `code-metrics-action` v1.0.7 一致）。
+5. **失败可解释**：`commitId` 取扫描根 HEAD（仅 `target`），其余取平台 sha，日志标明来源；`ref` 非分支时明确告警并跳过上报（流水线不失败），归因过程**不发起网络 git 操作**。
 6. **输入安全**：非法 `repository` / `ref` / `path` 在入口 fail-fast 或拒绝进入 git 参数；`repository` 派生出的仓名进入 OBS key 前必须净化，不允许 `../` 等路径段。
 7. **测试**：新增单测 + 缺省回归；增量行覆盖率 100%（Action 插件仓门槛）；E2E 用 2 仓矩阵验证逐仓归因与 OBS 路径。
 8. **文档**：README 新增「统一 CI 仓多仓模式」章节（含 GitCode 静态 include 与 GitHub `repos.json` 动态两种形态），输入表同步。

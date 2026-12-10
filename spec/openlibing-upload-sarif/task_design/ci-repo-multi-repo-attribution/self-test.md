@@ -6,14 +6,14 @@
 
 ## 一、用例与结论
 
-| #   | 用例                                          | 形态                           | 期望                                                                         | 结论                        |
-| --- | --------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------- | --------------------------- |
-| 1   | 源码模式：真实仓 `upload-sarif-action@main`   | checkout 真仓 + 生成 SARIF     | `模式=多仓`、branch=main、commitId=目标仓 HEAD、OBS 仓名=upload-sarif-action | ✅                          |
-| 2   | 源码模式：真实仓 `code-metrics-action@master` | 同上                           | branch=master、commitId=目标仓 HEAD、OBS 仓名=code-metrics-action            | ✅                          |
-| 3   | 单仓回归（三输入缺省）                        | 单测 `run-attribution.test.js` | payload/OBS 与 v1.0.2 逐字段一致                                             | ✅（单测）                  |
-| 4   | 产物模式（CI 仓被 checkout、目标仓无副本）    | 单测 `attribution.test.js`     | 不取 CI 仓 HEAD/分支；commitId 回落 ref/平台                                 | ✅（单测）                  |
-| 5   | tag / commitId ref 解析为所属分支             | 单测 `branch-resolver.test.js` | 顶端命中 → 默认分支 → 字典序                                                 | ✅（单测）                  |
-| 6   | GitHub 动态矩阵                               | —                              | 同口径                                                                       | ⏳ 未执行（需 GitHub 凭据） |
+| #   | 用例                                            | 形态                                                   | 期望                                                                         | 结论                        |
+| --- | ----------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- | --------------------------- |
+| 1   | 源码模式：真实仓 `upload-sarif-action@main`     | checkout 真仓 + 生成 SARIF                             | `模式=多仓`、branch=main、commitId=目标仓 HEAD、OBS 仓名=upload-sarif-action | ✅                          |
+| 2   | 源码模式：真实仓 `code-metrics-action@master`   | 同上                                                   | branch=master、commitId=目标仓 HEAD、OBS 仓名=code-metrics-action            | ✅                          |
+| 3   | 单仓回归（三输入缺省）                          | 单测 `run-attribution.test.js`                         | payload/OBS 与 v1.0.2 逐字段一致                                             | ✅（单测）                  |
+| 4   | 产物模式（CI 仓被 checkout、目标仓无副本）      | 单测 `attribution.test.js`                             | 不取 CI 仓 HEAD/分支；commitId 回落 ref/平台                                 | ✅（单测）                  |
+| 5   | tag / commitId ref 跳过上报（`result=skipped`） | 单测 `attribution.test.js` / `run-attribution.test.js` | 非分支 → `skipReport`，不上传 OBS、不回调；分支名 → 原样上报                 | ✅（单测）                  |
+| 6   | GitHub 动态矩阵                                 | —                                                      | 同口径                                                                       | ⏳ 未执行（需 GitHub 凭据） |
 
 ## 二、E2E 证据（GitCode）
 
