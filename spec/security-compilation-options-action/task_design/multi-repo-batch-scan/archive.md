@@ -2,9 +2,9 @@
 
 - 目标仓：`openlibing/security-compilation-options-action`
 - 关联 Issue：https://gitcode.com/openlibing/security-compilation-options-action/issues/78
-- 业务 PR：#51（https://gitcode.com/openlibing/security-compilation-options-action/pulls/51），**未合入**（open，17 commits / 8 files，+802 −35）
+- 业务 PR：#51（https://gitcode.com/openlibing/security-compilation-options-action/pulls/51），**已合入**（2026-12-10，`ab09229`，17 commits / 8 files，+802 −35）；命名收尾 PR #52（`06c8139`）
 - 分支基线：`feat-multi-repo-scan`（fork `yanzhaohong/security-compilation-options-action`），目标 `master`
-- 交付分支 HEAD：`19895f8`；基线 `master` @ `4c6289b`（v1.0.3）
+- 交付分支 HEAD：`19895f8`（!51 合入点）；当前 `master` @ `ab09229`；基线 `master` @ `4c6289b`（v1.0.3）
 - 版本：`action.yml` `version: 1.0.4`（tag 见「遗留与待办」）
 - 归档 PR：https://gitcode.com/openlibing/openlibing-docs/pull/1543（分支 `spec-security-compilation-options-action-multi-repo-batch-scan-archive`）
 - 归档日期：2026-12-10
@@ -18,7 +18,7 @@
 | 输入契约 | `action.yml`                        | 新增可选 `repository`（完整 `.git` URL / `owner/name` 短写；缺省归工作流所在仓；仅 https 与 ssh 系），版本 1.0.3 → 1.0.4                                     |
 | 文档     | `README.md`                         | 输入表新增 `repository`；新增「场景四：统一 CI 仓多仓批量扫描」（产物模式：`repository` / `artifact-url` / `artifact-file`）                                 |
 | 构建     | `dist/index.js`、`package*.json`    | ncc 重建 dist（2,029,925 bytes），src 与 dist 一致                                                                                                           |
-| 测试     | `test/repository.test.js`（229 行） | `node --test`，18 用例：两形态归因、缺省归工作流所在仓、凭证剥离、协议白名单与端口规则                                                                       |
+| 测试     | `test/repository.test.js`（229 行） | `node --test`，10 用例（全量 18 用例）：两形态归因、缺省归工作流所在仓、凭证剥离、协议白名单与端口规则                                                       |
 
 ## 2. 验证结论
 
@@ -49,7 +49,7 @@
 
 | 项                                         | 状态     | 说明                                                                                                      |
 | ------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------- |
-| 业务 PR #51 合入                           | 待执行   | 评审人 ozvale；合入由平台门禁与评审人推进                                                                 |
+| 业务 PR #51 合入                           | 已完成   | 2026-12-10 合入 `ab09229`；命名收尾由 PR #52（`06c8139`）承载                                             |
 | v1.0.4 tag / 插件市场发布                  | 待授权   | `action.yml` 已升 1.0.4，远端最新 tag 仍为 `v1.0.3`；Phase 4.5 发布动作须用户单独授权                     |
 | 一仓多产物 `$ATOMGIT_OUTPUT` 多行写法      | 未验证   | tasks 4.4；平台是否支持多行 step output 分隔符未单独实证，平台不支持时按方案变更评估 `artifact-glob` 备选 |
 | 存量单仓 nightly 回归（`repository` 缺省） | 未执行   | tasks 4.3；缺省归因已由 run `c1c19213` 与单测覆盖，存量 nightly 未单独触发                                |
