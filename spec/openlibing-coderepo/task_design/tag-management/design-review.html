@@ -65,5 +65,12 @@
     $("filterBuilder").onclick=event=>{event.stopPropagation();openFilter()};$("platformFilter").onclick=event=>{event.stopPropagation();openFilter("platform")};$("repoFilter").onclick=event=>{event.stopPropagation();openFilter("repo")};$("tagFilter").onclick=event=>{event.stopPropagation();openFilter("tag")};$("creatorFilter").onclick=event=>{event.stopPropagation();openFilter("creator")};$("columnButton").onclick=event=>{event.stopPropagation();closePopovers();$("columns").classList.add("open")};
     $("repoSort").onclick=()=>changeSort("repoName","代码仓",false);$("tagSort").onclick=()=>changeSort("tagName","名称",false);$("timeSort").onclick=()=>changeSort("platformCreateTime","创建时间",true);$("refresh").onclick=()=>toast("列表已刷新，当前筛选条件保持不变");$("sync").onclick=()=>toast("同步任务已提交：6 个仓库，后台执行中");document.querySelectorAll('#columns input[data-col]').forEach(input=>input.onchange=()=>{const col=input.dataset.col;document.querySelectorAll(`[data-col="${col}"]`).forEach(el=>{if(el!==input)el.hidden=!input.checked})});document.addEventListener("click",event=>{if(!event.target.closest(".popover")&&!event.target.closest("#filterBuilder"))closePopovers()});render();
   </script>
+<section style="margin:24px;padding:20px;border:1px solid #91caff;border-radius:10px;background:#e6f4ff">
+  <h2>增量评审：完整同步接入 Tag</h2>
+  <p><strong>顺序：</strong>详情/分支/成员 → SIG/组织仓 → 重新查询仓库 → Tag 全量同步。</p>
+  <p><strong>单飞：</strong>独立 Tag 先运行时完整同步等待并复用；完整同步先运行时独立 Tag 返回正在执行，不重复拉取。</p>
+  <p><strong>隔离：</strong>完整同步内部沿用同步仓库权限且只写仓库进度；独立入口仍校验 Tag 权限并只写 Tag 进度。</p>
+  <p><strong>失败：</strong>任一 Tag 仓失败使完整同步记失败；不自动重试、不新增专项状态或重试按钮。</p>
+</section>
 </body>
 </html>

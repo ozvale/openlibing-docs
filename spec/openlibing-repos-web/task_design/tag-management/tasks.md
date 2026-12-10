@@ -1,5 +1,7 @@
 # 代码仓管理（openlibing-repos-web）Tag 管理 — 前端实现任务
 
+> FE 需求名称：代码仓管理新增 Tag 管理能力
+
 > 设计依据：同目录 `design.md`；需求提案：同目录 `proposal.md`；页面效果评审演示：同目录 `design-review.html`
 > 实现范围：仅 `openlibing-repos-web`（宿主 `openlibing-web` 仅登记菜单/路由）；后端接口由 `openlibing-coderepo` 提供，本轮不改后端。
 > 阶段划分：P0 路由与页签 → P1 数据层 → P2 Tag 页组件 → P3 公共组件增强 → P4 同步与权限 → P5 测试与质量闸门 → P6 交付前覆盖度比对
@@ -26,7 +28,7 @@
 ## P2 Tag 页组件（`Tags.vue`）
 
 - [ ] 2.1 新增 `src/views/repo/components/Tags.vue`，骨架对齐 `Branches.vue` 项目维度：工具栏（同步 Tag + 提示）、筛选工具栏（`CategorySearch` + 刷新 + 列配置）、表格、分页、空态。
-- [ ] 2.2 props：`project`、`modelValue`、`initialFilter`；emits：`update:modelValue`、`filter-change`；分类编辑面板打开经 `CategorySearch` 的 `category-open` 事件按需拉 filter-meta。
+- [ ] 2.2 props：`project`、`modelValue`、`initialFilter`；emits：`update:modelValue`、`filter-change`；页面初始化及分类编辑面板打开时复用单次聚合 filter-meta 请求。
 - [ ] 2.3 表格列定义：平台 / 代码仓 / 名称 / Commit / 说明 / 创建人 / 创建时间；`row-key="id"`。
 - [ ] 2.4 列渲染：平台 pill（空值 `--`）；代码仓链接（`dealRepoUrl` 去协议展示，新窗口 `repoUrl`）；名称链接（`tagUrl`）；Commit 等宽字体 SHA 前 7 位链接 `commitUrl`；后端跳过无法解析 Commit 的 Tag，故三项保持非空；所有 href 先经 `safeExternalUrl` 校验且只允许 `http:` / `https:`，非法时显示 `--` 且不生成链接；说明 `show-overflow-tooltip`；创建人 / 创建时间空值 `--`，时间 `formatTime`。
 - [ ] 2.5 所有外链 `target="_blank" rel="noopener noreferrer"`。
@@ -40,7 +42,7 @@
 ## P3 公共组件增强（向后兼容）
 
 - [ ] 3.1 `src/components/CategorySearch/CategorySearch.vue` 新增可选 emit `category-open`：在 `pendingCategory` 进入编辑态处携带 `field` 触发；既有使用方不监听则行为不变。
-- [ ] 3.2 `Tags.vue` 监听 `category-open`：仅请求该维度 `filter-meta`（`filterMetaDimensions: ['platform' | 'platformCreateBy']`），带 `latestTagFilterMetaRequestId` 防竞态。
+- [ ] 3.2 `Tags.vue` 监听 `category-open`：复用聚合 `filter-meta`（`filterMetaDimensions: ['platform', 'platformCreateBy']`），带 `latestTagFilterMetaRequestId` 防竞态，不按列拆分请求。
 - [ ] 3.3 filter-meta 失败回退：平台维度回退静态三平台选项（GitCode / Gitee / GitHub，无 count）；创建人维度空列表，不阻塞页面。
 - [ ] 3.4 `src/components/Empty.vue` 新增可选 `text` prop（默认「暂无相关内容！」），既有页面行为不变；Tag 页传两套空态文案。
 - [ ] 3.5 回归：仓库列表、分支页等既有使用方无行为变化。
@@ -53,6 +55,8 @@
 - [ ] 4.4 同步中按钮禁用（`syncTagLoading`）；离开页签停止轮询；重新进入通过 `querySyncProgress` 恢复进度态。
 - [ ] 4.5 先完成后端实测项 6，确认 Tag 同步的 `menu_info.identification`；禁止依据相似命名猜测或新造权限码。
 - [ ] 4.6 若核对结果为既有权限，直接复用对应常量；若后端确认是新锚点，再在 `src/constants/permissions-meta.ts` 登记映射。两种情况下未授权按钮均禁用并展示无权限提示（复用 `NoPermissionPopover` 或等价交互）。
+- [ ] 4.7 核验「同步仓库」「同步分支」「同步 Tag」分别使用独立 loading；任一按钮运行时不得禁用另外两个按钮。
+- [ ] 4.8 独立 Tag 接口返回“当前项目 Tag 同步正在执行”时仅结束 Tag 按钮 loading 并提示，不启动重复轮询、不改变仓库同步按钮状态。
 
 ## P5 测试与质量闸门
 
@@ -68,3 +72,19 @@
 - [ ] 6.1 逐条比对 `proposal.md`、`design.md`、`design-review.html`、`tasks.md`，输出「设计点｜来源文档｜是否覆盖｜实现证据｜未覆盖原因」。
 - [ ] 6.2 与后端对齐 `design.md` 第 10 章待实测项（权限锚点、同步进度契约、filter-meta count 口径、网关前缀与超时），结论回填本目录 SPEC。
 - [ ] 6.3 如实现偏离方案，先更新全部受影响 SPEC 并重新串讲确认，再交用户自测。
+
+## P7 Tag 管理体验修复（本轮实施计划）
+
+- [ ] 7.1 先补失败测试：断言 `App.vue` 包含 `/tag` ↔ `/apps/repos/tag` 映射，刷新后 `reposTag` 与 `tag*` Query 均可恢复。
+- [ ] 7.2 最小实现宿主/子应用 Tag 路由双向映射，运行定向测试确认通过。
+- [ ] 7.3 先补失败测试：平台表头存在 `ColumnFilter`，并与顶部 `CategorySearch` 共享 `platformsFilter`。
+- [ ] 7.4 最小实现平台表头筛选；确认/重置复用 `onTagColumnFilterChange`，不新增平行状态。
+- [ ] 7.5 将元数据测试从“两次单维请求”改为“一次双维请求”，覆盖初始化、刷新、筛选变化、迟到响应和失败保留缓存。
+- [ ] 7.6 将 `loadTagMeta(dimension)` 收敛为一次 `fetchTagFilterMeta()`：请求固定携带 `['platform', 'platformCreateBy']`，一次响应原子更新两个维度，单 request id 防竞态。
+- [ ] 7.7 先补失败测试：HTTPS、SSH、`.git` 后缀仓库地址展示 `owner/repo`；异常 URL 回退 `repoName`；空值展示 `--`。
+- [ ] 7.8 在 `Tags.vue` 复用 `dealRepoUrl(repoUrl)` 生成展示文本，链接仍使用服务端 `repoUrl`。
+- [ ] 7.9 先补失败测试：说明列使用专用 Tooltip；内容容器具备定宽、限高、换行和纵向滚动样式，空说明不创建 Tooltip。
+- [ ] 7.10 最小实现说明 Tooltip，覆盖普通文本、多行文本、无空格超长签名和空值。
+- [ ] 7.11 运行 `pnpm vitest run tests/unit/TagsSyncProgress.test.ts` 及新增路由/展示测试，再运行受影响测试集与构建。
+- [ ] 7.12 对本轮变更文件执行 pre-commit、增量覆盖率测量、TypeScript/JavaScript 编码规范自检和本地预检视，末轮新增意见数必须为 0。
+- [ ] 7.13 按 `self-test.md` 在本地多服务环境验证独立地址、平台筛选、单次元数据请求、仓库展示与说明 Tooltip，并留截图/网络请求证据。

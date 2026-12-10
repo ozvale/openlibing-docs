@@ -266,6 +266,7 @@ record PlatformTag(
 - `repo_tag` 保存同步后的 Tag 数据，以及本地 `create_time/update_time`，不增加逐 Tag `sync_time`。
 - 手动同步复用 `SyncProgressService`（Redis 临时进度）反馈执行中状态，并在完成后返回全成功、部分成功或全部失败摘要；列表页面不新增持久化同步状态字段，不新建同步状态表。
 - 同步触发人、触发方式、开始/结束时间及结果写入现有操作日志；定时任务的详细执行结果同时进入现有任务日志和告警链路。
+- 操作日志状态口径（2026-12-09 确认）：任一仓失败即记「失败」，不再把部分成功记为成功；失败信息写明「成功X个，失败Y个」及失败仓脱敏明细。手动同步、定时对账与完整同步的 Tag 阶段统一采用该口径；仓库同步（手动 / 定时）自 2026-12-09 起采用同一口径，见 §11.7。
 - 列表接口只查询 Tag 业务数据，不依赖操作日志或任务日志。
 
 ## 3. 类设计
@@ -471,3 +472,57 @@ Webhook 场景之外必须验证手动和定时全量兜底，确保 Webhook 丢
 5. 三个平台 webhook 订阅创建/更新参数，确保原地 PATCH 不清空 URL、secret 或其他事件。
 6. 现有权限菜单中 Tag 查询和同步应绑定的具体 `menu_info.identification`；禁止未经数据核对自行新造权限码。
 7. 三个平台 Tag 页与 Commit 页的 URL 形态（如 GitCode/Gitee 用 `/tree/{tag}` 等、GitHub 用 `/releases/tag/{tag}` 等），以及 `tagName`/`commitSha` 中需转义的字符；`tagUrl`/`commitUrl` 组装规则实测后固化到适配器并回填本文。
+
+## 11. 完整仓库同步接入 Tag（本轮增量设计）
+
+### 11.1 范围与顺序
+
+`POST /project-repo/sync-repo` 的既有授权、请求和响应契约不变。完整链路调整为：令牌元数据刷新 → 仓库详情/分支/成员 MQ 批次 → SIG/组织仓对齐 → **重新查询项目仓库并执行 Tag 全量同步**。重新查询确保本轮新增的 SIG/组织仓进入 Tag 阶段。
+
+独立 `POST /project-repo/sync-repo-tag` 保留。项目级“同步分支”由其他需求负责，本轮不新增或修改其后端接口。
+
+### 11.2 项目级 Tag 单飞协调
+
+锁 key 统一收敛到 `ProjectConstant.PROJECT_TAG_SYNC_LOCK_PREFIX`，由独立 Tag 服务、完整同步与定时对账三处共用，禁止各入口各自维护一套锁：
+
+1. 同项目使用现有 `coderepo:tag:project-sync-lock:{projectId}` 分布式锁，跨实例最多一个 Tag 全量执行者（定时对账逐项目 `tryLock(0)`，抢不到即跳过该项目，不计失败）。
+2. 独立 Tag 入口提交任务后，在 HTTP 成功返回前等待异步任务完成“持锁成功/发现占用”启动握手；避免接口已返回但任务尚未持锁时被完整同步抢先的竞态。
+3. 完整同步若取得锁，则在当前完整同步任务中执行 Tag，不初始化或更新 `SyncTaskType.TAG` 进度。
+4. 完整同步若发现锁已被独立 Tag 持有，则等待原任务释放锁，不重复拉取；释放后读取独立 Tag 终态并合并到本次 `SyncTaskResult`。若持锁者不维护 Tag 进度（如定时对账），则等待其释放后由本次完整同步自行执行 Tag 阶段（首次执行，非重试）。
+5. 独立 Tag 若发现完整同步已持锁，返回“当前项目正在同步 Tag”，不创建第二个执行任务。
+6. 等待设硬超时并恢复中断标志；超时、被中断、终态缺失或失败均使完整同步 `result.fail(...)`，但不自动重试。
+
+### 11.3 权限与进度隔离
+
+- 用户直接调用独立 Tag 接口：继续使用 `UrlConstant.SYNC_REPO_TAG` 做项目与仓库范围写权限校验。
+- 完整同步内部 Tag 阶段：继承已通过的 `UrlConstant.SYNC_REPO` 授权，不调用独立 Tag Controller/Service 入口，不要求用户额外拥有 Tag 专项权限。
+- 独立 Tag 原任务拥有并更新 Tag 进度；完整同步等待它时只读取终态，不改写 Tag 进度。
+- 完整同步自己执行 Tag 时，失败仅进入仓库同步结果与操作日志；仓库同步按钮继续使用 `SyncTaskType.REPO` 进度。
+
+### 11.4 失败语义
+
+Tag 摘要 `failCount > 0` 即视为完整同步失败，失败摘要写入 `SyncTaskResult` 和完整同步操作日志。已成功同步的仓库不回滚，失败仓旧 Tag 数据仍按既有“完整快照成功才差集删除”规则保留。本轮不增加自动重试、专项重试接口、部分失败新状态或新按钮；用户可稍后通过现有独立 Tag 入口发起一次普通任务。
+
+### 11.5 类与测试变更
+
+- 修改：`RepoTagServiceImpl` 在独立任务内完成抢锁与启动握手；`RepoServiceImpl.syncProjectTagsAsRepoStep` 承担完整同步 Tag 阶段的等锁、终态复用与结果映射；`RepoTagSyncHandler` 定时对账逐项目抢同一把锁。
+- 测试：覆盖两个入口的先后竞态、跨实例锁占用、等待结果复用、持锁者无进度时自行执行、权限不串用、进度不串写、部分失败/超时/终态缺失，测试先于生产代码。
+
+### 11.6 维护边界与影响面核对
+
+本轮可修改仓为 `openlibing-coderepo`、`openlibing-repos-web`、`openlibing-docs`。`openlibing-gateway`、`openlibing-framework`、`openlibing-common` 仅核对：没有新增 HTTP 路径、权限码、公共 DTO 或网关规则，预期无需修改；若代码核验发现必须修改，将先停止并重新向用户确认范围。
+
+### 11.7 操作日志口径统一（仓库同步 ↔ Tag 同步，2026-12-09）
+
+**背景**：仓库同步的单仓子任务（分支 / 令牌元信息 / 令牌权限 / SIG 仓录入 / 成员）失败只计入 Redis 进度 `failedCount`，不回传 `SyncTaskResult`，手动与定时仓库同步的操作日志一律记「成功」且无失败明细；Tag 同步则任一仓失败即记「失败」并附明细，两套口径不一致。
+
+**统一口径**（以 Tag 侧为准）：以 `SyncProgressService` 进度哈希的 `failedCount` 作为仓级失败事实来源（与进度弹窗、xxl-job `handleFail` 一致），任一仓子任务终态失败即仓库同步操作日志记「失败」，失败信息写明分布与明细：
+
+- 消费端 `RepoSyncTaskConsumer` 在子任务终态失败时，除推进进度外，通过 `SyncProgressService.appendFailReason`（Lua 原子去重追加、上限 100 条、TTL 与进度一致）向 REPO 进度 `failReasons` 追加 `仓名(子任务同步失败)`；仓名取 `RepoSyncTaskMessage.repoName`，缺失回退 `repoUrl`，再回退 `repoId=N`。中间态失败不追加，避免同一仓重复登记。
+- `RepoSyncSubtaskDispatcher.describeBatchFailures(projectId)` 在批次 `FINISHED` 后读取进度，`failedCount > 0` 时生成 `部分仓库同步失败：仓库数N个，成功X个，失败Y个；失败仓：a(分支同步失败)，b(…)`，明细最多 20 条，超出折叠为 `…等Y个仓`。手动 `RepoServiceImpl.submitProjectSyncTask`（当前批次未被取代时）与定时 `XxlJobHandler.syncRepoInfoByMessages` 均据此把结果置为失败并写入操作日志；批次 `TIMEOUT` / `SUPERSEDED` 仍按既有口径处理。
+- Tag 侧手动摘要 `RepoTagServiceImpl.buildSyncSummaryMessage` 与定时摘要 `RepoTagSyncHandler.buildSummaryMessage` 格式对齐（全部成功 / 部分成功 / 全部失败 + 失败仓明细，最多 20 条、单条原因截 500 字），仓名缺失回退 `repoId`，再缺失兜底「未知仓库」。
+- `SyncRepoOperationLogWriter` 对 `exMessage` 做 10000 字符兜底截断（追加「…（已截断）」），空白视为无内容；`SyncRepoTagOperationLogWriter` 同样处理。
+
+**副作用说明**：成员同步（`REPO_USER`）失败同样导致仓库同步操作日志记失败，与进度弹窗的「失败」计数一致；不新增「部分成功」状态。
+
+**涉及类**：`RepoSyncSubtaskType`（`label`）、`RepoSyncTaskMessage`（`repoName`）、`RepoSyncTaskProducer`、`SyncProgressService` / `SyncProgressServiceImpl`、`RepoSyncTaskConsumer`、`RepoSyncSubtaskDispatcher`、`RepoServiceImpl`、`XxlJobHandler`、`RepoTagServiceImpl`、`RepoTagSyncHandler`、`SyncProgressVO`、`SyncRepoOperationLogWriter`、`SyncRepoTagOperationLogWriter`；测试覆盖消费端终态 / 中间态 / 成功三分支、批次摘要分布与折叠、手动与定时入口的部分失败置败、Tag 摘要仓名回退、`appendFailReason` 脚本参数、`exMessage` 截断与空白。
