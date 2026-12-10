@@ -40,7 +40,7 @@
   .tag.warn{background:var(--warn-soft);color:var(--warn);border-color:#fed7aa}
   .tag.ok{background:var(--ok-soft);color:var(--ok);border-color:#a7f3d0}
   .tag.info{background:var(--brand-soft);color:var(--brand);border-color:#bfdbfe}
-  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:12px 0}
   .stat{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:14px}
   .stat .n{font-size:24px;font-weight:700;color:var(--brand)}
   .stat .l{font-size:12px;color:var(--muted);margin-top:2px}
@@ -76,47 +76,58 @@
   <div class="fe">需求名称（逐字）：【openlibing】SRE-清理冗余接口调用、异常日志</div>
   <div class="meta">
     <span><b>目标仓：</b>openlibing/openlibing-coderepo</span>
-    <span><b>Issue：</b>#336</span>
+    <span><b>Issue：</b>coderepo #336 / docs #224</span>
     <span><b>分支：</b>fix-redundant-design-sync-log</span>
+    <span><b>需求依据：</b>APM 异常日志清理分析报告（2026-12-02 ~ 12-09）</span>
     <span><b>模式：</b>Standard</span>
   </div>
 </header>
 
 <section>
   <h2>1. 一页结论</h2>
-  <p><b>做什么：</b>在 <code>update-repo</code> 链路增加「设计同步字段变化」门控，无变化不再调用 design 服务；同时把设计同步失败日志按 HTTP 状态分级并补齐定位字段。</p>
-  <p><b>为什么：</b>生产 24h 内 design <code>update-repo</code> 产生 1533 条 ERROR，其中 401 1373 条、429 159 条，稳定约 1 次/分钟，属于「无变化也重复调用 + 异常日志无上下文」的典型冗余。</p>
-  <p><b>边界：</b>不改鉴权协议、不动令牌逻辑、不加 429 退避/重试/fallback、不调超时配置。</p>
+  <p><b>做什么：</b>清理 openlibing-coderepo 异常日志（APM 近 7 天 21 类、54,202 条 error），配套消除冗余接口调用。本期为第一批 P0 三项：#1 设计同步调用门控 + 失败日志分级；#3 通知配置事件坐标兜底；#13 令牌过期时间格式统一与存量清洗。</p>
+  <p><b>为什么：</b>8 类（45,695 条，84.3%）存在代码或数据缺陷可修复清零；10 类（8,026 条）属正常业务/外部噪声应降级豁免；3 类（481 条）需机制治理。最大单项 #1 占全部 error 的 45.4%，且属「无变化也重复调用 + 确定性 401 失败」的双重冗余。</p>
+  <p><b>边界：</b>不改鉴权协议、不动令牌逻辑、不加 429 退避/重试/fallback、不调超时配置；P1/P2 批次不在本期。</p>
 </section>
 
 <section>
   <h2>2. 现状与证据</h2>
   <div class="grid">
-    <div class="stat"><div class="n">1533</div><div class="l">24h ERROR 条数</div></div>
-    <div class="stat"><div class="n">1373</div><div class="l">update-repo 401</div></div>
-    <div class="stat"><div class="n">159</div><div class="l">update-repo 429</div></div>
-    <div class="stat"><div class="n">1 / min</div><div class="l">稳定调用频率</div></div>
+    <div class="stat"><div class="n">54,202</div><div class="l">7 天 error 总条数</div></div>
+    <div class="stat"><div class="n">21</div><div class="l">异常日志类别</div></div>
+    <div class="stat"><div class="n">45,695</div><div class="l">修复清零（84.3%）</div></div>
+    <div class="stat"><div class="n">8,026</div><div class="l">降级/豁免（14.8%）</div></div>
+    <div class="stat"><div class="n">481</div><div class="l">机制治理（0.9%）</div></div>
   </div>
-  <p>统计窗口：2026-12-06 11:33 — 2026-12-07 11:31。22/24 小时稳定 60 条/小时；09:44–09:51 出现 5s 重试尖峰（该小时 429=91），429 是 401 高频重试的次生结果。</p>
+  <p>数据窗口：2026-12-02 17:10 ~ 12-09 17:10（华为云 APM2，app_id 3811053）；源码定位基线 git 6e5acbc（与线上 master 一致）。</p>
 
-  <h3>调用链</h3>
-  <div class="flow">
-    <div class="node"><b>update-repo 入口</b><small>RepoController#updateRepoInfo</small></div>
-    <div class="arrow">→</div>
-    <div class="node"><b>落库 + 后置动作</b><small>executePostUpdateActions</small></div>
-    <div class="arrow">→</div>
-    <div class="node danger" style="background:var(--danger-soft);border-color:#fecaca"><b>无条件远程调用</b><small>syncDesignProject → updateRope</small></div>
-    <div class="arrow">→</div>
-    <div class="node"><b>异常被吞</b><small>仅打印 message，一律 ERROR</small></div>
-  </div>
+  <h3>三批处置路线</h3>
+  <table>
+    <thead><tr><th>阶段</th><th>涉及项</th><th>条数</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag info">第一批 P0（本期）</span></td><td>#1 #3 #13</td><td>30,989（57.2%）</td><td>提交既有分支 + 修数据</td></tr>
+      <tr><td><span class="tag warn">第二批 P1</span></td><td>#2 #4 #5 #6 #7 #10 #17 #18 #20 #21</td><td>21,373（39.4%）</td><td>限流保护 + 级别矫正</td></tr>
+      <tr><td><span class="tag ok">第三批 P2</span></td><td>#8 #9 #11 #12 #14 #15 #16 #19</td><td>1,840（3.4%）</td><td>细化治理</td></tr>
+    </tbody>
+  </table>
+
+  <h3>P0 三项现状</h3>
+  <table>
+    <thead><tr><th>#</th><th>问题</th><th>条数</th><th>根因</th></tr></thead>
+    <tbody>
+      <tr><td>#1</td><td>syncDesignProject 401</td><td>24,627</td><td>Feign 无服务间鉴权头恒 401；add/update 无条件调用、无熔断无成功标记</td></tr>
+      <tr><td>#3</td><td>NotifyConfigEventHandler No repoInfo</td><td>6,350</td><td>selectByUrl 纯精确匹配无坐标兜底；域名 / .git 后缀差异时已接入仓也 miss（漏发通知）</td></tr>
+      <tr><td>#13</td><td>TokenChange SQL 1292</td><td>12</td><td>token_expiration VARCHAR 格式不统一，失效 UPDATE 恒抛 1292 → 过期令牌永远无法标记失效</td></tr>
+    </tbody>
+  </table>
 </section>
 
 <section>
-  <h2>3. 目标态流程</h2>
+  <h2>3. #1 设计同步门控 + 日志分级</h2>
   <div class="flow">
     <div class="node"><b>1. 落库</b><small>updateRepo 保持现状</small></div>
     <div class="arrow">→</div>
-    <div class="node"><b>2. 合并有效值</b><small>库中旧值 + 本次非 null 值</small></div>
+    <div class="node"><b>2. 合并有效值</b><small>mergeDesignSyncEntity</small></div>
     <div class="arrow">→</div>
     <div class="node branch"><b>3. 字段门控</b><small>isDesignSyncRequired</small></div>
     <div class="arrow">→</div>
@@ -129,65 +140,94 @@
     <div class="arrow">→</div>
     <div class="node"><b>5. 失败分级</b><small>401/403/429→WARN；其余→ERROR</small></div>
   </div>
-  <div class="callout note">add-repo 链路不参与门控，保持无条件调用 <code>addRope</code>。</div>
-</section>
+  <div class="callout note">add-repo 链路不参与门控，保持无条件调用 <code>addRope</code>。项目信息查询每次 update 至多一次（门控与 payload 共用）。</div>
 
-<section>
-  <h2>4. 关键决策点</h2>
-  <div class="decision"><b>D1 用字段差异门控，而不是日志节流</b><br>从源头消除 1 次/分钟的无效远程调用；日志噪声随调用量下降自然收敛，不引入额外状态组件。</div>
-  <div class="decision"><b>D2 401/403/429 降为 WARN，其他保持 ERROR</b><br>前者是可预期的鉴权/限流失败，且当前已确定吞掉、不阻断主流程；后者才需要堆栈排查。WARN 不再输出堆栈，避免日志膨胀。</div>
-  <div class="decision"><b>D3 调用 payload 用「旧值 + 本次非 null 值」合并</b><br>现有 <code>updateEntity</code> 只含本次提交字段，直接传给 design 会缺失未提交字段；合并后真实调用时 payload 完整，接口契约不变。</div>
-  <div class="decision"><b>D4 不做重试、退避、fallback、令牌治理</b><br>429 是 401 高频重试的次生结果，门控后自然缓解；令牌失效根因不在本期范围，保留为遗留风险。</div>
-</section>
-
-<section>
-  <h2>5. 字段比较规则</h2>
+  <h3>字段清空语义（显式约定）</h3>
   <table>
-    <thead><tr><th>字段</th><th>旧值</th><th>新值（有效值）</th></tr></thead>
+    <thead><tr><th>字段类别</th><th>字段</th><th>null / 空串语义</th></tr></thead>
     <tbody>
-      <tr><td><code>repoUrl</code></td><td>库中值</td><td>本次提交非 null 值，否则旧值</td></tr>
-      <tr><td><code>platform</code></td><td>库中值</td><td>同上</td></tr>
-      <tr><td><code>repoName</code></td><td>库中值</td><td>同上</td></tr>
-      <tr><td><code>repoLanguage</code></td><td>库中值</td><td>同上（保留空串清空语义）</td></tr>
-      <tr><td><code>projectId</code></td><td>库中值</td><td>同上</td></tr>
-      <tr><td><code>projectName</code></td><td>项目表当前名称</td><td>本次提交非空值，否则项目表名称</td></tr>
-      <tr><td><code>platformOwner</code></td><td>库中值</td><td>本次提交非 null 值，否则旧值</td></tr>
-      <tr><td><code>autoTriggerDesignScan</code></td><td>库中值</td><td>本次提交非 null 值，否则旧值</td></tr>
-      <tr><td><code>accessToken</code></td><td>—</td><td><code>isEditAccessToken=true</code> 即视为变化（含清空）</td></tr>
+      <tr><td><span class="tag warn">可清空</span></td><td>repoUrl、repoName、repoLanguage、platformOwner、projectName</td><td>null 与空串均视为清空：参与比较，并作为有效值下发 design（与落库行为一致）</td></tr>
+      <tr><td><span class="tag info">不可清空</span></td><td>platform、projectId、autoTriggerDesignScan</td><td>null 视为本次未修改，回退库中旧值（与表单语义一致）</td></tr>
     </tbody>
   </table>
-  <p>比较统一用 <code>Objects.equals</code>；任一字段变化即调用，全部未变化才跳过。projectId 变化时直接判定为变化，不再比较项目名。</p>
-</section>
 
-<section>
-  <h2>6. 日志分级</h2>
+  <h3>项目名比较口径</h3>
+  <ul>
+    <li>旧值取 <code>repo_info</code> 表冗余字段 <code>dataEntity.projectName</code>（提交前保存的项目名），<b>不取项目表当前名</b>——保证「项目表改名而 repo 表未同步」可被检出，验收用例「项目名变化、projectId 不变」可达。</li>
+    <li>新值取本次有效项目名（<code>repoDTO.projectName</code> 非空则用之，否则旧值）。</li>
+    <li><code>projectId == null</code> 或 <code>queryById</code> 返回 null：跳过项目名比较与回填，按「项目名未变化」处理，<b>不抛异常</b>（不引入 500 回归点）。</li>
+    <li>项目查询唯一一次，结果显式传给 <code>isDesignSyncRequired</code> 与 <code>buildDesignProjectInfo</code>。</li>
+  </ul>
+
+  <h3>失败日志分级</h3>
   <table>
     <thead><tr><th>场景</th><th>级别</th><th>输出字段</th></tr></thead>
     <tbody>
       <tr><td>update 判定无需同步</td><td><span class="tag ok">DEBUG</span></td><td>repoId、projectId</td></tr>
-      <tr><td>Feign 401 / 403 / 429</td><td><span class="tag warn">WARN</span></td><td>repoId、projectId、type、status、截断 message</td></tr>
+      <tr><td>Feign 401 / 403 / 429</td><td><span class="tag warn">WARN</span></td><td>repoId、projectId、type、status、截断 message（经 LogSanitizer）</td></tr>
       <tr><td>Feign 其他状态码</td><td><span class="tag danger">ERROR</span></td><td>repoId、projectId、type、status、堆栈</td></tr>
       <tr><td>非 Feign 异常</td><td><span class="tag danger">ERROR</span></td><td>repoId、projectId、type、堆栈</td></tr>
       <tr><td>正常调用</td><td>—</td><td>不新增日志</td></tr>
     </tbody>
   </table>
-  <p>外部返回内容经 <code>LogSanitizer</code> 处理并截断至 500 字符，防 CRLF 日志注入与大响应体污染。</p>
+</section>
+
+<section>
+  <h2>4. #3 通知配置事件坐标兜底</h2>
+  <div class="flow">
+    <div class="node"><b>webhook 事件</b><small>handle → getAccessToken</small></div>
+    <div class="arrow">→</div>
+    <div class="node branch"><b>resolveByCoordinate</b><small>坐标解析（对齐 MergeRequestEventHandler）</small></div>
+    <div class="arrow">→</div>
+    <div class="node skip"><b>命中</b><small>取仓库与 token，后续不变</small></div>
+  </div>
+  <div class="flow">
+    <div class="node branch"><b>resolveByCoordinate</b><small>域名 / .git 差异天然兼容</small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>未命中（真未接入）</b><small>WARN + 按仓去重（3 分钟窗口），返回 null 与原 miss 行为一致</small></div>
+  </div>
+  <div class="callout note">#3 是查询缺陷而非纯噪声：已接入仓库被误判未接入会导致<b>漏发通知</b>，故列 P0。WARN 去重复用既有 Redis 限流键，无新增存储。</div>
+</section>
+
+<section>
+  <h2>5. #13 令牌过期时间格式统一</h2>
+  <div class="flow">
+    <div class="node"><b>写入归一化</b><small>Github 响应头原串 / GitCode ISO_INSTANT → yyyy-MM-dd HH:mm:ss</small></div>
+    <div class="arrow">→</div>
+    <div class="node branch"><b>失效 UPDATE 白名单</b><small>仅统一格式行参与 STR_TO_DATE 比较</small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>脏格式行</b><small>跳过 + 计数 WARN，不再抛 1292</small></div>
+  </div>
+  <ul>
+    <li>解析失败置 null + WARN（仅 repo 标识，不含 token 值）。</li>
+    <li>存量清洗：一次性 UPDATE 归一化历史两种格式，随发布执行并留存记录。</li>
+    <li>列类型改 DATETIME 列为遗留建议（涉及全量迁移与回滚风险，本期不做）。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>6. 关键决策点</h2>
+  <div class="decision"><b>D1 用字段差异门控，而不是日志节流</b><br>从源头消除无变化冗余调用；日志噪声随调用量下降自然收敛，不引入额外状态组件。服务间鉴权缺失是根因，但网关侧改造跨团队，列长期方案，门控先止血。</div>
+  <div class="decision"><b>D2 401/403/429 降为 WARN，其他保持 ERROR</b><br>前者是可预期的鉴权/限流失败，当前已确定吞掉、不阻断主流程；后者才需要堆栈排查。WARN 不再输出堆栈。</div>
+  <div class="decision"><b>D3 可清空字段 null = 清空，不可清空字段 null = 未修改</b><br>与 updateRepo 落库行为及表单语义对齐，避免「库已清空、design 保留旧值且无迹可查」的两端不一致。</div>
+  <div class="decision"><b>D4 projectName 旧值取 repo 表冗余名，项目查询单次显式传参</b><br>保证项目名变更场景可检出；消除门控前后双次查询与文档口径矛盾；空值分支不抛异常。</div>
+  <div class="decision"><b>D5 #3 复用 resolveByCoordinate，不自建模糊匹配</b><br>同工程已验证实现，天然兼容域名与 .git 差异；LIKE 模糊匹配有误匹配风险。</div>
+  <div class="decision"><b>D6 #13 统一字符串格式 + 白名单，不改 DATETIME 列</b><br>全量列类型迁移回滚风险高；格式统一 + 存量清洗已恢复「过期令牌可标记失效」能力。</div>
 </section>
 
 <section>
   <h2>7. 风险与非目标</h2>
   <h3>风险</h3>
   <ul>
-    <li><b>设计侧数据漂移不再自动修复：</b>门控后，未变化时不再顺带重推。若 design 侧数据丢失，需通过字段变更或重新录入触发同步。</li>
-    <li><b>401 根因仍在：</b>本期只降低噪声，令牌失效/权限不足需另行治理。</li>
-    <li><b>项目名比较多一次主键查询：</b>开销可忽略，仅用于判断项目名是否变化与补全 payload。</li>
+    <li><b>设计侧数据漂移不再自动修复：</b>门控后未变化不再顺带重推；design 侧数据丢失需字段变更或重新录入触发同步。</li>
+    <li><b>401 根因仍在：</b>本期降低噪声与调用量，令牌失效/权限不足需长期方案（服务间鉴权）治理。</li>
+    <li><b>存量清洗覆盖度：</b>两种已知历史格式之外的脏值由白名单跳过，逐条观察 WARN 计数后补洗。</li>
   </ul>
   <h3>非目标</h3>
   <ul>
-    <li>不修改鉴权协议、令牌获取/解密逻辑。</li>
-    <li>不新增 Feign fallback、重试、退避。</li>
-    <li>不调整 design 客户端超时配置。</li>
-    <li>不修改对外接口出入参与字段语义。</li>
+    <li>不修改鉴权协议、令牌获取/解密逻辑；不新增 Feign fallback、重试、退避。</li>
+    <li>不调整 design 客户端超时配置；不修改对外接口出入参与字段语义。</li>
+    <li>P1（限流保护、GlobalExceptionHandler 分级等 10 项）与 P2（8 项）批次不在本期。</li>
   </ul>
 </section>
 
@@ -197,18 +237,26 @@
     <thead><tr><th>用例</th><th>预期</th></tr></thead>
     <tbody>
       <tr><td>仅修改备注等非设计字段</td><td>不调用 <code>updateRope</code>，DEBUG 日志</td></tr>
-      <tr><td>逐字段修改设计相关字段</td><td>调用 <code>updateRope</code></td></tr>
+      <tr><td>逐字段修改设计相关字段（8 个）</td><td>调用 <code>updateRope</code></td></tr>
+      <tr><td>可清空字段提交 null / 空串</td><td>视为清空：触发调用且 payload 为空</td></tr>
+      <tr><td>不可清空字段提交 null</td><td>回退旧值，其余不变不触发</td></tr>
       <tr><td>编辑 accessToken（含清空）</td><td>调用 <code>updateRope</code></td></tr>
       <tr><td>项目名变化、projectId 不变</td><td>调用 <code>updateRope</code></td></tr>
+      <tr><td>projectId 为 null / 项目已删除</td><td>不抛异常，项目名按未变化处理</td></tr>
+      <tr><td>单次 update 的项目查询次数</td><td>至多一次 queryById</td></tr>
       <tr><td>401/403/429</td><td>WARN，含 repoId/projectId/type/status，无堆栈</td></tr>
       <tr><td>500 / 非 Feign 异常</td><td>ERROR，含堆栈</td></tr>
       <tr><td>add-repo 链路</td><td>仍无条件调用 <code>addRope</code></td></tr>
+      <tr><td>webhook URL 域名 / .git 差异</td><td>坐标兜底命中，不误判未接入</td></tr>
+      <tr><td>真未接入仓库 webhook</td><td>WARN 且按仓去重</td></tr>
+      <tr><td>token_expiration 两种历史格式</td><td>入库统一为 yyyy-MM-dd HH:mm:ss</td></tr>
+      <tr><td>失效 UPDATE 含脏格式行</td><td>跳过脏行不抛 1292，统一格式行正常置 invalid</td></tr>
     </tbody>
   </table>
-  <div class="callout risk">提 PR 前需通过：增量覆盖率 ≥80%、pre-commit、本地预检视、SPEC 覆盖度比对、本地联调。</div>
+  <div class="callout risk">提 PR 前需通过：增量覆盖率 ≥80%、pre-commit、本地预检视、SPEC 覆盖度比对、本地联调。合入后按 APM 观察三类 P0 异常清零，error 总量预期 54,202 → 约 23,213（-57.2%）。</div>
 </section>
 
-<footer>openlibing-coderepo · Issue #336 · 设计评审材料</footer>
+<footer>openlibing-coderepo · Issue #336 / docs #224 · 设计评审材料</footer>
 </div>
 </body>
 </html>
