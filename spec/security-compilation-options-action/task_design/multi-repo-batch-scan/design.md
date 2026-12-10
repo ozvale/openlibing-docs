@@ -102,7 +102,7 @@ GitCode：静态 include 直接维护（每仓一格：`repository` 完整 `.git
 ## 7. 安全设计
 
 - **鉴权**：不涉及变化。OIDC/AKSK 上报双通道不动；产物模式不 checkout 任何仓、不需要跨仓 token；产物链接需要鉴权时由下载步骤自行带入凭证（预签名/带时效链接；不要把产物桶设为公开读），插件不接触下载凭证。
-- **敏感信息**：`repository` 过既有凭证剥离逻辑（scheme userinfo / scp 形态 / query-fragment 三类）；完整 URL 仅接受 `https` / `ssh`（含 `git+ssh` / `ssh+git`，大小写不敏感），`http` / `git` / `git+https` 及其余协议与 query/fragment 入口 fail-fast 并回显原值；插件日志无新增敏感输出。
+- **敏感信息**：`repository` 过既有凭证剥离逻辑（scheme userinfo / scp 形态 / query-fragment 三类）；完整 URL 仅接受 `https` / `ssh`（含 `git+ssh` / `ssh+git`，大小写不敏感），`http` / `git` / `git+https` 及其余协议与 query/fragment 入口 fail-fast，回显前经 `sanitizeRepositoryEcho` 脱敏（剥离 userinfo / query / fragment），不把凭证带入日志；插件日志无新增敏感输出。
 - **硬编码**：无新增硬编码地址/凭证；cicdUrl 沿用既有（gitleaks:allow 已登记）。
 - **审计日志**：不涉及。归因审计链由 payload `gitUrl` + detailLink 承载（既有机制）。
 - **输入校验**：`repository` 是数据字段（不上 run:），信任级别与既有 gitUrl 相同，入口校验完整 URL / `owner/name` 短写两形态；模板不含任何 `run:` 类仓库属性输入（2026-12-08 产物模式：不构建、不 checkout）。
@@ -163,7 +163,7 @@ GitCode：静态 include 直接维护（每仓一格：`repository` 完整 `.git
 - `action.yml` 的 `repository` 保持可选语义，描述改为「不传时归到 CI 仓」；`src/index.js` 入口在 `repository` 为空时**不再执行 `git remote` 推断**，直接用 CI 仓地址（`ATOMGIT_REPOSITORY` / `GITHUB_REPOSITORY`，host 取 `ATOMGIT_REPOSITORY_URL` / `GITHUB_SERVER_URL`）。
 - 上报 `gitUrl` 统一归一为 `https://<host>/<owner>/<name>.git`：显式 `repository` 的 ssh / scp / 无 `.git` 形态同样转换（后端 `repo_info` 以 `.git` 结尾登记、sec-option 按 `git_url` 精确等值，缺后缀会「上报成功但列表查不到」）。
 - `owner/name` 短写的 host 无条件取 CI 仓 host（不再受显式/隐式分支影响）；错误回显剥离 `token@host/…` 前缀。
-- **协议白名单收窄（2026-12-09 复审）**：仅接受 `https` / `ssh`（含 `git+ssh` / `ssh+git`，scheme 大小写不敏感并统一小写）；`http`、`git+https`、`git` 明确拒绝并回显原值——GitCode 未提供 http 克隆入口，不再为统一端口规则兼容 http。
+- **协议白名单收窄（2026-12-09 复审）**：仅接受 `https` / `ssh`（含 `git+ssh` / `ssh+git`，scheme 大小写不敏感并统一小写）；`http`、`git+https`、`git` 明确拒绝并回显脱敏值（剥离 userinfo / query / fragment）——GitCode 未提供 http 克隆入口，不再为统一端口规则兼容 http。
 - **端口规则随之简化**：`https` 保留显式端口；`ssh` 与 `git+ssh` 丢弃显式端口（SSH 默认 22），避免把「脚本形态远程」原样拼成不可达链接。
 
 ### 8.2 验证

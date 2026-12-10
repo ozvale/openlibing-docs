@@ -11,14 +11,14 @@
 
 ## 1. 交付内容
 
-| 类别     | 文件                                | 说明                                                                                                                                                  |
-| -------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 新增模块 | `src/utils/repository.js`（196 行） | `extractCleanGitUrl` / `isFullGitUrl` / `isValidRepoShortName` / `extractHostFromGitUrl` / `resolveGitUrl`；协议白名单、端口规则、凭证剥离、CI 仓缺省 |
-| 接线     | `src/index.js`                      | `repository` 非空时跳过 `git remote` 探测；`gitUrl = resolveGitUrl(...)` 单点装配；非法输入 fail-fast 并回显原值                                      |
-| 输入契约 | `action.yml`                        | 新增可选 `repository`（完整 `.git` URL / `owner/name` 短写；缺省归 CI 仓；仅 https 与 ssh 系），版本 1.0.3 → 1.0.4                                    |
-| 文档     | `README.md`                         | 输入表新增 `repository`；新增「场景四：统一 CI 仓多仓批量扫描」（产物模式：`repository` / `artifact-url` / `artifact-file`）                          |
-| 构建     | `dist/index.js`、`package*.json`    | ncc 重建 dist（2,029,925 bytes），src 与 dist 一致                                                                                                    |
-| 测试     | `test/repository.test.js`（229 行） | `node --test`，18 用例：两形态归因、缺省归 CI 仓、凭证剥离、协议白名单与端口规则                                                                      |
+| 类别     | 文件                                | 说明                                                                                                                                                    |
+| -------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 新增模块 | `src/utils/repository.js`（196 行） | `extractCleanGitUrl` / `isFullGitUrl` / `isValidRepoShortName` / `extractHostFromGitUrl` / `resolveGitUrl`；协议白名单、端口规则、凭证剥离、CI 仓缺省   |
+| 接线     | `src/index.js`                      | `repository` 非空时跳过 `git remote` 探测；`gitUrl = resolveGitUrl(...)` 单点装配；非法输入 fail-fast，回显前经脱敏（剥离 userinfo / query / fragment） |
+| 输入契约 | `action.yml`                        | 新增可选 `repository`（完整 `.git` URL / `owner/name` 短写；缺省归 CI 仓；仅 https 与 ssh 系），版本 1.0.3 → 1.0.4                                      |
+| 文档     | `README.md`                         | 输入表新增 `repository`；新增「场景四：统一 CI 仓多仓批量扫描」（产物模式：`repository` / `artifact-url` / `artifact-file`）                            |
+| 构建     | `dist/index.js`、`package*.json`    | ncc 重建 dist（2,029,925 bytes），src 与 dist 一致                                                                                                      |
+| 测试     | `test/repository.test.js`（229 行） | `node --test`，18 用例：两形态归因、缺省归 CI 仓、凭证剥离、协议白名单与端口规则                                                                        |
 
 ## 2. 验证结论
 
@@ -35,15 +35,15 @@
 
 ## 3. 实现期相对 design.md 的偏差（均已同步进 design.md）
 
-| 偏差                                                                               | 原因                                                                                                                                    |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| 模板改为「产物已在 OBS」模式：不 checkout、不构建、无 token（2026-12-08 用户口径） | 统一 CI 仓只做「下载 → 扫描 → 上报」；100 仓不重复构建，也避免跨仓 token 需求；矩阵只留 `repository` / `artifact-url` / `artifact-file` |
-| `repository` 缺省从「目标仓 `git remote` 推断」改为「CI 仓地址」（2026-12-09）     | 产物模式不 checkout，扫描根 `.git` 本就指 CI 仓；原推断在统一 CI 仓形态下不可达且语义含糊                                               |
-| 协议白名单由 https/ssh/http 收窄为 https/ssh（2026-12-09 复审）                    | 用户确认 GitCode 未提供 http 克隆入口，为统一端口规则而兼容 http 属过度设计；http 明文与不可达链接由入口拒绝并回显原值                  |
-| 端口规则简化：https 保留显式端口，ssh 系丢弃端口                                   | 避免把「脚本形态远程」原样拼成不可达链接                                                                                                |
-| `gitUrl` 统一归一为 `https://<host>/<owner>/<name>.git`                            | 后端 `repo_info` 以 `.git` 结尾登记、sec-option 按 `git_url` 精确等值；缺后缀会「上报成功但列表查不到」                                 |
-| 位策略按版本绑定（2026-12-09 用户口径，design §8.3）                               | 扫描输出与被扫版本天然绑定：扫 vX 就用 vX 的位数/编译选项策略，矩阵每格自带策略，不跨版本合并、不做并集或去重                           |
-| 归因派生抽为 `src/utils/repository.js` 纯函数                                      | 插件仓增量行覆盖率门槛 100%，入口主流程由 E2E 覆盖；纯函数边界可直接单测，行为契约不变                                                  |
+| 偏差                                                                               | 原因                                                                                                                                                         |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 模板改为「产物已在 OBS」模式：不 checkout、不构建、无 token（2026-12-08 用户口径） | 统一 CI 仓只做「下载 → 扫描 → 上报」；100 仓不重复构建，也避免跨仓 token 需求；矩阵只留 `repository` / `artifact-url` / `artifact-file`                      |
+| `repository` 缺省从「目标仓 `git remote` 推断」改为「CI 仓地址」（2026-12-09）     | 产物模式不 checkout，扫描根 `.git` 本就指 CI 仓；原推断在统一 CI 仓形态下不可达且语义含糊                                                                    |
+| 协议白名单由 https/ssh/http 收窄为 https/ssh（2026-12-09 复审）                    | 用户确认 GitCode 未提供 http 克隆入口，为统一端口规则而兼容 http 属过度设计；http 明文与不可达链接由入口拒绝，回显经脱敏（剥离 userinfo / query / fragment） |
+| 端口规则简化：https 保留显式端口，ssh 系丢弃端口                                   | 避免把「脚本形态远程」原样拼成不可达链接                                                                                                                     |
+| `gitUrl` 统一归一为 `https://<host>/<owner>/<name>.git`                            | 后端 `repo_info` 以 `.git` 结尾登记、sec-option 按 `git_url` 精确等值；缺后缀会「上报成功但列表查不到」                                                      |
+| 位策略按版本绑定（2026-12-09 用户口径，design §8.3）                               | 扫描输出与被扫版本天然绑定：扫 vX 就用 vX 的位数/编译选项策略，矩阵每格自带策略，不跨版本合并、不做并集或去重                                                |
+| 归因派生抽为 `src/utils/repository.js` 纯函数                                      | 插件仓增量行覆盖率门槛 100%，入口主流程由 E2E 覆盖；纯函数边界可直接单测，行为契约不变                                                                       |
 
 ## 4. 遗留与待办
 

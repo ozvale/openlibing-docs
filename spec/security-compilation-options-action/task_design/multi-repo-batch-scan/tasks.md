@@ -38,7 +38,7 @@
 
 ## 5. 收尾（P4/P5）
 
-- [x] 5.1 业务 PR（6 步闸门证据 + 关联 Issue）：[PR #51](https://gitcode.com/openlibing/security-compilation-options-action/merge_requests/51)（base master ← fork `feat-multi-repo-scan`，7 commits / 8 files，`ai-assisted` 已追加，`Refs #78`，正文过 secret_scan 且 `view --json` 无乱码）
+- [x] 5.1 业务 PR（6 步闸门证据 + 关联 Issue）：[PR #51](https://gitcode.com/openlibing/security-compilation-options-action/merge_requests/51)（base master ← fork `feat-multi-repo-scan`，17 commits / 8 files，`ai-assisted` 已追加，`Refs #78`，正文过 secret_scan 且 `view --json` 无乱码）
 - [ ] 5.2 版本 tag v1.0.4 与 dist 发布（**须用户单独授权**）——2026-12-10：`action.yml` 已升 1.0.4，远端最新 tag 仍为 `v1.0.3`
 - [x] 5.3 spec 增量归档 docs PR；ai_memory.md 沉淀——2026-12-10：交付归档（本目录 `self-test.md` + `archive.md` + `tasks.md` 增量），PR https://gitcode.com/openlibing/openlibing-docs/pull/1543（分支 `spec-security-compilation-options-action-multi-repo-batch-scan-archive`）
 
