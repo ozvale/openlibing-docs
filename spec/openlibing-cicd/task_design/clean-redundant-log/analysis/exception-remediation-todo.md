@@ -23,10 +23,10 @@
 | C1  | Note Hook 解析失败三连（同源）              | 65,962    | 代码已修复            | cicd 仓内                 | 处置中 |
 | C2  | HwCloudClient 空响应体（已定案，转 A 修复） | 2,079     | 已定案修复 5078e03f   | cicd / 华为云边界         | 处置中 |
 | C3  | verifyRepoPipelineWebhook 外部调用频率      | —         | 已定案关闭            | cicd 仓内                 | 已关闭 |
-| C4  | JsonUtils/HcClient 双打                     | 4,613 ×2  | 跨仓协调              | 框架仓 + 华为 SDK         | 待讨论 |
+| C4  | JsonUtils/HcClient 双打                     | 4,613 ×2  | 已定案修复 25b87f49   | cicd 仓内（华为工单可选） | 处置中 |
 | C5  | 日志分级口径（error→warn 影响 AOM 计数）    | —         | 移出本 issue          | 团队（规范对齐）          | 已移出 |
 | C6  | PR 运行 token 为空 → PR 状态静默跳过        | —         | 已定案修复 7a2b66a7   | cicd 仓内                 | 处置中 |
-| C7  | PrLabel NPUIR-DT 标签删除失败               | 1,140     | 需一步日志证据        | cicd 仓内                 | 待讨论 |
+| C7  | PrLabel NPUIR-DT 标签删除失败               | 1,140     | 已定案修复 25b87f49   | cicd 仓内                 | 处置中 |
 
 ## A. 代码层面已确认，可直接修复
 
@@ -154,9 +154,9 @@
 ### C4 JsonUtils/HcClient 双打（4,613 ×2 次）
 
 - 事实：同一解析失败两处日志，与 PR #725 清理的中间层双打同构；但 JsonUtils 源码不在本地工作区（框架仓）、HcClient 是华为 SDK 内部类。
-- 建议动作：确认 JsonUtils 归属仓后按 PR #725 模式去重（保留一处）。
-- 待定问题：框架仓修改路径。
-- 决定：
+- 证据与定性（2026-12-10 定案）：**双打机制**——`JsonUtils.toObjectIgnoreUnknown`（SDK 内 :297）catch 后打 `[Method toObject] Internal Error occurs:` 再抛 SdkException → `HcClient.extractResponse`（:535）catch 再打 `can not parse json result to response object`（带完整 cause 链 + 我们调用方 4 帧栈，信息更全）。4,613=4,613 是**同一次失败被两个 logger 各计一次**，非两个独立问题。两者均位于 huaweicloud-sdk-core（二进制依赖，不可改源码）。**根因在华为云服务端**：流水线 output 的 `OutputRespOutputResult["value"]` 返回数字而 SDK 模型声明 String——服务端违反自家 SDK 契约，我侧不可修。原「框架仓」归因纠正：JsonUtils 是华为 SDK 类而非框架仓类，无跨仓协调对象。
+- 决定（2026-12-10，commit `25b87f49`，PR #725 第十四批）：**logback 按 logger 精确静默**——`<logger name="com.huaweicloud.sdk.core.utils.JsonUtils" level="OFF"/>`。保留 HcClient 单条（cause 链与调用方帧更全，零信息损失）；HcClient 与 HuaweiCloud-SDK-Access 等其余 SDK logger 不受影响。可选挂账：向华为云提工单反馈服务端违反 SDK 契约（非必须——解析失败已被上层兜住，仅日志噪音）。
+- 验收：部署后 AOM 中 JsonUtils 序列归零、HcClient 序列保留（条数 ≈ 原双打之一的量）。
 
 ### C5 日志分级口径（横切）
 
@@ -178,12 +178,27 @@
 
 ### C7 PrLabel NPUIR-DT 标签删除失败（1,140 次，A3 讨论中归位，2026-12-09 新增）
 
-- 事实：`PrLabelServiceImpl` `Delete label(NPUIR-DT-RUNNING;NPUIR-DT-SUCC;NPUIR-DT-FAIL) failed`——**真实功能故障**（PR 状态标签未删除，用户可见），此前归在基线报告「长尾补充」，现归位：与 A3 同流水线 `pipeline_npuir-smoke`（prId 5961，同仓 Ascend/AscendNPU-IR）。NONE 类型未带异常对象，失败原因（token 权限 / 标签不存在 / GitCode API 限制）需一步证据。
-- 建议动作：先把异常对象或响应码带入日志（属「79 处未传异常对象」家族），再定位修复。
-- 待定问题：无。
-- 决定：
+- 事实：`PrLabelServiceImpl` `Delete label(NPUIR-DT-RUNNING;NPUIR-DT-SUCC;NPUIR-DT-FAIL) failed`——原定性「真实功能故障（PR 状态标签未删除，用户可见）」，NONE 类型未带异常对象，失败原因需一步证据。
+- 证据与定性（2026-12-10 定案，三轮假说均被用户证据推翻后闭环）：
+  - **假说一「分号复合标签配置」不成立**：AOM/Apm 会把日志消息里的**逗号统一归一化为分号**——代码格式串写逗号、真实 LTS 日志是逗号、APM 里才变分号。真实参数就是逗号串（`String.join(",")`）；framework 库 `log_operation` 表 54 条流水线配置修改记录（11-04~12-01）实证 prLabels 从来是正常数组，配置从未有问题。
+  - **假说二「配置旧账已自愈」不成立**：验证所用 CSV 仅覆盖 24h（12-09 14:24 ~ 12-10 14:01），非一周窗口，不能得出自愈结论。
+  - **假说三「1,140 次 = NPUIR PR 5961 专属」不成立**：AOM 的 exception_count 按 **logger 类名聚合**——1,140 = `PrLabelServiceImpl` 这个 logger 30 天内全部标签删除失败，非单一 PR 专属（5961 相关失败集中爆发在 PR 创建后 ~1 天内）。
+  - **真实失败分布（24h LTS 实测 56 失败 / 475 成功）**：429×34（61%，限流瞬态自愈）、404×16（29%，全部为 MindCluster-AscendDeployer 已删仓）、403×6（11%，token 权限不足）。429 自愈铁证：12-08 16:57:02.183 NPUIR 5961 删除失败 + 同秒内层 `error_code: 429 TOO_MANY_REQUESTS` + 同秒另一条流水线对同一 PR 删除成功 + 19:02:33 同调用成功。
+  - **两条调用路径**：webhook-push 路径（`PrUpdateEventHandler:119` 逗号 join 全量状态标签删除）与状态流转路径（`PipelineServiceImpl:7181-7195` 差集 diff，removeAll/retainAll）。「先删全部状态标签再加新的」是 webhook 路径设计行为（用户确认），非配置错误。
+  - **修正定性**：61% 限流自愈 + 29% 已删仓 + 11% token 权限——非「用户可见功能故障」级别的大面积失败，原定性降格。
+- 决定（2026-12-10，commit `25b87f49`，PR #725 第十四批）：**按 GitCode 响应状态分流**——`deletePrLabel` 返回值 Boolean → `PrLabelDeleteResult` 枚举（SUCCESS/ABSENT/RATE_LIMITED/FAILED），内层按响应定级、外层按真实结局打日志：
+  - 200 ok → SUCCESS（info，原文不变）
+  - 404 / body 含 `Labels not found` → ABSENT（warn，带脱敏响应体——可定位 MindCluster 残留仓）
+  - 429 → RATE_LIMITED（warn——限流瞬态自愈，webhook 路径下一轮推送自然收敛）
+  - 其余（403 等）→ FAILED（error，带 status + 脱敏 msg）
+  - 外层 `PrLabelServiceImpl` 按「全部 SUCCESS」才打 success info，ABSENT/RATE_LIMITED warn、FAILED error——消除原先「内层失败、外层误报 success」的不精确
+  - 测试：PipelineServiceImplTest + PrLabelServiceImplTest 281/281（新增 429/404/403/文案匹配/外层 ABSENT/RATE_LIMITED 共 7 用例）
+- 验收：部署后 APM 按 logger 聚合的 error 序列应显著缩量（仅剩 403 族与未知真异常）；404 族与 B5/C2 的已删仓残留同构，收进「平台删除联动清理」立项依据。
+- **方法论沉淀（本条排查产出，后续分析 APM 数据必读）**：① AOM exception_count 按 logger 类名聚合，单条消息里的 pipelineId/prId 只是样本而非全集归属；② AOM 消息内分隔符不可信（逗号被归一化为分号），分隔符推断必须回到 LTS 原始日志核对。
 
 ## 讨论记录
+
+- 2026-12-10 **C7 定案（三轮反转）+ C4 定案，第十四批落地**（commit `25b87f49`，PR #725）：C7 排查经三轮假说反转——①「分号复合标签配置」被 log_operation 54 条配置修改记录推翻（真实参数是逗号串，分号是 AOM 消息伪影）；②「旧账已自愈」被窗口口径推翻（验证 CSV 仅 24h 非一周）；③「1,140 次属 PR 5961 专属」被 AOM 聚合机制推翻（按 logger 聚合）。最终以 5961 专项 CSV + 全字段 24h CSV 交叉定案：429×34 限流自愈 / 404×16 已删仓（MindCluster-AscendDeployer）/ 403×6 token 权限。修复方案经用户逐轮打磨：error 一刀切 warn 会吞真异常 → 四状态枚举分流（429 warn、404 warn 带响应体、403 error、外层按真实结局消除误报 success）。404 分支 info→warn 采纳用户建议（响应体可定位残留仓）。C4 一并定案：双打 = 同失败两 logger 各计一次，JsonUtils 是华为 SDK 类（原「框架仓」归因纠正，无跨仓对象），根因为华为云服务端返回数字而 SDK 模型声明 String；logback 精确静默 JsonUtils、保留信息更全的 HcClient 单条。测试 281/281；另发现并偿还前三批 spotless javadoc 格式债（独立 style commit）。
 
 - 2026-12-10 **C1 取证定案并修复**（commit `88f86d79`，PR #725 第十一批）：用户两轮 LTS 导出完成取证（先导出 Start handler error 日志证实 ISE 包装链与同毫秒三连、fast-throw 裸 NPE；再按提示检索到带 JSONException 原文的样本——fastjson2 JSONException 会嵌入报文全文，不受 fast-throw 影响，是本案破局关键）。根因纠偏：最初假说一（issue 评论）/假二（PR 瘦身报文）均不成立，真实根因为 resolved_at 字段 Integer 笔误（每个带该键的 DiffNote update 必炸）+ 无 merge_request 守卫缺失两源叠加；报文里 merge_request 完整存在与「PR 评论功能正常」的用户证词兼容。修复过程中发现 PipelineStopEventHandler 缺 noteType 过滤（Start/Retry 有、Stop 无），若只修前两处会在 Stop 侧 97-101 行产生新 NPE，遂补齐第三处。用户对「是否需要更多样本」的讨论结论：失败空间收敛为解析期类型不匹配（JSONException 家族，未来新形态自带完整报文可自证）与取值期空解引用（NPE 家族，守卫整链覆盖）两类，两家族各有修法，不依赖具体形态占比，更多样本仅用于验收口径。Gitee 流同族隐患（getPull_request 无守卫）因零流量未修，记录在案。
 
