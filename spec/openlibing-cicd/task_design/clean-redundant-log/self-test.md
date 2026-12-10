@@ -11,32 +11,32 @@
 
 ## 5. 需求开发自验证
 
-| 字段 | 内容 |
-|------|------|
-| 自验证日期 | 2026-12-10 |
-| 开发人员 | cisu42（AI 辅助开发） |
-| 验证环境 | JVM 单元测试环境（全量 `mvn test`）+ 静态检视（本地预检视 16 维度）；本地多服务联调环境未拉起，降级依据见 5.2.1 |
-| 代码分支 | clean-redundant-log-573 @ e03b1083（17 commits，业务 PR #727） |
+| 字段       | 内容                                                                                                            |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| 自验证日期 | 2026-12-10                                                                                                      |
+| 开发人员   | cisu42（AI 辅助开发）                                                                                           |
+| 验证环境   | JVM 单元测试环境（全量 `mvn test`）+ 静态检视（本地预检视 16 维度）；本地多服务联调环境未拉起，降级依据见 5.2.1 |
+| 代码分支   | clean-redundant-log-573 @ e03b1083（17 commits，业务 PR #727）                                                  |
 
 ### 5.1 自验证范围
 
 > 一个设计点一行；结果列填 `通过` / `不通过` / `待人工回归`；说明列写证据位置。
 
-| 需求功能点 | 自验证结果 | 说明 |
-|------|------|------|
-| 全局处理器双打合并（design #1/#2：globalException 删第二条、handlePermissionException 双 warn 合一） | 通过 | GlobalExceptionHandlerTest 9 用例全过，ListAppender 断言单条日志事件数 |
-| 中间层 catch 冗余日志删除（design #5/#6/#7/#8，共 12 处） | 通过 | 各文件对应测试类全过；被删日志的独有排障字段（pipelineId/cost/imageIds）已并入异常消息并有 4 个用例锁定（评审修复 8cededcb） |
-| cause 缺失先补再删（design #3/#4） | 通过 | SSLCipherSuiteUtilTest 断言 SecurityException 携带内层 cause；SecOptionScan 链路走 IllegalArgumentException(msg, e) JDK 标准构造 |
-| 鉴权拦截器联动（design #9/#10/#11：AuthInterceptor 删日志传 cause，PermissionException 新增构造器，handler 新增 cause 分支） | 通过 | AuthInterceptorTest cause 断言 + GlobalExceptionHandlerTest cause 分支用例；构造器为 additive，既有调用方不受影响 |
-| 守卫日志并入异常消息（design #12：RepoServiceImpl webhook、PipelineServiceImpl DUPLICATE 守卫） | 通过 | RepoServiceImplTest / PipelineServiceImplTest 断言同步更新 |
-| 删除 `POST /build/v1/job/status` 死链（design #13） | 通过 | 141 端点矩阵（analysis/endpoint-matrix.csv）+ 前端两仓零引用 + 仓内多模式检索实证；连带 9 个测试方法删除，私有共享方法归 detail 侧保留 |
-| 删除 `POST /project/recordPipelineInfo` 旧路径（design #14） | 通过 | CCE 3 个月窗口 3 条真实流量经调用方 YangPan 终审（流量来源流水线将禁用）；service 方法保留，三处调用方（HwApigController / PipelineStatusUpdateConsumer / PipelineStartEventHandler）不受影响 |
-| SWR 镜像列表分页拉全量（本地预检视 R1 阻塞修复） | 通过 | ImageServiceImplTest 52 用例；limit=1000 官方上限、`page.size()<1000` 终止、异常项目不进归档判定 |
-| Gitee note 报文缺 pull_request 段守卫（R1 修复） | 通过 | NoteEventRoundTripTest 5 用例；issue/commit 评论按非 PR 评论早退，三消费方过滤闭合 |
-| deletePrLabel 请求异常路径（R2 修复） | 通过 | PipelineServiceImplTest 267 用例含新增 `deletePrLabel_RequestThrows_ReturnsFailed` |
-| 行为修复三处（A4a bisect ClassCast / A4b-1 forks 缺头 NFE / A4b-2 分页变量复制粘贴） | 通过 | 各配用例锁行为：字符串元素走失败分支、缺头默认 1 页、第二页 owner 被解析 |
-| prepareCommentTableEndInfo null 防护（A2）与 noteId 日志移位降级（A3） | 通过 | 单测覆盖空配置路径走「无匹配 webhook」表尾；新增评论模式零日志 |
-| 功能面端到端回归（构建详情页、华为云状态上报、PR 事件全链、评论表尾更新、镜像同步归档、匿名请求拦截、陈旧 webhook 拒绝） | 待人工回归 | 依赖真实流量（webhook / MQ / 华为云上报），部署后按 issue #573 评论 R1-R8 链条式清单执行 |
+| 需求功能点                                                                                                                   | 自验证结果 | 说明                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 全局处理器双打合并（design #1/#2：globalException 删第二条、handlePermissionException 双 warn 合一）                         | 通过       | GlobalExceptionHandlerTest 9 用例全过，ListAppender 断言单条日志事件数                                                                                                                        |
+| 中间层 catch 冗余日志删除（design #5/#6/#7/#8，共 12 处）                                                                    | 通过       | 各文件对应测试类全过；被删日志的独有排障字段（pipelineId/cost/imageIds）已并入异常消息并有 4 个用例锁定（评审修复 8cededcb）                                                                  |
+| cause 缺失先补再删（design #3/#4）                                                                                           | 通过       | SSLCipherSuiteUtilTest 断言 SecurityException 携带内层 cause；SecOptionScan 链路走 IllegalArgumentException(msg, e) JDK 标准构造                                                              |
+| 鉴权拦截器联动（design #9/#10/#11：AuthInterceptor 删日志传 cause，PermissionException 新增构造器，handler 新增 cause 分支） | 通过       | AuthInterceptorTest cause 断言 + GlobalExceptionHandlerTest cause 分支用例；构造器为 additive，既有调用方不受影响                                                                             |
+| 守卫日志并入异常消息（design #12：RepoServiceImpl webhook、PipelineServiceImpl DUPLICATE 守卫）                              | 通过       | RepoServiceImplTest / PipelineServiceImplTest 断言同步更新                                                                                                                                    |
+| 删除 `POST /build/v1/job/status` 死链（design #13）                                                                          | 通过       | 141 端点矩阵（analysis/endpoint-matrix.csv）+ 前端两仓零引用 + 仓内多模式检索实证；连带 9 个测试方法删除，私有共享方法归 detail 侧保留                                                        |
+| 删除 `POST /project/recordPipelineInfo` 旧路径（design #14）                                                                 | 通过       | CCE 3 个月窗口 3 条真实流量经调用方 YangPan 终审（流量来源流水线将禁用）；service 方法保留，三处调用方（HwApigController / PipelineStatusUpdateConsumer / PipelineStartEventHandler）不受影响 |
+| SWR 镜像列表分页拉全量（本地预检视 R1 阻塞修复）                                                                             | 通过       | ImageServiceImplTest 52 用例；limit=1000 官方上限、`page.size()<1000` 终止、异常项目不进归档判定                                                                                              |
+| Gitee note 报文缺 pull_request 段守卫（R1 修复）                                                                             | 通过       | NoteEventRoundTripTest 5 用例；issue/commit 评论按非 PR 评论早退，三消费方过滤闭合                                                                                                            |
+| deletePrLabel 请求异常路径（R2 修复）                                                                                        | 通过       | PipelineServiceImplTest 267 用例含新增 `deletePrLabel_RequestThrows_ReturnsFailed`                                                                                                            |
+| 行为修复三处（A4a bisect ClassCast / A4b-1 forks 缺头 NFE / A4b-2 分页变量复制粘贴）                                         | 通过       | 各配用例锁行为：字符串元素走失败分支、缺头默认 1 页、第二页 owner 被解析                                                                                                                      |
+| prepareCommentTableEndInfo null 防护（A2）与 noteId 日志移位降级（A3）                                                       | 通过       | 单测覆盖空配置路径走「无匹配 webhook」表尾；新增评论模式零日志                                                                                                                                |
+| 功能面端到端回归（构建详情页、华为云状态上报、PR 事件全链、评论表尾更新、镜像同步归档、匿名请求拦截、陈旧 webhook 拒绝）     | 待人工回归 | 依赖真实流量（webhook / MQ / 华为云上报），部署后按 issue #573 评论 R1-R8 链条式清单执行                                                                                                      |
 
 ### 5.2 自验证执行情况
 
@@ -54,14 +54,14 @@
 - 行为变化全部由单元测试锁定（2201/2201，增量覆盖率 100%），替代验证证据如下表。
 - 日志类改动的功能面效果（APM 异常序列收敛、LTS 日志条数减半）依赖真实生产流量观测，本地联调环境无对应流量形态，验证价值低于部署后复测（已列入 5.3 遗留观测项与 issue #573 外部挂账）。
 
-| 编号 | 验证项 | 替代验证方式 | 证据 | 结论 |
-|------|------|------------|------|------|
-| A1 | 全局处理器单条化 | 单测 ListAppender 事件数断言 | GlobalExceptionHandlerTest 9 用例 | 通过 |
-| A2 | 被删日志独有字段不丢失 | 异常消息字段断言 | 评审修复 8cededcb 的 4 个新增用例 | 通过 |
-| A3 | 鉴权异常 cause 链完整 | AuthInterceptorTest / handler cause 分支用例 | 单测全绿 | 通过 |
-| A4 | 死链删除无残留引用 | 编译通过 + 全仓多模式检索 | 2201/2201 编译与测试全过 | 通过 |
-| A5 | 等价行为修复（A2/A4a/A4b） | 行为锁定用例 | PipelineServiceImplTest 267 / PrServiceImplTest | 通过 |
-| A6 | 端到端功能面（真实流量） | 移交人工回归 R1-R8 | issue #573 收口评论链条式清单 | 待人工回归 |
+| 编号 | 验证项                     | 替代验证方式                                 | 证据                                            | 结论       |
+| ---- | -------------------------- | -------------------------------------------- | ----------------------------------------------- | ---------- |
+| A1   | 全局处理器单条化           | 单测 ListAppender 事件数断言                 | GlobalExceptionHandlerTest 9 用例               | 通过       |
+| A2   | 被删日志独有字段不丢失     | 异常消息字段断言                             | 评审修复 8cededcb 的 4 个新增用例               | 通过       |
+| A3   | 鉴权异常 cause 链完整      | AuthInterceptorTest / handler cause 分支用例 | 单测全绿                                        | 通过       |
+| A4   | 死链删除无残留引用         | 编译通过 + 全仓多模式检索                    | 2201/2201 编译与测试全过                        | 通过       |
+| A5   | 等价行为修复（A2/A4a/A4b） | 行为锁定用例                                 | PipelineServiceImplTest 267 / PrServiceImplTest | 通过       |
+| A6   | 端到端功能面（真实流量）   | 移交人工回归 R1-R8                           | issue #573 收口评论链条式清单                   | 待人工回归 |
 
 #### 5.2.2 B 部分：前端页面验证
 
