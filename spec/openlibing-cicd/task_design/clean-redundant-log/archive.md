@@ -13,7 +13,7 @@
 
 ## 验证
 
-- 全量单测 2201/2201 通过；增量行覆盖率 100%（incremental_coverage.py 实测，--ignore-absent 口径）
+- 全量单测 2201/2201 通过；增量行覆盖率报告口径 12/12 可测行全覆盖（incremental_coverage.py，--ignore-absent）；另 2 处 rethrow cause 包装行（SecOptionScanServiceImpl / SSLCipherSuiteUtil）未覆盖，正确性由 JDK 标准构造器保证（见 design.md 自检表）
 - pre-commit 全过（gitleaks / spotless / checkstyle / spotbugs / pmd）
 - Issue #573 描述两轮修正：79 处未传异常对象定性为含刻意脱敏、移出范围；接口决策证据闭环
 
@@ -30,7 +30,7 @@
 
 ## 非冗余异常健康度基线（2026-12-08 扩展分析）
 
-需求评审扩展议题「清理冗余之外，非冗余的异常是否正常」，基于 APM 近 30 天异常 rank（91 序列、918,947 次）与 24h 仪表盘导出完成判定：**top 4 序列占总量 82%，根因全部可定位**——SecurityUtil.encrypt 空输入噪音缺陷（框架仓，31.9%）、GitCode 残留 webhook 投递不存在流水线（25.2%）、流水线 219...514c webhook 校验持续失败（12.4%）、kunpeng-ci-bot 拉邀请列表 403（12.0%）；程序缺陷候选集中在长尾（不足 1%）。与 PR #725 的关系：去重量效应不足 0.2%，价值在可读性与排障定位；本数据同时作为合入后基线对比依据。完整判定表、黄蓝协同划块（指派 cuishiying）与处置建议见 analysis/exception-health-baseline.md。
+需求评审扩展议题「清理冗余之外，非冗余的异常是否正常」，基于 APM 近 30 天异常 rank（91 序列、918,947 次）与 24h 仪表盘导出完成判定：**top 4 序列占总量 82%，根因全部可定位**——SecurityUtil.encrypt 空输入噪音缺陷（框架仓，31.9%）、GitCode 残留 webhook 投递不存在流水线（25.2%）、流水线 219...514c webhook 校验持续失败（12.4%）、kunpeng-ci-bot 拉邀请列表 403（12.0%）；程序缺陷候选集中在长尾（不足 1%）。与 PR #727 的关系（原 PR #725 已关闭并重建为 !727）：去重量效应不足 0.2%，价值在可读性与排障定位；本数据同时作为合入后基线对比依据。完整判定表、黄蓝协同划块（指派 cuishiying）与处置建议见 analysis/exception-health-baseline.md。
 
 ## 遗留事项
 

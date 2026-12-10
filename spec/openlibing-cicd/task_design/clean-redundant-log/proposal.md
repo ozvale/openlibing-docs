@@ -7,11 +7,11 @@ openlibing-cicd 仓经全量静态分析（基线 master `0d14df3`，2026-12-03�
 - **冗余异常日志**：`log.error` 501 处中，GlobalExceptionHandler 对每个进入 Controller 链路的异常连打 2 条，另有 11 处 catch→log→rethrow 的日志被链路终点的同堆栈日志重复覆盖，3 处 rethrow 丢失 cause 导致原始堆栈仅存在于中间层日志。
 - **冗余接口调用**：141 个 HTTP 端点与前端两仓 URL 常量、codecheck Feign、framework 权限种子交叉比对后，存在本地零引用死端点与零流量候选，需按运行时证据逐个判定。
 
-关联 Issue：openlibing/openlibing-cicd#573（标题：清理冗余接口调用、异常日志）。
+关联 Issue：https://gitcode.com/openlibing/openlibing-cicd/issues/573（清理冗余接口调用、异常日志）。
 
 ## 功能描述
 
-本 PR（#725，分支 clean-redundant-log-573）交付两批改动，经证据回退、调用方终审与评审意见修复，共 5 个 commit：
+本 PR（#727，分支 clean-redundant-log-573）交付两批改动，经证据回退、调用方终审与评审意见修复，PR 共 17 个 commit（以下为 5 个里程碑 commit）：
 
 **第一批 · 异常日志清理（5f4693c3）**：17 处日志删除 + 2 处全局处理器合并，10 个主文件 + 6 个测试文件：
 
@@ -68,8 +68,10 @@ openlibing-cicd 仓经全量静态分析（基线 master `0d14df3`，2026-12-03�
 - [x] AuthInterceptor / SecOptionScanServiceImpl / SSLCipherSuiteUtil rethrow 后异常链含原始 cause（终点日志可打印完整 cause 链）
 - [x] 被删除的 17 处日志，其链路终点（GlobalExceptionHandler、MQ 消费者顶层、上层吞异常 catch）均已有同堆栈或同信息日志；3 处守卫日志信息已并入异常消息
 - [x] MQ 死信/重试告警 4 处与 sendMqRequest:522 日志保持不变
-- [x] 全量单元测试通过（最终 2201/2201）；增量行覆盖率 ≥80%（实测 100%）
-- [x] 不新增任何接口、DTO、表结构；删除的 job/status（零引用）与 recordPipelineInfo 旧路径（调用方终审确认无后续调用）均无活跃消费方受影响
+- [x] 全量单元测试通过（最终 2201/2201）；增量行覆盖率 ≥80%（实测 12/12 可测行全覆盖；另有 2 处 rethrow cause 包装行（SecOptionScanServiceImpl / SSLCipherSuiteUtil）未覆盖，触发路径依赖第三方库极端异常、单测不可稳定构造，正确性由 JDK 标准构造器保证，见 design.md 自检表）
+- [x] 不新增任何接口、DTO、表结构
+- [x] 删除的 job/status（前端两仓零引用）无活跃消费方受影响
+- [x] recordPipelineInfo 旧路径删除为**例外放行**：CCE 3 个月窗口内仍有真实调用（含 2026-09-27 prId=924），不满足「零流量」硬标准，依据为调用方（APIG 迁移负责人 YangPan）终审确认该流量来源流水线将禁用；已登记回滚方式（按端点独立 revert e9bd08b5）与复查时间点（部署后 1-2 天确认监控侧流量全部走 `/apig/v1` 新路径）
 - [x] 被删日志的排障信息无损：3 处守卫日志信息并入异常消息；评审修复将 4 处超时/回滚异常的独有字段（pipelineId、cost、imageIds）一并并入消息并有用例锁定
 
 ## 影响范围

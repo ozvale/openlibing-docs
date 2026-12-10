@@ -11,7 +11,7 @@
 
 方法：提取 cicd 全部 141 个 HTTP 端点 → 与前端两仓 URL 常量、codecheck Feign、framework 权限种子交叉比对 → 结合 docs 仓 spec/test 文档与代码 Javadoc 定性机机面。日志侧按 5 条判定规则全量扫描。明细见同目录 `endpoint-matrix.csv`、`log-sites.csv`。
 
-局限（结论均受此约束）：纯静态分析，APIG 控制台、access log、xxl-job admin 三处证据未取，相关项在取得运行时证据前均为候选。关联 Issue：openlibing/openlibing-cicd#573。
+局限（结论均受此约束）：纯静态分析，APIG 控制台、access log、xxl-job admin 三处证据未取，相关项在取得运行时证据前均为候选；同目录 `endpoint-matrix.csv` 的 verdict 列为 2026-12-03 静态阶段快照，最终去留以本报告乙-3/乙-4 决策为准。关联 Issue：https://gitcode.com/openlibing/openlibing-cicd/issues/573。
 
 ## 分工说明
 
@@ -137,9 +137,10 @@
 | `/webhookEvent/hooks/{gitcode,gitee}/{pipelineId}`（功能层面）                         | 流水线编辑开启 webhook 自动注册到代码仓（updatePipelineRepoWebhooks → autoSetRepoWebHook），APIG 等价入口有流量；直连入口去留见乙-3 第 2 项 |
 | `/health-check`                                                                        | 网关/探活用，永久保留                                                                                                                       |
 | 规则 1 的 MQ-listener 3 处（PipelineEventConsumer:369、378；WebHookEventConsumer:187） | 死信告警日志，异常走 MQ 重试/死信不进全局处理器，代码注释自证「直接抛出让消息进入死信队列」                                                 |
-| AuthInterceptor:201                                                                    | PermissionException 专路 handler 不打 cause 链，此日志是原始堆栈唯一记录（2026-12-04 实现阶段复核，原判定撤销）                             |
 | 规则 2 的 315 处 catch→log→自行处理                                                    | 必要日志，保留                                                                                                                              |
 | 出站 6 客户端全部方法                                                                  | 有仓内调用方，0 死方法                                                                                                                      |
+
+> 注：AuthInterceptor:201 不在本「保留」表范围。该点位 2026-12-04 曾判定保留，2026-12-07 第二轮在 `handlePermissionException` 新增 cause 分支后恢复删除（补 cause 后删原日志，删除无损），终态为已删除，详见乙-1 补记与实施顺序 P0 行。
 
 ---
 

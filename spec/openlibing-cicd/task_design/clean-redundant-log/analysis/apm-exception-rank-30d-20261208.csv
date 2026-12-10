@@ -1,4 +1,4 @@
-﻿类名,异常类型,日志类型,总次数,消息
+类名,异常类型,日志类型,总次数,消息
 com.openlibing.common.security.security.SecurityUtil,NONE,sl4j_logback_error,292964,encrypt error
 com.openlibing.cicd.business.service.impl.WebHookEventServiceImpl,java.lang.IllegalArgumentException,sl4j_logback_error,231936,WebHookEvent error; pipelineId:6a4233a970fd485bb5de48b7b7652017; eventType:Merge Request Hook
 com.openlibing.cicd.business.service.impl.PipelineServiceImpl,java.lang.IllegalStateException,sl4j_logback_error,114052,verify repo webhook failed pipelineId:2195194520ba40b293dd6f404cbd149c

@@ -41,7 +41,7 @@
 ### 5.2 自验证执行情况
 
 - 自验用例：全量单测 2201/2201 通过（0 失败 0 错误）
-- 单元测试：2201/2201；增量行覆盖率 100%（`incremental_coverage.py` 实测，--ignore-absent 口径）
+- 单元测试：2201/2201；增量行覆盖率报告口径 12/12 可测行全覆盖（`incremental_coverage.py`，--ignore-absent）；另 2 处 rethrow cause 包装行（SecOptionScanServiceImpl / SSLCipherSuiteUtil）未覆盖，正确性由 JDK 标准构造器保证（见 design.md 自检表）
 - 接口自测：未执行本地多服务联调（降级依据见 5.2.1）；功能面回归移交人工（R1-R8）
 - pre-commit：全过（gitleaks / spotless / checkstyle / spotbugs / pmd）
 - 本地预检视：三轮收敛（R1 13 条→修复 6 条 commit 6a55fde5 / 驳回 1 误报 / 定性不修 6；R2 1 条→e03b1083；R3 末轮零新增），台账见 analysis/local-pre-review-ledger.md
@@ -69,7 +69,7 @@
 
 ### 5.3 自验证结论
 
-**提测结论**：单元测试与静态验证达到提测标准（全量 2201/2201、增量覆盖率 100%、pre-commit 全过、本地预检视三轮收敛）；功能面端到端回归依赖部署后真实流量，按 R1-R8 人工回归清单执行。
+**提测结论**：单元测试与静态验证达到提测标准（全量 2201/2201、增量覆盖率报告口径 12/12 可测行全覆盖、pre-commit 全过、本地预检视三轮收敛；另 2 处 cause 包装行未覆盖，正确性由 JDK 标准构造器保证）；功能面端到端回归依赖部署后真实流量，按 R1-R8 人工回归清单执行。
 
 - 遗留风险：
   - recordPipelineInfo 旧路径删除后需观察监控侧流量全部走 `/apig/v1` 新路径（YangPan 已确认旧路径流量来源流水线将禁用）；

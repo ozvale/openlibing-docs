@@ -40,7 +40,7 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <body>
 <div class="wrap">
 <h1>clean-redundant-log · 设计串讲</h1>
-<p class="sub">openlibing-cicd 冗余清理（异常日志 + 冗余接口）｜关联 Issue <a href="https://gitcode.com/openlibing/openlibing-cicd/issues/573">#573</a>｜基线 master 0d14df3｜PR #725 五 commit：5f4693c3 + 16392f9c + 39ca2caf + e9bd08b5 + 8cededcb（分支 clean-redundant-log-573）</p>
+<p class="sub">openlibing-cicd 冗余清理（异常日志 + 冗余接口）｜关联 Issue <a href="https://gitcode.com/openlibing/openlibing-cicd/issues/573">#573</a>｜基线 master 0d14df3｜PR #727 共 17 commit（5 个里程碑 commit：5f4693c3 + 16392f9c + 39ca2caf + e9bd08b5 + 8cededcb；分支 clean-redundant-log-573；原 PR #725 已关闭并重建为 !727）</p>
 
 <div class="note"><b>冗余的判定定义</b>：一次异常在传播链路上被记录两次以上，且删掉这条后，链路终点日志仍能完整还原现场（消息、cause 链、堆栈）。<b>throw 本身从不写日志</b>——全部清理仅删除 log 语句，throw 一律保留（交付 commit 中 5 处 throw 均为一一对应替换，无一处被删除）。</div>
 
@@ -101,8 +101,8 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <p><b>③ 终点类型 → 判定结果</b>：</p>
 <table>
 <tr><th>终点类型</th><th>终点行为</th><th>判定</th><th>本轮实例</th></tr>
-<tr><td>Controller 全局兜底</td><td>GlobalExceptionHandler 打 1 条带堆栈 error</td><td>中间层 log+throw 纯重复 → 删</td><td>PipelineStatusThirdPartyApiClient ×7、getPipelineRunDetail ×2、ImageServiceImpl、WorkflowCoverage</td></tr>
-<tr><td>Service 外层 catch</td><td>异常被 catch 后<b>就地转 DataResult 返回、不再上抛（异常死亡）</b>——该 catch 即这条链的终点，与全局处理器在 Controller 链路扮演同一角色</td><td>守卫日志重复 → 信息并入异常消息后删</td><td>RepoServiceImpl ×2（终点 updatePipelineRepoWebhooks catch）、DUPLICATE 守卫（终点 updateWhitelistStatus catch）</td></tr>
+<tr><td>Controller 全局兜底</td><td>GlobalExceptionHandler 打 1 条带堆栈 error</td><td>中间层 log+throw 纯重复 → 删</td><td>PipelineStatusThirdPartyApiClient ×7、getPipelineRunDetail ×2、ImageServiceImpl</td></tr>
+<tr><td>Service 外层 catch</td><td>异常被 catch 后<b>就地转 DataResult 返回、不再上抛（异常死亡）</b>——该 catch 即这条链的终点，与全局处理器在 Controller 链路扮演同一角色</td><td>守卫日志重复 → 信息并入异常消息后删</td><td>WorkflowCoverage（终点 collectForCommunity:263 catch 吞+全栈）、RepoServiceImpl ×2（终点 updatePipelineRepoWebhooks catch）、DUPLICATE 守卫（终点 updateWhitelistStatus catch）</td></tr>
 <tr><td>MQ 容器</td><td>重试/死信，链路上无人打堆栈</td><td>告警日志保留</td><td>PipelineEventConsumer ×3（死信）、WebHookEventConsumer ×1（重试）</td></tr>
 <tr><td>鉴权专路 handler</td><td>handlePermissionException 原仅单行 warn（无堆栈）</td><td>先补 cause + 终端补 cause 分支，再删</td><td>AuthInterceptor:201</td></tr>
 </table>
@@ -156,13 +156,13 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <table>
 <tr><th>项</th><th>口径</th></tr>
 <tr><td>单测</td><td>最终 2201/2201 通过（评审修复新增 4 个字段锁定用例）；新增 GlobalExceptionHandler 单条日志断言（ListAppender）×2、cause 链断言、AuthInterceptor FailClosed cause 断言、SSLCipherSuiteUtil 兜底分支、DUPLICATE 终点日志断言；Controller 契约测试零改动原样通过</td></tr>
-<tr><td>覆盖率</td><td>增量行覆盖率 100%（12/12 可测行，incremental_coverage.py 实测；<code>--ignore-absent</code> 口径：pom jacoco 排除 <code>**/exception/**</code>，该包由 GlobalExceptionHandlerTest 直测覆盖）</td></tr>
+<tr><td>覆盖率</td><td>增量行覆盖率报告口径 12/12 可测行全覆盖（incremental_coverage.py，<code>--ignore-absent</code>：pom jacoco 排除 <code>**/exception/**</code>，该包由 GlobalExceptionHandlerTest 直测覆盖）；另有 2 处 rethrow cause 包装行（SecOptionScanServiceImpl / SSLCipherSuiteUtil，<code>new IllegalArgumentException(msg, e)</code> / <code>new SecurityException(msg, ex)</code>）触发路径依赖第三方库极端异常、单测不可稳定构造，为未覆盖行，正确性由 JDK 标准构造器保证（见 design.md 自检表）</td></tr>
 <tr><td>pre-commit</td><td>gitleaks / spotless / checkstyle / spotbugs / pmd 全部 Passed</td></tr>
 <tr><td>风险</td><td>低：日志层为纯删减/合并；接口删除的 2 个端点均无活跃消费方（job/status 零引用、recordPipelineInfo 旧路径经调用方终审确认无后续调用）；无数据、契约变化；回滚按 commit 粒度独立 revert</td></tr>
 <tr><td>后续批次</td><td>接口侧甲板块已指派黄蓝协同开发（cuishiying），不阻塞本侧；79 处丢堆栈点位待逐条甄别刻意脱敏后再定</td></tr>
 </table>
 
-<p class="update">更新记录：2026-12-03 初版（第一批方案）→ 2026-12-04 实现阶段回退 AuthInterceptor（点位 16→14）→ 2026-12-07 第二轮更新：恢复 AuthInterceptor 修复并补终端 cause 分支、新增 3 处守卫点位、79 处定性修正移出范围、补录判定链路；同日接口删除（16392f9c：job/status + recordPipelineInfo 旧路径）并入同一 PR，recordPipelineInfo 旧路径经「CCE 流量证据回退（39ca2caf）→ 调用方 YangPan 终审确认 → 恢复删除（e9bd08b5）」闭环，保留接口清单 CCE 搜证闭环；评审意见修复（8cededcb）：4 处超时/回滚异常的排障字段并入消息。最终交付：日志 17 处删除 + 2 处合并，接口 2 个端点删除，PR #725 共 5 commit。→ 2026-12-08 串讲强化：③④ 步各补一张路由/分叉流程图（lane 徽章可视化判定结论）、接口五步法补横向流程链、终点表补「吞异常」本质与排障定位三维度。</p>
+<p class="update">更新记录：2026-12-03 初版（第一批方案）→ 2026-12-04 实现阶段回退 AuthInterceptor（点位 16→14）→ 2026-12-07 第二轮更新：恢复 AuthInterceptor 修复并补终端 cause 分支、新增 3 处守卫点位、79 处定性修正移出范围、补录判定链路；同日接口删除（16392f9c：job/status + recordPipelineInfo 旧路径）并入同一 PR，recordPipelineInfo 旧路径经「CCE 流量证据回退（39ca2caf）→ 调用方 YangPan 终审确认 → 恢复删除（e9bd08b5）」闭环，保留接口清单 CCE 搜证闭环；评审意见修复（8cededcb）：4 处超时/回滚异常的排障字段并入消息。最终交付：日志 17 处删除 + 2 处合并，接口 2 个端点删除，PR #727 共 17 commit（5 个里程碑 commit）。→ 2026-12-08 串讲强化：③④ 步各补一张路由/分叉流程图（lane 徽章可视化判定结论）、接口五步法补横向流程链、终点表补「吞异常」本质与排障定位三维度。</p>
 
 </div>
 </body>

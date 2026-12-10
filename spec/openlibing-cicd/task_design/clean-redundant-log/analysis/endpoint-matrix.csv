@@ -1,3 +1,4 @@
+# verdict 列为 2026-12-03 静态阶段快照；最终去留以同目录 cicd-redundancy-report.md（乙-3/乙-4）为准。
 controller,call_type,http,path,java_method,cicd_web,portal,codecheck,seed,verdict,file,line
 ApigWebhookController,APIG-webhook,POST,/apig/webhook/gitee/pipeline/cross-region,handleGiteeHooksForApig,,,,,机机面-外部核对,ApigWebhookController.java,67
 ApigWebhookController,APIG-webhook,POST,/apig/webhook/gitee/pipeline/cross-region/pr/comment/jump-openlibing,handleGiteeHooksPrCommentForApig,,,,,机机面-外部核对,ApigWebhookController.java,85
@@ -8,7 +9,7 @@ ApigWebhookController,APIG-webhook,POST,/apig/webhook/gitcode/pipeline/cross-reg
 ApigWebhookController,APIG-webhook,POST,/apig/webhook/gitcode/pipeline/event/{pipelineId},gitCodeWebHookEventForApig,,,,,机机面-外部核对,ApigWebhookController.java,198
 BranchController,user,POST,/project/{projectId}/branch/branches,getBranches,Y,Y,,Y,在用,BranchController.java,47
 BranchController,user,POST,/project/{projectId}/branch/gitcode/branches,getGitCodeBranches,Y,Y,,Y,在用,BranchController.java,67
-BuildArtifactController,user,POST,/build-artifact/sec-option/report,reportSecOptionScan,,,,,冗余候选(本地零引用),BuildArtifactController.java,55
+BuildArtifactController,user,POST,/build-artifact/sec-option/report,reportSecOptionScan,,,,,保留(功能在用,零流量),BuildArtifactController.java,55
 BuildArtifactController,user,POST,/build-artifact/sec-option/overview,getSecOptionOverview,Y,,,,在用,BuildArtifactController.java,70
 BuildArtifactController,user,POST,/build-artifact/sec-option/detail/export,exportSecOptionDetail,Y,,,,在用,BuildArtifactController.java,87
 BuildArtifactController,user,POST,/build-artifact/sec-option/file-detail,getSecOptionFileDetail,Y,,,,在用,BuildArtifactController.java,102
@@ -23,7 +24,7 @@ CrossRegionController,cross-region,POST,/cross-region/getProjectId,getPrDetailPr
 CrossRegionController,cross-region,POST,/cross-region/pr-sync/trigger,prSyncTrigger,,,,,机机面-外部核对,CrossRegionController.java,61
 CrossRegionController,cross-region,PUT,/cross-region/pipeline-status,updatePipelineStatus,,,,,机机面-外部核对,CrossRegionController.java,81
 CrossRegionController,cross-region,POST,/cross-region/pipelineInfo,getPipelineInfo,,,,,机机面-外部核对,CrossRegionController.java,93
-EmailSendController,user,POST,/project/email/send,send,,,,Y,冗余候选(本地零引用),EmailSendController.java,42
+EmailSendController,user,POST,/project/email/send,send,,,,Y,在用(CCE 证据),EmailSendController.java,42
 HealthcheckController,healthcheck,GET,/health-check,healthcheck,,,,,机机面-外部核对,HealthcheckController.java,15
 HwApigController,APIG,POST,/apig/v1/project/recordPipelineInfo,recordPipelineInfoForApig,,,,,机机面-外部核对,HwApigController.java,66
 HwApigController,APIG,GET,/apig/v1/project/pipLineDetailInfo,getPipLineDetailForApig,,,,,机机面-外部核对,HwApigController.java,84
@@ -76,14 +77,14 @@ PipelineControllerV2,user,POST,/project/pipeline/queuedPipeline,getQueuedPipelin
 PipelineControllerV2,user,POST,/project/pipeline/cancelPipelineQueue,cancelPipelineQueue,Y,Y,,Y,在用,PipelineControllerV2.java,594
 PipelineControllerV2,user,POST,/project/pipeline/ut/list,getUtList,Y,Y,,Y,在用,PipelineControllerV2.java,620
 PipelineControllerV2,user,GET,/project/pipeline/pre-commit,getPreCommitResult,Y,,,Y,在用,PipelineControllerV2.java,634
-PipelineControllerV2,user,POST,/project/pipeline/external/record,recordPipelineRun,,,,Y,冗余候选(本地零引用),PipelineControllerV2.java,654
+PipelineControllerV2,user,POST,/project/pipeline/external/record,recordPipelineRun,,,,Y,在用(CCE 证据),PipelineControllerV2.java,654
 PipelineControllerV2,user,POST,/project/pipeline/test-report/export,exportTestReport,Y,w,,Y,在用,PipelineControllerV2.java,669
 PipelineControllerV2,user,POST,/project/pipeline/bisect/create,bisectLocate,Y,,,Y,在用,PipelineControllerV2.java,684
 PipelineControllerV2,user,GET,/project/pipeline/bisect,getBisectProgress,Y,,,Y,在用,PipelineControllerV2.java,701
 PipelineControllerV2,user,POST,/project/pipeline/bisect/reset,resetBisect,Y,,,Y,在用,PipelineControllerV2.java,718
-PipelineControllerV2,user,POST,/project/pipeline/test-case/report,reportTestCaseResult,,,,Y,冗余候选(本地零引用),PipelineControllerV2.java,737
+PipelineControllerV2,user,POST,/project/pipeline/test-case/report,reportTestCaseResult,,,,Y,保留(功能在用,零流量),PipelineControllerV2.java,737
 PipelineDetailController,user,GET,/project/pipLineDetailInfo,getPipLineDetail,w,w,,Y,疑似在用(弱匹配-人工复核),PipelineDetailController.java,51
-PipelineDetailController,user,POST,/project/recordPipelineInfo,recordPipelineInfo,w,w,,Y,疑似在用(弱匹配-人工复核),PipelineDetailController.java,85
+PipelineDetailController,user,POST,/project/recordPipelineInfo,recordPipelineInfo,w,w,,Y,已删除,PipelineDetailController.java,85
 PipelineDetailController,user,GET,/project/getPipelineJobTypes,getPipelineJobTypes,Y,Y,,Y,在用,PipelineDetailController.java,97
 PrCommentController,user,GET,/project/{projectId}/pr/comments/all,getAllComments,Y,Y,,Y,在用,PrCommentController.java,63
 PrCommentController,user,GET,/project/{projectId}/pr/comments/gitcode/all,getGitcodeAllComments,Y,Y,,Y,在用,PrCommentController.java,108

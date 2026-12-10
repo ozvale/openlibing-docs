@@ -3,30 +3,31 @@
 > 生成日期：2026-12-09 ｜ 依据：[exception-health-baseline.md](exception-health-baseline.md)（30 天 APM 基线，2026-12-08）
 > 用途：逐条讨论处置决定。每条含代码事实、建议修复、待定问题；**「决定」列由讨论回填**。每轮讨论结论修正后提交一次 commit（区分各轮修正），随 docs PR 合入。
 > 效果跟踪：各条修复的效果记录（基线次数 / 修改方案 / 清理日期 / 改后复测）见同目录 [exception-remediation-effect.xlsx](exception-remediation-effect.xlsx)。
+> PR 编号说明：本文历史批次记录中的 PR #725 指重建前的旧业务 PR（已关闭并重建为 !727）；当前交付业务 PR 为 !727，docs 侧为 #1547。
 
 状态流转：`待讨论 → 已决策 → 处置中 → 关闭`
 
 ## 总览
 
-| ID  | 项                                          | 30 天次数 | 分类                  | 仓/责任方                 | 状态   |
-| --- | ------------------------------------------- | --------- | --------------------- | ------------------------- | ------ |
-| A1  | SecurityUtil.encrypt 空输入噪音             | 292,964   | 代码已确认可修        | openlibing-common（跨仓） | 处置中 |
-| A2  | prepareCommentTableEndInfo NPE              | 3,388     | 代码已确认可修        | cicd 仓内                 | 处置中 |
-| A3  | noteId is null 日志移位降级                 | 36,868    | 代码已确认可修        | cicd 仓内                 | 处置中 |
-| A4  | 小缺陷三处直修（CCE/NFE/分页）              | 28 + 12   | 代码已确认可修        | cicd 仓内                 | 处置中 |
-| B1  | 残留 webhook 投递                           | 231,936   | 平台侧操作            | GitCode 平台（需确认）    | 待讨论 |
-| B2  | kunpeng-ci-bot 403                          | 110,318   | 凭证/运维             | 运维                      | 待讨论 |
-| B3  | 流水线 219...514c webhook 校验失败          | 114,052   | 配置/数据             | 需确认归属                | 处置中 |
-| B4  | 同坐标 autoTrigger 分歧                     | 16,111    | 数据清理              | 黄蓝协同（cuishiying）    | 待讨论 |
-| B5  | 镜像仓不存在                                | 13,124    | 代码修复（反向清理）  | cicd 仓内                 | 处置中 |
-| B6  | repoUrl 未入库                              | 6,199     | 日志降级已修+数据挂账 | cicd 仓内+运维            | 处置中 |
-| C1  | Note Hook 解析失败三连（同源）              | 65,962    | 代码已修复            | cicd 仓内                 | 处置中 |
-| C2  | HwCloudClient 空响应体（已定案，转 A 修复） | 2,079     | 已定案修复 5078e03f   | cicd / 华为云边界         | 处置中 |
-| C3  | verifyRepoPipelineWebhook 外部调用频率      | —         | 已定案关闭            | cicd 仓内                 | 已关闭 |
-| C4  | JsonUtils/HcClient 双打                     | 4,613 ×2  | 已定案修复 25b87f49   | cicd 仓内（华为工单可选） | 处置中 |
-| C5  | 日志分级口径（error→warn 影响 AOM 计数）    | —         | 移出本 issue          | 团队（规范对齐）          | 已移出 |
-| C6  | PR 运行 token 为空 → PR 状态静默跳过        | —         | 已定案修复 7a2b66a7   | cicd 仓内                 | 处置中 |
-| C7  | PrLabel NPUIR-DT 标签删除失败               | 1,140     | 已定案修复 25b87f49   | cicd 仓内                 | 处置中 |
+| ID  | 项                                          | 30 天次数 | 分类                  | 仓/责任方                            | 状态   |
+| --- | ------------------------------------------- | --------- | --------------------- | ------------------------------------ | ------ |
+| A1  | SecurityUtil.encrypt 空输入噪音             | 292,964   | 代码已确认可修        | cicd 仓内（根因在 common，跨仓不修） | 处置中 |
+| A2  | prepareCommentTableEndInfo NPE              | 3,388     | 代码已确认可修        | cicd 仓内                            | 处置中 |
+| A3  | noteId is null 日志移位降级                 | 36,868    | 代码已确认可修        | cicd 仓内                            | 处置中 |
+| A4  | 小缺陷三处直修（CCE/NFE/分页）              | 28 + 12   | 代码已确认可修        | cicd 仓内                            | 处置中 |
+| B1  | 残留 webhook 投递                           | 231,936   | 平台侧操作            | GitCode 平台（需确认）               | 待讨论 |
+| B2  | kunpeng-ci-bot 403                          | 110,318   | 凭证/运维             | 运维                                 | 待讨论 |
+| B3  | 流水线 219...514c webhook 校验失败          | 114,052   | 配置/数据             | 需确认归属                           | 处置中 |
+| B4  | 同坐标 autoTrigger 分歧                     | 16,111    | 数据清理              | 黄蓝协同（cuishiying）               | 待讨论 |
+| B5  | 镜像仓不存在                                | 13,124    | 代码修复（反向清理）  | cicd 仓内                            | 处置中 |
+| B6  | repoUrl 未入库                              | 6,199     | 日志降级已修+数据挂账 | cicd 仓内+运维                       | 处置中 |
+| C1  | Note Hook 解析失败三连（同源）              | 65,962    | 代码已修复            | cicd 仓内                            | 处置中 |
+| C2  | HwCloudClient 空响应体（已定案，转 A 修复） | 2,079     | 已定案修复 5078e03f   | cicd / 华为云边界                    | 处置中 |
+| C3  | verifyRepoPipelineWebhook 外部调用频率      | —         | 已定案关闭            | cicd 仓内                            | 已关闭 |
+| C4  | JsonUtils/HcClient 双打                     | 4,613 ×2  | 已定案修复 25b87f49   | cicd 仓内（华为工单可选）            | 处置中 |
+| C5  | 日志分级口径（error→warn 影响 AOM 计数）    | —         | 移出本 issue          | 团队（规范对齐）                     | 已移出 |
+| C6  | PR 运行 token 为空 → PR 状态静默跳过        | —         | 已定案修复 7a2b66a7   | cicd 仓内                            | 处置中 |
+| C7  | PrLabel NPUIR-DT 标签删除失败               | 1,140     | 已定案修复 25b87f49   | cicd 仓内                            | 处置中 |
 
 ## A. 代码层面已确认，可直接修复
 
@@ -34,7 +35,7 @@
 
 - 代码事实（2026-12-09 修正归因）：`SecurityUtil.encrypt`（openlibing-common `SecurityUtil.java:76-84`）捕获 CryptoException 后打无上下文 error 并吞掉返回 null；`AESUtil.encrypt`（`AESUtil.java:119-121`）对 null 输入必抛；同文件 `decrypt` 对空输入是 warn+skip——语义不对称。**高频调用方为 `PipelineServiceImpl.sendMQMessageByStatus`（6146 行，流水线状态更新消息，无守卫）**；cicd 另两处调用均有守卫（6081 行 isNotBlank 包裹；sendPrOpEvent 上游 5931 行 checkPrParam）。消费端 PrOpEventConsumer:74 对空 token isNotBlank 跳过解密——null 为设计内输入。
 - 建议修复：(a) common 的 encrypt 补 blank 预检（对齐 decrypt，治本全局）；(b) 6146 行补 isNotBlank 守卫（对齐同文件 6081 行写法，逐字节等价、零行为变化）。
-- 待定问题：框架仓修改流程/owner；(a)+(b) 是否都做。
+- 待定问题：(a)+(b) 是否都做（原「框架仓修改流程/owner」随「跨仓不修」决策关闭，见下方决定）。
 - 决定：**只做 (b)**（2026-12-09）——cicd 仓内 `sendMQMessageByStatus:6146` 补 isNotBlank 守卫；跨仓 common 修改不做，专注本仓。附带结论：消费端对空 token 的跳过为设计内行为，不改变；(a)+(b) 对「PR 运行 token 为空 → PR 状态静默跳过」均无影响，转 C6 跟踪。
 
 ### A2 prepareCommentTableEndInfo NPE（3,388 次）

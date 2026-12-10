@@ -12,7 +12,7 @@
 - [x] Task 6: `WorkflowCoverageServiceImpl.queryOnePage` 与 `ImageServiceImpl.deleteImage` 删除 catch 内 log.error（保留 throw）
 - [x] Task 7: `PipelineStatusThirdPartyApiClient` 删除 7 处 catch 内 log.error（getPrLabels / addPrLabel ×2 / deletePrLabel ×2 / pushCommitStatus / getExecLogs，保留 throw）
 - [x] Task 8: 新增单测：GlobalExceptionHandler 单条日志断言（ListAppender 捕获 error/warn 事件数）×2（GlobalExceptionHandlerTest 9 个用例全过）
-- [x] Task 9: 全量验证：`mvn test` 2207/2207 通过（第一轮基线；评审修复轮后最终 2201/2201）+ `pre-commit run --files <变更文件>` 全部 Passed（gitleaks/spotless/checkstyle/spotbugs/pmd）+ 增量覆盖率 100%（12/12 可测行，--ignore-absent 口径：pom jacoco 排除 exception 包，该包由直测单测覆盖）
+- [x] Task 9: 全量验证：`mvn test` 2207/2207 通过（第一轮基线；评审修复轮后最终 2201/2201）+ `pre-commit run --files <变更文件>` 全部 Passed（gitleaks/spotless/checkstyle/spotbugs/pmd）+ 增量覆盖率报告口径 12/12 可测行全覆盖（--ignore-absent：pom jacoco 排除 exception 包，该包由直测单测覆盖；另 2 处 rethrow cause 包装行（SecOptionScanServiceImpl / SSLCipherSuiteUtil）未覆盖，正确性由 JDK 标准构造器保证）
 - [x] Task 10: `PermissionException` 新增 (code, errorCode, message, cause) 构造器（additive）
 - [x] Task 11: `AuthInterceptor.preHandle` 删除兜底 error 日志，改 throw PermissionException(..., e)；`GlobalExceptionHandler.handlePermissionException` 新增 cause 分支（error 级全栈单条）；AuthInterceptorTest 补 cause 断言、GlobalExceptionHandlerTest 补 cause 分支用例
 - [x] Task 12: `RepoServiceImpl` createRepoWebhook / deleteRepoWebhook、`PipelineServiceImpl` DUPLICATE HwProjectInfo 守卫：本地参数并入异常消息后删守卫日志；RepoServiceImplTest / PipelineServiceImplTest 断言同步
