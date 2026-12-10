@@ -17,11 +17,11 @@
 
 ### 1.2 现状与证据（P0 三项）
 
-| # | 现状 | 证据 |
-|---|---|---|
-| 1 | add/update 链路无条件调用 `syncDesignProject`（Feign 无服务间鉴权头，恒 401）；catch 吞掉全部异常仅打印 message | RepoServiceImpl.java:2513、DesignInterface.java:33；7 天 24,627 条 |
-| 2 | `NotifyConfigEventHandler#getAccessToken` 走 `selectByUrl` 纯精确匹配，无坐标兜底 | NotifyConfigEventHandler.java:369、RepoInfoMapper.java:38；7 天 6,350 条 |
-| 3 | `token_expiration` 为 VARCHAR：Github 存响应头原串（`"2026-12-25 12:00:00 UTC"`）、GitCode 存 ISO_INSTANT（`2026-12-25T12:00:00Z`）；失效 UPDATE 与 `UTC_TIMESTAMP()` 比较恒抛 MySQL 1292 | XxlJobHandler.java:1096、RepoInfoMapper.xml:1431、RepoInfoEntity.java:281 |
+| #   | 现状                                                                                                                                                                                      | 证据                                                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 1   | add/update 链路无条件调用 `syncDesignProject`（Feign 无服务间鉴权头，恒 401）；catch 吞掉全部异常仅打印 message                                                                           | RepoServiceImpl.java:2513、DesignInterface.java:33；7 天 24,627 条        |
+| 2   | `NotifyConfigEventHandler#getAccessToken` 走 `selectByUrl` 纯精确匹配，无坐标兜底                                                                                                         | NotifyConfigEventHandler.java:369、RepoInfoMapper.java:38；7 天 6,350 条  |
+| 3   | `token_expiration` 为 VARCHAR：Github 存响应头原串（`"2026-12-25 12:00:00 UTC"`）、GitCode 存 ISO_INSTANT（`2026-12-25T12:00:00Z`）；失效 UPDATE 与 `UTC_TIMESTAMP()` 比较恒抛 MySQL 1292 | XxlJobHandler.java:1096、RepoInfoMapper.xml:1431、RepoInfoEntity.java:281 |
 
 ### 1.3 方案
 
@@ -31,14 +31,14 @@
 
 ### 1.4 取舍与备选方案
 
-| 方案 | 结论 | 原因 |
-|---|---|---|
-| #1 字段差异门控 + 日志分级 | 采用 | 从源头消除冗余调用，日志随调用量下降自然收敛；改动集中单类 |
-| #1 仅日志降级/节流 | 不采用 | 调用量与 401 风险仍在，只是隐藏日志 |
-| #1 补服务间鉴权 | 本期不做 | 网关侧改造跨团队，列为长期方案；门控先止血 |
-| #3 改 `selectByUrl` 为 LIKE 模糊匹配 | 不采用 | 误匹配风险；`resolveByCoordinate` 是同工程已验证实现 |
-| #13 改 DATETIME 列类型 | 本期不做 | 涉及全量存量迁移与回滚风险；统一字符串格式 + 白名单已恢复功能，列类型改造列遗留 |
-| #13 仅修读取侧解析 | 不采用 | 不解决失效 UPDATE 恒抛 1292 的主链路问题 |
+| 方案                                 | 结论     | 原因                                                                            |
+| ------------------------------------ | -------- | ------------------------------------------------------------------------------- |
+| #1 字段差异门控 + 日志分级           | 采用     | 从源头消除冗余调用，日志随调用量下降自然收敛；改动集中单类                      |
+| #1 仅日志降级/节流                   | 不采用   | 调用量与 401 风险仍在，只是隐藏日志                                             |
+| #1 补服务间鉴权                      | 本期不做 | 网关侧改造跨团队，列为长期方案；门控先止血                                      |
+| #3 改 `selectByUrl` 为 LIKE 模糊匹配 | 不采用   | 误匹配风险；`resolveByCoordinate` 是同工程已验证实现                            |
+| #13 改 DATETIME 列类型               | 本期不做 | 涉及全量存量迁移与回滚风险；统一字符串格式 + 白名单已恢复功能，列类型改造列遗留 |
+| #13 仅修读取侧解析                   | 不采用   | 不解决失效 UPDATE 恒抛 1292 的主链路问题                                        |
 
 ### 1.5 非目标
 
@@ -77,17 +77,17 @@
 - **可清空字段**（repoUrl、repoName、repoLanguage、platformOwner、projectName）：提交值为 `null` **或空串**均视为「清空该字段」，参与比较，并作为有效值下发给 design（与 `updateRepo` 落库行为一致，避免「库已清空、design 保留旧值且无迹可查」）。
 - **不可清空字段**（platform、projectId、autoTriggerDesignScan）：提交值为 `null` 视为「本次未修改」，回退库中旧值；不允许通过 null 清空（与表单语义一致）。
 
-| 字段 | 旧值来源 | 新值来源（有效值） | 比较方式 |
-|---|---|---|---|
-| repoUrl | `dataEntity.repoUrl` | 可清空：null/空串=清空；否则取提交值 | `Objects.equals` |
-| repoName | `dataEntity.repoName` | 同上 | `Objects.equals` |
-| repoLanguage | `dataEntity.repoLanguage` | 同上 | `Objects.equals` |
-| platformOwner | `dataEntity.platformOwner` | 同上 | `Objects.equals` |
-| projectName | `dataEntity.projectName`（**提交前保存的项目名**，repo_info 表冗余字段） | 可清空：null/空串=清空；`repoDTO.projectName` 非空则用之，否则旧值 | `Objects.equals` |
-| platform | `dataEntity.platform` | 不可清空：null=未修改回退旧值，否则提交值 | `Objects.equals` |
-| projectId | `dataEntity.projectId` | 同上 | `Objects.equals` |
-| autoTriggerDesignScan | `dataEntity.autoTriggerDesignScan` | 同上 | `Objects.equals` |
-| accessToken | — | `repoDTO.isEditAccessToken == true` 即视为变更（含清空令牌） | 布尔判定 |
+| 字段                  | 旧值来源                                                                 | 新值来源（有效值）                                                 | 比较方式         |
+| --------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------ | ---------------- |
+| repoUrl               | `dataEntity.repoUrl`                                                     | 可清空：null/空串=清空；否则取提交值                               | `Objects.equals` |
+| repoName              | `dataEntity.repoName`                                                    | 同上                                                               | `Objects.equals` |
+| repoLanguage          | `dataEntity.repoLanguage`                                                | 同上                                                               | `Objects.equals` |
+| platformOwner         | `dataEntity.platformOwner`                                               | 同上                                                               | `Objects.equals` |
+| projectName           | `dataEntity.projectName`（**提交前保存的项目名**，repo_info 表冗余字段） | 可清空：null/空串=清空；`repoDTO.projectName` 非空则用之，否则旧值 | `Objects.equals` |
+| platform              | `dataEntity.platform`                                                    | 不可清空：null=未修改回退旧值，否则提交值                          | `Objects.equals` |
+| projectId             | `dataEntity.projectId`                                                   | 同上                                                               | `Objects.equals` |
+| autoTriggerDesignScan | `dataEntity.autoTriggerDesignScan`                                       | 同上                                                               | `Objects.equals` |
+| accessToken           | —                                                                        | `repoDTO.isEditAccessToken == true` 即视为变更（含清空令牌）       | 布尔判定         |
 
 要点（吸收检视意见）：
 
@@ -97,13 +97,13 @@
 
 #### 2.1.3 日志分级
 
-| 场景 | 级别 | 输出字段 |
-|---|---|---|
-| update 判定无需同步 | DEBUG | repoId、projectId |
-| Feign 401 / 403 / 429 | WARN | repoId、projectId、type、status、截断 message（经 `LogSanitizer`） |
-| Feign 其他状态码 | ERROR | repoId、projectId、type、status、堆栈 |
-| 非 Feign 异常 | ERROR | repoId、projectId、type、堆栈 |
-| add/update 正常调用 | 不新增日志 | — |
+| 场景                  | 级别       | 输出字段                                                           |
+| --------------------- | ---------- | ------------------------------------------------------------------ |
+| update 判定无需同步   | DEBUG      | repoId、projectId                                                  |
+| Feign 401 / 403 / 429 | WARN       | repoId、projectId、type、status、截断 message（经 `LogSanitizer`） |
+| Feign 其他状态码      | ERROR      | repoId、projectId、type、status、堆栈                              |
+| 非 Feign 异常         | ERROR      | repoId、projectId、type、堆栈                                      |
+| add/update 正常调用   | 不新增日志 | —                                                                  |
 
 message 截断 500 字符，防 design 大段响应体污染日志；`LogSanitizer.sanitize` 防 CRLF 日志注入。
 
@@ -173,42 +173,42 @@ WHERE token_expiration IS NOT NULL
   AND STR_TO_DATE(token_expiration, '%Y-%m-%d %H:%i:%s') < UTC_TIMESTAMP()
 ```
 
-   实现采用「正则格式校验 + STR_TO_DATE」组合；不符合白名单的脏格式行跳过（不参与比较、不置 invalid），并在任务日志输出跳过行计数 WARN，保证 SQL 不再抛 1292。
+实现采用「正则格式校验 + STR_TO_DATE」组合；不符合白名单的脏格式行跳过（不参与比较、不置 invalid），并在任务日志输出跳过行计数 WARN，保证 SQL 不再抛 1292。
 3. **存量清洗**：发布配套执行一次性清洗 SQL，将两种历史格式归一化为统一格式；清洗失败的行保持原值、由白名单跳过，不阻塞任务。
 
 ### 2.4 验证与测试点
 
-| 用例 | 预期 |
-|---|---|
-| 仅修改备注等非设计字段 | `isDesignSyncRequired` 返回 false，不调用 `updateRope`，DEBUG 留痕 |
-| 逐字段修改设计相关字段（8 个字段任一） | 返回 true，调用 `updateRope` |
-| 可清空字段提交 null / 空串 | 视为清空：返回 true，payload 中该字段为空 |
-| 不可清空字段提交 null | 回退旧值；其余字段不变时不触发调用 |
-| 勾选编辑 accessToken（含清空令牌） | 返回 true |
-| 项目名变化、projectId 不变（repo 表旧名 ≠ 有效新名） | 返回 true，调用 `updateRope` |
-| projectId 为 null / queryById 返回 null | 不抛异常，项目名按未变化处理 |
-| 项目查询次数 | 每次 update 至多一次 `queryById`（门控与 payload 共用） |
-| `syncDesignProject` 遇 401/403/429 | WARN，含 repoId/projectId/type/status，无堆栈 |
-| `syncDesignProject` 遇 500 / 非 Feign 异常 | ERROR，含堆栈 |
-| add 链路 | 仍无条件调用 `addRope` |
-| webhook URL 与 repoUrl 域名 / `.git` 差异 | `resolveByCoordinate` 命中，不误判未接入 |
-| 真未接入仓库 webhook | WARN 且按仓库去重 |
-| token_expiration 两种历史格式入库 | 统一为 `yyyy-MM-dd HH:mm:ss` |
-| 失效 UPDATE 含脏格式行 | 跳过脏行不抛 1292，统一格式行正常置 invalid |
+| 用例                                                 | 预期                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------ |
+| 仅修改备注等非设计字段                               | `isDesignSyncRequired` 返回 false，不调用 `updateRope`，DEBUG 留痕 |
+| 逐字段修改设计相关字段（8 个字段任一）               | 返回 true，调用 `updateRope`                                       |
+| 可清空字段提交 null / 空串                           | 视为清空：返回 true，payload 中该字段为空                          |
+| 不可清空字段提交 null                                | 回退旧值；其余字段不变时不触发调用                                 |
+| 勾选编辑 accessToken（含清空令牌）                   | 返回 true                                                          |
+| 项目名变化、projectId 不变（repo 表旧名 ≠ 有效新名） | 返回 true，调用 `updateRope`                                       |
+| projectId 为 null / queryById 返回 null              | 不抛异常，项目名按未变化处理                                       |
+| 项目查询次数                                         | 每次 update 至多一次 `queryById`（门控与 payload 共用）            |
+| `syncDesignProject` 遇 401/403/429                   | WARN，含 repoId/projectId/type/status，无堆栈                      |
+| `syncDesignProject` 遇 500 / 非 Feign 异常           | ERROR，含堆栈                                                      |
+| add 链路                                             | 仍无条件调用 `addRope`                                             |
+| webhook URL 与 repoUrl 域名 / `.git` 差异            | `resolveByCoordinate` 命中，不误判未接入                           |
+| 真未接入仓库 webhook                                 | WARN 且按仓库去重                                                  |
+| token_expiration 两种历史格式入库                    | 统一为 `yyyy-MM-dd HH:mm:ss`                                       |
+| 失效 UPDATE 含脏格式行                               | 跳过脏行不抛 1292，统一格式行正常置 invalid                        |
 
 ## 3. 类设计
 
-| 类 / 方法 | 变更类型 | 说明 |
-|---|---|---|
-| `RepoServiceImpl#executePostUpdateActions` | 修改 | 门控 + 单次项目查询 + 合并实体下发；移除对 `updateEntity` 无条件回填 repoUrl/platform/projectId 的写法 |
-| `RepoServiceImpl#syncDesignProject` | 修改 | catch 拆分 `FeignException` / `Exception` 分级；新增 `feign.FeignException` import |
-| `RepoServiceImpl#mergeDesignSyncEntity` | 新增（包级可见） | 按 2.1.2 语义合并旧值与提交值（含可清空/不可清空分类处理） |
-| `RepoServiceImpl#isDesignSyncRequired` | 新增（包级可见） | 执行 2.1.2 比较；第 4 参为旧项目实体（可为 null），项目名分支空值安全 |
-| `RepoServiceImpl#buildDesignProjectInfo` | 新增（包级可见） | 构造下发给 design 的有效项目实体；projectName 为空且 `projectInfo != null` 时回填，复用传入 `projectInfo` 不再查询 |
-| `NotifyConfigEventHandler#getAccessToken` | 修改 | `selectByUrl` 改 `resolveByCoordinate`；未命中降 WARN 按仓去重 |
-| `XxlJobHandler`（token 保存处） | 修改 | `token_expiration` 归一化 `yyyy-MM-dd HH:mm:ss` |
-| `RepoInfoMapper.xml`（TokenChange UPDATE） | 修改 | 加格式白名单过滤；配套存量清洗 SQL |
-| `DesignInterface` / `RepoCoordinateResolver` | 不变 | Feign 契约与坐标解析实现复用既有 |
+| 类 / 方法                                    | 变更类型         | 说明                                                                                                               |
+| -------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `RepoServiceImpl#executePostUpdateActions`   | 修改             | 门控 + 单次项目查询 + 合并实体下发；移除对 `updateEntity` 无条件回填 repoUrl/platform/projectId 的写法             |
+| `RepoServiceImpl#syncDesignProject`          | 修改             | catch 拆分 `FeignException` / `Exception` 分级；新增 `feign.FeignException` import                                 |
+| `RepoServiceImpl#mergeDesignSyncEntity`      | 新增（包级可见） | 按 2.1.2 语义合并旧值与提交值（含可清空/不可清空分类处理）                                                         |
+| `RepoServiceImpl#isDesignSyncRequired`       | 新增（包级可见） | 执行 2.1.2 比较；第 4 参为旧项目实体（可为 null），项目名分支空值安全                                              |
+| `RepoServiceImpl#buildDesignProjectInfo`     | 新增（包级可见） | 构造下发给 design 的有效项目实体；projectName 为空且 `projectInfo != null` 时回填，复用传入 `projectInfo` 不再查询 |
+| `NotifyConfigEventHandler#getAccessToken`    | 修改             | `selectByUrl` 改 `resolveByCoordinate`；未命中降 WARN 按仓去重                                                     |
+| `XxlJobHandler`（token 保存处）              | 修改             | `token_expiration` 归一化 `yyyy-MM-dd HH:mm:ss`                                                                    |
+| `RepoInfoMapper.xml`（TokenChange UPDATE）   | 修改             | 加格式白名单过滤；配套存量清洗 SQL                                                                                 |
+| `DesignInterface` / `RepoCoordinateResolver` | 不变             | Feign 契约与坐标解析实现复用既有                                                                                   |
 
 方法包级可见是为同包单测直接覆盖比较逻辑，不改变 `RepoService` 接口。
 

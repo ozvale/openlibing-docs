@@ -11,11 +11,11 @@
 
 华为云 APM 异常日志聚合视图（openlibing-coderepo / default，近 7 天）共 **21 类 error 日志、54,202 条**。分析报告逐条源码定位后结论：
 
-| 处置分组 | 类数 | 条数 | 占比 |
-|---|---|---|---|
-| 修复清零（存在代码或数据缺陷） | 8 | 45,695 | 84.3% |
-| 降级 / 豁免（正常业务或外部平台噪声） | 10 | 8,026 | 14.8% |
-| 机制治理（保留 error，优化重试与去重） | 3 | 481 | 0.9% |
+| 处置分组                               | 类数 | 条数   | 占比  |
+| -------------------------------------- | ---- | ------ | ----- |
+| 修复清零（存在代码或数据缺陷）         | 8    | 45,695 | 84.3% |
+| 降级 / 豁免（正常业务或外部平台噪声）  | 10   | 8,026  | 14.8% |
+| 机制治理（保留 error，优化重试与去重） | 3    | 481    | 0.9%  |
 
 单项最大头为 `RepoServiceImpl#syncDesignProject` 401（24,627 条，占全部 error 的 45.4%）：服务间 Feign 调用不携带鉴权头，add/update-repo 无条件调用、无熔断无成功标记，形成确定性失败 × 高频调用。本地分支 `fix-redundant-design-sync-log` 已有未提交修复。
 
@@ -26,37 +26,37 @@ SRE 诉求有两层：
 
 ## 二、问题清单（21 类，按 7 天条数降序）
 
-| # | 异常来源 | 条数 | 根因摘要 | 处置 | 批次 |
-|---|---|---|---|---|---|
-| 1 | RepoServiceImpl · syncDesignProject 401 | 24,627 | Feign 无服务间鉴权头恒 401；add/update 无条件调用 | 修复清零 | P0 |
-| 2 | GitCode · getGitcodeRepoCollaborators 429 | 11,428 | 全局单账号 token 跨项目聚合超 50 次/分钟限流 | 修复 | P1 |
-| 3 | NotifyConfigEventHandler · No repoInfo found | 6,350 | selectByUrl 纯精确匹配无坐标兜底，已接入仓也 miss | 修复清零 | P0 |
-| 4 | MergeRequestEventHandler · No repoInfo found | 4,213 | 外部仓 webhook 事件查不到本服务仓库，静默跳过无损失 | 降级/豁免 | P1 |
-| 5 | Gitee · getGiteeRepoCollaborators 404 | 3,376 | 公开大仓对全局 token 返回 404（防存在探测） | 降级+豁免 | P1 |
-| 6 | SigDefaultParamBuilder · fetchRepoDetail non-200 | 1,050 | 非 200 一律 error 且未记实际状态码 | 修复 | P1 |
-| 7 | OpenubmcServiceImpl · getResponse 418 | 887 | ubmc token Redis 缓存过期竞态，MQ 重试可自愈 | 修复 | P1 |
-| 8 | Gitee · getGiteeRepoBranches IOException | 844 | 宽 catch 混网络/5xx/解析异常且未记状态码 | 修复 | P2 |
-| 9 | GitCode · getGiteeRepoBranches IOException | 497 | 同 #8（代码复制改名，需一并整改） | 修复 | P2 |
-| 10 | GlobalExceptionHandler · PermissionException | 408 | 业务 403 已有映射正常返回，兜底 Throwable 级别过度 | 降级 | P1 |
-| 11 | RepoSyncTaskConsumer · retry exhausted | 350 | SIG 确定性业务失败仍按 MAX_ATTEMPTS=3 空转重试 | 治理 | P2 |
-| 12 | PrSyncEventHandler · JSONException | 126 | catch-all 解析 webhook body 失败，未记坐标与脱敏 body | 治理 | P2 |
-| 13 | XxlJobHandler · TokenChange SQL 1292 | 12 | token_expiration VARCHAR 格式不统一，UPDATE 恒抛 1292，过期令牌永远无法标记失效 | 必须修复 | P0 |
-| 14 | RepoServiceImpl · enumerate org repos | 10 | SIG 全量同步瞬时失败，已有 failedLocations 保护 | 降级 | P2 |
-| 15 | RepoSyncBatchServiceImpl · batch unfinished | 5 | 3.6 万子任务 × 消费并发 4，30 分钟仅完成 31% | 治理 | P2 |
-| 16 | RepoSyncSubtaskDispatcher · wait timeout | 5 | 与 #15 同批超时的双份留痕 | 降级 | P2 |
-| 17 | GlobalExceptionHandler · MethodArgumentNotValid | 5 | 参数校验已有映射，级别过度 | 降级 | P1 |
-| 18 | GlobalExceptionHandler · ConstraintViolation | 4 | Bean 校验已有映射，级别过度 | 降级 | P1 |
-| 19 | Github · syncGithubRepos 403 | 3 | GitHub 速率限制，低频 | 豁免 | P2 |
-| 20 | GlobalExceptionHandler · MissingServletRequestParameter | 1 | 缺参已有映射，级别过度 | 降级 | P1 |
-| 21 | GlobalExceptionHandler · HttpRequestMethodNotSupported | 1 | 405 已有映射，级别过度 | 降级 | P1 |
+| #   | 异常来源                                                | 条数   | 根因摘要                                                                        | 处置      | 批次 |
+| --- | ------------------------------------------------------- | ------ | ------------------------------------------------------------------------------- | --------- | ---- |
+| 1   | RepoServiceImpl · syncDesignProject 401                 | 24,627 | Feign 无服务间鉴权头恒 401；add/update 无条件调用                               | 修复清零  | P0   |
+| 2   | GitCode · getGitcodeRepoCollaborators 429               | 11,428 | 全局单账号 token 跨项目聚合超 50 次/分钟限流                                    | 修复      | P1   |
+| 3   | NotifyConfigEventHandler · No repoInfo found            | 6,350  | selectByUrl 纯精确匹配无坐标兜底，已接入仓也 miss                               | 修复清零  | P0   |
+| 4   | MergeRequestEventHandler · No repoInfo found            | 4,213  | 外部仓 webhook 事件查不到本服务仓库，静默跳过无损失                             | 降级/豁免 | P1   |
+| 5   | Gitee · getGiteeRepoCollaborators 404                   | 3,376  | 公开大仓对全局 token 返回 404（防存在探测）                                     | 降级+豁免 | P1   |
+| 6   | SigDefaultParamBuilder · fetchRepoDetail non-200        | 1,050  | 非 200 一律 error 且未记实际状态码                                              | 修复      | P1   |
+| 7   | OpenubmcServiceImpl · getResponse 418                   | 887    | ubmc token Redis 缓存过期竞态，MQ 重试可自愈                                    | 修复      | P1   |
+| 8   | Gitee · getGiteeRepoBranches IOException                | 844    | 宽 catch 混网络/5xx/解析异常且未记状态码                                        | 修复      | P2   |
+| 9   | GitCode · getGiteeRepoBranches IOException              | 497    | 同 #8（代码复制改名，需一并整改）                                               | 修复      | P2   |
+| 10  | GlobalExceptionHandler · PermissionException            | 408    | 业务 403 已有映射正常返回，兜底 Throwable 级别过度                              | 降级      | P1   |
+| 11  | RepoSyncTaskConsumer · retry exhausted                  | 350    | SIG 确定性业务失败仍按 MAX_ATTEMPTS=3 空转重试                                  | 治理      | P2   |
+| 12  | PrSyncEventHandler · JSONException                      | 126    | catch-all 解析 webhook body 失败，未记坐标与脱敏 body                           | 治理      | P2   |
+| 13  | XxlJobHandler · TokenChange SQL 1292                    | 12     | token_expiration VARCHAR 格式不统一，UPDATE 恒抛 1292，过期令牌永远无法标记失效 | 必须修复  | P0   |
+| 14  | RepoServiceImpl · enumerate org repos                   | 10     | SIG 全量同步瞬时失败，已有 failedLocations 保护                                 | 降级      | P2   |
+| 15  | RepoSyncBatchServiceImpl · batch unfinished             | 5      | 3.6 万子任务 × 消费并发 4，30 分钟仅完成 31%                                    | 治理      | P2   |
+| 16  | RepoSyncSubtaskDispatcher · wait timeout                | 5      | 与 #15 同批超时的双份留痕                                                       | 降级      | P2   |
+| 17  | GlobalExceptionHandler · MethodArgumentNotValid         | 5      | 参数校验已有映射，级别过度                                                      | 降级      | P1   |
+| 18  | GlobalExceptionHandler · ConstraintViolation            | 4      | Bean 校验已有映射，级别过度                                                     | 降级      | P1   |
+| 19  | Github · syncGithubRepos 403                            | 3      | GitHub 速率限制，低频                                                           | 豁免      | P2   |
+| 20  | GlobalExceptionHandler · MissingServletRequestParameter | 1      | 缺参已有映射，级别过度                                                          | 降级      | P1   |
+| 21  | GlobalExceptionHandler · HttpRequestMethodNotSupported  | 1      | 405 已有映射，级别过度                                                          | 降级      | P1   |
 
 ## 三、处置路线图
 
-| 阶段 | 内容 | 涉及项 | 预期清零条数 |
-|---|---|---|---|
-| 第一批（P0） | 提交既有分支 + 修数据 | #1 #3 #13 | 30,989（57.2%） |
-| 第二批（P1） | 限流保护 + 级别矫正 | #2 #4 #5 #6 #7 #10 #17 #18 #20 #21 | 21,373（39.4%） |
-| 第三批（P2） | 细化治理 | #8 #9 #11 #12 #14 #15 #16 #19 | 1,840（3.4%） |
+| 阶段         | 内容                  | 涉及项                             | 预期清零条数    |
+| ------------ | --------------------- | ---------------------------------- | --------------- |
+| 第一批（P0） | 提交既有分支 + 修数据 | #1 #3 #13                          | 30,989（57.2%） |
+| 第二批（P1） | 限流保护 + 级别矫正   | #2 #4 #5 #6 #7 #10 #17 #18 #20 #21 | 21,373（39.4%） |
+| 第三批（P2） | 细化治理              | #8 #9 #11 #12 #14 #15 #16 #19      | 1,840（3.4%）   |
 
 本期（本设计材料覆盖范围）为**第一批 P0 三项**的详细设计与任务分解；P1/P2 为概要路线，后续按批次另行开工与跟踪。
 
