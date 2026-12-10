@@ -23,6 +23,9 @@
 - 手动 dispatch 只支持默认分支；`workflow run` 传 workflow 文件名而非 name；`rerun` 可能不真正触发，可靠做法是空提交 push。
 - 私仓的自定义执行机可能不接单（job 一直无 started），表现为环境限制而非插件问题；个人同名仓未必是真 fork 且 Actions 可能未启用。
 - `git clone --depth 1 -b <tag>` 可直接拉取附注 tag，用于核对 tag 引用的 dist 与分支一致。
+- 枚举校验用 `!OBJ[key]` 会被 Object.prototype 属性（`constructor` 等）绕过，须用 `Object.prototype.hasOwnProperty.call(OBJ, key)`（src 现存同款问题，随 v0.1.1 修复）。
+- outputs 跨平台差异：GitCode 读 `ATOMGIT_OUTPUT` 无需 action.yml 声明；GitHub 必须逐键声明 outputs 才能经 `steps.<id>.outputs` 消费，契约文档必须双平台口径（v0.1.1 补声明）。
+- docs 归档材料中内嵌的演示代码（workflow-supplement）必须与插件仓 src 逐行对齐，否则「1:1」承诺会被检视打回（本次 GITHUB_WORKSPACE/GITHUB_OUTPUT 回退缺失即此类漂移）。
 
 ## 发布约定
 

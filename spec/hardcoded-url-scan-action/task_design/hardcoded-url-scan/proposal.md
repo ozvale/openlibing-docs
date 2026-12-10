@@ -21,7 +21,7 @@ GitCode 流水线需要在 PR、手动触发或 Nightly 场景中扫描仓库工
 | `severity-threshold` | 阻断阈值（`high` / `medium` / `low`）                      | `medium`                            |
 | `report-file`        | 可选，JSON 报告输出路径（相对工作区根）                    | 空（不写文件）                      |
 
-输出（写入 `ATOMGIT_OUTPUT`，无需在 `action.yml` 声明 `outputs:`）：
+输出（写入 `ATOMGIT_OUTPUT` / `GITHUB_OUTPUT`；GitCode 平台无需在 `action.yml` 声明 `outputs:`，GitHub 平台需在 `action.yml` 逐键声明后才能经 `steps.<id>.outputs` 消费）：
 
 | 键                  | 含义                                     |
 | ------------------- | ---------------------------------------- |
@@ -33,7 +33,7 @@ GitCode 流水线需要在 PR、手动触发或 Nightly 场景中扫描仓库工
 | `failed-files`      | 读取失败的文件数                         |
 | `report-file`       | 实际写出的报告路径（未配置时为空）       |
 
-**逐条打印**：每条命中在日志中打印一行，格式 `[url-scan] <SEVERITY> <ruleId> <file>:<line> <url>`，URL 完整打印（URL 不是凭证，不做脱敏；若需保密可配合 `report-file` 落盘并让日志只显示摘要——默认打印完整 URL 以满足"逐条打印"需求）。
+**逐条打印**：每条命中在日志中打印一行，格式 `[url-scan] <SEVERITY> <ruleId> <file>:<line> <url>`，URL 完整打印（URL 不是凭证，不做脱敏；控制台始终打印完整 URL，`report-file` 仅并行落盘 JSON 报告，不改变控制台输出，"日志摘要化"不在本期能力内）。
 
 ## 非目标（明确不做）
 

@@ -239,7 +239,8 @@ stages:
               }
 
               function writeOutputs(values) {
-                const outputFile = process.env.ATOMGIT_OUTPUT;
+                // 与插件仓 src/index.js 保持 1:1：ATOMGIT_OUTPUT 优先，回退 GITHUB_OUTPUT。
+                const outputFile = process.env.ATOMGIT_OUTPUT || process.env.GITHUB_OUTPUT;
                 if (!outputFile) return;
                 const lines = Object.keys(values).map(function (key) {
                   return key + '=' + String(values[key]);
@@ -254,9 +255,12 @@ stages:
               function main() {
                 const options = readOptions(process.argv);
                 const threshold = String(options.severityThreshold || 'medium').toLowerCase();
-                const workspace = process.env.ATOMGIT_WORKSPACE || process.cwd();
+                // 与插件仓 src/index.js 保持 1:1：ATOMGIT_WORKSPACE 优先，回退 GITHUB_WORKSPACE，最后 cwd。
+                const workspace = process.env.ATOMGIT_WORKSPACE || process.env.GITHUB_WORKSPACE || process.cwd();
 
-                if (!SEVERITY_ORDER[threshold]) {
+                // hasOwnProperty 守卫：避免 Object.prototype 属性（constructor/toString 等）
+                // 被 truthy 判定绕过枚举校验（插件仓 src 同款问题挂账后续版本修复）。
+                if (!Object.prototype.hasOwnProperty.call(SEVERITY_ORDER, threshold)) {
                   console.error('[url-scan] invalid severity-threshold "' + threshold + '"; expected one of high|medium|low');
                   writeOutputs({ status: 'error', 'total-findings': 0, 'blocking-findings': 0 });
                   process.exit(3);
@@ -369,12 +373,19 @@ stages:
               main();
               DELIM
               export ATOMGIT_WORKSPACE="$PWD/demo-url-fixture"
+              # demo 固定命中 medium 阈值（exit 1 / blocked），若直接放行非零退出码会中断 job，
+              # 平台又会把 continue-on-error 的失败步骤计为 FAILED（见 ai_memory 平台踩坑），
+              # 故此处显式捕获退出码再放行，保证断言语义可见且后续步骤可完整演示。
+              set +e
               node "${RUNNER_TEMP:-/tmp}/hardcoded-url-scan.js" \
                 --scan-dirs "." \
                 --exclude-patterns "test/**" \
                 --allowlist "https://example.com" \
                 --severity-threshold medium \
-                --report-file "out/report.json" || true
+                --report-file "out/report.json"
+              scan_rc=$?
+              set -e
+              echo "[demo] scanner exit code: ${scan_rc} (1=blocked, 2=skipped, 3=error)"
 
           - name: Show outputs
             run: |

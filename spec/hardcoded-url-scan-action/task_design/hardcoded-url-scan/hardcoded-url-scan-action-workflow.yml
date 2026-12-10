@@ -18,7 +18,9 @@ stages:
 
           - name: Scan hardcoded URLs
             id: url-scan
-            uses: sky140/hardcoded-url-scan-action@main
+            # 引用发布 tag（示例用 v0.1.0；浮标 v0 指向最新次版本），与自测仓 run #5 一致。
+            # 不用 @main：发布后 @main 会被后续开发提交漂移，破坏接入方可复现性。
+            uses: sky140/hardcoded-url-scan-action@v0.1.0
             with:
               scan-dirs: "src,scripts,config"
               exclude-patterns: "test/**,**/*.min.js,docs/**"

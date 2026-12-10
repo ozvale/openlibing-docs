@@ -146,7 +146,7 @@
         <span class="k">尾部标点</span><span><code>trimUrl()</code> 反复剥离结尾 <code>, ; . : ! ? ) ] } &gt; " '</code> 等非 URL 字符。</span>
         <span class="k">去重口径</span><span>同一文件同一行以 <code>ruleId|url</code> 为键去重；同行不同规则分别计数。</span>
         <span class="k">exclude 语义</span><span>裸名称任意层级匹配；含 <code>/</code> 的路径从工作区根锚定；不支持 <code>!</code> 反向规则。</span>
-        <span class="k">allowlist 语义</span><span>纯字符串前缀匹配，不解析 URL、不做 glob；空条目自动忽略。</span>
+        <span class="k">allowlist 语义</span><span>显式前缀（startsWith）匹配，不解析 URL、不做 glob；空条目自动忽略。边界：前缀收窄到单主机建议以 <code>/</code> 结尾。</span>
         <span class="k">打印策略</span><span>URL 完整打印、不脱敏（URL 非凭证，脱敏会破坏逐条定位用途）。</span>
       </div>
     </div>
@@ -160,7 +160,7 @@
         <tr><th>决策</th><th>选择</th><th>理由</th></tr>
         <tr><td>扫描引擎</td><td>内置正则规则</td><td>零下载、Node16 直接运行、结果可复现</td></tr>
         <tr><td>输入数量</td><td>5 个（4 业务 + 1 可选报告）</td><td>与团队既有 secret-scan 契约一致，不额外膨胀</td></tr>
-        <tr><td>豁免语义</td><td>URL 前缀匹配</td><td>URL 本身即定位锚点，比指纹直观；前缀精确匹配避免隐式模糊</td></tr>
+        <tr><td>豁免语义</td><td>URL 前缀匹配</td><td>URL 本身即定位锚点，比指纹直观；显式前缀（startsWith）匹配，非隐式模糊，边界以 <code>/</code> 收尾收窄</td></tr>
         <tr><td>阈值与开关</td><td>只保留 severity-threshold</td><td>high 即“仅打印”，不再引入 fail-on-found 造成语义重叠</td></tr>
         <tr><td>未扫描的表示</td><td>skipped / exit 2</td><td>与“已扫描且通过”显式区分，防止假通过</td></tr>
         <tr><td>报告路径</td><td>相对工作区根</td><td>下游按路径关联时不带 CI 临时目录前缀</td></tr>

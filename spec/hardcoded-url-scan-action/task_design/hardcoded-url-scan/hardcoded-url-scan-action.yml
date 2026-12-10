@@ -36,7 +36,23 @@ inputs:
     required: false
     default: ""
 
-outputs: {}
+outputs:
+  # GitHub 平台需逐键声明后才能经 steps.<id>.outputs 消费；
+  # GitCode 平台读取 ATOMGIT_OUTPUT，声明仅为契约对齐（插件仓 action.yml 随 v0.1.1 同步）。
+  status:
+    description: "ok | blocked | skipped | error"
+  total-findings:
+    description: "Number of effective findings (allowlist applied)."
+  blocking-findings:
+    description: "Number of findings at or above the severity threshold."
+  scanned-files:
+    description: "Number of files scanned."
+  skipped-files:
+    description: "Number of files skipped (exclude patterns / binary)."
+  failed-files:
+    description: "Number of files that failed to read."
+  report-file:
+    description: "Absolute-or-relative report path, empty when disabled."
 
 runs:
   using: node16

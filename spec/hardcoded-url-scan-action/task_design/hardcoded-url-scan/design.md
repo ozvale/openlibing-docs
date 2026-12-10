@@ -75,7 +75,7 @@ allowlist 过滤（URL 前缀豁免，大小写不敏感）
 
 **提取口径**：
 
-- 正则：`\bhttps?:\/\/[^\s"'<>()\\]+`（http-url）；`\b(?:ftp|ws|wss|git|ssh|file|rtsp|rtmp|ldap|ldaps|svn|jdbc|mongodb|mysql|postgres|redis|amqp|kafka|grpc):\/\/[^\s"'<>()\\]+`（other-scheme-url，大小写不敏感）。
+- 正则：`\bhttps?:\/\/[^\s"'<>()\\]+`（http-url）；`\b(?:ftp|ws|wss|git|ssh|file|rtsp|rtmp|ldap|ldaps|svn|jdbc|mongodb|mysql|postgres|redis|amqp|kafka|grpc):\/\/[^\s"'<>()\\]+`（other-scheme-url）。两条规则均带 `i` 标志（大小写不敏感；RFC 3986 scheme 大小写不敏感，`HTTP://EXAMPLE.com` 同样命中 http-url）。
 - **尾部标点剥离**：`trimUrl()` 反复剥离结尾的 `,` `;` `.` `:` `!` `?` `)` `]` `}` `>` `"` `'` 等非 URL 字符（如 `https://a.com,` → `https://a.com`）。
 - **计数口径**：同一行同一规则逐条提取所有 URL；以 `ruleId|url` 为键在同一行内去重；同一行命中不同规则分别计数。
 - 整行/整文件注释不特判：URL 出现在注释或字符串中都会被报告（扫描器面向"地址硬编码"场景，注释里的地址同样是审查对象）。
@@ -106,7 +106,8 @@ allowlist 过滤（URL 前缀豁免，大小写不敏感）
 | `https://example.com`   | URL 以 `https://example.com` 开头的所有命中（含其子路径） |
 | `http://localhost:8080` | 本地开发地址（大小写不敏感）                              |
 
-- 前缀是纯字符串匹配，不解析 URL，不做 glob。
+- 前缀是纯字符串 startsWith 匹配，不解析 URL、不做 glob、不含通配符。
+- **边界**：`https://example.com` 会同时豁免 `https://example.com.evil.com/x`（字符串开头即命中）；需要把豁免收窄到该主机时，前缀应以 `/` 结尾（如 `https://example.com/`）。文档与 README 均按此口径给出示例。
 - 条目为空的写法（`;;`）自动忽略；不阻断扫描。
 
 ### severity-threshold（阻断语义）
@@ -170,14 +171,15 @@ allowlist 过滤（URL 前缀豁免，大小写不敏感）
 
 ## 风险与缓解
 
-| 风险                         | 缓解                                                                                               |
-| ---------------------------- | -------------------------------------------------------------------------------------------------- |
-| 正则误报导致门禁噪音         | 规则限定 `scheme://` 形态与高信噪比协议清单；`other-scheme-url` 定为 low，默认阈值不阻断           |
-| URL 尾随代码符号被误截       | `trimUrl()` 剥离尾部非 URL 字符；单测覆盖 `,` `)` `"` 等收尾场景                                   |
-| 大仓库遍历慢                 | 默认排除 `.git`/`node_modules`；跳过 >2MB 与二进制文件；用户可限定 `scan-dirs`                     |
-| 扫描目录配置错误导致"假通过" | 目录不存在或扫描文件为 0 时返回 `skipped`（exit 2），显式失败                                      |
-| Node16 与高版本行为差异      | 只用 ES2019 语法与内置模块；Phase 3 增加 node16 加载兼容用例                                       |
-| 豁免误放行                   | allowlist 前缀按"URL 开头"匹配并大小写不敏感，文档明确边界；前缀不解析 URL 避免隐式模糊匹配（C85） |
+| 风险                         | 缓解                                                                                                                        |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 正则误报导致门禁噪音         | 规则限定 `scheme://` 形态与高信噪比协议清单；`other-scheme-url` 定为 low，默认阈值不阻断                                    |
+| URL 尾随代码符号被误截       | `trimUrl()` 剥离尾部非 URL 字符；单测覆盖 `,` `)` `"` 等收尾场景                                                            |
+| 大仓库遍历慢                 | 默认排除 `.git`/`node_modules`；跳过 >2MB 与二进制文件；用户可限定 `scan-dirs`                                              |
+| 扫描目录配置错误导致"假通过" | 目录不存在或扫描文件为 0 时返回 `skipped`（exit 2），显式失败                                                               |
+| Node16 与高版本行为差异      | 只用 ES2019 语法与内置模块；Phase 3 增加 node16 加载兼容用例                                                                |
+| 豁免误放行                   | allowlist 为显式前缀（startsWith）匹配且大小写不敏感，文档明确边界并建议以 `/` 收尾；前缀不解析 URL 避免隐式模糊匹配（C85） |
+| report-file 自包含误报       | 报告 JSON 含命中 URL，若报告落在扫描目录内会被自扫描：建议 report-file 放扫描目录之外，或将其加入 exclude-patterns          |
 
 ## 跨仓影响
 
@@ -202,4 +204,4 @@ allowlist 过滤（URL 前缀豁免，大小写不敏感）
 | C50  | 无 AK/SK 类凭证参数                                                                                                 |
 | C57  | 插件只读取工作区文件，不请求任何远端接口、不写库                                                                    |
 | C79  | 插件内无任何 clone 逻辑                                                                                             |
-| C85  | 豁免用 URL 前缀精确匹配，排除用显式 glob，无隐式路径段模糊匹配                                                      |
+| C85  | 豁免用 URL 显式前缀（startsWith）匹配，排除用显式 glob，无隐式路径段模糊匹配                                        |
