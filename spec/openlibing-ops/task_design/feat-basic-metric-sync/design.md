@@ -65,3 +65,9 @@
 ## 跨仓影响
 
 无。
+
+## 增量记录
+
+> 2026-12-10 增量：`V20261203__quality_basic.sql` 追加 `pq_basic_metric` 两列：`update_by VARCHAR(64) DEFAULT NULL`、`update_time VARCHAR(20) DEFAULT NULL`（记录同步或人工维护该指标行的最后更新人与更新时间）。同步适配：`PqBasicMetric` 实体新增 `updateBy`/`updateTime` 字段，`buildRow` 写入 `system` 与当前时间，`batchInsertOrUpdate` 插入列包含两字段，且 `ON DUPLICATE KEY UPDATE` 追加 `update_by = values(update_by)`、`update_time = values(update_time)`，每次同步刷新最后更新人与更新时间。
+>
+> 请求日期行为补充说明：项目实际 HTTP 栈为 Spring Boot 4.1.3 + Jackson 3（`tools.jackson`，内置 java.time 支持）。JSON 中 `startDate`/`endDate` 传空字符串或纯空白字符串时，按 Jackson 3 默认空字符串 coercion 为 `null` 处理，等同缺省，服务端兜底取昨天；非 ISO-8601 格式（如 `12/01/2026`）会反序列化失败返回 400。

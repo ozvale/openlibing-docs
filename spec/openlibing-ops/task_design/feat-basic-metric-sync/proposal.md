@@ -6,7 +6,7 @@
 
 ## 功能描述
 
-- 新增同步接口：`POST /projects/product-quality/basic-metrics/sync`，入参 `{"startDate":"2026-12-01","endDate":"2026-12-01","page":1,"pageSize":100}`，`startDate`/`endDate` 缺省默认为昨天。
+- 新增同步接口：`POST /projects/product-quality/basic-metrics/sync`，入参 `{"startDate":"2026-12-01","endDate":"2026-12-01","page":1,"pageSize":100}`，`startDate`/`endDate` 缺省默认为昨天。`startDate`/`endDate` 传空字符串或纯空白字符串时，Jackson 3（Spring Boot 4 默认 HTTP 栈）按空字符串→`null` 处理，等同缺省，同样取昨天；非 ISO-8601 格式（如 `12/01/2026`）会反序列化失败返回 400。
 - 内部复用 `OpsOverviewService.queryMain`，自动翻页取回时间范围内全部项目。
 - 对每个项目 × 16 个 `basic` 指标定义，按 `metric_code` 匹配：
   - 复制指标定义字段（metric_name/evaluation_item/metric_definition/metric_algorithm/unit 等）；
@@ -28,3 +28,4 @@
 
 - 业务仓 `openlibing-ops`：新增 1 个 Controller + 1 个 Req + 1 个实体 + 1 个 Mapper + 1 个 Mapper XML + 1 个 Service + 单测，不改现有文件行为。
 - 数据表：`openlibing_quality.pq_basic_metric`（已存在，无 schema 变更）。
+  - > 2026-12-10 增量：`V20261203__quality_basic.sql` 为该表追加 `update_by`/`update_time` 两列（均 `DEFAULT NULL`）；同步逻辑已适配——实体与 `batchInsertOrUpdate` 写入两字段，冲突更新时刷新最后更新人与更新时间。
