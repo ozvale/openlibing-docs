@@ -8,25 +8,25 @@
 
 ## 总览
 
-| ID  | 项                                       | 30 天次数 | 分类                 | 仓/责任方                 | 状态   |
-| --- | ---------------------------------------- | --------- | -------------------- | ------------------------- | ------ |
-| A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修       | openlibing-common（跨仓） | 处置中 |
-| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修       | cicd 仓内                 | 处置中 |
-| A3  | noteId is null 日志移位降级              | 36,868    | 代码已确认可修       | cicd 仓内                 | 处置中 |
-| A4  | 小缺陷三处直修（CCE/NFE/分页）           | 28 + 12   | 代码已确认可修       | cicd 仓内                 | 处置中 |
-| B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作           | GitCode 平台（需确认）    | 待讨论 |
-| B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维            | 运维                      | 待讨论 |
-| B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据            | 需确认归属                | 处置中 |
-| B4  | 同坐标 autoTrigger 分歧                  | 16,111    | 数据清理             | 黄蓝协同（cuishiying）    | 待讨论 |
-| B5  | 镜像仓不存在                             | 13,124    | 代码修复（反向清理） | cicd 仓内                 | 处置中 |
-| B6  | repoUrl 未入库                           | 6,199     | 数据补录             | 运维+数据                 | 待讨论 |
-| C1  | Note Hook 解析失败三连（同源）           | 65,962    | 需一步日志证据       | cicd 仓内                 | 待讨论 |
-| C2  | HwCloudClient MismatchedInput            | 2,079     | 需响应样本           | cicd / 华为云边界待判     | 待讨论 |
-| C3  | verifyRepoPipelineWebhook 外部调用频率   | —         | 行为变更讨论         | cicd 仓内                 | 待讨论 |
-| C4  | JsonUtils/HcClient 双打                  | 4,613 ×2  | 跨仓协调             | 框架仓 + 华为 SDK         | 待讨论 |
-| C5  | 日志分级口径（error→warn 影响 AOM 计数） | —         | 团队对齐             | 团队                      | 待讨论 |
-| C6  | PR 运行 token 为空 → PR 状态静默跳过     | —         | 需一步日志证据       | cicd 仓内                 | 待讨论 |
-| C7  | PrLabel NPUIR-DT 标签删除失败            | 1,140     | 需一步日志证据       | cicd 仓内                 | 待讨论 |
+| ID  | 项                                       | 30 天次数 | 分类                  | 仓/责任方                 | 状态   |
+| --- | ---------------------------------------- | --------- | --------------------- | ------------------------- | ------ |
+| A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修        | openlibing-common（跨仓） | 处置中 |
+| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修        | cicd 仓内                 | 处置中 |
+| A3  | noteId is null 日志移位降级              | 36,868    | 代码已确认可修        | cicd 仓内                 | 处置中 |
+| A4  | 小缺陷三处直修（CCE/NFE/分页）           | 28 + 12   | 代码已确认可修        | cicd 仓内                 | 处置中 |
+| B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作            | GitCode 平台（需确认）    | 待讨论 |
+| B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维             | 运维                      | 待讨论 |
+| B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据             | 需确认归属                | 处置中 |
+| B4  | 同坐标 autoTrigger 分歧                  | 16,111    | 数据清理              | 黄蓝协同（cuishiying）    | 待讨论 |
+| B5  | 镜像仓不存在                             | 13,124    | 代码修复（反向清理）  | cicd 仓内                 | 处置中 |
+| B6  | repoUrl 未入库                           | 6,199     | 日志降级已修+数据挂账 | cicd 仓内+运维            | 处置中 |
+| C1  | Note Hook 解析失败三连（同源）           | 65,962    | 代码已修复            | cicd 仓内                 | 处置中 |
+| C2  | HwCloudClient MismatchedInput            | 2,079     | 需响应样本            | cicd / 华为云边界待判     | 待讨论 |
+| C3  | verifyRepoPipelineWebhook 外部调用频率   | —         | 行为变更讨论          | cicd 仓内                 | 待讨论 |
+| C4  | JsonUtils/HcClient 双打                  | 4,613 ×2  | 跨仓协调              | 框架仓 + 华为 SDK         | 待讨论 |
+| C5  | 日志分级口径（error→warn 影响 AOM 计数） | —         | 团队对齐              | 团队                      | 待讨论 |
+| C6  | PR 运行 token 为空 → PR 状态静默跳过     | —         | 需一步日志证据        | cicd 仓内                 | 待讨论 |
+| C7  | PrLabel NPUIR-DT 标签删除失败            | 1,140     | 需一步日志证据        | cicd 仓内                 | 待讨论 |
 
 ## A. 代码层面已确认，可直接修复
 
@@ -122,7 +122,13 @@
 - 事实：三个 handler（Retry/Start/Stop）包的是同一个 `NoteEvent.prepareNoteEvent` 的 ISE（`NoteEvent.java:85`，带 cause）；66k/30 天 ≈ 2,200/天。堆栈已在现有 error 日志里。
 - 建议动作：应用日志 grep `parseNoteEvent error` 拿 cause 链（哪个字段/哪类事件体结构不符）→ 定位后自动降级为 A 类直修；连带缓解 A3 症状。
 - 待定问题：能否拿到生产/灰度日志导出。
-- 决定：
+- 决定：**已取证定案并修复**（2026-12-10，commit `88f86d79`，PR #725 第十一批）。根因经用户导出的 LTS 日志坐实为**两个失败源叠加**，与最初两个假说均不同：
+  - **模式 A（JSONException，主要流量）**：`GitCodeNoteEvent` 中 `@JSONField(name="resolved_at")` 字段误声明为 `Integer`（且变量名是复制粘贴残留的 `project_id`，git 考古确认系功能奠基 commit 5e7a866a5 的笔误、全工程零引用、非刻意妥协）——报文实际为日期字符串，带该字段的报文（评审评论被解决后的更新事件，如 qinchenghan 在 boostkit/vllm MR #39 的 DiffNote update）**必炸**。fastjson2 的 JSONException 自带完整报文，故可从错误消息直接读出真实场景。
+  - **模式 B（NPE，fast-throw 裸栈）**：`handleGitCodeFlow` 对无 `merge_request` 段的报文（issue/commit 评论）无守卫，取值链解引用 NPE；同点重复触发使 JIT fast-throw 生效，生产样本多为无帧裸 NPE（用户导出的日志证实）。
+  - 量级换算：66k/30 天 ÷ 3 handler ≈ 733 失败事件/天；用户确认「所有主要功能正常」（PR 评论命令触发可用、issue 区低频且非目标场景），这些失败全部无功能后果、纯噪音。
+  - 修复三件套：① DTO 字段改 `String resolvedAt`；② `handleGitCodeFlow` 顶部对 `mergeRequest == null` 早退（由各 handler 既有 noteType 过滤接住）；③ **PipelineStopEventHandler 补 noteType 过滤**（核实发现其原本无过滤、97-101 行直接解引用，只做 ①② 会在 Stop 侧换成新 NPE，被迫补齐）。Gitee 流 `getPull_request()` 同族隐患（当前零流量）记录未修。
+  - 测试：NoteEventRoundTripTest +2（resolved_at 日期串解析、无 merge_request 早退）、PipelineStopEventHandlerTest +1（issue 评论事件被过滤跳过）——13/13 绿。
+  - 效果预期：error 三连应直接归零（ParseException 与 NPE 两家族同断）；A3 症状（prepareCommentTableEndInfo 锚点）按待办记录随本修复痊愈，待部署后 APM 复测共同验证。
 
 ### C2 HwCloudClient MismatchedInput（2,079 次）
 
@@ -167,6 +173,8 @@
 - 决定：
 
 ## 讨论记录
+
+- 2026-12-10 **C1 取证定案并修复**（commit `88f86d79`，PR #725 第十一批）：用户两轮 LTS 导出完成取证（先导出 Start handler error 日志证实 ISE 包装链与同毫秒三连、fast-throw 裸 NPE；再按提示检索到带 JSONException 原文的样本——fastjson2 JSONException 会嵌入报文全文，不受 fast-throw 影响，是本案破局关键）。根因纠偏：最初假说一（issue 评论）/假二（PR 瘦身报文）均不成立，真实根因为 resolved_at 字段 Integer 笔误（每个带该键的 DiffNote update 必炸）+ 无 merge_request 守卫缺失两源叠加；报文里 merge_request 完整存在与「PR 评论功能正常」的用户证词兼容。修复过程中发现 PipelineStopEventHandler 缺 noteType 过滤（Start/Retry 有、Stop 无），若只修前两处会在 Stop 侧 97-101 行产生新 NPE，遂补齐第三处。用户对「是否需要更多样本」的讨论结论：失败空间收敛为解析期类型不匹配（JSONException 家族，未来新形态自带完整报文可自证）与取值期空解引用（NPE 家族，守卫整链覆盖）两类，两家族各有修法，不依赖具体形态占比，更多样本仅用于验收口径。Gitee 流同族隐患（getPull_request 无守卫）因零流量未修，记录在案。
 
 - 2026-12-09 **B5 已实施**（commit `1c909d3a`，PR #725 第九批）：软删标记方案落地。用户三连问定案设计边界：①「为什么不直接删」——判定是推断非事件、image 行有下游引用、manage_status 为既有状态字段、与 B1/B3 同口径留痕；②「数据不都来自 SWR 吗」——image 表是管理台账非缓存：1,198/1,214 行为同步来源，16 行手工登记（绑定构建任务，SWR 不知道其存在语义），故反向清理对手工行豁免；③「那边删了这边展示吗」——改动前列表无任何过滤照常展示且状态仍是 NORMAL（最差形态）；实施后归档行从列表隐藏、tags 同步跳过。讨论中发现并补掉三个缺口：列表过滤须 `IS NULL OR <> 'DELETED'`（生产 1,212/1,214 行 manage_status 为 NULL，纯 `<>` 会误排空值行）、SWR 重建同名镜像须随 upsert 恢复 NORMAL（防永久隐藏）、常量落位 `ImageManageStatusEnums.DELETED`。挂账两项：手工行页面区分展示「SWR 侧已不存在」（前端需求，16 行量级小）；与 B1 合并「平台删除联动清理」立项待拍板。首跑建议 dry-run 核对清单。平台删除按钮为物理删（image+image_detail 同删），不属本问题。
 
