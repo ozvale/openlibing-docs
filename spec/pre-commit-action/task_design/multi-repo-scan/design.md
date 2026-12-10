@@ -23,7 +23,7 @@
    - `abs = path.resolve(WORKSPACE, pathInput)`；
    - 必须 `existsSync` 且 `statSync().isDirectory()`；
    - `realpathSync(abs)` 必须仍在 `realpathSync(WORKSPACE)` 之内（前缀 + 分隔符边界），防 `../` 与符号链接逃逸；
-   - 任一条不满足 → `core.setFailed` + 非零退出，错误只回显用户原始输入。
+   - 任一条不满足 → `core.setFailed` + 非零退出，错误回显用户输入前先剥凭证并 `sanitizeLogValue`（与 §7 日志口径一致）。
 2. `repo_workspace`（现有逻辑）：`WORKSPACE/<repo_workspace>` 存在则用。
 3. 自动定位：在工作区内有限深度查找 `.git`（现有 `findRepoRoot` 行为）。
 4. 兜底：`WORKSPACE` 或 `process.cwd()`（维持现状）。

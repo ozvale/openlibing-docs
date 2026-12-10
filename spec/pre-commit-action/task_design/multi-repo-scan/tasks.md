@@ -1,6 +1,6 @@
 # 实现任务：pre-commit-action 多仓扫描
 
-> 状态：P2 编码完成，已提交并推送 fork 分支 `feat-multi-repo-scan`，端到端自测已通过；待建 PR。覆盖率 100%（C64）待 Linux CI 复验。
+> 状态：P2 编码完成，已提交并推送 fork 分支 `feat-multi-repo-scan`，端到端自测已通过；待建 PR。覆盖率本机实测 92.1%，100%（C64）待 Linux CI 复验（门禁未关闭）。
 
 ## 0. 闸门
 

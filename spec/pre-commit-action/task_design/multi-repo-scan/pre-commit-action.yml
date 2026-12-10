@@ -35,7 +35,7 @@ outputs:
     description: "生成或收集到的 SARIF 文件列表（原有输出，行为不变）"
 
   git-url:
-    description: "目标仓完整 URL（剥内嵌凭证），供下游上传归属使用"
+    description: "目标仓完整 URL（剥内嵌凭证与尾斜杠），供下游上传归属使用"
 
   branch-name:
     description: "目标仓分支名：ref 优先，其次由扫描根 git 推断"

@@ -74,7 +74,12 @@ jobs:
             if (repository) {
               const r = String(repository).trim();
               if (isFullGitUrl(r)) return stripCredential(r);
-              if (isValidRepoShortName(r)) return 'https://' + (hostOf(remote) || platformHost || 'gitcode.com') + '/' + r;
+              if (isValidRepoShortName(r)) {
+                // host 只取扫描根 remote 或显式 platformHost，均取不到按 D5 视为非法输入失败（不静默兜底默认 host）
+                const host = hostOf(remote) || platformHost;
+                if (!host) throw new Error('cannot resolve host for short repository: ' + r);
+                return 'https://' + host + '/' + r;
+              }
               throw new Error('invalid repository: ' + r);
             }
             return remote;
@@ -121,7 +126,9 @@ jobs:
           assert.strictEqual(stripCredential(remote), 'https://gitcode.com/openlibing/repo-a.git');
           assert.strictEqual(repoFullOf(remote), 'openlibing/repo-a');
           assert.strictEqual(resolveGitUrl('openlibing/repo-b', remote, 'gitcode.com'), 'https://gitcode.com/openlibing/repo-b');
+          assert.strictEqual(resolveGitUrl('openlibing/repo-b', '', 'gitcode.com'), 'https://gitcode.com/openlibing/repo-b');
           assert.throws(() => resolveGitUrl('https://bad', remote, 'gitcode.com'));
+          assert.throws(() => resolveGitUrl('openlibing/repo-b', '', ''));
 
           assert.strictEqual(resolveRefFromGit(repoA), 'main');
           assert.strictEqual(resolveReportedBranch(repoA, 'main'), 'main');
