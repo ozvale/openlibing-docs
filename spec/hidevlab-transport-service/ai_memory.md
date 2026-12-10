@@ -46,7 +46,7 @@
 
 ### 目标机器被释放会导致 SSH 不通
 
-远端机器被释放后，SSH 连接会卡在握手阶段直到超时。`get_ssh_connection` 自带 3 次重试，但每次握手慢时累积耗时可能撞上 gunicorn timeout。排查 SSH 不通时，先确认机器是否还在运行。
+远端机器被释放后，SSH 连接会卡在握手阶段直到超时。`get_ssh_connection` 单次握手 `timeout=10`、`banner_timeout=15`，默认重试 3 次、间隔 5s，总上界约 60s，低于 gunicorn timeout；排查 SSH 不通时，先确认机器是否还在运行。
 
 ## 共享状态与长驻脚本
 
@@ -89,6 +89,24 @@ mkdir 锁用 `pid` 文件自检（锁可能被他方租约回收，不能凭内�
 ### 未认证 GitHub API 是 60 次/h/出口 IP
 
 多实例部署必须跨进程单飞（flock）+ 缓存 + TTL 抖动（按主机名散列）；`403/429` 不重试，按 `x-ratelimit-reset` 退避，缓存有值时继续用。
+
+## 资源治理
+
+### 所有出站 HTTP 调用必须带 timeout
+
+`requests.*` 一律显式传 `timeout=(5, 30)`（或等价常量）。尤其是鉴权链路 `base/auth_filter.py`：它是每个请求的同步阻塞点，无超时会把 sync worker 占满。token 服务不可用要返回 503，不要混同为 401。
+
+### 异步端点必须走 `base.async_task.start_async_task`
+
+禁止新增裸 `threading.Thread(...).start()`。统一入口提供每 worker 并发槽位（`ASYNC_TASK_MAX_CONCURRENCY`，默认 64），满额由 429 处理器返回背压；线程仍是 daemon，保留 worker 被 kill 时任务随进程退出的语义。
+
+### gunicorn worker 数按 CPU 自适应
+
+默认 `min(2*cpu+1, 16)`，不再固定 96。现网需要更高并发时用 `GUNICORN_WORKERS` 覆盖，不要改死代码。
+
+### 修改 `tools/ssh.py` 后要同步 gitleaks 指纹
+
+`.gitleaksignore` 用“文件:规则:行号”指纹，`tools/ssh.py` 内任何行数变动都会让既有忽略失效。改完先跑 pre-commit，按报出的新行号更新指纹。
 
 ## GitCode 与交付流程
 
