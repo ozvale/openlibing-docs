@@ -1,0 +1,140 @@
+name: pre-commit-multi-repo-inline
+
+# 内嵌实现版：把多仓解析算法内嵌在 run heredoc 中，配合 fixture 独立跑通
+on:
+  workflow_dispatch:
+
+jobs:
+  inline-impl:
+    runs-on: ["ubuntu-latest", "x64", "small"]
+    steps:
+      - name: Prepare fixture repos
+        run: |
+          set -e
+          rm -rf /tmp/mr && mkdir -p /tmp/mr/workspace
+          cd /tmp/mr/workspace
+          git init -q -b main repo-a
+          cd repo-a
+          git config user.email t@example.com
+          git config user.name tester
+          echo a > a.txt && git add . && git commit -qm init
+          git remote add origin https://gitcode.com/openlibing/repo-a.git
+          cd ..
+          git init -q -b main repo-b
+          cd repo-b
+          git config user.email t@example.com
+          git config user.name tester
+          echo b > b.txt && git add . && git commit -qm init
+          git tag -a v1.0.0 -m v1.0.0
+          git checkout -q --detach v1.0.0
+
+      - name: Inline resolution assertions
+        env:
+          WORKSPACE: /tmp/mr/workspace
+        run: |
+          node <<'NODE'
+          const { execFileSync } = require('child_process');
+          const fs = require('fs');
+          const path = require('path');
+          const assert = require('assert');
+
+          function git(cwd, args) {
+            try {
+              return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+            } catch {
+              return '';
+            }
+          }
+          function gitOk(cwd, args) {
+            try { execFileSync('git', args, { cwd, stdio: 'ignore' }); return true; } catch { return false; }
+          }
+          function normalizePathInput(v) {
+            if (!v) return '';
+            const t = String(v).trim().replace(/^['"]|['"]$/g, '');
+            return (!t || t === '.' || t === './') ? '' : t;
+          }
+          function resolveSourceDir(workspace, input) {
+            const ws = fs.realpathSync(workspace);
+            if (!input) return ws;
+            const abs = path.resolve(ws, input);
+            if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new Error('path is not a directory: ' + input);
+            const real = fs.realpathSync(abs);
+            if (real !== ws && !real.startsWith(ws + path.sep)) throw new Error('path escapes workspace: ' + input);
+            return real;
+          }
+          function stripCredential(raw) {
+            return String(raw || '').trim().replace(/^([a-z]+:\/\/).*@/i, '$1').replace(/\/+$/, '');
+          }
+          function isFullGitUrl(v) { return /^https?:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+$/i.test(String(v || '').trim()); }
+          function isValidRepoShortName(v) { return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(v || '').trim()); }
+          function hostOf(u) { const m = stripCredential(u).match(/^[a-z]+:\/\/([^/]+)/i); return m ? m[1] : ''; }
+          function repoFullOf(u) { const m = stripCredential(u).match(/^[a-z]+:\/\/[^/]+\/(.+)$/i); return m ? m[1].replace(/\.git$/i, '') : ''; }
+          function resolveGitUrl(repository, remoteUrl, platformHost) {
+            const remote = stripCredential(remoteUrl);
+            if (repository) {
+              const r = String(repository).trim();
+              if (isFullGitUrl(r)) return stripCredential(r);
+              if (isValidRepoShortName(r)) return 'https://' + (hostOf(remote) || platformHost || 'gitcode.com') + '/' + r;
+              throw new Error('invalid repository: ' + r);
+            }
+            return remote;
+          }
+          function resolveRefFromGit(cwd) {
+            const branch = git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']);
+            if (branch) return branch;
+            const tag = git(cwd, ['describe', '--tags', '--exact-match', 'HEAD']);
+            return tag || git(cwd, ['rev-parse', '--short', 'HEAD']);
+          }
+          function pickBranch(branches, ref) {
+            if (!ref || !branches.length) return ref || '';
+            return branches.includes(ref) ? ref : branches[0];
+          }
+          function resolveReportedBranch(cwd, ref) {
+            if (!ref) return '';
+            if (gitOk(cwd, ['show-ref', '--verify', '--quiet', 'refs/heads/' + ref])) return ref;
+            const branches = git(cwd, ['branch', '-r', '--contains', ref, '--format=%(refname:short)'])
+              .split('\n').map((s) => s.trim().replace(/^[^/]+\//, '')).filter(Boolean);
+            return pickBranch(branches, ref) || ref;
+          }
+          function deriveCommitId(cwd, platformSha) { return git(cwd, ['rev-parse', 'HEAD']) || platformSha || ''; }
+          function isMultiRepoMode(repository, remoteUrl, platformRepo) {
+            if (repository) return true;
+            const remote = stripCredential(remoteUrl);
+            if (!isFullGitUrl(remote) || !isValidRepoShortName(platformRepo)) return false;
+            return repoFullOf(remote) !== String(platformRepo).trim();
+          }
+          function buildAutoArgs(extraArgs, multiRepo, prEvent) {
+            if (extraArgs && extraArgs.trim()) return extraArgs.trim().split(/\s+/);
+            if (multiRepo) return ['run', '--all-files'];
+            if (prEvent) return ['run', '--from-ref', 'origin/main', '--to-ref', 'HEAD'];
+            return ['run', '--all-files'];
+          }
+
+          const ws = process.env.WORKSPACE;
+          assert.strictEqual(normalizePathInput('./'), '');
+          assert.strictEqual(normalizePathInput('repo-a/'), 'repo-a/');
+          const repoA = resolveSourceDir(ws, 'repo-a');
+          assert.ok(repoA.endsWith('repo-a'));
+          assert.throws(() => resolveSourceDir(ws, '../outside'));
+
+          const remote = git(repoA, ['remote', 'get-url', 'origin']);
+          assert.strictEqual(stripCredential(remote), 'https://gitcode.com/openlibing/repo-a.git');
+          assert.strictEqual(repoFullOf(remote), 'openlibing/repo-a');
+          assert.strictEqual(resolveGitUrl('openlibing/repo-b', remote, 'gitcode.com'), 'https://gitcode.com/openlibing/repo-b');
+          assert.throws(() => resolveGitUrl('https://bad', remote, 'gitcode.com'));
+
+          assert.strictEqual(resolveRefFromGit(repoA), 'main');
+          assert.strictEqual(resolveReportedBranch(repoA, 'main'), 'main');
+          assert.strictEqual(resolveRefFromGit(path.join(ws, 'repo-b')), 'v1.0.0');
+          assert.ok(/^[0-9a-f]{40}$/.test(deriveCommitId(repoA, 'plat-sha')));
+
+          assert.strictEqual(isMultiRepoMode('', remote, 'openlibing/ci-runner'), true);
+          assert.strictEqual(isMultiRepoMode('', remote, 'openlibing/repo-a'), false);
+          assert.strictEqual(isMultiRepoMode('', '', ''), false);
+          assert.strictEqual(isMultiRepoMode('openlibing/repo-b', '', ''), true);
+
+          assert.deepStrictEqual(buildAutoArgs('', true, true), ['run', '--all-files']);
+          assert.deepStrictEqual(buildAutoArgs('', false, true), ['run', '--from-ref', 'origin/main', '--to-ref', 'HEAD']);
+          assert.deepStrictEqual(buildAutoArgs('run --files a.js', true, false), ['run', '--files', 'a.js']);
+          console.log('inline multi-repo assertions: PASS');
+          NODE

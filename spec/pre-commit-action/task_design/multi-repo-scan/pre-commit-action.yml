@@ -1,0 +1,48 @@
+# 契约视图：pre-commit-action 多仓扫描（仅列本次涉及字段）
+name: "pre-commit-action"
+version: "<发版时递增，次版本号 +1>"
+
+inputs:
+  repository:
+    description: >-
+      扫描目标仓标识（与 checkout 参数同名）：完整 .git URL
+      （如 https://gitcode.com/owner/repo.git）或 owner/name 短写。
+      非空时作为输出 git-url 并启用多仓模式；非法形态直接失败。
+      缺省时从扫描根 git remote 推断（单仓既有行为）。
+    required: false
+    default: ""
+
+  ref:
+    description: >-
+      扫描目标仓引用（分支 / tag / commitId，与 checkout 参数同名）。
+      非空时直接作为输出 branch-name（优先级最高，短路 git 推断）；
+      缺省时从扫描根 HEAD 推断：分支名 → 精确 tag → 短 sha。
+    required: false
+    default: ""
+
+  path:
+    description: >-
+      扫描根目录，相对 workspace 的路径（与 checkout 参数同名）。
+      './' 与 '.' 视同未提供（缺省沿用 repo_workspace → 自动定位 .git → 当前目录）；
+      目录不存在或解析到工作区外直接失败。
+    required: false
+    default: ""
+
+  # 其余既有输入（min-lines / extra_args 等）不变，此处省略
+
+outputs:
+  sarif-files:
+    description: "生成或收集到的 SARIF 文件列表（原有输出，行为不变）"
+
+  git-url:
+    description: "目标仓完整 URL（剥内嵌凭证），供下游上传归属使用"
+
+  branch-name:
+    description: "目标仓分支名：ref 优先，其次由扫描根 git 推断"
+
+  commit-id:
+    description: "目标仓 HEAD 提交 ID；取不到时回落平台 SHA，再取不到为空"
+
+runs:
+  using: "node16"
+  main: "dist/index.js"

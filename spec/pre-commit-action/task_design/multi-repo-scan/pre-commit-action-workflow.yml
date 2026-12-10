@@ -1,0 +1,55 @@
+name: pre-commit-multi-repo
+
+# 统一 CI 仓多仓扫描示例（≤80 行）
+# 平台前提：checkout 插件支持 repository / ref / path（与 code-metrics 多仓模板同口径）
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  pre-commit:
+    name: pre-commit-${{ matrix.path }}
+    runs-on: ["ubuntu-latest", "x64", "small"]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repository: https://gitcode.com/openlibing/repo-a.git
+            ref: main
+            path: repo-a
+          - repository: https://gitcode.com/openlibing/repo-b.git
+            ref: release-1.0
+            path: repo-b
+    steps:
+      - name: Checkout target repo
+        uses: checkout
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          path: ${{ matrix.path }}
+          fetch-depth: 0
+
+      - name: Pre-commit scan
+        id: pc
+        uses: openlibing/pre-commit-action@main
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          path: ${{ matrix.path }}
+
+      - name: Show attribution outputs
+        run: |
+          echo "git-url=${{ steps.pc.outputs.git-url }}"
+          echo "branch-name=${{ steps.pc.outputs.branch-name }}"
+          echo "commit-id=${{ steps.pc.outputs.commit-id }}"
+
+      # 本期限制：upload-sarif-action 尚不接受归属覆盖，结果仍按 CI 仓归因
+      - name: Upload SARIF
+        if: always() && steps.pc.outputs.sarif-files != ''
+        uses: openlibing/upload-sarif-action@main
+        with:
+          report_file: ${{ steps.pc.outputs.sarif-files }}
+          source_path: ${{ matrix.path }}
