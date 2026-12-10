@@ -40,7 +40,7 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <body>
 <div class="wrap">
 <h1>clean-redundant-log · 设计串讲</h1>
-<p class="sub">openlibing-cicd 冗余清理（异常日志 + 冗余接口）｜关联 Issue <a href="https://gitcode.com/openlibing/openlibing-cicd/issues/573">#573</a>｜基线 master 0d14df3｜PR #727 共 17 commit（5 个里程碑 commit：5f4693c3 + 16392f9c + 39ca2caf + e9bd08b5 + 8cededcb；分支 clean-redundant-log-573；原 PR #725 已关闭并重建为 !727）</p>
+<p class="sub">openlibing-cicd 冗余清理（异常日志 + 冗余接口）｜关联 Issue <a href="https://gitcode.com/openlibing/openlibing-cicd/issues/573">#573</a>｜基线 master 0d14df3｜PR #727 截至 2026-12-10 21:24 快照 head a9ac393b，共 21 commit（其中 5 个里程碑 commit：5f4693c3 + 16392f9c + 39ca2caf + e9bd08b5 + 8cededcb；分支 clean-redundant-log-573；原 PR #725 已关闭并重建为 #727）</p>
 
 <div class="note"><b>冗余的判定定义</b>：一次异常在传播链路上被记录两次以上，且删掉这条后，链路终点日志仍能完整还原现场（消息、cause 链、堆栈）。<b>throw 本身从不写日志</b>——全部清理仅删除 log 语句，throw 一律保留（交付 commit 中 5 处 throw 均为一一对应替换，无一处被删除）。</div>
 
@@ -162,7 +162,7 @@ code { background: var(--surface); padding: 1px 5px; border-radius: 4px; font-fa
 <tr><td>后续批次</td><td>接口侧甲板块已指派黄蓝协同开发（cuishiying），不阻塞本侧；79 处丢堆栈点位待逐条甄别刻意脱敏后再定</td></tr>
 </table>
 
-<p class="update">更新记录：2026-12-03 初版（第一批方案）→ 2026-12-04 实现阶段回退 AuthInterceptor（点位 16→14）→ 2026-12-07 第二轮更新：恢复 AuthInterceptor 修复并补终端 cause 分支、新增 3 处守卫点位、79 处定性修正移出范围、补录判定链路；同日接口删除（16392f9c：job/status + recordPipelineInfo 旧路径）并入同一 PR，recordPipelineInfo 旧路径经「CCE 流量证据回退（39ca2caf）→ 调用方 YangPan 终审确认 → 恢复删除（e9bd08b5）」闭环，保留接口清单 CCE 搜证闭环；评审意见修复（8cededcb）：4 处超时/回滚异常的排障字段并入消息。最终交付：日志 17 处删除 + 2 处合并，接口 2 个端点删除，PR #727 共 17 commit（5 个里程碑 commit）。→ 2026-12-08 串讲强化：③④ 步各补一张路由/分叉流程图（lane 徽章可视化判定结论）、接口五步法补横向流程链、终点表补「吞异常」本质与排障定位三维度。</p>
+<p class="update">更新记录：2026-12-03 初版（第一批方案）→ 2026-12-04 实现阶段回退 AuthInterceptor（点位 16→14）→ 2026-12-07 第二轮更新：恢复 AuthInterceptor 修复并补终端 cause 分支、新增 3 处守卫点位、79 处定性修正移出范围、补录判定链路；同日接口删除（16392f9c：job/status + recordPipelineInfo 旧路径）并入同一 PR，recordPipelineInfo 旧路径经「CCE 流量证据回退（39ca2caf）→ 调用方 YangPan 终审确认 → 恢复删除（e9bd08b5）」闭环，保留接口清单 CCE 搜证闭环；评审意见修复（8cededcb）：4 处超时/回滚异常的排障字段并入消息。最终交付：日志 17 处删除 + 2 处合并，接口 2 个端点删除，PR #727 截至 2026-12-10 21:24 快照 head a9ac393b，共 21 commit（其中 5 个里程碑 commit）。→ 2026-12-08 串讲强化：③④ 步各补一张路由/分叉流程图（lane 徽章可视化判定结论）、接口五步法补横向流程链、终点表补「吞异常」本质与排障定位三维度。</p>
 
 </div>
 </body>

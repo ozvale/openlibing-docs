@@ -1,4 +1,3 @@
-# verdict 列为 2026-12-03 静态阶段快照；最终去留以同目录 cicd-redundancy-report.md（乙-3/乙-4）为准。
 controller,call_type,http,path,java_method,cicd_web,portal,codecheck,seed,verdict,file,line
 ApigWebhookController,APIG-webhook,POST,/apig/webhook/gitee/pipeline/cross-region,handleGiteeHooksForApig,,,,,机机面-外部核对,ApigWebhookController.java,67
 ApigWebhookController,APIG-webhook,POST,/apig/webhook/gitee/pipeline/cross-region/pr/comment/jump-openlibing,handleGiteeHooksPrCommentForApig,,,,,机机面-外部核对,ApigWebhookController.java,85
