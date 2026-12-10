@@ -8,25 +8,25 @@
 
 ## 总览
 
-| ID  | 项                                       | 30 天次数 | 分类                  | 仓/责任方                 | 状态   |
-| --- | ---------------------------------------- | --------- | --------------------- | ------------------------- | ------ |
-| A1  | SecurityUtil.encrypt 空输入噪音          | 292,964   | 代码已确认可修        | openlibing-common（跨仓） | 处置中 |
-| A2  | prepareCommentTableEndInfo NPE           | 3,388     | 代码已确认可修        | cicd 仓内                 | 处置中 |
-| A3  | noteId is null 日志移位降级              | 36,868    | 代码已确认可修        | cicd 仓内                 | 处置中 |
-| A4  | 小缺陷三处直修（CCE/NFE/分页）           | 28 + 12   | 代码已确认可修        | cicd 仓内                 | 处置中 |
-| B1  | 残留 webhook 投递                        | 231,936   | 平台侧操作            | GitCode 平台（需确认）    | 待讨论 |
-| B2  | kunpeng-ci-bot 403                       | 110,318   | 凭证/运维             | 运维                      | 待讨论 |
-| B3  | 流水线 219...514c webhook 校验失败       | 114,052   | 配置/数据             | 需确认归属                | 处置中 |
-| B4  | 同坐标 autoTrigger 分歧                  | 16,111    | 数据清理              | 黄蓝协同（cuishiying）    | 待讨论 |
-| B5  | 镜像仓不存在                             | 13,124    | 代码修复（反向清理）  | cicd 仓内                 | 处置中 |
-| B6  | repoUrl 未入库                           | 6,199     | 日志降级已修+数据挂账 | cicd 仓内+运维            | 处置中 |
-| C1  | Note Hook 解析失败三连（同源）           | 65,962    | 代码已修复            | cicd 仓内                 | 处置中 |
-| C2  | HwCloudClient MismatchedInput            | 2,079     | 需响应样本            | cicd / 华为云边界待判     | 待讨论 |
-| C3  | verifyRepoPipelineWebhook 外部调用频率   | —         | 行为变更讨论          | cicd 仓内                 | 待讨论 |
-| C4  | JsonUtils/HcClient 双打                  | 4,613 ×2  | 跨仓协调              | 框架仓 + 华为 SDK         | 待讨论 |
-| C5  | 日志分级口径（error→warn 影响 AOM 计数） | —         | 团队对齐              | 团队                      | 待讨论 |
-| C6  | PR 运行 token 为空 → PR 状态静默跳过     | —         | 需一步日志证据        | cicd 仓内                 | 待讨论 |
-| C7  | PrLabel NPUIR-DT 标签删除失败            | 1,140     | 需一步日志证据        | cicd 仓内                 | 待讨论 |
+| ID  | 项                                          | 30 天次数 | 分类                  | 仓/责任方                 | 状态   |
+| --- | ------------------------------------------- | --------- | --------------------- | ------------------------- | ------ |
+| A1  | SecurityUtil.encrypt 空输入噪音             | 292,964   | 代码已确认可修        | openlibing-common（跨仓） | 处置中 |
+| A2  | prepareCommentTableEndInfo NPE              | 3,388     | 代码已确认可修        | cicd 仓内                 | 处置中 |
+| A3  | noteId is null 日志移位降级                 | 36,868    | 代码已确认可修        | cicd 仓内                 | 处置中 |
+| A4  | 小缺陷三处直修（CCE/NFE/分页）              | 28 + 12   | 代码已确认可修        | cicd 仓内                 | 处置中 |
+| B1  | 残留 webhook 投递                           | 231,936   | 平台侧操作            | GitCode 平台（需确认）    | 待讨论 |
+| B2  | kunpeng-ci-bot 403                          | 110,318   | 凭证/运维             | 运维                      | 待讨论 |
+| B3  | 流水线 219...514c webhook 校验失败          | 114,052   | 配置/数据             | 需确认归属                | 处置中 |
+| B4  | 同坐标 autoTrigger 分歧                     | 16,111    | 数据清理              | 黄蓝协同（cuishiying）    | 待讨论 |
+| B5  | 镜像仓不存在                                | 13,124    | 代码修复（反向清理）  | cicd 仓内                 | 处置中 |
+| B6  | repoUrl 未入库                              | 6,199     | 日志降级已修+数据挂账 | cicd 仓内+运维            | 处置中 |
+| C1  | Note Hook 解析失败三连（同源）              | 65,962    | 代码已修复            | cicd 仓内                 | 处置中 |
+| C2  | HwCloudClient 空响应体（已定案，转 A 修复） | 2,079     | 已定案修复 5078e03f   | cicd / 华为云边界         | 处置中 |
+| C3  | verifyRepoPipelineWebhook 外部调用频率      | —         | 行为变更讨论          | cicd 仓内                 | 待讨论 |
+| C4  | JsonUtils/HcClient 双打                     | 4,613 ×2  | 跨仓协调              | 框架仓 + 华为 SDK         | 待讨论 |
+| C5  | 日志分级口径（error→warn 影响 AOM 计数）    | —         | 团队对齐              | 团队                      | 待讨论 |
+| C6  | PR 运行 token 为空 → PR 状态静默跳过        | —         | 需一步日志证据        | cicd 仓内                 | 待讨论 |
+| C7  | PrLabel NPUIR-DT 标签删除失败               | 1,140     | 需一步日志证据        | cicd 仓内                 | 待讨论 |
 
 ## A. 代码层面已确认，可直接修复
 
@@ -111,9 +111,12 @@
 ### B6 repoUrl 未入库（6,199 次）
 
 - 事实：AuthInterceptor 查 repo info 失败（`https://gitcode.com/AvadaKedavr...`），拒绝或放行语义待确认。
-- 建议动作：完整消息确认 repoUrl 后补录或确认按非法访问拒绝。
-- 待定问题：该 repoUrl 的调用来源。
-- 决定：
+- 证据与定性（2026-12-10 定案）：被拦仓唯一：`gitcode.com/AvadaKedavrua/pytest-infra.git`（projectId=300037）；引用它的流水线 23 条全部在 300037（MindStudio 系，`PR-pipeline_msmodeling`、`Nightly-CI-Component-*` 等，真实活跃）；repo_info 中 `AvadaKedavr%` **零行**（两条 SQL 均空）→ 从未走平台导入登记。场景：MindStudio 测试团队在华为云侧直接配置流水线绑定该仓，未走平台导入，之后每天约 206 次匿名访问（外链/爬虫）被 fail-closed 拒绝。
+- 行为定性：**匿名 fail-closed 正确不改**（未登记即未知可见性，拒绝是最稳妥姿态，用户认同）；登录分支对该仓 fail-open（`checkGitUrlPublicFromHwCloud` 对查不到的仓 continue，视作 public 放行任意登录用户的查看类请求）——作为已知设计记录，内部用户+仅查看类，泄露面可接受，不改。
+- 决定（2026-12-10）：
+  1. 日志已修（commit `58c80e8f`，PR #725 第十批）：error→warn + 文案修正（原文案 `repoName:` 打的实际是 gitUrl）；
+  2. 数据侧挂运维/负责人：若这批流水线页面需要匿名可看，走平台导入登记 pytest-infra（repo_info 由 coderepo 侧同步写入，**勿 SQL 直插**）；若不需要，现状即正确。登记后若仓为 public，401 与 warn 一起消失；若 private，401 语义变为更准确的「需登录」。
+- 备注：部分匿名访问同时贡献 C2 的空响应体报错（鉴权判可见性需拉流水线详情），C2 修复后两族一起归零。
 
 ## C. 需一步证据或讨论
 
@@ -133,9 +136,13 @@
 ### C2 HwCloudClient MismatchedInput（2,079 次）
 
 - 事实：华为云响应反序列化不匹配。
-- 建议动作：取实际响应样本判断 schema 漂移（改 DTO）或偶发（不修）。
-- 待定问题：样本获取渠道。
-- 决定：
+- 证据与定性（2026-12-10 定案）：LTS 样本显示实际异常为 `MismatchedInputException: No content to map due to end-of-input`——**空响应体**而非类型冲突。三个流量入口命中：用户详情页浏览（`getPipelineDetail`）、匿名鉴权缓存刷新（`AuthInterceptor` auth-cache-refresh-pool）、同步判可见性。日志中出现的 pipelineId 在 `pipeline_info` 表无行（生产 SQL 查空）→ 定性为**已删流水线的陈旧外链访问**：华为云对不存在资源返回空体，本地无守卫直接 readValue 空流炸 error。与 B1/B5 同构（平台删除、系统侧残留引用），且部分流量与 B6 匿名访问同源（一次访问同时贡献 B6 与 C2 两条 error）。
+- 决定（2026-12-10，转 A 类修复，commit 5078e03f）：
+  1. `HwCloudClient` 两个 HTTP 变体统一加空响应体守卫：空体按请求失败返回、日志降 warn 并携带 url 与状态码；
+  2. 失败日志补充请求 url 与状态码上下文（此前 `"http request failed"` 无任何线索，本次定案即受限于日志缺上下文）；
+  3. 行为不变：`checkGitUrlPublicFromHwCloud` 对拉取失败仍返回 false（匿名拒绝），仅消除 error 堆栈。
+  - 测试：HwCloudClientTest 11/11（新增空体/空实体/正常体 5 用例，mock 传输层锁定守卫行为）。
+- 验收：部署后 APM 该序列归零；陈旧外链残留（pipelineId 无行）收进「平台删除联动清理」立项依据（B1 删仓 webhook + B5 删镜像 + C2 删流水线外链三族同构）。
 
 ### C3 verifyRepoPipelineWebhook 外部调用频率（B3 伴生设计问题）
 
