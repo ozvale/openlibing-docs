@@ -42,6 +42,13 @@
 - [x] ai_memory 沉淀（随 docs PR #1512 提交）
 - [x] 交付条款逐条核销（C11、C24、C68-C78）
 
+## 评审整改（docs PR #1512 检视意见：report-file 自扫描幂等性）
+
+- [x] supplement 内嵌实现：`walk` 把 `report-file` 解析后的绝对路径（`ctx.reportAbs`）作为隐式排除项，与 `.git` / `node_modules` 同级；supplement 演示连跑两轮并断言 stdout 与退出码一致
+- [x] 文档同步确定性口径：design.md（排除语义第 6 条 / 关键决策「报告自排除」/ 风险行改已缓解 / 验证计划第 7 条幂等用例）、design-review.html（exclude 语义与关键决策点）、proposal.md（输入参数表与验收项）
+- [x] 本地验证：内嵌扫描器同 fixture（`report-file` 落在 `scan-dirs "."` 内）连续运行两次，`total-findings` 与退出码完全一致
+- [ ] 插件仓 `src/index.js` 同步隐式排除，`test/url-scan.test.js` 增补「报告位于扫描目录内 → 第二轮 findings 不增长」用例（挂账 v0.1.1，与 hasOwnProperty 守卫、outputs 声明同批）
+
 ## 交付记录
 
 | 项                   | 结果                                                                                       |

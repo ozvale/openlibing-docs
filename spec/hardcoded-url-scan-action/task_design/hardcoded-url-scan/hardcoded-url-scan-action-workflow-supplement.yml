@@ -229,6 +229,10 @@ stages:
                   const entry = entries[i];
                   const childRel = relPath ? relPath + '/' + entry.name : entry.name;
                   if (isExcluded(childRel, ctx.excludes)) continue;
+                  // report-file 隐式排除（与 .git / node_modules 同级）：报告 JSON 自身含
+                  // 命中 URL，落在扫描目录内时第二轮会把上一轮报告当源码重新计数，破坏
+                  // 幂等性；按解析后绝对路径精确比较跳过（插件仓 src 同步随 v0.1.1）。
+                  if (ctx.reportAbs && path.resolve(root, childRel) === ctx.reportAbs) continue;
                   if (entry.isSymbolicLink()) continue;
                   if (entry.isDirectory()) {
                     walk(root, childRel, ctx);
@@ -269,6 +273,8 @@ stages:
                 const scanDirs = parseCsv(options.scanDirs || '.').map(normalizePattern);
                 const ctx = {
                   excludes: buildExcludes(options.excludePatterns),
+                  // report-file 解析后的绝对路径（未配置为 null）：walk 时隐式排除自身，保证幂等
+                  reportAbs: options.reportFile ? path.resolve(workspace, options.reportFile) : null,
                   findings: [],
                   scannedFiles: 0,
                   skipped: [],
@@ -376,16 +382,41 @@ stages:
               # demo 固定命中 medium 阈值（exit 1 / blocked），若直接放行非零退出码会中断 job，
               # 平台又会把 continue-on-error 的失败步骤计为 FAILED（见 ai_memory 平台踩坑），
               # 故此处显式捕获退出码再放行，保证断言语义可见且后续步骤可完整演示。
+              # 连跑两轮：第二轮开始时上一轮报告 out/report.json 已落在 scan-dirs "." 内，
+              # 验证 report-file 隐式排除 —— 两轮 stdout 与退出码必须完全一致（幂等）。
+              # 第二轮置空 ATOMGIT_OUTPUT / GITHUB_OUTPUT：writeOutputs 为 append 语义，
+              # 避免重复写同键 step 输出依赖平台解析行为（两轮结果一致，输出取第一轮即可）。
               set +e
               node "${RUNNER_TEMP:-/tmp}/hardcoded-url-scan.js" \
                 --scan-dirs "." \
                 --exclude-patterns "test/**" \
                 --allowlist "https://example.com" \
                 --severity-threshold medium \
-                --report-file "out/report.json"
+                --report-file "out/report.json" \
+                > "${RUNNER_TEMP:-/tmp}/url-scan-run1.log" 2>&1
               scan_rc=$?
+              ATOMGIT_OUTPUT= GITHUB_OUTPUT= \
+              node "${RUNNER_TEMP:-/tmp}/hardcoded-url-scan.js" \
+                --scan-dirs "." \
+                --exclude-patterns "test/**" \
+                --allowlist "https://example.com" \
+                --severity-threshold medium \
+                --report-file "out/report.json" \
+                > "${RUNNER_TEMP:-/tmp}/url-scan-run2.log" 2>&1
+              scan_rc2=$?
               set -e
-              echo "[demo] scanner exit code: ${scan_rc} (1=blocked, 2=skipped, 3=error)"
+              cat "${RUNNER_TEMP:-/tmp}/url-scan-run1.log"
+              echo "[demo] scanner exit codes: run1=${scan_rc} run2=${scan_rc2} (1=blocked, 2=skipped, 3=error)"
+              if [ "${scan_rc}" != "${scan_rc2}" ]; then
+                echo "[demo] FAIL: consecutive runs exit with different codes"
+                exit 1
+              fi
+              if ! diff -q "${RUNNER_TEMP:-/tmp}/url-scan-run1.log" "${RUNNER_TEMP:-/tmp}/url-scan-run2.log" > /dev/null; then
+                echo "[demo] FAIL: consecutive runs differ (report-file not implicitly excluded, self-scanned)"
+                cat "${RUNNER_TEMP:-/tmp}/url-scan-run2.log"
+                exit 1
+              fi
+              echo "[demo] idempotency OK: run2 output identical to run1 (report-file implicitly excluded)"
 
           - name: Show outputs
             run: |

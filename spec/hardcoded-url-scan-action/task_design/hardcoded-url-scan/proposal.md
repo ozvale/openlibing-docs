@@ -13,13 +13,13 @@ GitCode 流水线需要在 PR、手动触发或 Nightly 场景中扫描仓库工
 
 插件通过 action 输入参数对外暴露五类可配置能力，并输出三态结果与结构化概览。
 
-| 输入                 | 作用                                                       | 默认值                              |
-| -------------------- | ---------------------------------------------------------- | ----------------------------------- |
-| `scan-dirs`          | 扫描目录（多个用逗号分隔，相对工作区根）                   | `.`                                 |
-| `exclude-patterns`   | 排除项（目录/文件 glob，逗号分隔，.gitignore 心智）        | 空（仅内置 `.git`、`node_modules`） |
-| `allowlist`          | 豁免清单（分号分隔的 URL 前缀；命中前缀的 URL 不计入结果） | 空                                  |
-| `severity-threshold` | 阻断阈值（`high` / `medium` / `low`）                      | `medium`                            |
-| `report-file`        | 可选，JSON 报告输出路径（相对工作区根）                    | 空（不写文件）                      |
+| 输入                 | 作用                                                                              | 默认值                              |
+| -------------------- | --------------------------------------------------------------------------------- | ----------------------------------- |
+| `scan-dirs`          | 扫描目录（多个用逗号分隔，相对工作区根）                                          | `.`                                 |
+| `exclude-patterns`   | 排除项（目录/文件 glob，逗号分隔，.gitignore 心智）                               | 空（仅内置 `.git`、`node_modules`） |
+| `allowlist`          | 豁免清单（分号分隔的 URL 前缀；命中前缀的 URL 不计入结果）                        | 空                                  |
+| `severity-threshold` | 阻断阈值（`high` / `medium` / `low`）                                             | `medium`                            |
+| `report-file`        | 可选，JSON 报告输出路径（相对工作区根；报告自身被扫描器隐式排除，不参与扫描计数） | 空（不写文件）                      |
 
 输出（写入 `ATOMGIT_OUTPUT` / `GITHUB_OUTPUT`；GitCode 平台无需在 `action.yml` 声明 `outputs:`，GitHub 平台需在 `action.yml` 逐键声明后才能经 `steps.<id>.outputs` 消费）：
 
@@ -56,6 +56,7 @@ GitCode 流水线需要在 PR、手动触发或 Nightly 场景中扫描仓库工
 - [ ] `severity-threshold` 生效：命中级别低于阈值不阻断，达到或超过阈值阻断；设为 `high` 时（无任何规则达到 high）等价于"仅打印不阻断"。
 - [ ] 三态输出正确：`pass` / `blocked` / `skipped`，并写入 step 输出。
 - [ ] 报告与日志中的 URL 完整打印，文件路径相对工作区根。
+- [ ] `report-file` 落在扫描目录内时，报告自身被隐式排除：同一目录连续运行两次，第二次 `total-findings` 与第一次一致（幂等）。
 - [ ] 单个文件读取失败不中断整体扫描，计入 `failed-files` 并继续。
 - [ ] Node16 可直接运行，无第三方运行时依赖。
 - [ ] 在真实 GitCode 流水线（公用执行机 + 自定义执行机 + 私仓）跑通正向与负向用例。
