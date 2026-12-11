@@ -41,7 +41,7 @@ multiRepo =
 ```
 
 - 仅 `path` 显式不算多仓（与 code-metrics 一致）。
-- remote 不可解析（本地路径 / `file://`）或平台仓标识异常 → 保守按单仓处理。
+- remote 不可解析（本地路径 / `file://` / SCP 风格 SSH 形式 `git@host:owner/repo.git`）或平台仓标识异常 → 保守按单仓处理。SSH 形态的处置口径：**显式排除在多仓自动判定外**（`isFullGitUrl` 仅识别 `http(s)://`，SSH remote 不参与「remote 跨仓」判定，不归一化、也不因此判扫描失败；SSH 形态作 `repository` 输入的口径见 §6）；确属跨仓场景需显式传 `repository` 进入多仓模式。
 - 平台仓标识来源：`ATOMGIT_REPOSITORY` → `ATOMGIT_REPO` → `GIT_REPOSITORY`（GitHub 侧取 `GITHUB_REPOSITORY`）。
 
 ## 4. 检查范围构造
@@ -64,25 +64,26 @@ multiRepo =
 | `commit-id`   | 扫描根 `git rev-parse HEAD`；取不到 → 平台 `ATOMGIT_SHA` / `GITHUB_SHA`；仍取不到 → 空                                                                                                                                                              |
 
 - 任何 git 推断异常：`warning` 记录（sanitize 后），对应输出为空，**不阻断扫描**（fail-open）。
+- `repository` 为空且扫描根 remote 为 SCP 风格 SSH 形态（`git@host:owner/repo.git`）时，`git-url` **原样输出该形态**（仅剥凭证 / 尾斜杠），不归一化为 `https://`——「完整 URL」口径仅承诺 `repository` 非空（或 remote 本身为 `http(s)://` 形态）的路径；下游需要稳定 `https` 归因时显式传 `repository`。
 - 输出一律通过现有 `setOutput()`（`ATOMGIT_OUTPUT` / `GITHUB_OUTPUT` 双通道）。
 
 ## 6. 接口契约
 
 ### 输入（新增，全部可选，默认 `""`）
 
-| 名称         | 语义                                  | 校验                                                |
-| ------------ | ------------------------------------- | --------------------------------------------------- |
-| `repository` | 目标仓完整 `.git` URL 或 `owner/name` | 非空时必须匹配两种形态之一，否则失败                |
-| `ref`        | 目标仓分支 / tag / commitId           | 非空时仅作为 `branch-name` 值，禁止含空白与控制字符 |
-| `path`       | 扫描根，相对 workspace                | 存在、目录、工作区内                                |
+| 名称         | 语义                                                         | 校验                                                                                       |
+| ------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `repository` | 目标仓完整 `.git` URL（仅 `http(s)://` 形态）或 `owner/name` | 非空时必须匹配两种形态之一，否则失败（SSH / SCP 形态不属任一形态，按非法输入 fail-closed） |
+| `ref`        | 目标仓分支 / tag / commitId                                  | 非空时仅作为 `branch-name` 值，禁止含空白与控制字符                                        |
+| `path`       | 扫描根，相对 workspace                                       | 存在、目录、工作区内                                                                       |
 
 ### 输出（新增）
 
-| 名称          | 说明                           |
-| ------------- | ------------------------------ |
-| `git-url`     | 目标仓完整 URL，供下游上传归因 |
-| `branch-name` | 目标仓分支名                   |
-| `commit-id`   | 目标仓 HEAD 提交 ID            |
+| 名称          | 说明                                                                                |
+| ------------- | ----------------------------------------------------------------------------------- |
+| `git-url`     | 目标仓完整 URL（`repository` 为空且 remote 为 SSH 形态的例外见 §5），供下游上传归因 |
+| `branch-name` | 目标仓分支名                                                                        |
+| `commit-id`   | 目标仓 HEAD 提交 ID                                                                 |
 
 原有 `sarif-files` 不变。
 
@@ -105,12 +106,14 @@ multiRepo =
 
 ## 8. 测试计划
 
-| 层次                        | 用例                                                                                                                                                                                                                                         |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 纯函数（目标 100% 行/分支） | `normalizePathInput`（空 / `.` / `./` / 引号 / 子路径）、`isFullGitUrl`（残缺 / 端口 / 凭证）、`isValidRepoShortName`、`extractCleanGitUrl`、`resolveGitUrl`（短写拼 host / 非法）、`pickBranch`（精确优先 / 多分支 / 空）、`deriveCommitId` |
-| 集成（本地 fixture git 仓） | branch / tag / detached 三种 HEAD；`path` 越界；`repository` 非法                                                                                                                                                                            |
-| 门控矩阵                    | 无输入；仅 path；repository；repository+PR 事件；remote 跨仓；remote 本地路径 —— 断言最终 argv                                                                                                                                               |
-| 回归                        | 现有 `npm test` 全过；单仓 PR 事件仍增量                                                                                                                                                                                                     |
+| 层次                        | 用例                                                                                                                                                                                                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 纯函数（目标 100% 行/分支） | `normalizePathInput`（空 / `.` / `./` / 引号 / 子路径）、`isFullGitUrl`（残缺 / 端口 / 凭证 / SCP·SSH 形态 → false）、`isValidRepoShortName`、`extractCleanGitUrl`、`resolveGitUrl`（短写拼 host / 非法 / `repository` 为空 + SCP remote 原样输出）、`pickBranch`（精确优先 / 多分支 / 空）、`deriveCommitId` |
+| 集成（本地 fixture git 仓） | branch / tag / detached 三种 HEAD；`path` 越界；`repository` 非法（含 SSH / SCP 形态）                                                                                                                                                                                                                        |
+| 门控矩阵                    | 无输入；仅 path；repository；repository+PR 事件；remote 跨仓；remote 本地路径；remote SSH（SCP 形态 → 单仓）—— 断言最终 argv                                                                                                                                                                                  |
+| 回归                        | 现有 `npm test` 全过；单仓 PR 事件仍增量                                                                                                                                                                                                                                                                      |
+
+> SSH / SCP 形态相关用例为本轮检视补充（口径见 §3 / §5）；业务仓 `test/multi-repo.test.js` 现有 32 例尚未覆盖该形态，待业务仓后续提交补齐（openlibing/pre-commit-action#42）。
 
 ## 9. 发布与文档
 

@@ -1,6 +1,8 @@
 # 实现任务：pre-commit-action 多仓扫描
 
-> 状态：P2 编码完成，已提交并推送 fork 分支 `feat-multi-repo-scan`，端到端自测已通过；待建 PR。覆盖率本机实测 92.1%，100%（C64）待 Linux CI 复验（门禁未关闭）。
+> 状态：P2 编码完成，业务仓 PR 已创建：openlibing/pre-commit-action#42（源分支 `feat-multi-repo-scan-ai`，https://gitcode.com/openlibing/pre-commit-action/merge_requests/42），端到端自测已通过。覆盖率本机实测 92.1%，100%（C64）待 Linux CI 复验（门禁未关闭）。
+>
+> 分支说明：提 PR 前按 AI 提交标记规范基于最新 master 重建分支——`feat-multi-repo-scan-ai` 为重建后的 PR 源分支（带 AI trailer，功能改动与早期分支 `feat-multi-repo-scan` 一致，仅基线不同）；早期分支留存 fork 备查，勿按它定位 PR。
 
 ## 0. 闸门
 
@@ -52,5 +54,5 @@
 
 - [x] 版本号递增（`action.yml` + `package.json` 一致为 1.2.0）
 - [x] `dist` 重建产物过 pre-commit（`git diff --check` 无行尾空白 / EOF 问题）
-- [ ] PR：标题含 `pre-commit-action`，正文按仓库模板，关联 Issue
-- [ ] docs 归档 PR（本目录 7 份材料）
+- [x] 业务 PR 已创建：openlibing/pre-commit-action#42（标题 `feat(multi-repo): 支持统一 CI 仓多仓扫描（repository/ref/path 输入）`，关联 Issue pre-commit-action#89 / openlibing-docs#223）
+- [x] docs 归档 PR：openlibing/openlibing-docs#1541（本目录 7 份材料，https://gitcode.com/openlibing/openlibing-docs/merge_requests/1541）
