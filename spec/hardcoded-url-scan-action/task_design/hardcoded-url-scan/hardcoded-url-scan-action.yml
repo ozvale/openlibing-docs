@@ -40,7 +40,7 @@ outputs:
   # GitHub 平台需逐键声明后才能经 steps.<id>.outputs 消费；
   # GitCode 平台读取 ATOMGIT_OUTPUT，声明仅为契约对齐（插件仓 action.yml 随 v0.1.1 同步）。
   status:
-    description: "ok | blocked | skipped | error"
+    description: "pass | blocked | skipped | error"
   total-findings:
     description: "Number of effective findings (allowlist applied)."
   blocking-findings:
