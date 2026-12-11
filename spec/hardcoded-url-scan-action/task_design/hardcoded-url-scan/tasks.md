@@ -48,6 +48,7 @@
 - [x] 文档同步确定性口径：design.md（排除语义第 6 条 / 关键决策「报告自排除」/ 风险行改已缓解 / 验证计划第 7 条幂等用例）、design-review.html（exclude 语义与关键决策点）、proposal.md（输入参数表与验收项）
 - [x] 本地验证：内嵌扫描器同 fixture（`report-file` 落在 `scan-dirs "."` 内）连续运行两次，`total-findings` 与退出码完全一致
 - [ ] 插件仓 `src/index.js` 同步隐式排除，`test/url-scan.test.js` 增补「报告位于扫描目录内 → 第二轮 findings 不增长」用例（挂账 v0.1.1，与 hasOwnProperty 守卫、outputs 声明同批）
+- [ ] 组织仓迁移（讨论 2bbf41d7，2026-12-11 决策方案 A）：`openlibing/hardcoded-url-scan-action` 建仓暂受组织权限阻塞（`sky140` 组织角色 `customized`，API/CLI 均 422 Forbidden）；迁入准备已在插件仓本地 commit（组织治理文件 4 件 + README uses 切换 + pre-commit 全量验证），待建仓后推送全量历史与 `v0.1.0` / `v0` tag，并按 `gitcode-repo-create` 规范应用治理配置、同步归档 `uses:` 与跨仓影响表（细节见 design.md「仓归属迁入说明」）
 
 ## 交付记录
 

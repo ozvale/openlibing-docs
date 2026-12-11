@@ -20,6 +20,9 @@ stages:
             id: url-scan
             # 引用发布 tag（示例用 v0.1.0；浮标 v0 指向最新次版本），与自测仓 run #5 一致。
             # 不用 @main：发布后 @main 会被后续开发提交漂移，破坏接入方可复现性。
+            # 2026-12-11 已决策迁入 openlibing 组织（PR #1512 检视讨论 2bbf41d7，计划见
+            # design.md「仓归属迁入说明」）：组织仓就绪后本行切换 openlibing/ 引用，
+            # 迁入完成前保持个人仓引用真实可用。
             uses: sky140/hardcoded-url-scan-action@v0.1.0
             with:
               scan-dirs: "src,scripts,config"

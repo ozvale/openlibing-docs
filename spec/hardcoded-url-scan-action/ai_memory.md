@@ -27,6 +27,8 @@
 - outputs 跨平台差异：GitCode 读 `ATOMGIT_OUTPUT` 无需 action.yml 声明；GitHub 必须逐键声明 outputs 才能经 `steps.<id>.outputs` 消费，契约文档必须双平台口径（v0.1.1 补声明）。
 - docs 归档材料中内嵌的演示代码（workflow-supplement）必须与插件仓 src 逐行对齐，否则「1:1」承诺会被检视打回（本次 GITHUB_WORKSPACE/GITHUB_OUTPUT 回退缺失即此类漂移）。
 - supplement 内嵌版领先插件仓 src 一个功能点时，归档不得保留「1:1 / 逐行一致」的绝对表述，必须显式标注版本差与对齐版本（本次：`report-file` 隐式排除与 `hasOwnProperty` 守卫为 supplement 先行、src 随 v0.1.1 对齐），并写明评审对照以哪一版为准，避免下轮评审仍按逐行比对得出错误结论。
+- 个人账号在 openlibing 组织内为 `customized` 角色时无法在组织命名空间建仓（`gitcode api orgs/openlibing/repos` 与 `gitcode repo create` 均返回 422 Forbidden）；迁仓类任务先确认建仓权限（组织 Owner 或代建），再做本地迁入准备，避免迁入 commit 滞留本地无法推送。
+- 组织 gitleaks 规则（explicit-password）会把 `"$PWD" VAR=...` 形态的 shell 双赋值行误判为口令（`PWD` 命中 `pwd` 词边界，后续 `VAR=` 被捕获为高熵值）；workflow 脚本里环境变量赋值一行一个、或赋值与命令分行，即可规避。
 
 ## 发布约定
 

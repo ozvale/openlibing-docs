@@ -166,6 +166,7 @@
         <tr><td>报告路径</td><td>相对工作区根</td><td>下游按路径关联时不带 CI 临时目录前缀</td></tr>
         <tr><td>报告自排除</td><td>report-file 隐式排除</td><td>报告 JSON 含命中 URL，落在扫描目录内会被自扫描破坏幂等；隐式排除为确定性契约，不依赖使用方自觉</td></tr>
         <tr><td>双平台</td><td>ATOMGIT_* 优先，回退 GITHUB_*</td><td>同一份 dist 可在 GitCode / GitHub 运行</td></tr>
+        <tr><td>仓归属</td><td>迁入 openlibing 组织（2026-12-11 决策）</td><td>检视意见（讨论 2bbf41d7）：接入组织统一治理（保护分支 / pre-commit 流水线 / 代码度量）；组织仓就绪前接入示例保持 <code>sky140/</code> 引用真实可用，迁入后同步 uses 与跨仓影响表，Issue/PR 历史锚点保留原个人仓，tag 随迁移指向同一 commit（计划详见 design.md「仓归属迁入说明」）</td></tr>
       </table>
     </div>
   </div>

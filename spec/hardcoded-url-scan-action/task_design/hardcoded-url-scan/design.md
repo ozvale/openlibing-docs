@@ -186,13 +186,22 @@ allowlist 过滤（URL 前缀豁免，大小写不敏感）
 
 ## 跨仓影响
 
-| 仓库                                   | 影响                                      |
-| -------------------------------------- | ----------------------------------------- |
-| `sky140/hardcoded-url-scan-action`     | 新增插件本体，无存量用户                  |
-| `openlibing-test/openlibing-cicd-test` | 新增自测 workflow，仅自测分支，不合入主干 |
-| `openlibing-docs`                      | 新增 spec 文档，走 docs PR 归档           |
+| 仓库                                   | 影响                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------ |
+| `sky140/hardcoded-url-scan-action`     | 新增插件本体，无存量用户；已决策迁入 `openlibing` 组织（见下方迁入说明） |
+| `openlibing-test/openlibing-cicd-test` | 新增自测 workflow，仅自测分支，不合入主干                                |
+| `openlibing-docs`                      | 新增 spec 文档，走 docs PR 归档                                          |
 
 无对外接口契约变更，无数据模型变更，无存量调用方（全新插件，C44 无兼容负担；C45 不适用）。
+
+### 仓归属迁入说明（2026-12-11 评审决策）
+
+插件仓归属按检视意见（讨论 2bbf41d7）决策**迁入 `openlibing` 组织**，接入组织统一治理（保护分支、pre-commit 流水线、代码度量）：
+
+- **决策时间点**：2026-12-11，组织仓目标 `openlibing/hardcoded-url-scan-action`。
+- **执行状态**：组织仓创建暂受命名空间权限阻塞（`sky140` 在组织内为 `customized` 角色，建仓 API 与 CLI 均返回 422 Forbidden）；迁入准备已在插件仓本地完成 commit（组织治理文件 `.pre-commit-config.yaml` / `.gitleaks.toml` / `.gitcode/workflows/pre-commit.yml` / `code-metrics.yml`、README 接入示例切换 `openlibing/` 引用、pre-commit 全量验证通过），待组织仓就绪后连同全量历史与 tag 一次推送。
+- **迁入后同步**：本目录接入示例 `hardcoded-url-scan-action-workflow.yml` 的 `uses:`、本表仓行、插件仓 README 同步切换为 `openlibing/hardcoded-url-scan-action@v0.1.0`；治理配置（默认分支保护 `pusher` 置空、合并仅 `openLiBingCI`、PR 设置、pre-commit 与代码度量流水线）按 `gitcode-repo-create` 规范应用。
+- **历史锚点**：业务 Issue #1 / PR #1 保留在原个人仓（原仓保留不删，URL 持续有效，作为交付历史锚点）；tag `v0.1.0`（附注）与 `v0`（浮标）对象随 git 迁移指向同一 commit，不重打。
 
 ## P1 条款核销
 
