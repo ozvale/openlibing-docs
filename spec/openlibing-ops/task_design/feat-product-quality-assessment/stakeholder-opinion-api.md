@@ -64,7 +64,7 @@
 | `representative`       | String  | 是              | 代表，最大 128 字符                                                  |
 | `conclusion`           | String  | 是              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
 | `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是                                 |
-| `deleteFlag`           | Integer | 否              | 是否可删除：`0`-可删除，`1`-不能删除（初始化生成的意见为 `1`）       |
+| `deleteFlag`           | Integer | 否              | 是否可删除：`0`-可删除，`1`-不能删除（初始化生成的意见为 `1`，仅 `0` 可通过批量删除接口删除） |
 | `evaluationOpinion`    | String  | 是              | 评估意见，最大 65535 字符                                            |
 | `createBy`             | String  | 否              | 创建人（操作人中文名称）                                             |
 | `createTime`           | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                                 |
@@ -96,6 +96,7 @@
 | `40001` | `初始化周边评估意见失败`                     | 分页查询触发首次初始化写入失败      |
 | `40001` | `修改周边评估意见失败，记录不存在或已被删除` | 修改时记录已被其他请求删除          |
 | `40001` | `删除周边评估意见失败，记录不存在或已被删除` | 删除时记录已被其他请求删除          |
+| `40001` | `周边评估意见不允许删除`                     | 删除时记录 `deleteFlag` 不为 `0`（初始化生成的意见不可删除） |
 | `40001` | `记录周边评估意见操作日志失败`               | 修改/删除时写操作日志失败           |
 | `40001` | 具体校验提示                                 | 请求参数未通过校验                  |
 | `403`   | `用户身份无效，无权限访问周边评估意见`       | 查询接口 token 缺失或无效           |
@@ -252,7 +253,12 @@ Content-Type: application/json
 | `reportId` | Query | String     | 是   | 质量评估报告编号                       |
 | `ids`      | Body  | List<Long> | 是   | 意见 ID 数组；不能为空，元素须为正整数 |
 
-对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入 `qa_stakeholder_opinion_log`（`resourceType=OPINION`、`operationType=DELETE`，包含删除前完整快照），整批删除完成后按固定编码 `surrounding_assessment_opinion_item` 重新卷积一次。
+对 `ids` 去重后逐条校验并逻辑删除：
+
+- 删除前校验每条记录的 `deleteFlag` 必须为 `0`（页面新增的意见）；初始化生成的意见（`deleteFlag=1`）不允许删除，校验失败返回 `40001` 错误「周边评估意见不允许删除」。
+- 批量删除在同一事务内执行：任一条不存在、`deleteFlag` 校验不通过、删除或日志写入失败，整批回滚。
+
+删除会为每条记录写入 `qa_stakeholder_opinion_log`（`resourceType=OPINION`、`operationType=DELETE`，包含删除前完整快照），整批删除完成后按固定编码 `surrounding_assessment_opinion_item` 重新卷积一次。
 
 ## 4. 操作日志说明
 
