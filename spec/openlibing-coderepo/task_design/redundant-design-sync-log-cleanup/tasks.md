@@ -26,10 +26,10 @@
 
 - [x] 3.1 `mvn -q -DskipTests compile` 编译通过（2026-12-11）
 - [x] 3.2 `mvn test -Dtest=RepoSyncTaskConsumerTest` 全部通过（25 用例全绿，2026-12-11）
-- [ ] 3.3 `pre-commit run --files <变更文件>` 全 Passed
+- [x] 3.3 `pre-commit run --files <变更文件>` 全 Passed（2026-12-11 实测：spotless/checkstyle/spotbugs/PMD/gitleaks 全钩子通过，最终态连续两次运行稳定 Passed）
 - [x] 3.4 增量行覆盖率达标（全量 clean test 2486 用例全绿；本地脚本 --ignore-absent 6/6 行 100%，CI 同口径 diff-cover 对 upstream/master 100%（0 missing），2026-12-11 实测）
-- [ ] 3.5 联调：构造 SIG 录入确定性失败（如仓库别名冲突），确认单次执行即终态、无 10s/60s 重投、终态 error 留痕；构造瞬时异常确认重试自愈不受影响
-- [ ] 3.6 本地预检视（多子代理并发、连续多轮至收敛，末轮零新增意见）
+- [ ] 3.5 联调：构造 SIG 录入确定性失败（如仓库别名冲突），确认单次执行即终态、无 10s/60s 重投、终态 error 留痕；构造瞬时异常确认重试自愈不受影响（本地无 RabbitMQ/Redis/DB 中间件环境，2026-12-11 判定不可行；场景并入 3.7 用户自测覆盖验证）
+- [x] 3.6 本地预检视（多子代理并发、连续多轮至收敛，末轮零新增意见）（2026-12-11 收敛：5 轮 4 视角，新意见 5→4→2→1→0，末轮零新增；台账 12 条全部处置闭环——10 条修复、2 条驳回（REPO_IMPORT+RateLimitException 组合：类型不相交且 catch 顺序编译器强制；Quietly 组合：既有用例已覆盖方法级静默语义且设计未列该测试点）；配套单类 25 用例全绿 + pre-commit 全钩子 Passed）
 - [ ] 3.7 用户自测通过后提交 commit、创建业务 PR（标题含 FE 名称，关联 #336 / docs #224）
 - [ ] 3.8 合入后观察 APM：`retry exhausted` 类 error 条数不变（终裁口径），按 traceId 检索单条失败不再出现 attempt=2/3 重复消费；#349 / #347 修复合入后对应类别另行清零
 
