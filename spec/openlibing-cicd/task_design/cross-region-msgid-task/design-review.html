@@ -111,13 +111,13 @@
   </table>
   <p>实现上不维护状态机表：由目标状态反推允许的前驱集合，直接拼进 <code>WHERE id=? AND status IN (...)</code>。</p>
 
-  <h3>新表 <code>cross_region_pr_sync_task</code> 的三条索引</h3>
+  <h3>新表 <code>cross_region_pr_sync_task</code> 的两条索引</h3>
   <table>
     <tr><th style="width:24%">索引</th><th>命中的查询路径</th></tr>
     <tr><td><code>uk_msg_id</code></td><td>回调定位、按 msgId 轮询</td></tr>
     <tr><td><code>idx_pr (platform, org, repo, pr_number, id)</code></td><td>兼容轮询、幂等判断（尾部 id 保证 ORDER BY id DESC LIMIT 1 走索引）</td></tr>
-    <tr><td><code>idx_expire (status, expire_time)</code></td><td>超时收尾</td></tr>
   </table>
+  <p>保留期清理按 <code>start_time</code> 扫描，不为它单建索引：<code>id</code> 自增且与 <code>start_time</code> 基本同序，聚簇索引从头扫描时最老的行在最前面，万级表为毫秒级（详见 design.md §2.4）。</p>
 </section>
 
 <section>
@@ -149,9 +149,11 @@
   <h2>六、验收要点</h2>
   <ul>
     <li>回调不带 <code>msgId</code> 或 <code>msgId</code> 不匹配 → 拒绝且记录不变。</li>
-    <li><code>merge</code> 与其它事件一样受幂等与限流约束；merge 记录不参与超时收尾、不被误读为通过。</li>
+    <li><code>merge</code> 与其它事件一样受幂等与限流约束；merge 记录创建即 <code>cancel</code> 终态，不被误读为通过，也不等待回调。</li>
+    <li>状态字段缺失（<code>buildProjectStatus</code> / <code>mrStatus</code>）→ 拒绝；取值无法映射 → fail-soft，且 <code>mrLink</code> / <code>extension</code> 不丢。</li>
     <li>同一 PR 带新 <code>commitId</code> 的 <code>update</code> 不被吞掉。</li>
     <li>旧插件不传 <code>msgId</code> 仍能轮询到最新状态。</li>
+    <li>保留期清理按 <code>start_time</code> 无状态回收，保留期内的在途任务不受影响；执行摘要写入 xxl-job 调度日志。</li>
     <li>新链路不再写旧表；增量行覆盖率 ≥ 80%。</li>
   </ul>
 </section>

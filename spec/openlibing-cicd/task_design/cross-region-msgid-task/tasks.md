@@ -36,9 +36,10 @@
 
 ### E. 保留期清理
 
-- [x] E1：新增 `@XxlJob("cleanPrSyncTaskHandler")`，按 `cross-region.pr-sync.retention-days`（默认 30）清理终态记录
-- [x] E2：`deleteFinishedTasks` 仅删 `status IN ('success','failure','cancel') AND end_time < 截止时间`，单批 1000，非终态一律保留
-- [x] E3：为清理逻辑补单测（终态超期被删、非终态不删、截止时间与单批上限正确）
+- [x] E1：新增 `@XxlJob("cleanPrSyncTaskHandler")`，按 `cross-region.pr-sync.retention-days`（默认 30）清理过期记录
+- [x] E2：`deleteExpiredTasks` 按 `start_time < 截止时间` **无状态**删除（不区分终态/非终态），批循环（`cleanup.batch-size` 默认 1000、`cleanup.max-batches` 默认 20，均可配），末批未装满即判定已清空，触顶打 WARN
+- [x] E3：执行摘要写入 xxl-job 调度日志（`deleted / batches / batchSize / retentionDays / cutoff / capped`）
+- [x] E4：为清理逻辑补单测（多批循环、触顶告警、末批未装满不误报、配置下界钳制）
 
 ### F. 质量闸门
 
@@ -65,7 +66,7 @@
 - [x] H3：回调 `prId` 一致性核对改为比对 PR 编号（`pr_number`），消除正常回调 100% 误报 WARN
 - [x] H4：轮询返回体 `pipelineStatus` 同样兜底 `WAIT_START`
 - [x] H5：另两处日志的 `msgId` 也做 CRLF 过滤；回退分支补 `prId` 必填
-- [x] H6：配置默认值落到 `application.yaml`；修正 `CrossRegionService` 接口 Javadoc
+- [x] H6：配置默认值保留在代码 `@Value` 里，不写入 `application.yaml`；修正 `CrossRegionService` 接口 Javadoc
 
 ### I. 第 3 轮检视修复
 

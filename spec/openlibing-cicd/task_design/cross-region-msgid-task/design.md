@@ -101,10 +101,13 @@ merge 事件仍照常下发 MQS（黄区侧行为不因本次改造改变），�
 
 第⑤步"返回成功而非报错"是硬约束：黄区回调失败会重试若干次，若重复回调（含相同终态重复到达）返回失败，黄区会持续重试并放大入口流量；返回成功 + 当前记录可让重试立即收敛。唯一该报错的是"`msgId` 查不到"——说明蓝区未落库，让黄区有限次重试后放弃，并通过 ERROR 日志触发人工补偿。
 
-补充两条实现约束：
+补充若干实现约束：
 
-- **目标状态无合法前驱时同样收敛**：若回调把状态算成 `start`（如 `WAIT_START`），`allowedPredecessors` 返回空集合，此时不能拼出 `status in ()` 这样的非法 SQL，按"重复回调"同口径处理——审计 + 返回成功 + 当前记录。
-- **返回体做类型转换**：接口签名固定为 `DataResult<YellowRegionPipelineEntity>`，新表实体需映射成一个视图对象返回（`id`←任务主键、`prId`←`pr_global_id`、`pipelineStatus`←`mr_status` 等），保证对外契约不变。
+- **状态字段缺失直接拒绝**：`buildProjectStatus` / `mrStatus` 任一为空（或两者都空）时返回失败（`xxx is required`），让黄区重试或修正报文；只有"两侧都在、但取值无法映射"才走 fail-soft。区分二者的原因：缺失属于上游报文问题，静默忽略会让任务永久停在非终态。
+- **目标状态无合法前驱或取值未知时只补元数据**：`WAIT_START` 这类映射成 `start` 的回调没有合法前驱，不推进状态机，但 `mrLink` / `extension` 仍要落库（否则首轮回调就把链接丢掉）。
+- **元数据写入走独立语句 + 旧值 CAS**：状态不变时用 `updateCallbackMetadata`（只写 `mr_url` / `extension`，`WHERE ... AND mr_url <=> #{oldMrUrl} AND extension <=> #{oldExtension}`），并发落空时重查最新记录重试一次，避免两次并发补丁互相覆盖。
+- **状态迁移不整列覆盖**：`updateStatusIfAllowed` 的 `mr_url` / `extension` / `fail_reason` / `end_time` 全部改为动态 `<set>`（参数为 `null` 即跳过该列），未回传字段由数据库保留原值，不再依赖回调开头的快照；`affected = 0` 时若本次带了元数据，再补一次 `updateCallbackMetadata`。
+- **返回体做类型转换**：接口签名固定为 `DataResult<YellowRegionPipelineEntity>`，新表实体需映射成一个视图对象返回（`id`←任务主键、`prId`←`pr_global_id`、`pipelineStatus`←按 2.3 规则、`targetMrUrl`←`mr_url` 等），保证对外契约不变。
 
 状态机（小写，与 `PipelineStatus` 常量一致）：
 
@@ -128,25 +131,27 @@ merge 事件仍照常下发 MQS（黄区侧行为不因本次改造改变），�
 - `msgId` 为空 → `selectLatestByPr(platform, org, repo, prNumber)`（`idx_pr`），即"不传 `msgId` 就直接取该 PR 最新一条"，`platform` 统一 `trim().toLowerCase(Locale.ROOT)`。
 - **不查旧表**：旧 webhook 链路有自己的状态查询口（`/pr/machine-interface/cross-region/info`），本接口只服务 v2 插件链路，不做跨表兼容。
 - 查不到时返回 `successData(null)`（保持现有契约）。
-- VO 映射：`status`←`status`、`pipelineStatus`←`mr_status`（与旧链路 `record.pipelineStatus = mrStatus` 的语义保持一致）、`targetMrUrl`←`mr_url`、`startTime`/`endTime` 由 `DATETIME` 格式化为 `yyyy-MM-dd HH:mm:ss`、`duration` 由两时间计算、`extension` 原样透传。旧表记录的 `pipeline_status` 仍取旧字段，保持与现状一致。
+- VO 映射：`status`←`status`、`pipelineStatus`←按下方规则、`targetMrUrl`←`mr_url`、`startTime`/`endTime` 由 `DATETIME` 格式化为 `yyyy-MM-dd HH:mm:ss`、`duration` 由两时间计算、`extension` 原样透传。旧表记录的 `pipeline_status` 仍取旧字段，保持与现状一致。
+- `pipelineStatus` 规则：非终态且 `mr_status` 为空 → 兜底 `WAIT_START`（与旧链路一致）；终态时只有 `mapStatus(mr_status)` 与最终 `status` 同向才透传，否则返回 `null`——避免出现 `failure` + `SUCCESS`、`cancel` + `WAIT_START` 这类自相矛盾的组合。
 
 ### 2.4 保留期清理（新增定时任务）
 
 `cleanPrSyncTaskHandler`：
 
 ```
-每天一次（xxl-job 配置）：
+单次调度按批循环（每批 batch-size 行，最多 max-batches 批）：
   DELETE FROM cross_region_pr_sync_task
-   WHERE status IN ('success','failure','cancel')
-     AND end_time IS NOT NULL
-     AND end_time < now() - retention-days
-   LIMIT 1000
+   WHERE start_time < now() - retention-days
+   LIMIT batch-size
+  重复执行直到某批返回行数 < batch-size（说明已删空）或达到批数上限；
+  达到上限时打 WARN（可能仍有积压，需加调度频率或抬高 max-batches）
 ```
 
-- 保留天数 `cross-region.pr-sync.retention-days`（默认 30，新增）。
-- **只删终态**：非终态（`start`/`running`）一律不删，避免把在途任务删掉导致回调无处落库。（本方案不引入应用层超时兜底：pipeline 侧已有超时配置，非终态记录保留为历史。）
-- 单批 1000 行上限，未删完的下一轮继续；`end_time IS NOT NULL` 是防御条件，避免历史异常数据被误删。
-- **不为清理新增索引**：保留期把表稳定压在千行级（按 1000~2000 行/月、30 天保留推算），清理按 `status` + `end_time` 顺序扫描即可，新增索引反而增加写放大。
+- 三个配置项：`cross-region.pr-sync.retention-days`（默认 30）、`cross-region.pr-sync.cleanup.batch-size`（默认 1000）、`cross-region.pr-sync.cleanup.max-batches`（默认 20），均为代码内 `@Value` 默认值，可通过 Nacos 覆盖，**不写入 `application.yaml`**；三者都做下界钳制（`Math.max(1, …)`），防止配 0/负数把截止时间推到未来或空转。
+- **不区分状态**：按 `start_time` 统一回收，非终态记录同样超期删除。保留期（30 天）远大于黄区最长构建时长，超期记录不可能仍在途；这也替代了应用层超时兜底（不引入 `expire_time` 列与收尾任务）。
+- **批循环而非单批**：只删一批时，日增量超过单批上限就会持续积压；循环可追上增长速度，批数上限则防止单次执行时间失控。
+- **执行摘要写入 xxl-job 调度日志**（`XxlJobHelper.log`），admin 任务日志可直接看到 `deleted / batches / batchSize / retentionDays / cutoff / capped`，不必登机器翻应用日志。
+- **不为 `start_time` 新增索引**：`id` 自增且 `start_time` 与插入顺序基本一致，聚簇索引从头扫描时最老的行就在最前面；万级表（30 天 × 日增几百）全表扫描为毫秒级。已知拐点：单表到百万级、或调度频率过高导致"每轮过期行很少"时退化为每轮一次全表扫，届时补 `idx_start_time` 即可。
 
 ## 3. 类设计
 
@@ -429,9 +434,9 @@ CREATE TABLE cross_region_pr_sync_task (
 
 - 幂等窗口 `cross-region.pr-sync.idempotent-window-minutes`（默认 10）。
 - 限流窗口 `cross-region.pr-sync.rate-limit-window-seconds`（默认 60）。
-- 任务保留期 `cross-region.pr-sync.retention-days`（默认 30，新增）。
-- 清理任务单批上限 1000（类内常量，暂不配置化）。
-- 三项配置的默认值同时写入 `application.yaml` 的 `cross-region.pr-sync.*`，便于各环境在 Nacos 覆盖与排查。
+- 任务保留期 `cross-region.pr-sync.retention-days`（默认 30）。
+- 清理任务单批大小 `cross-region.pr-sync.cleanup.batch-size`（默认 1000）与单次批数上限 `cross-region.pr-sync.cleanup.max-batches`（默认 20）。
+- 以上五项默认值**只写在代码的 `@Value` 默认值里，不写入 `application.yaml`**：配置文件对缺省值保持零侵入，避免多环境各自维护一份默认值产生漂移；需要调参时在 Nacos 的 `cicd` dataId 覆盖即可，运行时无需改代码。所有数值项均做下界钳制。
 
 ### 7.4 审计日志
 

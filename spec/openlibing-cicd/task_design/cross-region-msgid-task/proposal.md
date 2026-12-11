@@ -23,12 +23,12 @@
 
 ### 本次做什么
 
-1. **新建任务表** `cross_region_pr_sync_task`：以 `msg_id` 为唯一键，辅以 `idx_pr`（兼容轮询与幂等）和 `idx_expire`（超时收尾）两条索引，覆盖全部三条访问路径。
+1. **新建任务表** `cross_region_pr_sync_task`：以 `msg_id` 为唯一键，辅以 `idx_pr`（兼容轮询与幂等），覆盖回调定位与「按 PR 取最新」两条访问路径。
 2. **改造触发接口** `POST /cross-region/pr-sync/trigger`：先发 MQS 拿到 `msgId`，再插入完整记录，返回 `msgId`；`merge` 事件不再豁免幂等与限流。
 3. **改造回调接口** `PUT /cross-region/pipeline-status`：`msgId` 必填并据此定位记录；状态迁移走白名单条件更新；下线旧版回调分支与字段存在性分叉。
 4. **改造查询接口** `POST /cross-region/pipelineInfo`：传 `msgId` 时按唯一键查；不传时按 `(platform, org, repo, pr_number)` 取最新一条，兼容旧版插件。
-5. **新增超时收尾任务**：非终态且已过 `expire_time` 的记录置为失败，消除"插件超时后记录永久停在 start"的存量问题。
-6. **新增保留期清理任务**：只删除超过保留天数（默认 30 天）的终态记录，非终态一律保留，避免表无限增长。
+5. **状态字段校验**：`buildProjectStatus` / `mrStatus` 缺失直接拒绝让黄区重试；取值无法映射时 fail-soft（不推进状态机，但保留 `mrLink` / `extension`）。
+6. **新增保留期清理任务**：按 `start_time` 无状态回收超过保留天数（默认 30 天）的记录，批循环可配，执行摘要写入 xxl-job 调度日志；不引入应用层超时收尾（黄区已有超时机制）。
 7. **去掉打断在途任务**：按 `msgId` 定位后各次运行互不可见，蓝区不再改写别的任务状态。
 8. **审计日志**：被拒绝的回调与每次状态迁移记录来源、`msgId`、迁移前后状态。
 
@@ -48,10 +48,10 @@
 - [ ] 查询接口不传 `msgId` 时仍能按 PR 取到最新一条，旧版插件无需同步升级即可继续工作。
 - [ ] 新方案全链路不再写 `yellow_region_pipeline` 与 `gitee_pr_info`。
 - [ ] 单测覆盖新增与修改逻辑，增量行覆盖率不低于 80%。
-- [ ] 切换期兼容：新表按 `msgId` 查不到时回退旧表一次，保证上线时在途任务不丢。
-- [ ] `trigger_event=merge` 的记录创建即落终态，不等待回调、不被超时收尾改写，也不会被 PR 门禁误读为"构建通过"。
+- [ ] 不带 `msgId` 或状态字段缺失的回调被拒绝，记录不变。
+- [ ] `trigger_event=merge` 的记录创建即落终态，不等待回调，也不会被 PR 门禁误读为"构建通过"。
 - [ ] 黄区重复回调（重试）不产生二次改写，且返回成功让重试立即收敛。
-- [ ] 保留期清理只删除超过保留天数的**终态**记录，非终态即使在途超期也不会被删除。
+- [ ] 保留期清理按 `start_time` 无状态回收，保留期内的在途任务不受影响。
 
 ## 影响范围
 
@@ -60,8 +60,8 @@
 | 业务仓   | `openlibing-cicd`（本轮唯一改动仓）                                                            |
 | 接口     | `/cross-region/pr-sync/trigger`、`/cross-region/pipeline-status`、`/cross-region/pipelineInfo` |
 | 数据     | 新增 `cross_region_pr_sync_task`；旧表只读不改                                                 |
-| 定时任务 | 新增一条超时收尾 job（挂在现有 `XxlJobHandler`）                                               |
-| 配置     | 新增幂等窗口、限流窗口、回调超时三项配置                                                       |
+| 定时任务 | 新增一条保留期清理 job（挂在现有 `XxlJobHandler`）                                             |
+| 配置     | 新增幂等窗口、限流窗口、保留期与清理批参数（默认值在代码 `@Value`，Nacos 可覆盖）              |
 | 下游     | 黄区回调协议不变（仍按 `msgId` 回写）；action 插件本轮无需改动                                 |
 | 回滚     | 旧表与旧链路保留，回滚只需切回旧代码路径，无数据迁移                                           |
 
