@@ -1,0 +1,92 @@
+name: pr-sync-action
+version: 1.0.2 # 本次改造后计划 1.0.3（发布阶段执行）
+# 本文件是评审用契约快照，不是可直接执行的 workflow；实际契约以 action.yml 为准。
+# 变更点标记 [本次]：不新增输入、不改默认值；输出取值仅在尾部新增 CANCEL，且 merge 场景由 TIMEOUT 变为 SUCCESS。
+
+inputs:
+  openlibing_apig_url:
+    required: false
+    default: "https://apig.openlibing.com/openlibing-cicd/"
+    semantics: "APIG 网关地址；cross-region/pr-sync/trigger 与 cross-region/v1/pipelineInfo 由此拼接"
+  platform:
+    required: false
+    default: ""
+    semantics: "强制指定 gitcode/github/gitee；留空按运行时环境变量自动检测"
+  poll_interval_seconds:
+    required: false
+    default: "60"
+    semantics: "轮询间隔秒；< 30 直接校验失败（防击穿网关限流）"
+  poll_timeout_seconds:
+    required: false
+    default: "3600"
+    semantics: "轮询总超时秒；到点以 TIMEOUT 结束（cancel 终态在首轮返回，不再触发超时）"
+  trigger_enabled:
+    required: false
+    default: "true"
+    semantics: "是否调 trigger 接口；false 时退化纯轮询（不产生 msgId，查询体不带 msgId）"
+  rebuild_enabled:
+    required: false
+    default: "false"
+    semantics: "true 时触发请求携带 commitId 供黄区判等"
+  ignore_failure:
+    required: false
+    default: "false"
+    semantics: "true 时 FAILURE / TIMEOUT / CANCEL(ABORT) 不阻断流水线"
+  label_enabled:
+    required: false
+    default: "false"
+    semantics: "是否回写 PR 标签"
+  running_label:
+    required: false
+    default: "SC-RUNNING"
+    semantics: "RUNNING 状态标签文案"
+  success_label:
+    required: false
+    default: "SC-SUCC"
+    semantics: "SUCCESS 状态标签文案；merge 事件归一成功后也使用本槽位 [本次]"
+  failure_label:
+    required: false
+    default: "SC-FAIL"
+    semantics: "FAILURE / TIMEOUT / CANCEL(ABORT) 状态标签文案 [本次明确]"
+  git_token:
+    required: false
+    default: "${{ secrets.ATOMGIT_TOKEN || atomgit.token }}"
+    semantics: "PR 详情反查与标签回写令牌；不随触发请求下发"
+
+outputs:
+  sync_status:
+    channel: "steps.<id>.outputs.sync_status + 环境变量 PR_SYNC_STATUS"
+    writes_atomgit_output: false
+    values: "SUCCESS | FAILURE | TIMEOUT | CANCEL | SKIPPED | NO_RECORD"
+    changed: "新增 CANCEL（仅 ABORT 场景）；merge 场景由原来的 TIMEOUT 变为 SUCCESS [本次]"
+  fail_reason:
+    channel: "steps.<id>.outputs.fail_reason + 环境变量 PR_SYNC_REASON"
+    writes_atomgit_output: false
+    values: "任意文本（换行清洗为空格）；成功/跳过时为空"
+    changed: "无"
+  target_mr_url:
+    channel: "steps.<id>.outputs.target_mr_url"
+    writes_atomgit_output: true # 结果页键名 目标仓库MR链接(url)
+    values: "目标仓 MR 链接或空串"
+    changed: "无"
+
+result_page_keys:
+  - "结果：displayFinalStatus(finalStatus)——merge 显示『成功』，ABORT 显示『已取消』[本次]"
+  - "目标仓库MR链接(url)"
+  - "同步任务详情链接(url)"
+
+runs:
+  using: "node16"
+  main: "dist/index.js"
+
+state_semantics:
+  "success": "同步流水线成功"
+  "failure": "同步流水线失败"
+  "cancel + pipelineStatus≠ABORT": "merge 事件，PR 已合入 → 归一为 SUCCESS，打 success_label，步骤成功 [本次]"
+  "cancel + pipelineStatus=ABORT": "黄区手动中止 → 保持 CANCEL，打 failure_label，步骤失败 [本次]"
+  "timeout": "本地轮询超时"
+
+exit_semantics:
+  "步骤成功": "SUCCESS（含 merge 归一）、NO_RECORD、SKIPPED"
+  "步骤失败": "FAILURE、TIMEOUT、CANCEL(ABORT)；ignore_failure=true 时降级为成功"
+  "注意事项": "merge 场景的 SUCCESS 表示『已合入、无需同步』，不代表目标仓构建通过；门禁如需区分请结合事件类型或 failReason 判定"

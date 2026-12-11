@@ -1,0 +1,130 @@
+# 内嵌实现版（实现评审用）：不依赖 APIG / OIDC，直接把状态机、轮询器与标签解析
+# 从 src 拉起来跑一遍 cancel 两条路径，本地与 CI 均可执行。
+# 运行方式（仓库根目录）：
+#   npm ci && npm run build && node -c dist/index.js
+#   npm test -- --ci --coverage        # msgId 透传与 merge 归一的 service 级用例在此
+#   然后执行下方「内嵌状态机自证」run 段（或直接 bash 抄出 heredoc 执行）
+# 说明：merge→SUCCESS 的归一发生在服务层（pr-sync-service），由 jest 覆盖；
+#      本脚本负责状态机 / 轮询终止 / 标签槽位 / ABORT 判别。
+name: pr-sync-action 状态机自证（内嵌实现）
+run-name: cancel 终态 + ABORT 判别 + msgId 自证
+
+on:
+  workflow_dispatch:
+
+jobs:
+  self-check:
+    permissions:
+      repository: read
+      id-token: write # 与真实运行一致；本 job 不发网络请求，仅占位
+    name: 状态机自证
+    runs-on: ["ubuntu-latest", "x64", "small"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "16"
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 构建并校验产物语法
+        run: |
+          npm run build
+          node -c dist/index.js
+
+      - name: 单测（含 msgId 透传与 merge 归一）
+        run: npm test -- --ci --coverage
+
+      - name: 内嵌状态机自证
+        run: |
+          cat > ./cancel-selfcheck.ts <<'EOF'
+          import assert from "node:assert/strict";
+          import { analyzeStatus, isStatusFinal, displayFinalStatus } from "./src/status-analyzer";
+          import { Poller } from "./src/poller";
+          import { resolveStatusLabel, DEFAULT_LABELS } from "./src/labels/shared";
+          import type { SyncPipelineStatus } from "./src/types";
+
+          function record(status: string, pipelineStatus: string): SyncPipelineStatus {
+            return {
+              status,
+              pipelineStatus,
+              syncPipelineUrl: null,
+              startTime: "2026-12-11 10:00:00",
+              endTime: "2026-12-11 10:00:00",
+              failReason: "merge 事件不产生门禁结论",
+              duration: "0s",
+            };
+          }
+
+          async function main(): Promise<void> {
+            // 1) 终态判定：大小写两态都必须是终态
+            assert.equal(isStatusFinal("cancel"), true, "小写 cancel 必须是终态");
+            assert.equal(isStatusFinal("CANCEL"), true, "大写 CANCEL 必须是终态");
+            assert.equal(isStatusFinal("running"), false, "running 不是终态");
+
+            // 2) 两种 cancel 来源的文案可区分
+            const merged = analyzeStatus("cancel", "", null);
+            assert.equal(merged.isFinal, true);
+            assert.equal(merged.severity, "warning");
+            assert.match(merged.displayText, /已取消/);
+            assert.match(merged.displayText, /合入/);
+
+            const aborted = analyzeStatus("cancel", "ABORT", null);
+            assert.match(aborted.displayText, /已取消/);
+            assert.match(aborted.displayText, /手动中止/);
+
+            // 3) 结果页展示名
+            assert.equal(displayFinalStatus("CANCEL"), "已取消");
+
+            // 4) 标签槽位：ABORT 的 CANCEL 落 failure 槽（merge 场景在服务层已归一为 SUCCESS）
+            assert.equal(resolveStatusLabel("CANCEL", DEFAULT_LABELS), DEFAULT_LABELS.failure);
+            assert.equal(resolveStatusLabel("SUCCESS", DEFAULT_LABELS), DEFAULT_LABELS.success);
+
+            // 5) 轮询器：cancel 首轮即结束，且透出终态 pipelineStatus
+            let mergePolls = 0;
+            const mergePoller = new Poller({ pollIntervalMs: 1, timeoutMinutes: 1 });
+            const mergeResult = await mergePoller.run(
+              async () => {
+                mergePolls++;
+                return mergePolls === 1 ? record("cancel", "") : null;
+              },
+              { onStatusChange: () => {}, onProgress: () => {} },
+            );
+            assert.equal(mergePolls, 1, "cancel 必须首轮结束，不得二次轮询");
+            assert.equal(mergeResult.finalStatus, "CANCEL");
+            assert.equal(mergeResult.finalPipelineStatus, undefined, "merge 场景不应带 ABORT 标记");
+
+            let abortPolls = 0;
+            const abortPoller = new Poller({ pollIntervalMs: 1, timeoutMinutes: 1 });
+            const abortResult = await abortPoller.run(
+              async () => {
+                abortPolls++;
+                return abortPolls === 1 ? record("cancel", "ABORT") : null;
+              },
+              { onStatusChange: () => {}, onProgress: () => {} },
+            );
+            assert.equal(abortPolls, 1);
+            assert.equal(abortResult.finalPipelineStatus, "ABORT", "ABORT 必须可被上层识别");
+
+            // 6) 回归：success / failure 行为不变
+            assert.equal(analyzeStatus("success", "SUCCESS", null).severity, "success");
+            assert.equal(
+              analyzeStatus("failure", "FAILURE", "编译失败").displayText,
+              "执行失败: 编译失败",
+            );
+
+            console.log("自证通过：首轮结束、ABORT 可判别、标签槽位正确");
+          }
+
+          main().catch((e) => {
+            console.error(e);
+            process.exit(1);
+          });
+          EOF
+
+          npx tsx ./cancel-selfcheck.ts
+          rm -f ./cancel-selfcheck.ts

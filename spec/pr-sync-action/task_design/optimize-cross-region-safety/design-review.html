@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>pr-sync-action · cancel 终态与 msgId 精查 · 设计串讲</title>
+<style>
+  :root { --ink:#1f2328; --muted:#59636e; --line:#d8dee4; --accent:#0b6bcb; --bg:#f6f8fa; --warn:#b54708; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px 20px 64px; font:15px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; color:var(--ink); background:#fff; }
+  main { max-width:980px; margin:0 auto; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin-bottom:28px; }
+  h2 { font-size:19px; margin:36px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  h3 { font-size:16px; margin:20px 0 8px; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:14px; }
+  th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--bg); font-weight:600; }
+  code { background:var(--bg); padding:1px 5px; border-radius:4px; font-size:13px; }
+  .flow { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:14px 16px; font-family:Consolas,monospace; font-size:13px; white-space:pre; overflow:auto; }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .card h3 { margin-top:0; }
+  .tag { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; background:#eef2f6; color:var(--muted); margin-right:6px; }
+  .warn { color:var(--warn); font-weight:600; }
+  .ok { color:var(--accent); font-weight:600; }
+  ul { margin:8px 0 8px 20px; padding:0; }
+  li { margin:4px 0; }
+  .banner { border-left:4px solid var(--accent); background:#f0f7ff; padding:10px 14px; margin:16px 0; border-radius:0 6px 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>pr-sync-action：cancel 终态、merge 归一成功与 msgId 精查</h1>
+  <div class="sub">FE 需求：优化黄蓝协同安全问题 ｜ 目标仓：openlibing/pr-sync-action ｜ 模式：Light ｜ 依据：design.md（经五轮本地检视修正后的口径）</div>
+
+  <div class="banner">
+    <b>判据演进（评审重点）</b>：最初方案用 <code>pipelineStatus !== "ABORT"</code> 判定 merge，<b>已被后端代码证伪</b>——build 侧 ABORT 同样落 <code>cancel</code> 且该字段为空。最终判据是<b>三重条件</b>：① 触发事件 = merge ② 终态记录可归属本次运行（有 msgId、未降级）③ 非明确 ABORT。任一不满足即 fail-closed 判失败。
+  </div>
+
+  <h2>1. 要解决的问题</h2>
+  <table>
+    <tr><th style="width:52px">#</th><th>现状</th><th>后果</th></tr>
+    <tr><td>1</td><td>后端已把 <code>cancel</code>（merge 事件、流水线被中止）定为蓝区终态，插件终态字典只有 SUCCESS / FAILURE / TIMEOUT</td><td>merge 事件的 job 空转到 3600s 超时，按 TIMEOUT 落 SC-FAIL，期间 PR 一直挂 SC-RUNNING</td></tr>
+    <tr><td>2</td><td>后端 <code>pipelineInfo</code> 支持 <code>msgId</code> 精查，插件拿到 msgId 却只打日志</td><td>同一 PR 并发触发时后端按 PR 取最新一条，后发的 job 可能读到别人任务的状态（串读）</td></tr>
+  </table>
+
+  <h2>2. 总体流程</h2>
+  <div class="flow">事件 → 组装触发请求 → APIG trigger → 得到 msgId
+                              ├─ 非空 → 注入 queryFn（后端按唯一键精查）
+                              └─ 空   → 不写请求体（旧行为）
+                              ↓
+                   Poller.run(queryFn)   ── 终态额外回传 finalPipelineStatus（仅展示用）
+                              ↓
+        analyzeStatus(status, pipelineStatus, failReason)
+            ├─ isFinal=false → 继续轮询（写 RUNNING 标签）
+            └─ isFinal=true  → 结束
+                              ↓
+   归一三重门控：事件=merge + 记录可归属本次运行（msgId 且未降级）+ 非明确 ABORT
+            ├─ 满足  → SUCCESS（清空 failReason，打 SC-SUCC，步骤成功）
+            └─ 不满足 → 保持 CANCEL（打 SC-FAIL，步骤失败，可用 ignore_failure 放行）
+                              ↓
+            输出（sync_status / PR_SYNC_STATUS）→ 退出码</div>
+
+  <h2>3. 状态与退出码</h2>
+  <table>
+    <tr><th>后端 status</th><th>附加条件</th><th>结果页</th><th>PR 标签</th><th>步骤退出</th></tr>
+    <tr><td><code>start</code>/<code>running</code></td><td>—</td><td>—</td><td>SC-RUNNING</td><td>—</td></tr>
+    <tr><td><code>success</code></td><td>—</td><td>成功</td><td>SC-SUCC</td><td>成功</td></tr>
+    <tr><td><code>failure</code></td><td>—</td><td>失败</td><td>SC-FAIL</td><td>失败（ignore_failure=true 时成功）</td></tr>
+    <tr><td><code>cancel</code></td><td>事件=merge + 可归属本次运行 + 非明确 ABORT</td><td><span class="ok">成功</span></td><td><span class="ok">SC-SUCC</span></td><td><span class="ok">成功</span></td></tr>
+    <tr><td><code>cancel</code></td><td>其余情况（非 merge 事件 / 纯轮询或降级读到上一轮任务 / 明确 ABORT）</td><td>已取消</td><td>SC-FAIL</td><td>失败（同上）</td></tr>
+    <tr><td>本地轮询超时</td><td>—</td><td>超时</td><td>SC-FAIL</td><td>失败（同上）</td></tr>
+    <tr><td>无流水线记录</td><td>—</td><td>无记录</td><td>不打标</td><td>成功</td></tr>
+  </table>
+  <p><code>PR_SYNC_STATUS</code>：可归属的 merge → <code>SUCCESS</code>；其余 cancel → <code>CANCEL</code>（失败类）。</p>
+
+  <h2>4. 关键决策</h2>
+  <div class="cards">
+    <div class="card">
+      <h3><span class="tag">D1</span>补终态字典，不改轮询循环</h3>
+      <p><b>选择</b>：终态字典只存大写，判定前统一 <code>toUpperCase()</code>。</p>
+      <p><b>理由</b>：轮询器已是"isFinal 即结束"的通用结构，缺陷在字典。</p>
+      <p><b>取舍</b>：后端将来新增终态仍需同步字典（口径：success/failure/cancel + 本地 TIMEOUT）。</p>
+    </div>
+    <div class="card">
+      <h3><span class="tag">D2</span>merge 归一用三重门控</h3>
+      <p><b>选择</b>：事件=merge + 记录可归属本次运行 + 非明确 ABORT → SUCCESS，并清空 failReason。</p>
+      <p><b>理由</b>：只靠 <code>pipelineStatus</code> 会把 build 侧中止判成 merge（fail-open）；只看本地事件则会读到上一轮其它任务。</p>
+      <p><b>取舍</b>：纯轮询 / 触发未返回 msgId 时不再归一，宁可判失败（可 ignore_failure 放行），并打 warning 留痕。</p>
+    </div>
+    <div class="card">
+      <h3><span class="tag">D3</span>未归一的 cancel 判失败</h3>
+      <p><b>选择</b>：其余 cancel → CANCEL + failure 标签 + 步骤失败。</p>
+      <p><b>理由</b>：同步未产生结论，门禁不应视为通过；fail-closed。</p>
+      <p><b>取舍</b>：需要 poller 透出终态 pipelineStatus（仅用于展示与排除明确 ABORT）。</p>
+    </div>
+    <div class="card">
+      <h3><span class="tag">D4</span>msgId 有则传，未命中先降级一次</h3>
+      <p><b>选择</b>：msgId 非空才写请求体；精查未命中先降级按 PR 维度再查，且本次运行内只降级一次、之后固定 PR 维度。</p>
+      <p><b>理由</b>：纯轮询请求体需与旧版逐字一致；而"精查未命中"直接判无记录会把异常静默变成成功。</p>
+      <p><b>取舍</b>：降级可能读到同 PR 其它任务，但只发生一次且告警显式。</p>
+    </div>
+    <div class="card">
+      <h3><span class="tag">D5</span>终态标签只写一次</h3>
+      <p><b>选择</b>：轮询中只写 RUNNING，终态由归一后的状态统一写。</p>
+      <p><b>理由</b>：否则 cancel 先落 SC-FAIL 再被 SC-SUCC 覆盖，产生抖动与多余 API 调用。</p>
+      <p><b>取舍</b>：lastWrittenLabel 去重逻辑保留，行为不变。</p>
+    </div>
+    <div class="card">
+      <h3><span class="tag">非目标</span>本次不做</h3>
+      <ul>
+        <li>不新增 cancel_label 输入</li>
+        <li>不改后端</li>
+        <li>不动 send-fail-email-action 引用（用户确认不存在；删除需单独确认）</li>
+        <li>不改轮询间隔 / 超时默认值</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>5. 改动面</h2>
+  <table>
+    <tr><th>文件</th><th>改动</th></tr>
+    <tr><td><code>src/status-analyzer.ts</code></td><td>终态字典（大写 + toUpperCase）、cancel 文案常量、ABORT/中性两种文案并附 failReason、severity=warning</td></tr>
+    <tr><td><code>src/poller.ts</code></td><td>PollerResult 增 finalPipelineStatus（展示 + 排除明确 ABORT）</td></tr>
+    <tr><td><code>src/apig-client.ts</code></td><td>查询入参增可选 msgId，非空才写入</td></tr>
+    <tr><td><code>src/services/pr-sync-service.ts</code></td><td>msgId 注入、降级一次并固定 PR 维度、三重门控归一、清 failReason、终态标签时机、告警按原因分叉</td></tr>
+    <tr><td><code>src/labels/shared.ts</code></td><td>CANCEL 归 failure 槽位</td></tr>
+    <tr><td><code>src/main.ts</code></td><td>CANCEL 判失败、中性兜底文案、if/else 分支</td></tr>
+    <tr><td>action.yml / README.md</td><td>outputs、failure_label、ignore_failure、状态表与升级提示；写明 merge 的 SUCCESS 不可用结果页区分</td></tr>
+    <tr><td>test/local/mock-apig-server.ts</td><td>trigger 路由（返回自增 msgId 并登记 PR 维度别名）、force=cancel/abort、msgId 键</td></tr>
+    <tr><td>test/unit/*</td><td>新建 status-analyzer 测试；补 msgId、三重门控、降级、ignore_failure、TIMEOUT 用例</td></tr>
+    <tr><td>dist/index.js</td><td>build 产物（禁止手改）</td></tr>
+  </table>
+
+  <h2>6. 验证</h2>
+  <table>
+    <tr><th>层级</th><th>手段</th><th>判定</th></tr>
+    <tr><td>单测</td><td>npm test（133 项）</td><td>事件/归因/非 ABORT 三重门控、降级次数与顺序、标签槽位、TIMEOUT、ignore_failure</td></tr>
+    <tr><td>构建</td><td>tsc + ncc + node -c dist/index.js</td><td>src 与 dist 一致</td></tr>
+    <tr><td>覆盖率</td><td>增量行覆盖率（-action 仓 100%）</td><td>100%（改动可插桩行全覆盖，注释/类型行不计）</td></tr>
+    <tr><td>冒烟</td><td>mock：trigger → msgId 精查；force=cancel / force=abort</td><td>形状与后端一致</td></tr>
+    <tr><td>回归</td><td>success / failure / timeout / no_record / skipped</td><td>文案、标签、退出码不变</td></tr>
+    <tr><td>端到端</td><td>测试仓 merge 事件（P3，待确认是否执行）</td><td>首轮结束、结果页「成功」</td></tr>
+  </table>
+
+  <h2>7. 风险与回滚</h2>
+  <table>
+    <tr><th>风险</th><th>缓解</th></tr>
+    <tr><td>merge 场景输出 SUCCESS，消费方按 SC-SUCC 判定"构建通过"会误读</td><td>README 与 action.yml 明示「merge 的 SUCCESS = 已合入、无需同步」；且结果页与 <code>PR_SYNC_REASON</code> 都无法区分，只能依据触发事件</td></tr>
+    <tr><td>误判来源（原方案 fail-open）</td><td>已由「事件 + 归因 + 非 ABORT」三重门控消除；不可归因时 fail-closed 并打 warning</td></tr>
+    <tr><td>msgId 精查未命中</td><td>先降级按 PR 维度再查一次（本次运行仅一次），仍空才判 NO_RECORD，并告警</td></tr>
+    <tr><td>后端调整 msgId 语义</td><td>插件只透传不解析，影响面小</td></tr>
+  </table>
+  <p><b>回滚</b>：revert 本分支全部提交（相对 <code>upstream/master</code>）→ 重新 build → 发补丁版本；不新增输入，回滚无需改任何 workflow 配置。</p>
+</main>
+</body>
+</html>

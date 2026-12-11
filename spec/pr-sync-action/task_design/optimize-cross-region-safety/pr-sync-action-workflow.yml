@@ -1,0 +1,43 @@
+# 接入示例（≤80 行，可直接抄进项目）
+# 本次改造不新增输入、不改触发配置：存量编排无需任何修改即可获得 cancel 终态支持。
+name: 代码仓 PR 同步
+
+on:
+  pull_request_target: # PR 打开 / 更新（推新 commit）/ 重新打开
+    branches: [main]
+    types: [open, update, reopen]
+    # 如需 merge 事件也发一次同步（后端会立即落 cancel 终态，插件首轮即结束）：
+    # types: [open, update, reopen, merged]
+  pull_request_comment: # PR 下评论 /sync 手动重新触发
+    types: [created]
+    comments: ["/sync"]
+    branches: [main]
+
+jobs:
+  sync:
+    permissions:
+      repository: read # 读取仓库
+      pr: write # 反查 PR 详情 + 回写标签
+      id-token: write # OIDC 免密换证（缺失时插件跳过执行）
+    name: 同步结果
+    runs-on: ["ubuntu-latest", "x64", "small"]
+    steps:
+      - name: PR 同步状态
+        id: sync
+        uses: openlibing/pr-sync-action@v1.0.3
+        with:
+          label_enabled: "true"
+          # 轮询参数保持默认即可：merge 事件的 cancel 终态在首轮返回，
+          # 不会真正消耗 3600s 超时窗口。
+          poll_interval_seconds: "60"
+          poll_timeout_seconds: "3600"
+
+      - name: 打印同步结论
+        run: |
+          echo "status=${{ steps.sync.outputs.sync_status }}"
+          echo "mr=${{ steps.sync.outputs.target_mr_url }}"
+          # cancel 的两条来源，本次改造后的口径：
+          #   1) merge 事件（pipelineStatus 无 ABORT）—— 归一为 SUCCESS：结果页「成功」、
+          #      打 success_label、步骤成功（语义是"已合入、无需同步"，不代表构建通过）
+          #   2) 黄区流水线被手动中止（pipelineStatus=ABORT）—— 结果页「已取消」、
+          #      打 failure_label、步骤失败（可用 ignore_failure=true 放行）
