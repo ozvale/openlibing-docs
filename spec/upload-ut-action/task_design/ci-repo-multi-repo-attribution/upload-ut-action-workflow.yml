@@ -1,0 +1,60 @@
+# upload-ut-action v1.0.3 用法示例：单仓零回归 + 多仓矩阵
+# 说明：单仓 job 不传三输入（与 v1.0.2 行为一致）；多仓 job 用 matrix 指定目标仓与分支。
+name: ut-coverage
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  repository: read
+  id-token: write
+
+jobs:
+  # ── 单仓：与 v1.0.2 逐字段一致，OBS 键不含 owner 段 ──
+  single:
+    runs-on: ["codearts-hosted", "ubuntu-latest", "x64", "slim"]
+    steps:
+      - name: checkout
+        uses: checkout
+      - name: test
+        run: |
+          # 在这里执行单测并产出覆盖率报告（示例为 lcov）
+          mkdir -p coverage
+          printf 'TN:\nSF:src/index.js\nDA:1,1\nLF:1\nLH:1\nend_of_record\n' > coverage/lcov.info
+      - name: upload-ut
+        uses: openlibing/upload-ut-action@v1.0.3
+        with:
+          report_path: coverage/lcov.info
+
+  # ── 多仓：矩阵内每个 job 归因到自己的目标仓，OBS 键追加 owner 段 ──
+  multi:
+    runs-on: ["codearts-hosted", "ubuntu-latest", "x64", "slim"]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repository: https://gitcode.com/openlibing/repo-a.git
+            ref: main
+          - repository: https://gitcode.com/openlibing/repo-b.git
+            ref: release/2026.11
+    steps:
+      - name: checkout-target
+        uses: checkout
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+      - name: test
+        run: |
+          mkdir -p coverage
+          printf 'TN:\nSF:src/index.js\nDA:1,1\nLF:1\nLH:1\nend_of_record\n' > coverage/lcov.info
+      - name: upload-ut
+        uses: openlibing/upload-ut-action@v1.0.3
+        with:
+          report_path: coverage/lcov.info
+          repository: ${{ matrix.repository }}
+          # ref 只接受分支名；tag / commitId 会跳过上报
+          ref: ${{ matrix.ref }}
+          # path 用于扫描根（目标仓检出到子目录时填写）
+          # path: repos/${{ matrix.name }}

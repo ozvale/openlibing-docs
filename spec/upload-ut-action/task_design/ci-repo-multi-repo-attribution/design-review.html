@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>upload-ut-action 多仓归因与 ref 口径 — 设计评审</title>
+    <style>
+      body {
+        font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+        max-width: 960px;
+        margin: 40px auto;
+        padding: 0 20px;
+        line-height: 1.7;
+        color: #1f2328;
+      }
+      h1 {
+        border-bottom: 2px solid #1f6feb;
+        padding-bottom: 8px;
+      }
+      h2 {
+        margin-top: 36px;
+        border-left: 4px solid #1f6feb;
+        padding-left: 10px;
+      }
+      code {
+        background: #f3f4f6;
+        padding: 1px 5px;
+        border-radius: 3px;
+      }
+      pre {
+        background: #f6f8fa;
+        padding: 12px;
+        border-radius: 6px;
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 12px 0;
+        font-size: 14px;
+      }
+      th,
+      td {
+        border: 1px solid #d0d7de;
+        padding: 6px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #f6f8fa;
+      }
+      .decision {
+        background: #fff8c5;
+        border-left: 4px solid #d4a72c;
+        padding: 10px 14px;
+        margin: 14px 0;
+      }
+      .risk {
+        background: #ffebe9;
+        border-left: 4px solid #cf222e;
+        padding: 10px 14px;
+        margin: 14px 0;
+      }
+      .ok {
+        color: #1a7f37;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>upload-ut-action 多仓归因与 ref 口径（v1.0.3）</h1>
+    <p>
+      关联：<a href="https://gitcode.com/openlibing/upload-ut-action/issues/37">Issue #37</a> ·
+      <a href="https://gitcode.com/openlibing/upload-ut-action/pull/27">PR #27</a> · 详细设计见同目录
+      <code>design.md</code>
+    </p>
+
+    <h2>1. 问题</h2>
+    <ul>
+      <li>统一 CI 仓用 matrix 并发处理多个目标仓时，UT 覆盖率被记到 CI 仓名下，OBS 路径仓名也取 CI 仓；</li>
+      <li>不同 owner 的同名仓在矩阵里会算出完全相同的 OBS 对象键（后写覆盖先写）；</li>
+      <li>v1.0.2 的 ref 归因（tag/sha → 所属分支）与姊妹仓 <code>code-metrics-action</code> v1.0.7 相反。</li>
+    </ul>
+
+    <h2>2. 输入契约</h2>
+    <table>
+      <tr><th>输入</th><th>取值</th><th>约束</th></tr>
+      <tr><td><code>repository</code></td><td>完整 .git URL / <code>owner/name</code></td><td>非法形态 fail-fast；短写按扫描根 host 拼 URL</td></tr>
+      <tr><td><code>ref</code></td><td>分支名（含 <code>origin/x</code>）</td><td>tag / commitId / 非法 → 跳过上报</td></tr>
+      <tr><td><code>path</code></td><td>相对 workspace 的扫描根</td><td>不存在 / 不是目录 / 越界 fail-fast</td></tr>
+    </table>
+    <p>三输入全缺省 → 与 v1.0.2 逐字段一致（零回归）。</p>
+
+    <h2>3. 归因模型</h2>
+    <ul>
+      <li>扫描根身份四态：<code>target</code> / <code>platform</code> / <code>other</code> / <code>none</code>；</li>
+      <li>仓库身份 = 主机 + 完整 <code>owner/repo</code>，跨主机同名仓不互相借用 HEAD；</li>
+      <li><code>commitId</code>：目标仓 HEAD → ref 的 40 位 sha → 平台 sha；</li>
+      <li><code>branchName</code>：ref 分支名归一后上报；无 ref 沿用平台分支。</li>
+    </ul>
+
+    <h2>4. 关键决策：ref 只接受分支名</h2>
+    <div class="decision">
+      <p>
+        <strong>决策</strong>：tag / 40 位 commitId / 非法 / 有工作副本但本地查不到 → 完成扫描后
+        <strong>跳过上报</strong>（不写 OBS、不回调），<code>result=success</code>，日志给出原因。
+      </p>
+      <p>理由：平台按分支登记记录；同一提交可属于多个分支（选哪个都是猜）、浅克隆候选不全、最坏要一次 <code>fetch --unshallow</code>（与零网络冲突）。猜错会把覆盖率挂到错误分支。</p>
+      <p>清单可信条件：仅当扫描根就是目标仓/平台仓工作副本时才读本地 <code>for-each-ref</code>；否则按分支名 best-effort 上报并告警「未能本地校验」。</p>
+    </div>
+
+    <h2>5. 关键决策：OBS 对象键</h2>
+    <pre>
+单仓：ut-coverage-action/{repoName}/{date}.{HH}/{runId|manual}/ut-coverage.json
+多仓：ut-coverage-action/{repoName}/{date}.{HH}/{runId|manual}/{owner}/ut-coverage.json</pre>
+    <ul>
+      <li>单仓键与 v1.0.2 <strong>逐字符一致</strong>；</li>
+      <li>多仓追加 owner 段：矩阵共享 runId、对象名固定、仓名只取末段 → 不同 owner 同名仓会撞键；</li>
+      <li>后端兼容：coderepo 只校验「桶名 + <code>ut-coverage-action/</code> 前缀」，不解析键内仓库段。</li>
+    </ul>
+
+    <h2>6. 执行流程</h2>
+    <ol>
+      <li>校验 <code>report_path</code>；</li>
+      <li>归因（四态 → 三字段 + <code>skipUploadReason</code>）；</li>
+      <li>扫描报告：工作目录 → 扫不到且扫描根不同则按扫描根重扫；</li>
+      <li>解析 + 汇总标准 JSON（日志输出覆盖率）；</li>
+      <li><code>skipUploadReason</code> 非空 → 打印原因、<code>result=success</code> 返回；</li>
+      <li>否则 OIDC 换证 → OBS 上传 → APIG 回调。</li>
+    </ol>
+
+    <h2>7. 风险与兼容</h2>
+    <div class="risk">
+      <p>已知差异：跳过上报时 UT 输出 <code>result=success</code>，SARIF 输出 <code>result=skipped</code>，后续版本对齐。</p>
+    </div>
+    <ul>
+      <li>回滚：workflow 引用改回 <code>@v1.0.2</code>；</li>
+      <li>回调字段集合不变，后端无需改动。</li>
+    </ul>
+
+    <h2>8. 验证</h2>
+    <p>
+      单测 <span class="ok">163 tests / 0 fail</span>；增量行覆盖率
+      <span class="ok">1115/1115 = 100%</span>；pre-commit 全 Passed；本地预检视三轮收敛；E2E 16 场景见
+      <code>self-test.md</code>。
+    </p>
+  </body>
+</html>
