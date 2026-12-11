@@ -84,4 +84,4 @@
 
 - **常规单仓（工作流所在仓 = 被扫目标仓）**：升级 v1.0.4 后上报 `gitUrl` 与 v1.0.3 一致，零改动可用。
 - **反例写法（目标仓被 checkout 到工作区根 `./`）**：v1.0.3 误归目标仓 → v1.0.4 归工作流所在仓，属修正；release notes 需明示。
-- **纯产物无 checkout**：v1.0.3 实际拿不到 remote 而失败，v1.0.4 起可用；BETA 库 `sec_option_scan_record` 338 行全部 https + `.git`、空 `git_url` 0 行，无存量 ssh 形态回退风险。
+- **纯产物无 checkout**：v1.0.3 无 `git remote` 时仅 `core.warning`、以空 `gitUrl` 继续（job 不失败，上报可能被后端拒绝、列表查不到数据），v1.0.4 起按工作流所在仓正常归因；该场景未做实测（未运行 v1.0.3 纯产物 E2E），不得引用为「升级前失败」；BETA 库 `sec_option_scan_record` 338 行全部 https + `.git`、空 `git_url` 0 行，无存量 ssh 形态回退风险。

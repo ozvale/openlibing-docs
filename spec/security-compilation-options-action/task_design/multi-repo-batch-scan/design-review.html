@@ -30,7 +30,7 @@
     <tr><th>要点</th><th>内容</th></tr>
     <tr><td>面向用户、可选</td><td>新增「统一 CI 仓多仓批量扫描」配置方式；<b>单仓配置方式完全保留</b>，两种方式同时支持</td></tr>
     <tr><td>openlibing 社区仓</td><td>保持之前的单仓配置模式，不迁移；<b>不设置生产统一 CI 仓</b></td></tr>
-    <tr><td>交付物</td><td>插件可选输入 <code>repository</code>（命名对齐 checkout，缺省即推断）+ 双平台示例模板（GitCode 静态 include / GitHub 动态矩阵，每仓只描述「仓库 + OBS 产物链接」）+ README/docs 文档；E2E 在测试仓验证</td></tr>
+    <tr><td>交付物</td><td>插件可选输入 <code>repository</code>（命名对齐 checkout，缺省 = 上报工作流所在仓）+ 双平台示例模板（GitCode 静态 include / GitHub 动态矩阵，每仓只描述「仓库 + OBS 产物链接」）+ README/docs 文档；E2E 在测试仓验证</td></tr>
   </table>
 </div>
 
@@ -43,31 +43,31 @@
     <div class="arrow">→</div>
     <div class="node"><b>③ 下载产物</b>curl ${{ matrix.artifact-url }} → artifacts/${{ matrix.artifact-file }}<br><span class="small">不 checkout、不构建；slim runner；与度量流水线错峰</span></div>
     <div class="arrow">→</div>
-    <div class="node"><b>④ 扫描上报</b>插件 artifact-path + artifact-download-url + <b>repository</b><br><span class="small">gitUrl = 目标仓（artifact 模式无 git 上下文，必须显式传）</span></div>
+    <div class="node"><b>④ 扫描上报</b>插件 artifact-path + artifact-download-url + <b>repository</b><br><span class="small">gitUrl = 显式 repository（目标仓）；缺省 = 工作流所在仓（本次运行所属仓）</span></div>
   </div>
   <div class="note">分层原则：仓库属性（产物从哪来）属于 workflow 矩阵，每仓只描述「仓库 + OBS 产物」；产物由各目标仓自己的流水线构建上传，统一 CI 仓只做下载与扫描（2026-12-08 修订：不再现场构建）。配置形态按平台各用最优（GitCode 静态 / GitHub 动态，2026-12-03 用户拍板）；插件只认 artifact-path（既有）+ repository（新增，命名对齐 checkout）。无 marker 步骤（2026-12-07 用户确认，与姊妹变更同步）。</div>
 </div>
 
 <div class="slide">
-  <h2>插件侧改造（1 个可选输入，命名对齐 checkout，缺省 = v1.0.3 行为且缺省即推断）</h2>
+  <h2>插件侧改造（1 个可选输入，命名对齐 checkout，缺省 = 上报工作流所在仓）</h2>
   <table>
     <tr><th>输入</th><th>语义</th><th>派生规则</th></tr>
     <tr><td><code>repository</code></td><td>目标仓标识（完整 .git URL 或 owner/name 短写，与 checkout 的 repository 同口径）→ 覆盖上报 gitUrl，过既有凭证剥离正则</td>
-    <td>gitUrl = repository（完整 URL 归一化 / 短写拼 host：remote 推断 → 无 git 上下文兜底平台默认域名）∥ remote 推断链<br><span class="small">一行覆盖；scanner/uploader/payload 组装全不动</span></td></tr>
+    <td>gitUrl = repository（完整 URL 归一化 / 短写拼 host：取<b>工作流所在仓 host</b>〔运行上下文 → 平台 server URL → 默认域名兜底〕）∥ 缺省：上报<b>工作流所在仓</b>（ATOMGIT_REPOSITORY / GITHUB_REPOSITORY 等运行上下文；本地调试才回落工作目录 git remote）<br><span class="small">一行覆盖；scanner/uploader/payload 组装全不动；不再执行目标仓 git remote 推断</span></td></tr>
   </table>
-  <div class="note">为什么只有 1 个输入（姊妹变更是 3 个）：已读 payload 组装——CicdUploader 无 branchName/commitId 字段，<b>gitUrl 是唯一归因缺口</b>；扫描对象由 artifact-path 显式给定，无扫描根歧义；<b>多产物能力（artifact-path 多行、逐包独立结果、逐 key 累加）既有保留</b>。多仓标准形态（checkout 落 ./、无 self-checkout）下工作区根 .git 即目标仓 → 缺省推断即正解；<b>产物模式（OBS 已有产物）没有目标仓工作目录，`repository` 必须显式传</b>。源码中「多仓构建场景统一使用工作流所在代码仓」的过时注释同步废除。</div>
+  <div class="note">为什么只有 1 个输入（姊妹变更是 3 个）：已读 payload 组装——CicdUploader 无 branchName/commitId 字段，<b>gitUrl 是唯一归因缺口</b>；扫描对象由 artifact-path 显式给定，无扫描根歧义；<b>多产物能力（artifact-path 多行、逐包独立结果、逐 key 累加）既有保留</b>。缺省归因对象是<b>工作流所在仓</b>（本次运行所属仓），统一 CI 仓只是其中一种形态；要归因到被扫目标仓<b>必须显式传 repository</b>。源码中「多仓构建场景统一使用工作流所在代码仓」的旧注释同步废除。</div>
 </div>
 
 <div class="slide">
   <h2>新增输入：目的 · 用法 · 兼容性</h2>
   <table>
-    <tr><th>输入</th><th>目的（现状缺口）</th><th>使用方法（多仓模板传参）</th><th>不传时（缺省推断）</th></tr>
+    <tr><th>输入</th><th>目的（现状缺口）</th><th>使用方法（多仓模板传参）</th><th>不传时（缺省 = 工作流所在仓）</th></tr>
     <tr><td><code>repository</code></td>
       <td>本插件 payload 中 <b>gitUrl 是唯一归因字段</b>（无 branchName/commitId）；现状从工作流所在仓 <code>git remote get-url origin</code> 推断——旧形态（有 self-checkout）下构建的是<b>目标仓</b>产物，gitUrl 却上报 CI 仓，归因错位。源码过时注释「多仓构建场景统一使用工作流所在代码仓」即本变更废除的假设</td>
-      <td>与 checkout 同名键直传：<code>repository: ${{ matrix.repository }}</code>（GitCode 矩阵直存完整 .git URL；GitHub 为 owner/name 短写，插件按 remote 推断 host、无 git 上下文时兜底 github.com，非默认域名请用完整 URL）；值过既有凭证剥离正则</td>
-      <td>空 → 既有 remote 推断链不变（标准形态 checkout 落 ./ 时推断=目标仓 URL）</td></tr>
+      <td>与 checkout 同名键直传：<code>repository: ${{ matrix.repository }}</code>（GitCode 矩阵直存完整 .git URL；GitHub 为 owner/name 短写，宿主 host 取工作流所在仓 host、不再受工作目录 git remote 影响，非默认域名请用完整 URL）；值过既有凭证剥离正则</td>
+      <td>空 → 上报<b>工作流所在仓</b>地址（本次运行所属仓；插件不再执行目标仓 <code>git remote</code> 推断，本地调试才回落工作目录 git remote）</td></tr>
   </table>
-  <div class="note">兼容性基线：v1.0.4 仅追加 1 个 optional 输入 + 一行覆盖逻辑（scanner/uploader/payload 组装全不动）；<b>多产物能力不变</b>（artifact-path 多行、逐包独立结果、逐 key 累加既有保留）；存量工作流零改动零回归。</div>
+  <div class="note">兼容性基线：v1.0.4 仅追加 1 个 optional 输入 + 一行覆盖逻辑（scanner/uploader/payload 组装全不动）；<b>多产物能力不变</b>（artifact-path 多行、逐包独立结果、逐 key 累加既有保留）；<b>常规单仓写法（工作流所在仓 = 被扫目标仓）取值不变</b>；存量单仓 nightly 回归未执行（见 design.md §8.4 证据边界）。</div>
 </div>
 
 <div class="slide">
@@ -90,11 +90,11 @@
     <tr><td>build-cmd YAML 特殊字符错位</td><td>不适用（2026-12-08：模板不构建、矩阵不含 build-cmd）</td></tr>
     <tr><td>产物链接失效 / 大文件下载超时</td><td>下载步骤 curl --retry 3 --connect-timeout 10；产物链接需要鉴权时用预签名/带时效链接（<b>不要把产物桶设为公开读</b>）</td></tr>
     <tr><td>large runner 供给不足排队</td><td>不适用（模板用 slim runner）；矩阵规模由扫描配置决定，与度量流水线错峰</td></tr>
-    <tr><td>后端对 gitUrl ≠ CI 仓的接受度</td><td>payload 契约不变、gitUrl 本是数据字段；E2E 后 BETA 核验，异常再评估</td></tr>
+    <tr><td>后端对 gitUrl ≠ 工作流所在仓（显式 repository 指向目标仓）的接受度</td><td>payload 契约不变、gitUrl 本是数据字段；E2E 后 BETA 核验，异常再评估</td></tr>
     <tr><td>checkout repository 裸仓名 fetch 失败</td><td>已实证规避：矩阵直存完整 .git URL 直传（v1/v3 失败 → v4 全绿）；公开仓匿名，列表含私有仓时统一写 token 行（对公开仓同样有效）</td></tr>
     <tr><td>tag/commitId 扫描、GitCode checkout path 缺省落点</td><td>随姊妹变更附录 D 用例 ①-④ E2E 验证（ref 传 tag/commitId 走通结论、path 缺省落点非 ./ 时模板显式回填），结论同步回写两仓设计</td></tr>
   </table>
-  <p class="small">依据：spec/security-compilation-options-action/task_design/multi-repo-batch-scan/design.md（v6，2026-12-08 产物模式修订同步）；模板权威：本目录 workflow 文件（度量模板与 repos.json 字段格式在 spec/code-metrics-action/task_design/multi-repo-batch-scan/design.md §2.3 + 附录B/D）；关联业务 Issue：openlibing/security-compilation-options-action#78。</p>
+  <p class="small">依据：spec/security-compilation-options-action/task_design/multi-repo-batch-scan/design.md（v7，含 §8.1 归因口径 2026-12-09、§8.4 兼容性核正 2026-12-10）；模板权威：本目录 workflow 文件（度量模板与 repos.json 字段格式在 spec/code-metrics-action/task_design/multi-repo-batch-scan/design.md §2.3 + 附录B/D）；关联业务 Issue：openlibing/security-compilation-options-action#78。</p>
 </div>
 
 </body>
