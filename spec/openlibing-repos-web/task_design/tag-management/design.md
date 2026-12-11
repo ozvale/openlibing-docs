@@ -1,5 +1,7 @@
 # 代码仓管理（openlibing-repos-web）Tag 管理 — 设计
 
+> FE 需求名称：代码仓管理新增 Tag 管理能力
+
 > 前端设计文档，对应后端 `openlibing-coderepo` 的 [tag-management 设计](../../../openlibing-coderepo/task_design/tag-management/design.md)，以及页面效果原型 `design-review.html`（目标态布局、筛选交互、文案、列配置均以原型「页面效果演示」模式为准）。
 >
 > - 承载仓库：`openlibing-repos-web`（代码仓管理子应用）
@@ -21,7 +23,7 @@
 - 前端现状：
   - `src/views/repo/components/TagManagement.vue` 是迁移遗留的 per-repo「新建 Tag」弹窗，内部误用 `queryRepoBranch({ branchType: '1' })` 分支接口取数据，**未被任何页面引用（孤儿组件）**，与后端新模型不匹配。
   - 项目管理维度的分支管理页 `Branches.vue` 已沉淀了完整的「筛选工具栏（CategorySearch + 刷新 + 列配置）+ 表头列筛选（ColumnFilter）+ 排序 + 分页 + 空态 + URL 状态隔离」范式，Tag 管理页应完全对齐该范式，保持两个项目管理维度页面行为一致。
-- 后端交付边界（引述）：Tag 管理页签与独立组件「本轮不实现，进入后续版本」，由前端按后端接口契约自行落地；后端同步能力支持「独立写权限」校验与「手动同步 + 定时同步（每天 12:00 与 00:00）」双通道。
+- 后端交付边界（引述）：Tag 管理页签与独立组件「本轮不实现，进入后续版本」，由前端按后端接口契约自行落地；后端同步能力支持「独立写权限」校验与「手动同步 + Tag 随同步仓库定时任务一并核对同步」双通道。
 
 ### 1.2 目标
 
@@ -47,7 +49,7 @@
 | 页签       | `index.vue` 的 `el-tabs` 增加 `name="tag"` 页签「Tag 管理」，`activeTab`/`handleTabChange` 扩展        |
 | 筛选状态   | 独立 URL Query 前缀 `tag*`，与 `branchFilter` 完全隔离                                                 |
 | 列表接口   | `POST /repo/tag/list`（后端 6.1）                                                                      |
-| 筛选元数据 | `POST /repo/tag/filter-meta`，平台与创建人维度按需请求                                                 |
+| 筛选元数据 | `POST /repo/tag/filter-meta`，平台与创建人维度单次聚合请求                                             |
 | 同步接口   | `POST /project-repo/sync-repo-tag`，返回 `taskId`（可选 `total`），终态统计经 `querySyncProgress` 获取 |
 | 同步权限   | 绑定后端登记的写权限锚点，具体 `menu_info.identification` 待后端实测项 6 核对（见 2.7、第 10 章）      |
 | 空态文案   | 无筛选条件「暂无 Tag 数据」；有筛选条件「未找到符合条件的 Tag」                                        |
@@ -185,9 +187,9 @@ Tag 页新增独立键（统一 `tag` 前缀，避免与分支 `platforms`、`re
 ```
 
 - 筛选条与表格的交互全部复用 `Branches.vue` 已验证的组件组合：`CategorySearch`（工具栏）+ `ColumnFilter`（表头列筛选）+ `列配置`（列显隐）+ `Empty`（空态）。
-- 「同步 Tag」按钮形态与分支页项目维度同步按钮一致：带 hover 提示文案「为保证数据一致性，代码托管平台新增、删除或修改 Tag 后，需同步至 openLiBing。系统支持手动同步；除手动同步外，每天 12:00 和 00:00 定时同步所有项目仓库的 Tag。」
+- 「同步 Tag」按钮形态与分支页项目维度同步按钮一致：带 hover 提示文案「为保证数据一致性，代码托管平台新增、删除或修改 Tag 后，需同步至 openLiBing。系统支持手动同步；除手动同步外，Tag 随同步仓库定时任务一并核对同步。」
 
-### 2.4 筛选模型与按需加载
+### 2.4 筛选模型与聚合加载
 
 #### 2.4.1 筛选字段（CategorySearch 维度）
 
@@ -198,22 +200,21 @@ Tag 页新增独立键（统一 `tag` 前缀，避免与分支 `platforms`、`re
 | `tag`      | Tag 信息 | 文本模糊                     | `tagNameLike`       |
 | `creator`  | Tag 信息 | checkbox（候选项带 count）   | `platformCreateBys` |
 
-#### 2.4.2 filter-meta 按需请求（与分支页差异点）
+#### 2.4.2 filter-meta 单次聚合请求
 
-分支页 `Branches.vue` 在挂载/筛选变化后一次性拉全量维度 filter-meta；Tag 页按后端契约 **按维度按需请求**：
+对齐分支页 `Branches.vue`：页面挂载、刷新、筛选变化或候选编辑器打开时，每轮只发一次 `POST /repo/tag/filter-meta`，body 固定携带 `filterMetaDimensions: ['platform', 'platformCreateBy']`。
 
-- 进入页面 **不请求** filter-meta。
-- 用户点开「代码托管平台」或「创建人」的编辑面板时，仅请求该维度：`POST /repo/tag/filter-meta`，body 携带 `filterMetaDimensions: ['platform' | 'platformCreateBy']`。
-- 表头 `ColumnFilter` 打开「代码托管平台」或「创建人」筛选面板时，走与 `CategorySearch` 相同的按维度请求路径；两处共用候选数据、缓存与竞态控制，不允许表头长期使用静态候选。
-- 实现方式（向后兼容增强）：`CategorySearch.vue` 在 `pendingCategory` 进入编辑态时（对应现有 `panel.value = 'pending'`、`pendingCategory.value = ...` 位置）新增可选 emit `category-open`（携带 `field`）；`Tags.vue` 监听后触发该维度 filter-meta。既有使用方不监听则行为不变。
-- 请求竞态：`latestTagFilterMetaRequestId` 单调递增，仅应用最新响应；失败时平台维度回退静态三平台选项（GitCode / Gitee / GitHub，无 count），创建人维度展示空列表，不阻塞页面。
-- 筛选条件变化（`change` 事件，含 `add/remove/update/clear`）后，对当前已选中的维度刷新一次 count（与分支页语义一致，保证「当前筛选下的候选数量」准确）。
+- 「代码托管平台」和「创建人」共用同一响应、缓存与竞态控制，禁止按列拆成多个请求。
+- 表头 `ColumnFilter` 与 `CategorySearch` 共用 `platformsFilter` / `platformCreateBysFilter`，确认或重置后走相同刷新路径。
+- `latestTagFilterMetaRequestId` 单调递增，仅应用最新响应；一次响应原子更新两个维度。
+- 失败时保留既有候选；平台无缓存时回退静态三平台，创建人无缓存时展示空列表；单次失败仅提示一次。
+- 筛选条件变化后重新聚合 count，保证当前组合条件下的候选数量准确。
 
 #### 2.4.3 筛选触发与刷新
 
 - CategorySearch `change` → 合并进 `tagSearchModel` → 写 URL Query（`replaceQuery`，不触发路由跳转刷新）→ 从第 1 页重新拉列表。
 - 表头 `ColumnFilter` confirm/reset → 同一路径，保证工具栏与列筛选状态一致（对齐分支页 `onBranchFilterChange`）。
-- 点「刷新」：不使 filter-meta 缓存失效，仅重新拉列表并保留筛选（toast「列表已刷新，当前筛选条件保持不变」）。
+- 点「刷新」：重新拉列表，并以一次聚合请求刷新全部 filter-meta，保留筛选（toast「列表已刷新，当前筛选条件保持不变」）。
 
 ### 2.5 列表、排序与分页
 
@@ -481,7 +482,7 @@ export interface PageResult<T> {
   pageSize: number;
 }
 
-// 筛选元数据（对应后端 design.md 2.3 filterMeta 结构）—— 按需单维度请求
+// 筛选元数据（对应后端 design.md 2.3 filterMeta 结构）—— 单次多维聚合请求
 export interface FilterMetaOption {
   value: string; // 候选值（创建人维度排除 null/空串）
   label: string; // 展示名
@@ -549,10 +550,10 @@ export interface DataResult<T> {
 
 | 项               | 措施                                                                             |
 | ---------------- | -------------------------------------------------------------------------------- |
-| filter-meta 按需 | 平台/创建人维度仅在打开编辑器时单维度请求（2.4.2），避免进页即拉全量             |
+| filter-meta 聚合 | 平台/创建人维度每轮合并为一次请求（2.4.2），避免按列重复调用                     |
 | 请求竞态         | `latestTagFilterMetaRequestId` + `latestTagListRequestId` 单调递增，丢弃过期响应 |
 | 列表请求防抖     | 文本模糊筛选（repo/tag 名称）输入变更后 300ms 防抖再请求                         |
-| 首屏             | 无 filter-meta 预取；列表首屏仅一次 `tag/list` 请求                              |
+| 首屏             | 一次 `tag/list` + 一次聚合 `filter-meta`，不随维度数量线性增加请求               |
 | 分页/排序        | 变化仅刷新列表，不重建 `Tags.vue`（`v-show` 保状态）                             |
 | 同步进度         | 复用仓库页 `querySyncProgress` 轮询（轮询间隔与现有实现一致），离开页签停止轮询  |
 
@@ -612,7 +613,7 @@ export interface DataResult<T> {
 
 ### 6.2 查询筛选元数据 `POST /repo/tag/filter-meta`
 
-- 用途：按需查询平台、创建人筛选候选项和当前组合条件下的预览计数（对齐现有 `query-repo-filter-meta` 模式）。
+- 用途：聚合查询平台、创建人筛选候选项和当前组合条件下的预览计数（对齐分支管理模式）。
 - 请求：复用列表筛选字段（忽略分页与排序），通过 `filterMetaDimensions` 声明本次需要的维度，**仅允许 `platform`、`platformCreateBy`**；代码仓/名称走模糊文本输入，不属于候选项维度。
 
 ```json
@@ -622,7 +623,7 @@ export interface DataResult<T> {
   "repoNameLike": "coderepo",
   "tagNameLike": "v1",
   "platformCreateBys": [],
-  "filterMetaDimensions": ["platformCreateBy"]
+  "filterMetaDimensions": ["platform", "platformCreateBy"]
 }
 ```
 
@@ -631,6 +632,10 @@ export interface DataResult<T> {
 ```json
 {
   "filterMeta": {
+    "platform": {
+      "items": [{ "value": "gitcode", "label": "GitCode", "count": 12 }],
+      "truncated": false
+    },
     "platformCreateBy": {
       "items": [
         { "value": "release-bot", "label": "release-bot", "count": 9 },
@@ -645,7 +650,7 @@ export interface DataResult<T> {
 - 语义（前端直接渲染，不做二次过滤）：
   - 候选项限定在当前用户对 `projectId` 可访问仓库范围内；其他已选维度、代码仓关键字、Tag 名称参与计数；当前维度自身已选值不参与该维度候选查询（支持继续增选）。
   - `platform_create_by IS NULL` 或空串不返回候选项；单维度最多 100 项，`truncated` 标识是否截断。
-- 前端调用时机：仅在打开「代码托管平台」或「创建人」编辑面板时单维度请求（2.4.2），不进页预取。
+- 前端调用时机：页面挂载、刷新、筛选变化或候选编辑器打开时，以一次请求聚合两个维度（2.4.2）。
 
 ### 6.3 手动同步 Tag `POST /project-repo/sync-repo-tag`
 
@@ -706,20 +711,20 @@ export interface DataResult<T> {
 
 ## 8. 交互与文案（对齐 design-review.html）
 
-| 场景           | 文案 / 行为                                                                                                                                                      |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 页签           | 仓库管理 / 分支管理 / **Tag 管理**                                                                                                                               |
-| 同步按钮提示   | 「为保证数据一致性，代码托管平台新增、删除或修改 Tag 后，需同步至 openLiBing。系统支持手动同步；除手动同步外，每天 12:00 和 00:00 定时同步所有项目仓库的 Tag。」 |
-| 同步发起       | toast「同步任务已提交：N 个仓库，后台执行中」                                                                                                                    |
-| 同步终态       | 全成功「同步完成：N 个仓库全部成功」；部分成功「同步完成：成功 X 个 / 失败 Y 个」+ 原因列表；全失败「同步失败：共 N 个仓库，全部失败」+ 原因列表                 |
-| 刷新           | toast「列表已刷新，当前筛选条件保持不变」                                                                                                                        |
-| 排序           | 「代码仓已按升序/降序排列」「名称已按升序/降序排列」「创建时间已按升序/降序排列」                                                                                |
-| 空态（无筛选） | 「暂无 Tag 数据」                                                                                                                                                |
-| 空态（有筛选） | 「未找到符合条件的 Tag」                                                                                                                                         |
-| 筛选器         | 「点击添加筛选条件」；已选条件以 token 展示并支持单项删除；继续添加提示「继续添加筛选条件」                                                                      |
-| 文本筛选提示   | 「支持模糊匹配」                                                                                                                                                 |
-| 表格空值       | 统一 `--`                                                                                                                                                        |
-| Commit 展示    | 等宽字体，展示 SHA 前 7 位，点击跳 `commitUrl` 新窗口                                                                                                            |
+| 场景           | 文案 / 行为                                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 页签           | 仓库管理 / 分支管理 / **Tag 管理**                                                                                                                   |
+| 同步按钮提示   | 「为保证数据一致性，代码托管平台新增、删除或修改 Tag 后，需同步至 openLiBing。系统支持手动同步；除手动同步外，Tag 随同步仓库定时任务一并核对同步。」 |
+| 同步发起       | toast「同步任务已提交：N 个仓库，后台执行中」                                                                                                        |
+| 同步终态       | 全成功「同步完成：N 个仓库全部成功」；部分成功「同步完成：成功 X 个 / 失败 Y 个」+ 原因列表；全失败「同步失败：共 N 个仓库，全部失败」+ 原因列表     |
+| 刷新           | toast「列表已刷新，当前筛选条件保持不变」                                                                                                            |
+| 排序           | 「代码仓已按升序/降序排列」「名称已按升序/降序排列」「创建时间已按升序/降序排列」                                                                    |
+| 空态（无筛选） | 「暂无 Tag 数据」                                                                                                                                    |
+| 空态（有筛选） | 「未找到符合条件的 Tag」                                                                                                                             |
+| 筛选器         | 「点击添加筛选条件」；已选条件以 token 展示并支持单项删除；继续添加提示「继续添加筛选条件」                                                          |
+| 文本筛选提示   | 「支持模糊匹配」                                                                                                                                     |
+| 表格空值       | 统一 `--`                                                                                                                                            |
+| Commit 展示    | 等宽字体，展示 SHA 前 7 位，点击跳 `commitUrl` 新窗口                                                                                                |
 
 ---
 
@@ -729,7 +734,7 @@ export interface DataResult<T> {
 - [ ] `index.vue` 三个页签切换：Tag ↔ 分支互切时，`tag*` 与 `branchFilter` Query 互不清空、互不串键
 - [ ] 刷新/分享 URL 后，`tag*` Query 恢复筛选、排序、分页
 - [ ] 列表、排序（三列）、分页（4 档每页条数）行为正确，默认按创建时间降序
-- [ ] CategorySearch 四维度 + 表头 ColumnFilter 联动一致；平台/创建人候选带 count 且按需加载
+- [ ] CategorySearch 四维度 + 表头 ColumnFilter 联动一致；平台/创建人候选带 count 且每轮仅一次聚合请求
 - [ ] 空态两文案按「是否有筛选条件」正确切换
 - [ ] 同步按钮：权限校验、发起 toast、进度轮询、三种终态摘要 + 失败原因展示；同步中按钮禁用
 - [ ] 从代码度量/UT 覆盖率详情返回 Tag 页，筛选与分页状态保留（`v-show` + `tagPaneKey` 行为正确）
@@ -747,3 +752,92 @@ export interface DataResult<T> {
 | 2   | 同步进度接口契约（`querySyncProgress` 对 Tag 任务的入参/字段）  | 前后端 | 与现有仓库同步进度字段是否一致，联调确认                                         |
 | 3   | `filter-meta` 在「带筛选条件」与「不带」两种请求下的 count 口径 | 后端   | 前端按返回渲染，无需适配分支页口径                                               |
 | 4   | 网关路由前缀（`openlibing-coderepo`）与超时设置                 | 前后端 | 同步接口可能长耗时，确认超时与重试策略                                           |
+
+---
+
+## 11. 三个同步入口的并发交互（本轮增量设计）
+
+### 11.1 状态原则
+
+「同步仓库」「同步分支」「同步 Tag」是三个并列的用户操作，前端不做跨按钮互斥。每个入口仅绑定自己的 `loading`、请求错误与进度展示：
+
+| 触发入口 | 自身状态                               | 其他按钮   | 进度归属                                           |
+| -------- | -------------------------------------- | ---------- | -------------------------------------------------- |
+| 同步仓库 | `syncRepoLoading`                      | 保持可点击 | 仓库同步进度；内部 Tag 阶段也不展示为独立 Tag 任务 |
+| 同步分支 | `syncRepoLoading`（Branches 组件局部） | 保持可点击 | 分支入口自身响应/进度                              |
+| 同步 Tag | `syncTagLoading`                       | 保持可点击 | Tag 专项进度                                       |
+
+后端负责同项目 Tag 单飞：因此“按钮允许点击”不等于后台重复执行。若独立 Tag 请求命中完整同步正在执行的 Tag 阶段，前端展示后端返回的正在执行提示并恢复 `syncTagLoading=false`，不修改仓库同步状态。
+
+### 11.2 组件边界
+
+- `index.vue` 只管理仓库同步状态。
+- `Branches.vue` 只管理分支同步状态。
+- `Tags.vue` 只管理 Tag 同步状态与 `SyncTaskType.TAG` 轮询。
+- 禁止引入全局 `isAnySyncing`、按钮组统一 disabled 或用仓库进度推断 Tag 按钮 loading。
+
+### 11.3 验收矩阵
+
+1. 仓库同步 loading 时切到分支/Tag 页，对应按钮仍可点击。
+2. Tag 同步 loading 时仓库/分支按钮仍可点击。
+3. 同项目并发请求由后端合并后，页面只在原始触发按钮展示进度。
+4. 后端返回“正在同步”时只结束当前请求按钮 loading 并提示，不启动虚假进度。
+5. 不新增专项重试 UI；失败后用户仍可再次点击现有 Tag 按钮发起普通任务。
+
+---
+
+## 12. Tag 管理体验修复增量设计
+
+### 12.1 独立地址与刷新恢复
+
+子应用已经注册 `/tag`（`reposTag`），但微前端宿主双向映射必须同时登记：
+
+```ts
+const hostRouteMap = {
+  // existing mappings
+  "/tag": "/apps/repos/tag",
+};
+```
+
+宿主路径 `/apps/repos/tag` 反向映射到子应用 `/tag`。刷新、分享和宿主侧路由变化均以 `reposTag` 恢复页面；`tag*` Query 原样透传，不回退到 `/branch`。
+
+### 12.2 平台筛选与元数据单次聚合
+
+「代码托管平台」列表头增加 `ColumnFilter`，与 `CategorySearch` 共用 `platformsFilter`。任一入口确认或重置后，统一执行列表查询、元数据刷新和 URL 状态同步，不维护第二份平台筛选状态。
+
+筛选元数据请求固定聚合两个白名单维度：
+
+```ts
+filterMetaDimensions: ["platform", "platformCreateBy"];
+```
+
+页面初始化、手动刷新和筛选条件变化时，每轮只发一个 `/repo/tag/filter-meta` 请求。响应同时更新 `tagMetaState.platform` 与 `tagMetaState.platformCreateBy`；使用全局递增 request id 丢弃过期响应。失败时保留已有候选，平台无缓存时回退静态三平台，创建人保持空列表；单次失败只提示一次。
+
+本轮不修改后端路径、字段或返回结构。`openlibing-coderepo` 已允许 `filterMetaDimensions` 同时传多个值。
+
+### 12.3 代码仓展示口径
+
+代码仓单元格展示值按以下顺序确定：
+
+1. `dealRepoUrl(repoUrl)` 提取 `owner/repo`，与分支管理一致；
+2. URL 不可解析时回退服务端 `repoName`；
+3. 两者均为空时显示 `--`。
+
+跳转地址仍使用服务端原始 `repoUrl`，只允许安全的 HTTP/HTTPS 链接；展示文本解析不参与链接拼装，也不改变后端 `repoNameLike` 筛选契约。
+
+### 12.4 说明 Tooltip
+
+说明单元格保持单行省略，悬浮时使用专用 Tooltip 内容容器：建议宽度 `480px`、最大高度 `240px`，启用 `white-space: pre-wrap`、`overflow-wrap: anywhere` 和纵向滚动。普通短文本不增加多余浮层；空值继续显示 `--`。超长 PGP 签名、无空格摘要和多行文本均不得横向撑满页面。
+
+### 12.5 影响面与安全结论
+
+| 仓/组件                | 结论           | 依据                                                                               |
+| ---------------------- | -------------- | ---------------------------------------------------------------------------------- |
+| `openlibing-repos-web` | 需代码改动     | `App.vue` 路由映射、`Tags.vue` 筛选/展示/Tooltip、相关测试                         |
+| `openlibing-coderepo`  | 依赖但无需改动 | 既有 `/repo/tag/filter-meta` 支持多维 `filterMetaDimensions`；列表已返回 `repoUrl` |
+| `openlibing-gateway`   | 依赖但无需改动 | 未新增或修改 HTTP 路径、鉴权、豁免或限流规则                                       |
+| `openlibing-framework` | 依赖但无需改动 | 未新增菜单权限锚点或共享主数据字段                                                 |
+| `openlibing-common`    | 依赖但无需改动 | 沿用既有 `DataResult`，无公共返回结构变化                                          |
+| `openlibing-docs`      | 更新设计归档   | 本目录五件套与自验证文档增量更新                                                   |
+
+无数据库、Nacos、APIG、RabbitMQ、Redis、OBS、xxl-job、CCE 或 LTS 变更；无敏感字段新增；外部文本仍由 Vue 文本插值转义，不使用 `v-html`。

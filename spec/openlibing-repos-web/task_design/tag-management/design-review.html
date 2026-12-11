@@ -67,7 +67,7 @@
                 同步 Tag
                 <svg class="help-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .9-1 1.7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="17" r="1" fill="currentColor"/></svg>
               </button>
-              <div class="help-tip">为保证数据一致性，代码托管平台新增、删除或修改 Tag 后，需同步至 openLiBing。系统支持手动同步；除手动同步外，每天 12:00 和 00:00 定时同步所有项目仓库的 Tag。</div>
+              <div class="help-tip">为保证数据一致性，代码托管平台新增、删除或修改 Tag 后，需同步至 openLiBing。系统支持手动同步；除手动同步外，Tag 随同步仓库定时任务一并核对同步。</div>
             </div>
           </div>
 
@@ -209,13 +209,13 @@
     <div class="review-hero">
       <div style="font-size:13px;letter-spacing:2px;color:#9fc0f0">FRONTEND DESIGN REVIEW</div>
       <h1>代码仓管理（openlibing-repos-web）Tag 管理 · 前端方案</h1>
-      <p>在代码仓管理子应用新增「Tag 管理」页签，对齐分支管理页范式，承接后端 openlibing-coderepo 的列表 / 筛选元数据 / 手动同步三接口；独立 tag* URL 状态、按需 filter-meta、同步进度复用。</p>
+      <p>在代码仓管理子应用新增「Tag 管理」页签，对齐分支管理页范式，承接后端 openlibing-coderepo 的列表 / 筛选元数据 / 手动同步三接口；独立 tag* URL 状态、单次聚合 filter-meta、同步进度复用。</p>
     </div>
     <div class="review-main">
       <div class="headline-grid">
         <div class="headline"><b>页签承载</b><span>index.vue 三态 activeTab（repo / branch / tag），v-show 保留详情返回状态</span></div>
         <div class="headline"><b>URL 状态隔离</b><span>tag* 前缀 Query 与 branchFilter 互不清空、互不串键</span></div>
-        <div class="headline"><b>按需 filter-meta</b><span>平台 / 创建人维度打开编辑器才请求，候选带 count、防竞态</span></div>
+        <div class="headline"><b>聚合 filter-meta</b><span>平台 / 创建人维度每轮合并为一次请求，候选带 count、防竞态</span></div>
         <div class="headline"><b>同步复用</b><span>syncRepoTag 发起 + querySyncProgress 轮询 + 三终态摘要</span></div>
       </div>
 
@@ -255,7 +255,7 @@
               <thead><tr><th>接口</th><th>用途</th></tr></thead>
               <tbody>
                 <tr><td><span class="kbd">POST /repo/tag/list</span></td><td>分页列表 + 排序</td></tr>
-                <tr><td><span class="kbd">POST /repo/tag/filter-meta</span></td><td>平台/创建人候选 + count（按需）</td></tr>
+                <tr><td><span class="kbd">POST /repo/tag/filter-meta</span></td><td>平台/创建人候选 + count（单次聚合）</td></tr>
                 <tr><td><span class="kbd">POST /project-repo/sync-repo-tag</span></td><td>手动同步，body 仅 projectId</td></tr>
               </tbody>
             </table>
@@ -269,7 +269,7 @@
         <div class="decisions">
           <div class="decision"><b>独立组件 Tags.vue</b><span>不改造孤儿组件 TagManagement.vue（误用分支接口、未被引用），与本轮解耦。</span></div>
           <div class="decision"><b>tag* URL 隔离</b><span>tagPlatforms / tagRepoNameLike / tagNameLike / tagPlatformCreateBys / tagSort* / tagPage* 独立键，切换页签互不清空。</span></div>
-          <div class="decision"><b>filter-meta 按需</b><span>CategorySearch 增强可选 emit category-open，单维度请求；失败平台回退静态三平台、创建人空列表。</span></div>
+          <div class="decision"><b>filter-meta 聚合</b><span>平台与创建人每轮合并请求；失败保留已有候选，平台无缓存时回退静态三平台。</span></div>
           <div class="decision"><b>状态保留</b><span>页签内容 v-show + tagPaneKey，从代码度量 / UT 覆盖率详情返回时保留筛选与分页。</span></div>
           <div class="decision"><b>同步三终态</b><span>全成功 / 部分成功（成功 X 失败 Y + 原因）/ 全失败（原因列表）；同步中按钮禁用。</span></div>
           <div class="decision"><b>权限锚点待实测</b><span>同步按钮绑定后端登记写权限，identification 以实测项 6 核对，禁止前端自行造码。</span></div>
@@ -619,5 +619,19 @@
   render();
 })();
 </script>
+<section style="margin:24px;padding:20px;border:1px solid #91caff;border-radius:10px;background:#e6f4ff">
+  <h2>增量评审：同步按钮独立状态</h2>
+  <p>同步仓库、同步分支、同步 Tag 仅禁用自身按钮，另外两个始终保持可点击。后端负责同项目 Tag 单飞；前端不增加跨按钮互斥。</p>
+  <p>进度跟随原始触发入口：完整同步内的 Tag 阶段只显示仓库同步进度，独立 Tag 才显示 Tag 专项进度。</p>
+</section>
+<section style="margin:24px;padding:20px;border:1px solid #b7eb8f;border-radius:10px;background:#f6ffed">
+  <h2>增量评审：Tag 页面可达性与列表体验</h2>
+  <ul>
+    <li>独立地址固定为 <code>/apps/repos/tag</code>，刷新与分享后仍恢复 Tag 管理及其 <code>tag*</code> 查询状态。</li>
+    <li>代码托管平台支持表头筛选，并与顶部组合筛选共享状态。</li>
+    <li>筛选元数据每轮仅请求一次，同时传入 <code>platform</code>、<code>platformCreateBy</code> 两个维度。</li>
+    <li>代码仓展示 <code>owner/repo</code>；说明详情使用定宽、限高、自动换行且可滚动的浮层。</li>
+  </ul>
+</section>
 </body>
 </html>

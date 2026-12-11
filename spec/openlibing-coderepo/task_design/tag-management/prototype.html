@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>Tag 同步并发原型</title>
+<style>body{font:15px/1.6 system-ui;margin:40px;color:#1f2329}.bar{display:flex;gap:12px}.btn{padding:9px 18px;border:1px solid #1677ff;border-radius:6px;background:#fff;color:#1677ff}.busy{background:#e6f4ff}.card{margin-top:24px;padding:18px;border:1px solid #ddd;border-radius:8px;max-width:760px}</style></head>
+<body><h1>代码仓管理同步入口目标态</h1><div class="bar"><button class="btn busy">同步仓库 · 63%</button><button class="btn">同步分支</button><button class="btn">同步 Tag</button></div>
+<div class="card"><strong>交互说明</strong><p>同步仓库运行时仅自身显示 loading；同步分支与同步 Tag 仍可点击。若点击同步 Tag 命中同项目 Tag 单飞任务，后端返回正在执行提示，不创建重复任务。</p><p>完整同步进度包含内部 Tag 阶段，但不会点亮“同步 Tag”按钮或写入 Tag 专项进度。</p></div></body></html>

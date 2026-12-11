@@ -1,7 +1,7 @@
 # 代码仓 Tag 管理能力 — 后端实现任务
 
 > FE 需求名称：【openLiBing-coderepo】代码仓管理新增 Tag 管理能力
-> 实现范围：仅 `openlibing-coderepo`；前端页面由前端负责人依据 `design.md`、`design-review.html` 的“页面效果演示”模式和 API 契约另行实现。
+> 实现范围：`openlibing-coderepo` 补全完整同步 Tag 阶段；配套前端适配在 `openlibing-repos-web` 独立任务清单维护。
 
 ## 进度：0/16 complete
 
@@ -32,7 +32,7 @@
 ## Task 5：全量同步核心服务
 
 - [ ] 新增 `RepoTagSyncService`：解析服务端令牌、完整拉取、内存去重、批量 upsert、成功后差集删除。
-- [ ] 同仓并发同步复用现有分布式任务/锁语义；重复触发返回正在处理中或复用任务，不并行写同一仓。
+- [ ] 同仓并发同步使用仓库级锁 `distributed_lock:REPO_TAG_SYNC:%d`；重复触发返回正在处理中或复用任务，不并行写同一仓。新增仓库（`addRepoInfo` 的 afterCommit 与无事务两个分支、`syncRepoBranchInfo`、`importSigRepoByJob`）时异步补一次单仓 Tag 同步（`buildRepoTagSyncTask`，内部异常只写服务日志）。
 - [ ] 单仓失败隔离，返回成功数、失败数和脱敏失败摘要；日志包含 traceId、repoId、平台，不记录令牌。
 
 ## Task 6：项目维度列表接口
@@ -49,7 +49,7 @@
 - [ ] 新增 `POST /project-repo/sync-repo-tag`，按项目维度同步当前项目全部可访问仓库，不提供指定仓库范围参数。
 - [ ] 使用独立写权限锚点，不复用 Tag 查询权限；校验所有目标仓库均在用户可操作范围内。
 - [ ] 返回全成功、部分成功、全部失败三类摘要；不得回显令牌或平台原始敏感异常。
-- [ ] 复用 `SyncProgressService`（Redis 临时进度）与操作日志能力记录执行中状态、触发人、触发方式、开始/结束时间和最终摘要；不新增同步状态字段或同步状态表，不让列表接口依赖操作日志查询。
+- [ ] 复用 `SyncProgressService`（Redis 临时进度）记录执行中状态与最终摘要；操作日志记录触发人、触发方式、开始/结束时间，执行结果只表达接口是否受理成功——受理后固定记成功且不写失败信息，受理前失败由 `AsyncOperationLogFailureRecorder` 补记，`begin` 移到任务侧握手成功之后，空仓直接成功返回时补一条成功操作日志，`/sync-repo-tag` 已加入 `AsyncOperationLogSkipFilter`；不新增同步状态字段或同步状态表，不让列表接口依赖操作日志查询。
 
 ## Task 8：Webhook 增量同步
 
@@ -66,10 +66,10 @@
 
 ## Task 10：定时全量对账
 
-- [ ] 在现有同步任务编排中增加 Tag 全量同步子任务，或新增职责单一的 xxl-job handler（实现前按现有任务耗时与失败语义二选一）；执行周期固化为每天 00:00、12:00，全量同步所有项目仓库。
-- [ ] 保证多实例只执行一次、单仓失败隔离、重试幂等，并设置单次仓库批量与平台请求并发上限。
+- [ ] Tag 定时对账并入同步仓库定时任务：`XxlJobHandler.syncRepoInfoHandler` → `runSyncRepoInfoJob` 在 `syncProjectsByJob(...)` 之后新增第六步 `syncProjectTagsByJob(projectIdFilter, errors, warnings)`，执行频率与同步仓库定时任务一致；errors 只收集任务级失败，仓级失败明细经 warnings 汇总进操作日志说明（任务仍记成功）；不新增独立 xxl-job handler（`RepoTagSyncHandler` 及其测试已删除，不再需要单独配置 xxl-job）。
+- [ ] 按项目分组（LinkedHashMap）复用项目级 Tag 锁 `coderepo:tag:project-sync-lock:{projectId}` `tryLock(0, TimeUnit.SECONDS)`，抢不到锁则整项目跳过且不计失败；按 `tag-sync.job-batch-size`（默认 50）分批调用 `RepoTagSyncService.syncProjectTags`；剔除 `hasRepo="0"` 的已移除仓，`projectId` 任务参数同样生效，无项目归属的仓 warn 跳过；单仓失败隔离、重试幂等。
 - [ ] 增加空目标、部分失败、任务重试和完整拉取失败不差集删除测试。
-- [ ] 将项目/仓库维度的成功、部分成功、失败摘要写入现有操作日志，并保留任务日志和告警证据；本期不提供持久化的最近 Tag 同步时间查询。
+- [ ] Tag 对账失败仓不再按分支口径 `errors.add(...)` 计入同步仓库定时任务的 errors（2026-12-11 变更），改为 `warnings.add("项目" + projectId + describeTagFailures(summary))` 汇总进同步仓库定时任务操作日志说明（任务仍记成功），并同步 `logger.warn` 服务日志留痕，不再单独写 Tag 项目级操作日志；明细最多展开 20 条、超出折叠为「，…等N个仓」，单条原因超 500 字符截断加 `...`，仓名缺失回退 `repoId`、再兜底「未知仓库」；本期不提供持久化的最近 Tag 同步时间查询。
 
 ## Task 11：权限与菜单数据
 
@@ -106,3 +106,12 @@
 
 - [ ] 逐条比对 `proposal.md`、`design.md`、`design-review.html`、`tasks.md`，并分别检查 `design-review.html` 的页面原型与设计串讲职责，输出「设计点｜来源文档｜是否覆盖｜实现证据｜未覆盖原因」。
 - [ ] 如实现偏离方案，先更新全部受影响 SPEC 并重新串讲确认，再交用户自测。
+
+## Task 17：完整仓库同步接入 Tag（本轮增量）
+
+- [ ] 先补测试：完整同步在 SIG 阶段后执行 Tag；Tag 失败写入 `SyncTaskResult`；完整同步内部不校验独立 Tag 权限、不写 `SyncTaskType.TAG` 进度。
+- [ ] 抽取项目级 Tag 同步协调器，复用现有项目锁与仓库级锁；独立 Tag 入口在返回成功前完成单飞占位，消除“已返回但异步线程尚未持锁”的竞态。
+- [ ] 独立 Tag 先运行时，完整同步分段等待 Tag 锁（段间复核代次，被更新任务取代时立即中止并释放仓库项目锁），拿到锁后复用终态；完整同步先运行时，独立 Tag 返回正在执行且不创建第二个任务。
+- [ ] 完整同步 Tag 阶段在 SIG 仓同步后重新查询项目仓库，确保本轮新增 SIG/组织仓也被覆盖。
+- [ ] Tag 阶段任一仓失败使完整同步结果（`SyncTaskResult` 与仓库同步进度）失败，操作日志仍按受理成功记录；不自动重试、不新增专项失败状态或重试接口。
+- [ ] 覆盖空项目、全成功、部分失败、全部失败、两个入口先后触发、锁等待中断与跨实例锁竞争测试。
