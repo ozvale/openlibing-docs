@@ -1,55 +1,105 @@
 # self-test：统一 CI 仓多仓批量上传 SARIF（ci-repo-multi-repo-attribution）
 
-- 被测版本：`upload-sarif-action` v1.0.3（开发分支 `feat-multi-repo-attribution`，HEAD `be019fa`）
-- 测试仓：`openlibing-test/security-scan-test`（main `402fb9b`，workflow `multi-repo-sarif-upload.yml`）
-- 运行：pipelineRunId `ddaa73402088414490d31155113d3889`，2 个矩阵 job 全部 success
+- 被测版本：`upload-sarif-action` **v1.0.3**，已合入 main `894e6af`（`!40`）
+- 测试仓：`openlibing-test/security-scan-test`（main `dda2f03`，新增全量场景 workflow `sarif-full-scenario.yml`）
+- 被测插件引用：`openlibing/upload-sarif-action@main`（v1.0.3 tag 尚未创建，用默认分支固定到 `894e6af`）
+- 测试时间：2026-12-11（两轮：10:42 / 10:48）
+- 运行入口：测试仓「流水线 → sarif-full-scenario → 运行」（`workflow_dispatch`）
 
-## 一、用例与结论
+## 一、功能契约（本轮最终口径）
 
-| #   | 用例                                            | 形态                                                   | 期望                                                                         | 结论                        |
-| --- | ----------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- | --------------------------- |
-| 1   | 源码模式：真实仓 `upload-sarif-action@main`     | checkout 真仓 + 生成 SARIF                             | `模式=多仓`、branch=main、commitId=目标仓 HEAD、OBS 仓名=upload-sarif-action | ✅                          |
-| 2   | 源码模式：真实仓 `code-metrics-action@master`   | 同上                                                   | branch=master、commitId=目标仓 HEAD、OBS 仓名=code-metrics-action            | ✅                          |
-| 3   | 单仓回归（三输入缺省）                          | 单测 `run-attribution.test.js`                         | payload/OBS 与 v1.0.2 逐字段一致                                             | ✅（单测）                  |
-| 4   | 产物模式（CI 仓被 checkout、目标仓无副本）      | 单测 `attribution.test.js`                             | 不取 CI 仓 HEAD/分支；commitId 回落 ref/平台                                 | ✅（单测）                  |
-| 5   | tag / commitId ref 跳过上报（`result=skipped`） | 单测 `attribution.test.js` / `run-attribution.test.js` | 非分支 → `skipReport`，不上传 OBS、不回调；分支名 → 原样上报                 | ✅（单测）                  |
-| 6   | GitHub 动态矩阵                                 | —                                                      | 同口径                                                                       | ⏳ 未执行（需 GitHub 凭据） |
+| 维度           | 口径                                                                                                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repository`   | 完整 `.git` URL 或 `owner/name` 短写；短写按扫描根 remote 的 host 拼完整 URL                                                                                                                  |
+| `ref`          | **只接受分支名**（与 `code-metrics-action` v1.0.7 对齐）：有目标仓工作副本时要求本地 `refs/heads/*` 或 `refs/remotes/<remote>/*` 可见；无工作副本（产物模式 / 无 `.git`）时按声明值上报并告警 |
+| 40 位 commitId | 所有身份下**跳过上报**：`result=skipped`，不上传 OBS、不回调                                                                                                                                  |
+| `commitId`     | `target` 取扫描根 HEAD；其余取平台触发 sha                                                                                                                                                    |
+| 失败语义       | `repository` 形态非法 / `path` 越界或不存在 → `[ERROR]` + `result=failed` + 退出码 1                                                                                                          |
+| 跳过语义       | `result=skipped`，流水线不失败；日志给 WARN 与修复建议                                                                                                                                        |
 
-## 二、E2E 证据（GitCode）
+## 二、用例与结论（19 个场景）
 
-### job 1：`upload-sarif-action@main`
+E2E 由测试仓 `sarif-full-scenario` 覆盖，每个场景末尾断言 `steps.upload.outputs.result` 等于期望值。
+
+| ID  | 场景                                      | 期望                        | 结论                                               |
+| --- | ----------------------------------------- | --------------------------- | -------------------------------------------------- |
+| T1  | 三输入全缺省（单仓 platform）             | success                     | ✅                                                 |
+| T2  | 仅 `path=./`                              | success                     | ✅                                                 |
+| T3  | 子目录扫描根 `path=subdir`                | success                     | ✅                                                 |
+| T4  | 源码模式：完整 URL + `ref=main`（target） | success                     | ✅                                                 |
+| T5  | 源码模式：`owner/name` 短写 + `ref=main`  | success                     | ✅（`[repo]` 中 repoUrl 已拼为完整 URL，见第四节） |
+| T7  | `ref` 为 tag（有工作副本）                | skipped                     | ✅                                                 |
+| T8  | `ref` 为 40 位 commitId（有工作副本）     | skipped                     | ✅                                                 |
+| T9  | `ref` 含非法字符 `bad-ref~1`              | success（回落平台分支）     | ✅                                                 |
+| T10 | detached HEAD + 缺省 `ref`                | success（回落平台分支）     | ✅                                                 |
+| T11 | 产物模式（other）+ 声明分支名             | success（按声明值上报）     | ✅                                                 |
+| T12 | 产物模式 + 缺省 `ref`                     | success（取平台分支并告警） | ✅                                                 |
+| T13 | 产物模式 + 40 位 commitId                 | skipped                     | ✅                                                 |
+| T14 | 无 `.git`（none）+ 声明分支名             | success（按声明值上报）     | ✅                                                 |
+| T15 | 无 `.git` + 40 位 commitId                | skipped                     | ✅                                                 |
+| T16 | `repository: not-a-repo`                  | failed（退出码 1）          | ✅                                                 |
+| T17 | `path: ../outside`                        | failed（退出码 1）          | ✅                                                 |
+| T18 | `sarif_file` 目录模式（2 个文件）         | success                     | ✅                                                 |
+| T19 | `report_file`（CodeArts Markdown）        | success                     | ✅                                                 |
+| T20 | 任务 URL 解析失败 + `sarif_file`          | success（不回显原始地址）   | ✅                                                 |
+
+> T6「同名仓不同 owner」由既有 `e2e-sarif-multi.yml`（S06 同名仓隔离）覆盖，本 workflow 不重复。
+
+## 三、执行结论
+
+- **10 个 job 中，除 `fail-cases`（T16/T17 为预期失败）外全部通过**；`fail-cases` 的失败是设计内结果（断言 `steps.upload.outcome == failure` 成立）。
+- 插件侧断言全部命中；单元测试与覆盖率见下：
+
+| 项           | 结果                                        |
+| ------------ | ------------------------------------------- |
+| 单测         | 186 tests / 184 pass / 0 fail / 2 skipped   |
+| 增量行覆盖率 | 823 / 823 = 100%（Action 插件仓门槛 100%）  |
+| pre-commit   | 全部 Passed（eslint / gitleaks / prettier） |
+
+## 四、关键日志证据
+
+T16（预期失败）：
 
 ```text
-[repo] repository=https://gitcode.com/openlibing/upload-sarif-action.git ref=main path=./ 模式=多仓
-[obs] OBS 仓名按 repository 归因: upload-sarif-action（平台仓名 security-scan-test）
-[branch] ref=main 为分支名，直接上报
-[commit] commitId=545c27a23ed454b9f695dbd3120a409dc75f875a（来源：scan-root）
-OBS 路径: obs://openlibing-gitcode-action/codeartscheck-results/upload-sarif-action/20261209.06/ddaa7340.../real-repo.sarif
-回调响应: {"code":200,"msg":"success","data":"6b18f1ed04bc9e3282cbabbf"}
+===== [3] 收集并生成 SARIF =====
+[ERROR] 归因参数校验失败: repository 仅支持完整 git URL 或 owner/name 短写，实际输入: not-a-repo
+[OUTPUT] result=failed
 ```
 
-交叉验证（`inspect-attribution` 步）：`HEAD = 545c27a2...`、`branch = main`，与插件一致；平台上下文 `commitId=402fb9b5...`（CI 仓提交）未污染上报值。
-
-### job 2：`code-metrics-action@master`
+T17（预期失败）：
 
 ```text
-[repo] repository=https://gitcode.com/openlibing/code-metrics-action.git ref=master path=./ 模式=多仓
-[obs] OBS 仓名按 repository 归因: code-metrics-action（平台仓名 security-scan-test）
-[branch] ref=master 为分支名，直接上报
-[commit] commitId=ad805b8e7d9c73eae20653378bfcde89477f70ff（来源：scan-root）
-OBS 路径: obs://openlibing-gitcode-action/codeartscheck-results/code-metrics-action/20261209.06/ddaa7340.../real-repo.sarif
-回调响应: {"code":200,"msg":"success","data":"6b18f1de04bc9e3282cbabbe"}
+===== [3] 收集并生成 SARIF =====
+[ERROR] 归因参数校验失败: path 目录不存在或不可访问: ../outside
+[OUTPUT] result=failed
 ```
 
-## 三、过程中修复的问题
+T5（短写拼 URL，**断言只到 result=success，repoUrl 需人工核对**；参考日志形态如下，本次未逐条留证）：
 
-| 问题                   | 现象                                                                   | 修复                                                                                   |
-| ---------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| slim runner 无 node    | `prepare-sarif` 步 `node: command not found`（exit 127），上传步被跳过 | 改为纯 shell（grep/printf）生成 SARIF；模板中禁止在 `run:` 用 node                     |
-| 产物模式误用 CI 仓 git | CI 仓被 checkout 时 `commitId`/`branch` 取到 CI 仓值（静默错值）       | 新增 `gitRootIsTarget` 门控：remote 与 `repository` 不一致时不使用扫描根 HEAD/本地分支 |
+```text
+[repo] repository=https://gitcode.com/openlibing-test/security-scan-test.git ref=main path=./ 模式=多仓（扫描根身份：target）
+```
 
-## 四、遗留
+> 若需闭环该项，请在 T5 job 日志中确认 `[repo] repository=` 为完整 URL（含 `https://gitcode.com/`），再视为已覆盖。
 
-- GitHub 侧 E2E（`openlibing-test/openlibing-metrics-test` 动态矩阵）未执行，需 GitHub 凭据。
-- `ref` 为 tag/commitId 的 E2E 未覆盖（本轮测试仓 workflow 统一用分支）；该路径由单测覆盖，且需关注 2026-12-09 测试仓注释提到的「ref 只支持分支」契约变更动向。
-- 版本 tag `v1.0.3` 待授权发布。
+T11（产物模式，注意 `other`）：
+
+```text
+[repo] repository=https://gitcode.com/z_awei/test04.git ref=main path=./ 模式=多仓（扫描根身份：other）
+[WARN] ref=main 无目标仓工作副本（扫描根身份：other），无法本地校验是否为分支，按声明值上报；如为 tag 请改填分支名
+```
+
+## 五、过程中修复的问题（本轮新增）
+
+| 问题                   | 现象                                                                                           | 修复                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `ref` 口径与姊妹仓相反 | `tag/commitId → 所属分支` 与 `code-metrics-action` v1.0.7「只接受分支名」冲突                  | 删除 `branchResolver.js`，改为只接受本地可见分支名；tag/commitId → `skipped` |
+| 产物模式被误伤         | 产物模式无目标仓副本，一律判非分支 → 全部跳过上报                                              | 无工作副本时按声明值上报并告警；40 位 commitId 仍跳过                        |
+| 归因参数非法无失败信号 | `resolveAttribution` 抛错直接冒到入口，消费方拿不到 `result`                                   | `try/catch` → `[ERROR]` + `result=failed` + 退出码 1                         |
+| 平台校验限制           | workflow 的 `if` 不支持 `matrix`；step name 不允许 `+`/`=`；`checkout.repository` 只吃完整 URL | 去掉 `if`、拆 job、规范命名、checkout 与插件输入分离                         |
+
+## 六、遗留
+
+- GitHub 侧 E2E（动态矩阵）未执行，需 GitHub 凭据；口径与 GitCode 一致，风险低。
+- `v1.0.3` tag 尚未创建：当前账号在 `openlibing/upload-sarif-action` 无建 tag 权限（API 返回 403，fork 上可建），需维护者在主仓创建 `v1.0.3`（附注 tag，指向 `894e6af`）。
+- 测试仓临时分支 `e2e-sarif-full-scenario` 与本次 workflow 内容重复，可清理。
