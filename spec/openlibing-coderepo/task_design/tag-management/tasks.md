@@ -66,10 +66,10 @@
 
 ## Task 10：定时全量对账
 
-- [ ] Tag 定时对账并入同步仓库定时任务：`XxlJobHandler.syncRepoInfoHandler` → `runSyncRepoInfoJob` 在 `syncProjectsByJob(...)` 之后新增第六步 `syncProjectTagsByJob(projectIdFilter, errors)`，执行频率与同步仓库定时任务一致；不新增独立 xxl-job handler（`RepoTagSyncHandler` 及其测试已删除，不再需要单独配置 xxl-job）。
+- [ ] Tag 定时对账并入同步仓库定时任务：`XxlJobHandler.syncRepoInfoHandler` → `runSyncRepoInfoJob` 在 `syncProjectsByJob(...)` 之后新增第六步 `syncProjectTagsByJob(projectIdFilter, errors, warnings)`，执行频率与同步仓库定时任务一致；errors 只收集任务级失败，仓级失败明细经 warnings 汇总进操作日志说明（任务仍记成功）；不新增独立 xxl-job handler（`RepoTagSyncHandler` 及其测试已删除，不再需要单独配置 xxl-job）。
 - [ ] 按项目分组（LinkedHashMap）复用项目级 Tag 锁 `coderepo:tag:project-sync-lock:{projectId}` `tryLock(0, TimeUnit.SECONDS)`，抢不到锁则整项目跳过且不计失败；按 `tag-sync.job-batch-size`（默认 50）分批调用 `RepoTagSyncService.syncProjectTags`；剔除 `hasRepo="0"` 的已移除仓，`projectId` 任务参数同样生效，无项目归属的仓 warn 跳过；单仓失败隔离、重试幂等。
 - [ ] 增加空目标、部分失败、任务重试和完整拉取失败不差集删除测试。
-- [ ] Tag 对账失败仓按分支口径 `errors.add("项目" + projectId + describeTagFailures(summary))` 计入同步仓库定时任务的 errors，由同步仓库操作日志统一收口，不再单独写 Tag 项目级操作日志；明细最多展开 20 条、超出折叠为「，…等N个仓」，单条原因超 500 字符截断加 `...`，仓名缺失回退 `repoId`、再兜底「未知仓库」；本期不提供持久化的最近 Tag 同步时间查询。
+- [ ] Tag 对账失败仓不再按分支口径 `errors.add(...)` 计入同步仓库定时任务的 errors（2026-12-11 变更），改为 `warnings.add("项目" + projectId + describeTagFailures(summary))` 汇总进同步仓库定时任务操作日志说明（任务仍记成功），并同步 `logger.warn` 服务日志留痕，不再单独写 Tag 项目级操作日志；明细最多展开 20 条、超出折叠为「，…等N个仓」，单条原因超 500 字符截断加 `...`，仓名缺失回退 `repoId`、再兜底「未知仓库」；本期不提供持久化的最近 Tag 同步时间查询。
 
 ## Task 11：权限与菜单数据
 

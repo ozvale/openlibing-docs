@@ -231,11 +231,11 @@ record PlatformTag(
 ### 2.6 定时全量对账
 
 - 2026-12-10 变更：Tag 定时对账并入同步仓库定时任务，不再是独立 xxl-job 任务；执行频率即同步仓库定时任务的频率，全量同步所有项目仓库；分批限并发，单仓失败不阻断其他仓库，失败仓由下一轮继续校正。
-- 落点为 `XxlJobHandler.syncRepoInfoHandler` → `runSyncRepoInfoJob` 在 `syncProjectsByJob(...)` 之后新增的第六步 `syncProjectTagsByJob(projectIdFilter, errors)`；`RepoTagSyncHandler` 及其测试已删除，不再需要单独配置 xxl-job，原全局 job 锁与 `XxlJobHelper.handleFail/handleSuccess` 一并移除。
+- 落点为 `XxlJobHandler.syncRepoInfoHandler` → `runSyncRepoInfoJob` 在 `syncProjectsByJob(...)` 之后新增的第六步 `syncProjectTagsByJob(projectIdFilter, errors, warnings)`（errors 只收集任务级失败，仓级失败明细经 warnings 汇总进操作日志说明，任务仍记成功）；`RepoTagSyncHandler` 及其测试已删除，不再需要单独配置 xxl-job，原全局 job 锁与 `XxlJobHelper.handleFail/handleSuccess` 一并移除。
 - 目标仓按项目分组（LinkedHashMap 保持查询序），逐项目复用项目级 Tag 锁 `ProjectConstant.PROJECT_TAG_SYNC_LOCK_PREFIX`（`coderepo:tag:project-sync-lock:{projectId}`）`tryLock(0, TimeUnit.SECONDS)`；抢不到锁则整项目跳过且不计失败，多实例并发由该锁互斥。
 - 项目内按 `TagSyncProperties.getJobBatchSize()`（配置前缀 `tag-sync`，默认 50）分批调用 `RepoTagSyncService.syncProjectTags`，批次内平台请求串行、并发恒为 1。
 - 目标范围剔除 `hasRepo="0"` 的已移除仓；`projectId` 任务参数同样生效；无项目归属的仓 warn 跳过。
-- 失败口径：Tag 对账失败仓按分支口径 `errors.add("项目" + projectId + describeTagFailures(summary))` 计入同步仓库定时任务的 errors，由同步仓库操作日志统一收口，不再单独写 Tag 项目级操作日志；明细最多展开 20 条、超出折叠为「，…等N个仓」，单条原因超 500 字符截断加 `...`，仓名缺失回退 `repoId`、再兜底「未知仓库」。`SyncRepoTagOperationLogWriter` 仍保留，仅供手动 `/sync-repo-tag` 使用。
+- 失败口径（2026-12-11 变更）：Tag 对账失败仓不再按分支口径 `errors.add(...)` 计入同步仓库定时任务的 errors（errors 只收集任务级失败），改为 `warnings.add("项目" + projectId + describeTagFailures(summary))` 汇总进同步仓库定时任务操作日志说明（任务仍记成功），并同步 `logger.warn` 服务日志留痕，不再单独写 Tag 项目级操作日志；明细最多展开 20 条、超出折叠为「，…等N个仓」，单条原因超 500 字符截断加 `...`，仓名缺失回退 `repoId`、再兜底「未知仓库」。`SyncRepoTagOperationLogWriter` 仍保留，仅供手动 `/sync-repo-tag` 使用。
 - 仓库批次和平台请求并发设置硬上限；默认值若配置化，进入 Nacos `coderepo` dataId，并给出 beta/gamma/prod 数值。
 - 失败仓进入下次重试候选，不把失败状态作为永久排除条件。
 
@@ -269,8 +269,8 @@ record PlatformTag(
 
 - `repo_tag` 保存同步后的 Tag 数据，以及本地 `create_time/update_time`，不增加逐 Tag `sync_time`。
 - 手动同步复用 `SyncProgressService`（Redis 临时进度）反馈执行中状态，并在完成后返回全成功、部分成功或全部失败摘要；列表页面不新增持久化同步状态字段，不新建同步状态表。
-- 同步触发人、触发方式、开始/结束时间写入现有操作日志；定时对账不再单独写 Tag 项目级操作日志，仓级失败明细经同步仓库定时任务以服务日志留痕（2026-12-11 变更，不再计入其操作日志），见 §11.7。
-- 操作日志状态口径（2026-12-10 变更，取代 2026-12-09「任一仓失败即记失败」）：执行结果只表达「接口是否受理成功」——接口层失败记失败；异步受理后的内部结果（部分/全部仓失败、批次未完成、执行异常、被更新任务取代）一律记成功且不写失败信息，内部失败明细只写服务日志。`/sync-repo-tag` 已加入 `AsyncOperationLogSkipFilter`（框架主切面不再写起止时间相同的行），Tag `begin` 移到握手成功之后，空仓直接成功返回时补一条成功操作日志。手动同步与完整同步的 Tag 阶段统一采用该口径；定时对账不经接口受理，失败仓并入同步仓库定时任务 errors 由其操作日志收口，见 §11.7。
+- 同步触发人、触发方式、开始/结束时间写入现有操作日志；定时对账不再单独写 Tag 项目级操作日志，仓级失败明细经 warnings 汇总进同步仓库定时任务操作日志说明（2026-12-11 变更：任务仍记成功，失败仓不计入 errors，明细经 warnings 落操作日志说明并同步 `logger.warn` 服务日志留痕），见 §11.7。
+- 操作日志状态口径（2026-12-10 变更，取代 2026-12-09「任一仓失败即记失败」）：执行结果只表达「接口是否受理成功」——接口层失败记失败；异步受理后的内部结果（部分/全部仓失败、批次未完成、执行异常、被更新任务取代）一律记成功且不写失败信息，内部失败明细只写服务日志。`/sync-repo-tag` 已加入 `AsyncOperationLogSkipFilter`（框架主切面不再写起止时间相同的行），Tag `begin` 移到握手成功之后，空仓直接成功返回时补一条成功操作日志。手动同步与完整同步的 Tag 阶段统一采用该口径；定时对账不经接口受理，失败仓不计入同步仓库定时任务 errors，仓级失败明细经 warnings 汇总进其操作日志说明（任务仍记成功）并同步 `logger.warn` 服务日志留痕，见 §11.7。
 - 列表接口只查询 Tag 业务数据，不依赖操作日志或任务日志。
 
 ## 3. 类设计
@@ -527,8 +527,8 @@ Tag 摘要 `failCount > 0` 即视为完整同步失败，失败摘要写入 `Syn
 - 接口层失败记失败（受理前失败统一由 `AsyncOperationLogFailureRecorder` 补记，不再直写日志）；异步受理后的内部结果（部分/全部仓失败、批次未完成、执行异常、被更新任务取代）一律记成功且不写失败信息，内部失败明细只写服务日志。
 - `/sync-repo-tag` 已加入 `AsyncOperationLogSkipFilter`，框架主切面不再写起止时间相同的行；Tag `begin` 移到任务侧握手成功之后；空仓直接成功返回时补一条成功操作日志，避免剥掉操作日志头后该次点击无审计记录。
 - 逐仓失败事实仍以 `SyncProgressService` 进度哈希 `failedCount` / `failReasons` 为准（进度弹窗承载）；`RepoSyncTaskConsumer` 在子任务终态失败时通过 `SyncProgressService.appendFailReason`（Lua 原子去重追加、上限 100 条、TTL 与进度一致）向 REPO 进度 `failReasons` 追加 `仓名(子任务同步失败)` 的既有机制不变，仓名取 `RepoSyncTaskMessage.repoName`，缺失回退 `repoUrl`，再回退 `repoId=N`，中间态失败不追加。
-- `RepoSyncSubtaskDispatcher.describeBatchFailures(projectId)` 在批次 `FINISHED` 后读取进度生成失败摘要（明细最多 20 条，超出折叠为 `…等Y个仓`）：手动入口 `RepoServiceImpl.submitProjectSyncTask` 仅据此置 `SyncTaskResult` 失败与进度展示，操作日志按受理成功记录、不写失败信息；定时入口 `XxlJobHandler` 2026-12-11 起同样只 `logger.warn` 服务日志留痕、不再 `errors.add`，仓级失败时操作日志记成功（对齐手动受理口径）。批次 `TIMEOUT`（记失败）/ `SUPERSEDED`（记 warnings）仍按既有口径处理。
-- 定时对账不写 Tag 项目级操作日志：Tag 对账失败仓 2026-12-11 起不再计入同步仓库定时任务的 errors，改为 `logger.warn` 服务日志留痕（明细已在进度 `failReasons`，弹窗可见）；明细最多展开 20 条、超出折叠为「，…等N个仓」，单条原因超 500 字符截断加 `...`，仓名缺失回退 `repoId`、再兜底「未知仓库」——折叠/截断格式不变，仅出口由操作日志改为服务日志。
+- `RepoSyncSubtaskDispatcher.describeBatchFailures(projectId)` 在批次 `FINISHED` 后读取进度生成失败摘要（明细最多 20 条，超出折叠为 `…等Y个仓`）：手动入口 `RepoServiceImpl.submitProjectSyncTask` 仅据此置 `SyncTaskResult` 失败与进度展示，操作日志按受理成功记录、不写失败信息；定时入口 `XxlJobHandler` 2026-12-11 起不再 `errors.add`，改为 `warnings.add` 汇总进同步仓库定时任务操作日志说明（仓级失败时任务仍记成功）并同步 `logger.warn` 服务日志留痕（对齐手动受理口径）。批次 `TIMEOUT`（记失败）/ `SUPERSEDED`（记 warnings）仍按既有口径处理。
+- 定时对账不写 Tag 项目级操作日志：Tag 对账失败仓 2026-12-11 起不再计入同步仓库定时任务的 errors，失败明细经 `warnings` 汇总进同步仓库定时任务操作日志说明（任务仍记成功），并同步 `logger.warn` 服务日志留痕；明细最多展开 20 条、超出折叠为「，…等N个仓」，单条原因超 500 字符截断加 `...`，仓名缺失回退 `repoId`、再兜底「未知仓库」——折叠/截断格式不变，出口由 errors 改为 warnings 汇总进操作日志说明与服务日志。
 - `RepoTagSyncHandler.buildSummaryMessage` 与 `RepoTagServiceImpl.buildSyncSummaryMessage`（含 `repoLabel` / `truncateFailReason` 及摘要限流常量）已删除/失效；`SyncRepoTagOperationLogWriter` 仍保留，仅供手动 `/sync-repo-tag` 使用。
 - `RepoSyncBatchServiceImpl.markTaskDone` 终态登记改为 Lua 原子脚本（扣减 pending、累加 failed、续期一步完成），等待端读到 pending=0 时 failed 必已落地。
 - `SyncRepoOperationLogWriter` / `SyncRepoTagOperationLogWriter` 对 `exMessage` 做 10000 字符兜底截断（追加「…（已截断）」），空白视为无内容。

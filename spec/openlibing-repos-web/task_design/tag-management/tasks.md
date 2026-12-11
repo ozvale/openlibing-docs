@@ -43,13 +43,13 @@
 
 - [ ] 3.1 `src/components/CategorySearch/CategorySearch.vue` 新增可选 emit `category-open`：在 `pendingCategory` 进入编辑态处携带 `field` 触发；既有使用方不监听则行为不变。
 - [ ] 3.2 `Tags.vue` 监听 `category-open`：复用聚合 `filter-meta`（`filterMetaDimensions: ['platform', 'platformCreateBy']`），带 `latestTagFilterMetaRequestId` 防竞态，不按列拆分请求。
-- [ ] 3.3 filter-meta 失败回退：平台维度回退静态三平台选项（GitCode / Gitee / GitHub，无 count）；创建人维度空列表，不阻塞页面。
+- [ ] 3.3 filter-meta 失败回退：先保留既有候选（上次成功加载的候选项）；无缓存时平台维度回退静态三平台选项（GitCode / Gitee / GitHub，无 count）、创建人维度空列表，单次失败仅提示一次，不阻塞页面。
 - [ ] 3.4 `src/components/Empty.vue` 新增可选 `text` prop（默认「暂无相关内容！」），既有页面行为不变；Tag 页传两套空态文案。
 - [ ] 3.5 回归：仓库列表、分支页等既有使用方无行为变化。
 
 ## P4 同步与权限
 
-- [ ] 4.1 「同步 Tag」按钮：`el-tooltip` 提示「为保证数据一致性，代码托管平台新增、删除或修改 Tag 后，需同步至 openLiBing。系统支持手动同步；除手动同步外，每天 12:00 和 00:00 定时同步所有项目仓库的 Tag。」，形态对齐分支页项目维度同步按钮。
+- [ ] 4.1 「同步 Tag」按钮：`el-tooltip` 提示「为保证数据一致性，代码托管平台新增、删除或修改 Tag 后，需同步至 openLiBing。系统支持手动同步；除手动同步外，Tag 随同步仓库定时任务一并核对同步。」，形态对齐分支页项目维度同步按钮。
 - [ ] 4.2 点击校验写权限 → `syncRepoTag({ projectId })`；启动响应只读取 `taskId` 与可选 `total`，据此 toast「同步任务已提交[: N 个仓库]，后台执行中」→ 复用 `querySyncProgress` 轮询展示进度。
 - [ ] 4.3 `successCount` / `failCount` / `failReasons` 只读取 `querySyncProgress` 终态：全成功「同步完成：N 个仓库全部成功」；部分成功「同步完成：成功 X 个 / 失败 Y 个」+ `failReasons` 列表；全失败「同步失败：共 N 个仓库，全部失败」+ 原因列表。
 - [ ] 4.4 同步中按钮禁用（`syncTagLoading`）；离开页签停止轮询；重新进入通过 `querySyncProgress` 恢复进度态。
