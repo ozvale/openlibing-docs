@@ -1,0 +1,427 @@
+name: hardcoded-url-scan-supplement
+
+# 自包含演示：不依赖插件仓、不依赖已发布 action，把扫描源码内嵌在 run 步骤里直接跑通。
+# 用途：实现评审 / 讲解；生产接入请看 hardcoded-url-scan-action-workflow.yml。
+on:
+  workflow_dispatch:
+
+stages:
+  demo:
+    name: embedded-url-scan
+    jobs:
+      embedded-scan:
+        name: embedded-scan
+        runs-on: ["self-hosted", "default"]
+        steps:
+          - name: Prepare fixture
+            run: |
+              mkdir -p demo-url-fixture/src demo-url-fixture/test
+              cat > demo-url-fixture/src/app.js <<'FIXTURE'
+              const API_ENDPOINT = "https://api.example.com/v1/users";
+              const FALLBACK = "http://staging.internal:8080/health";
+              const socket = "wss://push.example.com/socket";
+              const webhook = "https://example.com/webhook, done";
+              FIXTURE
+              cat > demo-url-fixture/test/fixture.js <<'FIXTURE'
+              const dev = 'http://localhost:8080/ping';
+              FIXTURE
+
+          - name: Run embedded scanner
+            id: scan
+            run: |
+              cat > "${RUNNER_TEMP:-/tmp}/hardcoded-url-scan.js" <<'DELIM'
+              'use strict';
+
+              /**
+               * hardcoded-url-scan-action scanner (self-contained).
+               * Zero runtime dependencies, Node 16 compatible.
+               */
+
+              const fs = require('fs');
+              const path = require('path');
+
+              const SEVERITY_ORDER = { low: 1, medium: 2, high: 3 };
+              const DEFAULT_EXCLUDES = ['.git', 'node_modules'];
+              const MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+              const RULES = [
+                { id: 'http-url', severity: 'medium', pattern: /\bhttps?:\/\/[^\s"'<>()\\]+/gi },
+                { id: 'other-scheme-url', severity: 'low', pattern: /\b(?:ftp|ws|wss|git|ssh|file|rtsp|rtmp|ldap|ldaps|svn|jdbc|mongodb|mysql|postgres|redis|amqp|kafka|grpc):\/\/[^\s"'<>()\\]+/gi }
+              ];
+
+              function getInput(name) {
+                const dashKey = 'INPUT_' + name.toUpperCase();
+                const underscoreKey = 'INPUT_' + name.toUpperCase().replace(/-/g, '_');
+                return process.env[dashKey] || process.env[underscoreKey] || '';
+              }
+
+              function readOptions(argv) {
+                const flags = {
+                  '--scan-dirs': 'scanDirs',
+                  '--exclude-patterns': 'excludePatterns',
+                  '--allowlist': 'allowlist',
+                  '--severity-threshold': 'severityThreshold',
+                  '--report-file': 'reportFile'
+                };
+                const parsed = {};
+                for (let i = 2; i < argv.length; i += 1) {
+                  const key = flags[argv[i]];
+                  if (key) {
+                    parsed[key] = argv[i + 1] || '';
+                    i += 1;
+                  }
+                }
+                return {
+                  scanDirs: parsed.scanDirs || getInput('scan-dirs') || '.',
+                  excludePatterns: parsed.excludePatterns || getInput('exclude-patterns') || '',
+                  allowlist: parsed.allowlist || getInput('allowlist') || '',
+                  severityThreshold: parsed.severityThreshold || getInput('severity-threshold') || 'medium',
+                  reportFile: parsed.reportFile || getInput('report-file') || ''
+                };
+              }
+
+              function parseCsv(raw) {
+                return String(raw || '')
+                  .split(',')
+                  .map(function (item) { return item.trim(); })
+                  .filter(Boolean);
+              }
+
+              function normalizePattern(raw) {
+                let value = String(raw || '').trim().replace(/\\/g, '/');
+                if (value.indexOf('./') === 0) value = value.slice(2);
+                value = value.replace(/^\/+/, '');
+                value = value.replace(/\/+$/, '');
+                return value;
+              }
+
+              function globToRegExp(glob, anchored) {
+                let out = '';
+                for (let i = 0; i < glob.length; i += 1) {
+                  const ch = glob[i];
+                  if (ch === '*') {
+                    if (glob[i + 1] === '*') {
+                      i += 1;
+                      if (glob[i + 1] === '/') {
+                        i += 1;
+                        out += '(?:.*/)?';
+                      } else {
+                        out += '.*';
+                      }
+                    } else {
+                      out += '[^/]*';
+                    }
+                  } else if (ch === '?') {
+                    out += '[^/]';
+                  } else if ('\\^$+?.()|{}[]'.indexOf(ch) >= 0) {
+                    out += '\\' + ch;
+                  } else {
+                    out += ch;
+                  }
+                }
+                return new RegExp((anchored ? '^' : '(?:^|.*/)') + out + '$');
+              }
+
+              function buildExcludes(rawPatterns) {
+                const patterns = DEFAULT_EXCLUDES.concat(parseCsv(rawPatterns).map(normalizePattern)).filter(Boolean);
+                const anchored = [];
+                const loose = [];
+                patterns.forEach(function (pattern) {
+                  if (pattern.indexOf('/') >= 0) {
+                    anchored.push(globToRegExp(pattern, true));
+                  } else {
+                    loose.push(globToRegExp(pattern, false));
+                  }
+                });
+                return { anchored: anchored, loose: loose };
+              }
+
+              function isExcluded(relPath, matchers) {
+                const normalized = relPath.replace(/\\/g, '/');
+                for (let i = 0; i < matchers.anchored.length; i += 1) {
+                  if (matchers.anchored[i].test(normalized)) return true;
+                }
+                for (let i = 0; i < matchers.loose.length; i += 1) {
+                  if (matchers.loose[i].test(normalized)) return true;
+                }
+                return false;
+              }
+
+              function parseAllowlist(raw) {
+                return String(raw || '')
+                  .split(';')
+                  .map(function (item) { return item.trim(); })
+                  .filter(Boolean);
+              }
+
+              function isAllowlisted(url, prefixes) {
+                const lower = String(url || '').toLowerCase();
+                for (let i = 0; i < prefixes.length; i += 1) {
+                  if (lower.indexOf(prefixes[i].toLowerCase()) === 0) return true;
+                }
+                return false;
+              }
+
+              function trimUrl(raw) {
+                return String(raw || '').replace(/[,\u3001;:.!?)\]}>"'`]+$/, '');
+              }
+
+              function scanFile(root, relPath, ctx) {
+                const absPath = path.join(root, relPath);
+                let stat;
+                try {
+                  stat = fs.statSync(absPath);
+                } catch (err) {
+                  ctx.failures.push({ file: relPath, error: err.message });
+                  return;
+                }
+                if (stat.size > MAX_FILE_BYTES) {
+                  ctx.skipped.push({ file: relPath, reason: 'too-large' });
+                  return;
+                }
+                let buffer;
+                try {
+                  buffer = fs.readFileSync(absPath);
+                } catch (err) {
+                  ctx.failures.push({ file: relPath, error: err.message });
+                  return;
+                }
+                if (buffer.indexOf(0) >= 0) {
+                  ctx.skipped.push({ file: relPath, reason: 'binary' });
+                  return;
+                }
+                ctx.scannedFiles += 1;
+                const lines = buffer.toString('utf8').split(/\r?\n/);
+                for (let lineNo = 0; lineNo < lines.length; lineNo += 1) {
+                  const line = lines[lineNo];
+                  const seen = {};
+                  for (let r = 0; r < RULES.length; r += 1) {
+                    const rule = RULES[r];
+                    rule.pattern.lastIndex = 0;
+                    let match;
+                    while ((match = rule.pattern.exec(line)) !== null) {
+                      const url = trimUrl(match[0]);
+                      if (!url) continue;
+                      const dedupKey = rule.id + '|' + url;
+                      if (seen[dedupKey]) continue;
+                      seen[dedupKey] = true;
+                      ctx.findings.push({
+                        ruleId: rule.id,
+                        severity: rule.severity,
+                        file: relPath,
+                        line: lineNo + 1,
+                        url: url
+                      });
+                    }
+                  }
+                }
+              }
+
+              function walk(root, relPath, ctx) {
+                let entries;
+                try {
+                  entries = fs.readdirSync(path.join(root, relPath), { withFileTypes: true });
+                } catch (err) {
+                  ctx.failures.push({ file: relPath || '.', error: err.message });
+                  return;
+                }
+                for (let i = 0; i < entries.length; i += 1) {
+                  const entry = entries[i];
+                  const childRel = relPath ? relPath + '/' + entry.name : entry.name;
+                  if (isExcluded(childRel, ctx.excludes)) continue;
+                  // report-file 隐式排除（与 .git / node_modules 同级）：报告 JSON 自身含
+                  // 命中 URL，落在扫描目录内时第二轮会把上一轮报告当源码重新计数，破坏
+                  // 幂等性；按解析后绝对路径精确比较跳过（插件仓 src 同步随 v0.1.1）。
+                  if (ctx.reportAbs && path.resolve(root, childRel) === ctx.reportAbs) continue;
+                  if (entry.isSymbolicLink()) continue;
+                  if (entry.isDirectory()) {
+                    walk(root, childRel, ctx);
+                  } else if (entry.isFile()) {
+                    scanFile(root, childRel, ctx);
+                  }
+                }
+              }
+
+              function writeOutputs(values) {
+                // 与插件仓 src/index.js 保持 1:1：ATOMGIT_OUTPUT 优先，回退 GITHUB_OUTPUT。
+                const outputFile = process.env.ATOMGIT_OUTPUT || process.env.GITHUB_OUTPUT;
+                if (!outputFile) return;
+                const lines = Object.keys(values).map(function (key) {
+                  return key + '=' + String(values[key]);
+                });
+                try {
+                  fs.appendFileSync(outputFile, lines.join('\n') + '\n');
+                } catch (err) {
+                  console.error('[url-scan] failed to write step outputs: ' + err.message);
+                }
+              }
+
+              function main() {
+                const options = readOptions(process.argv);
+                const threshold = String(options.severityThreshold || 'medium').toLowerCase();
+                // 与插件仓 src/index.js 保持 1:1：ATOMGIT_WORKSPACE 优先，回退 GITHUB_WORKSPACE，最后 cwd。
+                const workspace = process.env.ATOMGIT_WORKSPACE || process.env.GITHUB_WORKSPACE || process.cwd();
+
+                // hasOwnProperty 守卫：避免 Object.prototype 属性（constructor/toString 等）
+                // 被 truthy 判定绕过枚举校验（插件仓 src 同款问题挂账后续版本修复）。
+                if (!Object.prototype.hasOwnProperty.call(SEVERITY_ORDER, threshold)) {
+                  console.error('[url-scan] invalid severity-threshold "' + threshold + '"; expected one of high|medium|low');
+                  writeOutputs({ status: 'error', 'total-findings': 0, 'blocking-findings': 0 });
+                  process.exit(3);
+                }
+
+                const scanDirs = parseCsv(options.scanDirs || '.').map(normalizePattern);
+                const ctx = {
+                  excludes: buildExcludes(options.excludePatterns),
+                  // report-file 解析后的绝对路径（未配置为 null）：walk 时隐式排除自身，保证幂等
+                  reportAbs: options.reportFile ? path.resolve(workspace, options.reportFile) : null,
+                  findings: [],
+                  scannedFiles: 0,
+                  skipped: [],
+                  failures: []
+                };
+                const scannedDirs = [];
+                const missingDirs = [];
+
+                scanDirs.forEach(function (dir) {
+                  const relDir = dir === '.' ? '' : dir;
+                  const absDir = path.resolve(workspace, relDir || '.');
+                  let isDir = false;
+                  try {
+                    isDir = fs.statSync(absDir).isDirectory();
+                  } catch (err) {
+                    isDir = false;
+                  }
+                  if (!isDir) {
+                    missingDirs.push(dir);
+                    return;
+                  }
+                  scannedDirs.push(dir);
+                  walk(workspace, relDir, ctx);
+                });
+
+                const allowlist = parseAllowlist(options.allowlist);
+                const effective = ctx.findings.filter(function (finding) {
+                  return !isAllowlisted(finding.url, allowlist);
+                });
+                const blocking = effective.filter(function (finding) {
+                  return SEVERITY_ORDER[finding.severity] >= SEVERITY_ORDER[threshold];
+                });
+
+                let status;
+                if (scannedDirs.length === 0 || ctx.scannedFiles === 0) {
+                  status = 'skipped';
+                } else if (blocking.length > 0) {
+                  status = 'blocked';
+                } else {
+                  status = 'pass';
+                }
+
+                const report = {
+                  status: status,
+                  threshold: threshold,
+                  scanDirs: { scanned: scannedDirs, missing: missingDirs },
+                  totals: {
+                    scannedFiles: ctx.scannedFiles,
+                    skippedFiles: ctx.skipped.length,
+                    failedFiles: ctx.failures.length,
+                    findings: effective.length,
+                    blocking: blocking.length
+                  },
+                  findings: effective,
+                  skipped: ctx.skipped,
+                  failures: ctx.failures
+                };
+
+                console.log('[url-scan] status=' + status +
+                  ' threshold=' + threshold +
+                  ' scannedFiles=' + ctx.scannedFiles +
+                  ' findings=' + effective.length +
+                  ' blocking=' + blocking.length);
+                if (missingDirs.length > 0) {
+                  console.log('[url-scan] warning: scan directories not found: ' + missingDirs.join(', '));
+                }
+                effective.forEach(function (finding) {
+                  console.log('[url-scan] ' + finding.severity.toUpperCase() + ' ' + finding.ruleId +
+                    ' ' + finding.file + ':' + finding.line + ' ' + finding.url);
+                });
+                ctx.failures.forEach(function (failure) {
+                  console.log('[url-scan] warning: failed to read ' + failure.file + ': ' + failure.error);
+                });
+
+                if (options.reportFile) {
+                  const reportPath = path.resolve(workspace, options.reportFile);
+                  try {
+                    fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+                    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n', 'utf8');
+                    console.log('[url-scan] report written to ' + options.reportFile);
+                  } catch (err) {
+                    console.error('[url-scan] failed to write report: ' + err.message);
+                    status = 'skipped';
+                  }
+                }
+
+                writeOutputs({
+                  status: status,
+                  'total-findings': effective.length,
+                  'blocking-findings': blocking.length,
+                  'scanned-files': ctx.scannedFiles,
+                  'skipped-files': ctx.skipped.length,
+                  'failed-files': ctx.failures.length,
+                  'report-file': options.reportFile || ''
+                });
+
+                if (status === 'blocked') process.exit(1);
+                if (status === 'skipped') process.exit(2);
+                process.exit(0);
+              }
+
+              main();
+              DELIM
+              export ATOMGIT_WORKSPACE="$PWD/demo-url-fixture"
+              # demo 固定命中 medium 阈值（exit 1 / blocked），若直接放行非零退出码会中断 job，
+              # 平台又会把 continue-on-error 的失败步骤计为 FAILED（见 ai_memory 平台踩坑），
+              # 故此处显式捕获退出码再放行，保证断言语义可见且后续步骤可完整演示。
+              # 连跑两轮：第二轮开始时上一轮报告 out/report.json 已落在 scan-dirs "." 内，
+              # 验证 report-file 隐式排除 —— 两轮 stdout 与退出码必须完全一致（幂等）。
+              # 第二轮置空 ATOMGIT_OUTPUT / GITHUB_OUTPUT：writeOutputs 为 append 语义，
+              # 避免重复写同键 step 输出依赖平台解析行为（两轮结果一致，输出取第一轮即可）。
+              set +e
+              node "${RUNNER_TEMP:-/tmp}/hardcoded-url-scan.js" \
+                --scan-dirs "." \
+                --exclude-patterns "test/**" \
+                --allowlist "https://example.com" \
+                --severity-threshold medium \
+                --report-file "out/report.json" \
+                > "${RUNNER_TEMP:-/tmp}/url-scan-run1.log" 2>&1
+              scan_rc=$?
+              ATOMGIT_OUTPUT= GITHUB_OUTPUT= \
+              node "${RUNNER_TEMP:-/tmp}/hardcoded-url-scan.js" \
+                --scan-dirs "." \
+                --exclude-patterns "test/**" \
+                --allowlist "https://example.com" \
+                --severity-threshold medium \
+                --report-file "out/report.json" \
+                > "${RUNNER_TEMP:-/tmp}/url-scan-run2.log" 2>&1
+              scan_rc2=$?
+              set -e
+              cat "${RUNNER_TEMP:-/tmp}/url-scan-run1.log"
+              echo "[demo] scanner exit codes: run1=${scan_rc} run2=${scan_rc2} (1=blocked, 2=skipped, 3=error)"
+              if [ "${scan_rc}" != "${scan_rc2}" ]; then
+                echo "[demo] FAIL: consecutive runs exit with different codes"
+                exit 1
+              fi
+              if ! diff -q "${RUNNER_TEMP:-/tmp}/url-scan-run1.log" "${RUNNER_TEMP:-/tmp}/url-scan-run2.log" > /dev/null; then
+                echo "[demo] FAIL: consecutive runs differ (report-file not implicitly excluded, self-scanned)"
+                cat "${RUNNER_TEMP:-/tmp}/url-scan-run2.log"
+                exit 1
+              fi
+              echo "[demo] idempotency OK: run2 output identical to run1 (report-file implicitly excluded)"
+
+          - name: Show outputs
+            run: |
+              echo "status=${{ steps.scan.outputs.status }}"
+              echo "total-findings=${{ steps.scan.outputs['total-findings'] }}"
+              echo "blocking-findings=${{ steps.scan.outputs['blocking-findings'] }}"
+              echo "scanned-files=${{ steps.scan.outputs['scanned-files'] }}"
+              cat demo-url-fixture/out/report.json

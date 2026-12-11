@@ -1,0 +1,41 @@
+name: url-scan
+
+# 最短接入示例：PR 与手动触发时扫描硬编码 URL，命中达到阈值即阻断。
+on:
+  pull_request:
+  workflow_dispatch:
+
+stages:
+  scan:
+    name: url-scan
+    jobs:
+      url-scan:
+        name: url-scan
+        runs-on: ["self-hosted", "default"]
+        steps:
+          - name: Checkout
+            uses: checkout
+
+          - name: Scan hardcoded URLs
+            id: url-scan
+            # 引用发布 tag（示例用 v0.1.0；浮标 v0 指向最新次版本），与自测仓 run #5 一致。
+            # 不用 @main：发布后 @main 会被后续开发提交漂移，破坏接入方可复现性。
+            # 2026-12-11 已决策迁入 openlibing 组织（PR #1512 检视讨论 2bbf41d7，计划见
+            # design.md「仓归属迁入说明」）：组织仓就绪后本行切换 openlibing/ 引用，
+            # 迁入完成前保持个人仓引用真实可用。
+            uses: sky140/hardcoded-url-scan-action@v0.1.0
+            with:
+              scan-dirs: "src,scripts,config"
+              exclude-patterns: "test/**,**/*.min.js,docs/**"
+              allowlist: "https://example.com;http://localhost:8080"
+              severity-threshold: medium
+              report-file: "reports/url-scan.json"
+
+          # 即使扫描步骤因 blocked 失败，也把结果打印出来，便于定位
+          - name: Show result
+            if: ${{ always() }}
+            run: |
+              echo "status=${{ steps.url-scan.outputs.status }}"
+              echo "total-findings=${{ steps.url-scan.outputs['total-findings'] }}"
+              echo "blocking-findings=${{ steps.url-scan.outputs['blocking-findings'] }}"
+              echo "scanned-files=${{ steps.url-scan.outputs['scanned-files'] }}"

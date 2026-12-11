@@ -1,0 +1,63 @@
+name: hardcoded-url-scan-action
+
+# 契约视图：hardcoded-url-scan-action 的 action.yml 声明
+# 扫描代码中的硬编码 URL 并逐条打印；命中达到阈值可阻断流水线。
+description: Scan hardcoded URLs in the workspace and print them one by one.
+
+inputs:
+  scan-dirs:
+    description: >-
+      Comma-separated directories to scan, relative to the workspace root.
+      Defaults to the whole workspace.
+    required: false
+    default: "."
+  exclude-patterns:
+    description: >-
+      Comma-separated glob patterns to exclude (gitignore-like).
+      Built-in excludes: .git, node_modules.
+    required: false
+    default: ""
+  allowlist:
+    description: >-
+      Semicolon-separated URL prefixes to exempt (case-insensitive prefix match).
+      Findings whose URL starts with a prefix are not reported.
+    required: false
+    default: ""
+  severity-threshold:
+    description: >-
+      Blocking threshold. One of high | medium | low (default medium).
+      Set to high to print findings only without blocking.
+    required: false
+    default: medium
+  report-file:
+    description: >-
+      Optional JSON report path, relative to the workspace root.
+      Empty means no report file is written.
+    required: false
+    default: ""
+
+outputs:
+  # GitHub 平台需逐键声明后才能经 steps.<id>.outputs 消费；
+  # GitCode 平台读取 ATOMGIT_OUTPUT，声明仅为契约对齐（插件仓 action.yml 随 v0.1.1 同步）。
+  status:
+    description: "pass | blocked | skipped | error"
+  total-findings:
+    description: "Number of effective findings (allowlist applied)."
+  blocking-findings:
+    description: "Number of findings at or above the severity threshold."
+  scanned-files:
+    description: "Number of files scanned."
+  skipped-files:
+    description: "Number of files skipped (exclude patterns / binary)."
+  failed-files:
+    description: "Number of files that failed to read."
+  report-file:
+    description: "Absolute-or-relative report path, empty when disabled."
+
+runs:
+  using: node16
+  main: dist/index.js
+
+branding:
+  icon: globe
+  color: blue
