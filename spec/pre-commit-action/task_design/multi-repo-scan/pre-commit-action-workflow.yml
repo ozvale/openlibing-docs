@@ -1,0 +1,65 @@
+name: pre-commit-multi-repo
+
+# 统一 CI 仓多仓扫描示例（≤80 行）
+# 平台前提：checkout 插件支持 repository / ref / path（与 code-metrics 多仓模板同口径）
+on:
+  workflow_dispatch:
+
+permissions:
+  repository: read
+  # id-token 仅供 Upload SARIF 步骤（upload-sarif-action 内嵌 OIDC 客户端换证）使用，
+  # 扫描与输出回显步骤不需要令牌；固定引用见下方 uses 行，不跟踪可变 main。
+  id-token: write
+
+jobs:
+  pre-commit:
+    name: pre-commit-${{ matrix.path }}
+    runs-on: ["ubuntu-latest", "x64", "small"]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repository: https://gitcode.com/openlibing/repo-a.git
+            ref: main
+            path: repo-a
+          - repository: https://gitcode.com/openlibing/repo-b.git
+            ref: release-1.0
+            path: repo-b
+    steps:
+      - name: Checkout target repo
+        uses: checkout
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          path: ${{ matrix.path }}
+          fetch-depth: 0
+
+      - name: Pre-commit scan
+        id: pc
+        # 固定 tag，禁止跟踪可变 main（上游被劫持时避免借 id-token 执行恶意代码）；
+        # 多仓输入随 v1.2.0 发布（当前最新 v1.1.0，tag 发布须单独授权，见 tasks.md 交付段）
+        uses: openlibing/pre-commit-action@v1.2.0
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          path: ${{ matrix.path }}
+
+      # 归属输出经 env 传入脚本，脚本内 "$VAR" 引用，避免 ${{ }} 值直接进入 shell 正文
+      - name: Show attribution outputs
+        env:
+          GIT_URL: ${{ steps.pc.outputs.git-url }}
+          BRANCH_NAME: ${{ steps.pc.outputs.branch-name }}
+          COMMIT_ID: ${{ steps.pc.outputs.commit-id }}
+        run: |
+          echo "git-url=$GIT_URL"
+          echo "branch-name=$BRANCH_NAME"
+          echo "commit-id=$COMMIT_ID"
+
+      # 本期限制：upload-sarif-action 尚不接受归属覆盖，结果仍按 CI 仓归因
+      - name: Upload SARIF
+        if: always() && steps.pc.outputs.sarif-files != ''
+        # 固定 tag（当前已发布最新），禁止跟踪可变 main
+        uses: openlibing/upload-sarif-action@v1.0.2
+        with:
+          report_file: ${{ steps.pc.outputs.sarif-files }}
+          source_path: ${{ matrix.path }}

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>pre-commit-action 多仓扫描 — 设计串讲</title>
+<style>
+  body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; max-width: 960px; margin: 0 auto; padding: 24px; color: #1f2328; line-height: 1.65; }
+  h1 { border-bottom: 2px solid #0969da; padding-bottom: 8px; font-size: 1.5em; }
+  h2 { color: #0969da; margin-top: 2em; font-size: 1.25em; border-left: 4px solid #0969da; padding-left: 10px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.92em; }
+  th, td { border: 1px solid #d0d7de; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  code { background: #f6f8fa; padding: 2px 5px; border-radius: 4px; font-size: 0.9em; }
+  pre { background: #f6f8fa; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 0.88em; }
+  .tag { display: inline-block; background: #ddf4ff; color: #0969da; border-radius: 12px; padding: 2px 10px; font-size: 0.85em; margin-right: 6px; }
+  .warn { background: #fff8c5; border-left: 4px solid #d4a72c; padding: 10px 14px; border-radius: 4px; margin: 12px 0; }
+  .ok { color: #1a7f37; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>pre-commit-action 多仓扫描（multi-repo-scan）</h1>
+<p>
+  <span class="tag">openlibing/pre-commit-action</span>
+  <span class="tag">Standard 模式</span>
+  <span class="tag">参考 code-metrics-action PR #61</span>
+  <span class="tag">仅全量形态</span>
+</p>
+<p>前置：<code>code-metrics-action</code> 已支持「统一 CI 仓 matrix 多仓扫描」。pre-commit-action 目前只能扫流水线所在仓，本变更补齐同一能力。</p>
+
+<h2>一、总体流程</h2>
+<table>
+  <tr><th>现状（单仓）</th><th>本方案（多仓）</th></tr>
+  <tr>
+    <td>
+      扫描根：<code>repo_workspace</code> → 自动查找 <code>.git</code> → 兜底<br>
+      检查范围：PR 事件用 <code>ATOMGIT_BASE_REF</code> 构造增量，其余 <code>--all-files</code><br>
+      输出：仅 <code>sarif-files</code>，下游上传只能按 CI 仓归因
+    </td>
+    <td>
+      扫描根：<code>path</code> 显式优先（realpath 边界校验），其余沿用现状<br>
+      检查范围：多仓固定 <code>--all-files</code>，忽略与目标仓无关的 <code>ATOMGIT_BASE_REF</code><br>
+      输出：新增 <code>git-url</code> / <code>branch-name</code> / <code>commit-id</code>，供下游归属<br>
+      <span class="ok">三个新输入全缺省时，单仓行为零变化</span>
+    </td>
+  </tr>
+</table>
+
+<h2>二、关键决策</h2>
+<table>
+  <tr><th>#</th><th>决策</th><th>结论与理由</th></tr>
+  <tr><td>D1</td><td>改动范围</td><td><strong>只改 pre-commit-action</strong>。upload-sarif 的上传归属闭环另立需求/PR，本期不动</td></tr>
+  <tr><td>D2</td><td>多仓检查范围</td><td><strong>固定全量 <code>--all-files</code></strong>。多仓增量不在本次实现；单仓 PR 增量保持现状</td></tr>
+  <tr><td>D3</td><td>参数优先级</td><td><code>extra_args</code> &gt; 多仓 <code>--all-files</code> &gt; 单仓 PR 增量 &gt; 默认 <code>--all-files</code>；<code>extra_args</code> 非空时插件不追加任何参数</td></tr>
+  <tr><td>D4</td><td>多仓门控</td><td><code>repository</code> 非空，或 remote 与平台仓标识不同 → 多仓；<strong>仅传 <code>path</code> 不算多仓</strong>（与 code-metrics 一致）</td></tr>
+  <tr><td>D5</td><td>短写 <code>owner/name</code></td><td>用扫描根 remote 的 host 拼完整 URL；取不到 host 视为非法输入，扫描前失败</td></tr>
+  <tr><td>D6</td><td><code>ref</code> 语义</td><td>非空时直接作为 <code>branch-name</code> 并短路 git 推断；为空才走分支 → tag → 短 sha 推断链</td></tr>
+  <tr><td>D7</td><td>失败语义</td><td>输入非法（<code>repository</code> 形态 / <code>path</code> 越界）<strong>fail-closed</strong> 退出 1；git 元数据缺失或推断异常 <strong>fail-open</strong>（warning + 空输出，不阻断扫描）</td></tr>
+  <tr><td>D8</td><td>安全</td><td>git 调用一律参数数组、不拼 shell；输出的 URL 剥内嵌凭证与尾斜杠；日志先剥凭证再 sanitize</td></tr>
+</table>
+
+<h2>三、接口契约</h2>
+<table>
+  <tr><th>类型</th><th>名称</th><th>语义 / 校验</th></tr>
+  <tr><td>输入（新增，可选，默认空）</td><td><code>repository</code></td><td>目标仓完整 <code>.git</code> URL 或 <code>owner/name</code>；非空时必须命中两种形态之一，否则失败</td></tr>
+  <tr><td>输入（新增，可选，默认空）</td><td><code>ref</code></td><td>目标仓分支 / tag / commitId；仅作为 <code>branch-name</code> 值，禁止含空白与控制字符</td></tr>
+  <tr><td>输入（新增，可选，默认空）</td><td><code>path</code></td><td>扫描根（相对 workspace）；必须存在、是目录、realpath 仍在 workspace 内</td></tr>
+  <tr><td>输出（新增）</td><td><code>git-url</code></td><td>目标仓完整 URL（剥凭证 / 尾斜杠），取不到为空</td></tr>
+  <tr><td>输出（新增）</td><td><code>branch-name</code></td><td>目标仓分支名，推断失败为空</td></tr>
+  <tr><td>输出（新增）</td><td><code>commit-id</code></td><td>目标仓 HEAD；取不到回退平台 <code>ATOMGIT_SHA</code> / <code>GITHUB_SHA</code></td></tr>
+  <tr><td>输出（不变）</td><td><code>sarif-files</code></td><td>现有 SARIF 路径列表，契约不变</td></tr>
+</table>
+
+<h2>四、扫描根解析顺序</h2>
+<pre>path 显式（非 '' / '.' / './'，去引号后）
+  → 校验存在 + 目录 + realpath 在工作区内，任一失败 exit 1
+repo_workspace（现有）
+  → WORKSPACE/&lt;repo_workspace&gt; 存在则用
+自动定位 .git（现有有限深度查找）
+  → 兜底 WORKSPACE 或 process.cwd()</pre>
+
+<h2>五、风险与验证</h2>
+<table>
+  <tr><th>风险</th><th>对策 / 验证</th></tr>
+  <tr><td><code>path</code> 越界（<code>../</code> / 符号链接）</td><td>realpath 前缀 + 分隔符边界校验，失败直接退出 1；fixture 覆盖越界用例</td></tr>
+  <tr><td><code>repository</code> / <code>ref</code> 注入</td><td>参数数组调用 + 入口形态校验 + 日志剥凭证后 sanitize；单测覆盖残缺 URL / 端口 / 凭证形态</td></tr>
+  <tr><td>git 推断失败阻断扫描</td><td>fail-open：warning + 空输出；fixture 覆盖无 git 元数据场景</td></tr>
+  <tr><td>单仓行为回归</td><td>门控矩阵断言最终 argv；现有 <code>npm test</code> 全过；单仓 PR 事件仍增量</td></tr>
+  <tr><td>覆盖率门禁</td><td>插件仓新增代码行 / 分支覆盖率 100%（C64）；纯函数单测 + fixture 集成</td></tr>
+</table>
+
+<h2>六、验收要点</h2>
+<ul>
+  <li>三个新输入全不传：扫描根、检查范围、失败语义与当前版本一致（A1 回归基线）</li>
+  <li>传 <code>repository</code> + <code>ref</code> + <code>path</code>：在 <code>path</code> 下全量扫描，三个输出为目标仓真实值（A2）</li>
+  <li>仅传 <code>path</code>：按单仓处理，不因 <code>path</code> 启用多仓全量（A3）</li>
+  <li>多仓 + PR 事件：忽略 <code>ATOMGIT_BASE_REF</code>，仍全量（A4）</li>
+  <li><code>repository</code> 非法 / <code>path</code> 越界：扫描前失败，错误回显剥凭证（A5 / A6）</li>
+  <li>无 git 元数据：warning + 三个输出为空，扫描继续（A7）</li>
+  <li><code>extra_args</code> 非空：覆盖插件自动构造的检查范围（A8）</li>
+</ul>
+
+<div class="warn">本期边界：只输出目标仓归属信息，<strong>不闭环上传归属</strong>——<code>openlibing-upload-sarif</code> 仍按平台 CI 仓上下文归因，闭环需平台侧/上传插件另立需求。多仓场景不做增量，PR 事件一律全量。</div>
+</body>
+</html>
