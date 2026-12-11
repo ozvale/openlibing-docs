@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      【openlibing】SRE-清理冗余接口调用、异常日志 · 设计评审串讲材料
+    </title>
+    <style>
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        font-family:
+          "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui,
+          sans-serif;
+        color: var(--text-primary);
+        background: var(--bg-base);
+        margin: 0;
+        line-height: 1.65;
+        --text-primary: #111418;
+        --text-secondary: #4e5561;
+        --text-muted: #7b8290;
+        --bg-base: #f7f8fa;
+        --bg-card: #ffffff;
+        --bg-accent: #eef1f6;
+        --bg-blue: #edf2fd;
+        --bg-red: #fdebec;
+        --bg-green: #edf7ef;
+        --bg-orange: #fdf3e7;
+        --bg-purple: #f2effb;
+        --border-card: #d7dbe2;
+        --brand: #0b57d0;
+        --blue: #2457a7;
+        --red: #b3261e;
+        --green: #1e7d32;
+        --orange: #9c5704;
+        --purple: #63429c;
+        --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      }
+      .layout {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 28px 40px 60px;
+      }
+      .masthead {
+        border-bottom: 2px solid var(--brand);
+        padding-bottom: 18px;
+        margin-bottom: 24px;
+      }
+      .masthead .kicker {
+        font-size: 12px;
+        letter-spacing: 2px;
+        color: var(--brand);
+        font-weight: 600;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 10px;
+        letter-spacing: 0.5px;
+      }
+      .masthead .fe {
+        font-size: 13px;
+        color: var(--text-secondary);
+        margin: 0;
+      }
+      .masthead .fe b {
+        color: var(--text-primary);
+        font-family: var(--mono);
+        font-weight: 600;
+      }
+      .chips {
+        margin-top: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .chip {
+        display: inline-block;
+        font-size: 12px;
+        padding: 2px 10px;
+        border-radius: 10px;
+        background: var(--bg-accent);
+        color: var(--text-secondary);
+        border: 1px solid var(--border-card);
+      }
+      .chip.ok {
+        background: var(--bg-green);
+        color: var(--green);
+        border-color: #bfe3c8;
+      }
+      .chip.blue {
+        background: var(--bg-blue);
+        color: var(--blue);
+        border-color: #c3d4f2;
+      }
+      .chip.red {
+        background: var(--bg-red);
+        color: var(--red);
+        border-color: #f2c6c3;
+      }
+      .chip.orange {
+        background: var(--bg-orange);
+        color: var(--orange);
+        border-color: #f0d9b8;
+      }
+      .chip.purple {
+        background: var(--bg-purple);
+        color: var(--purple);
+        border-color: #d8d0f0;
+      }
+      h2 {
+        font-size: 18px;
+        margin: 36px 0 14px;
+        padding-left: 10px;
+        border-left: 4px solid var(--brand);
+      }
+      h3 {
+        font-size: 15px;
+        margin: 20px 0 8px;
+        color: var(--text-primary);
+      }
+      p {
+        margin: 8px 0;
+      }
+      .card {
+        background: var(--bg-card);
+        border: 1px solid var(--border-card);
+        border-radius: 10px;
+        padding: 16px 18px;
+        margin: 12px 0;
+        box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+      }
+      .callout {
+        border-radius: 8px;
+        padding: 12px 16px;
+        margin: 14px 0;
+        border: 1px solid;
+      }
+      .callout.info {
+        background: var(--bg-blue);
+        border-color: #c3d4f2;
+        color: var(--blue);
+      }
+      .callout.ok {
+        background: var(--bg-green);
+        border-color: #bfe3c8;
+        color: var(--green);
+      }
+      .callout.warn {
+        background: var(--bg-orange);
+        border-color: #f0d9b8;
+        color: var(--orange);
+      }
+      .callout b {
+        color: inherit;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 12px 0;
+        background: var(--bg-card);
+        font-size: 13px;
+        border: 1px solid var(--border-card);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      th,
+      td {
+        border: 1px solid #e2e5ea;
+        padding: 8px 12px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--bg-accent);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      td.num,
+      th.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .badge {
+        display: inline-block;
+        font-size: 12px;
+        padding: 1px 9px;
+        border-radius: 10px;
+        border: 1px solid;
+        white-space: nowrap;
+      }
+      .badge.b-impl {
+        background: var(--bg-blue);
+        color: var(--blue);
+        border-color: #c3d4f2;
+        font-weight: 600;
+      }
+      .badge.b-issue {
+        background: var(--bg-orange);
+        color: var(--orange);
+        border-color: #f0d9b8;
+      }
+      .badge.b-exempt {
+        background: var(--bg-green);
+        color: var(--green);
+        border-color: #bfe3c8;
+      }
+      .badge.b-note {
+        background: var(--bg-purple);
+        color: var(--purple);
+        border-color: #d8d0f0;
+      }
+      code {
+        font-family: var(--mono);
+        background: #f1f3f6;
+        border: 1px solid #e2e5ea;
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-size: 12px;
+        word-break: break-all;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 12px;
+        margin: 16px 0;
+      }
+      .stat {
+        background: var(--bg-card);
+        border: 1px solid var(--border-card);
+        border-radius: 10px;
+        padding: 12px 14px;
+        text-align: center;
+      }
+      .stat .num {
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--brand);
+        font-variant-numeric: tabular-nums;
+      }
+      .stat .lbl {
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-top: 2px;
+      }
+      .flow {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 10px 0;
+      }
+      .flow-row {
+        display: flex;
+        gap: 6px;
+        align-items: stretch;
+        flex-wrap: wrap;
+      }
+      .fnode {
+        background: var(--bg-card);
+        border: 1px solid var(--border-card);
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 12.5px;
+        flex: 1 1 200px;
+        min-width: 180px;
+      }
+      .fnode .t {
+        font-weight: 600;
+        font-size: 12px;
+        color: var(--brand);
+        margin-bottom: 3px;
+      }
+      .fnode.old {
+        border-color: #f2c6c3;
+      }
+      .fnode.old .t {
+        color: var(--red);
+      }
+      .fnode.new {
+        border-color: #bfe3c8;
+        background: var(--bg-green);
+      }
+      .fnode.new .t {
+        color: var(--green);
+      }
+      .fnode.neutral {
+        background: var(--bg-accent);
+      }
+      .arrow {
+        text-align: center;
+        color: var(--text-muted);
+        font-size: 13px;
+        margin: -2px 0;
+      }
+      .dgrid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+      }
+      .decision {
+        background: var(--bg-card);
+        border: 1px solid var(--border-card);
+        border-left: 4px solid var(--brand);
+        border-radius: 8px;
+        padding: 12px 14px;
+      }
+      .decision .dt {
+        font-weight: 700;
+        font-size: 13.5px;
+        margin-bottom: 6px;
+      }
+      .decision .dd {
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+      .decision .dd b {
+        color: var(--text-primary);
+      }
+      .decision ul {
+        margin: 4px 0 0;
+        padding-left: 18px;
+      }
+      .decision li {
+        margin: 2px 0;
+      }
+      ul.tight {
+        margin: 6px 0;
+        padding-left: 22px;
+      }
+      ul.tight li {
+        margin: 4px 0;
+      }
+      .footer {
+        margin-top: 40px;
+        padding-top: 14px;
+        border-top: 1px solid var(--border-card);
+        color: var(--text-muted);
+        font-size: 12px;
+      }
+      @media (max-width: 860px) {
+        .layout {
+          padding: 20px 18px 40px;
+        }
+        .stats {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .dgrid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <header class="masthead">
+        <p class="kicker">Design Review · 设计评审串讲材料 · 2026-12-11</p>
+        <h1>【openlibing】SRE-清理冗余接口调用、异常日志 · 终裁收窄版</h1>
+        <p class="fe">
+          FE 需求名称（逐字）：<b
+            >【openlibing】SRE-清理冗余接口调用、异常日志</b
+          >
+        </p>
+        <div class="chips">
+          <span class="chip blue">目标仓：openlibing/openlibing-coderepo</span>
+          <span class="chip">分支：fix-sig-sync-retry</span>
+          <span class="chip">Issue：openlibing-coderepo#336</span>
+          <span class="chip">设计归档：openlibing-docs#224 / PR #1520</span>
+          <span class="chip red">终裁口径 2026-12-11（覆盖此前分批方案）</span>
+        </div>
+      </header>
+
+      <section>
+        <h2>1 · 一页结论</h2>
+        <div class="card">
+          <p>
+            <b>背景</b>：APM 近 7 天（2026-12-02 ~ 12-09）21 类 error 日志
+            <b>54,202 条</b>，逐条源码定位后于 2026-12-11 由用户对全部 21
+            项逐项终裁。
+          </p>
+          <p>
+            <b>结论</b>：<b
+              >#11（SIG 同步子任务 retry exhausted，350
+              条）为本期唯一动代码项，且仅对重试部分动逻辑</b
+            >——确定性业务失败不空转重试、直接进终态；日志级别及其余逻辑一律不动，终态仍按现状打
+            error。其余 20 项全部不动代码、业务逻辑：#1
+            不修复（白名单责任在设计服务侧，备注留痕）、#3 是 bug（转 issue
+            #349）、#13 是 bug（专人修复，issue #347）、剩余 17 项标记清除。
+          </p>
+          <p>
+            <b>收益口径</b>：APM error 条数<b>不因本轮清零</b>；#11
+            的收益是消除每次确定性失败的 ×3 空转重投与 10s/60s
+            延迟等待（单次失败从 3 次执行收敛为 1 次）。目标从「清零」改为「21
+            项逐项裁决关闭、每项有明确去向」。
+          </p>
+        </div>
+        <div class="stats">
+          <div class="stat">
+            <div class="num">54,202</div>
+            <div class="lbl">error 总条数（7 天）</div>
+          </div>
+          <div class="stat">
+            <div class="num">21</div>
+            <div class="lbl">异常类别</div>
+          </div>
+          <div class="stat">
+            <div class="num">1</div>
+            <div class="lbl">唯一动代码项（#11）</div>
+          </div>
+          <div class="stat">
+            <div class="num">350</div>
+            <div class="lbl">#11 条数</div>
+          </div>
+          <div class="stat">
+            <div class="num">20</div>
+            <div class="lbl">不动代码项数</div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>2 · #11 现状与证据</h2>
+        <div class="callout info">
+          <b>确定性业务失败的证据链</b>：REPO_IMPORT 子任务（SIG 仓库录入）→
+          <code>importSigRepoForTask</code>（RepoServiceImpl.java:5354，实施基线
+          a6963d00）→ 两条分支的入库失败均会抛
+          <code>IllegalStateException</code>：非 byJob 分支
+          <code>addRepoInfo</code> 返回非 ok 抛「sig 仓库录入失败」（:5413）；
+          byJob 分支（XxlJob 触发）经 <code>importSigRepoByJob</code>
+          低层入库返回非 ok 抛「sig
+          仓库低层入库失败」（:4713）。仓库已存在双写竞态、参数非法、别名冲突等失败重试必然同因，属确定性失败。
+        </div>
+        <p><b>现状链路（确定性失败仍空转）</b>：</p>
+        <div class="flow">
+          <div class="flow-row">
+            <div class="fnode neutral">
+              <div class="t">① 消费子任务</div>
+              RepoSyncTaskConsumer（并发 4）→ executor(REPO_IMPORT) →
+              importSigRepoForTask
+            </div>
+            <div class="fnode old">
+              <div class="t">② 业务失败</div>
+              IllegalStateException → 兜底 catch →
+              handleFailure（对全部异常无差别计数）
+            </div>
+          </div>
+          <div class="flow-row">
+            <div class="fnode old">
+              <div class="t">③ 空转重投 ×2</div>
+              attempt=1 → delay10s（10s）→ 必败同因；attempt=2 →
+              delay60s（60s）→ 必败同因
+            </div>
+            <div class="fnode neutral">
+              <div class="t">④ 耗尽终态</div>
+              attempt=3 ≥ MAX_ATTEMPTS → 进度/批次 failed 登记 +
+              logExhausted（ERROR）
+            </div>
+          </div>
+        </div>
+        <ul class="tight">
+          <li>
+            证据：RepoSyncTaskConsumer.java:235-280（handleFailure）、:49（MAX_ATTEMPTS=3）、:301-315（logExhausted）；RepoSyncTaskProducer.java:46-50、:117-125（delay10s
+            / delay60s 队列）。
+          </li>
+          <li>
+            APM 近 7 天 <code>retry exhausted</code> 350 条 ≈ 350
+            次确定性失败各空转 2 次、累计约 700 次无效消费。
+          </li>
+          <li>
+            边界核对（实施基线 a6963d00）：RepoServiceImpl 全文 3 处
+            IllegalStateException 抛点——:5413（非 byJob）与 :4713（byJob，经
+            importSigRepoByJob，XxlJobHandler.java:795 置 byJob=true
+            真实可达）均在消费链路内且同属确定性入库失败，一并纳入判定；
+            :4812（buildSigRepoUrl）仅在 SIG
+            快照与发布侧（syncSigRepos），不在消费链路、不纳入。其余失败点（非法坐标
+            / 幂等命中 / byJob 幂等 / 平台详情降级）均不抛
+            IllegalStateException；项目限流 RateLimitException 在消费入口单独
+            catch，不进 handleFailure。另含少量被 checkRepoAccess 软化为 ISE
+            的平台瞬时成分（429/5xx），已按 2026-12-11 裁决当轮终态、下轮 SIG
+            周期自愈，判定不细分（详见 design.md 1.2 瞬时成分与用户裁决）。
+          </li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>3 · #11 方案（新链路，仅动重试控制流）</h2>
+        <div class="flow">
+          <div class="flow-row">
+            <div class="fnode neutral">
+              <div class="t">① 失败进入 handleFailure</div>
+              REPO_IMPORT 子任务抛 IllegalStateException（或非确定性异常）
+            </div>
+            <div class="fnode new">
+              <div class="t">② 新增判定（唯一改动）</div>
+              isDeterministicBizFailure = REPO_IMPORT &amp;&amp; instanceof
+              IllegalStateException
+            </div>
+          </div>
+          <div class="flow-row">
+            <div class="fnode new">
+              <div class="t">③a 命中 → 直接终态</div>
+              不递增 attempt、不投重试队列；进度/批次 failed 登记 +
+              logExhausted（与耗尽终态完全一致，级别/文案不变）
+            </div>
+            <div class="fnode neutral">
+              <div class="t">③b 未命中 → 原路径逐字不变</div>
+              attempt+1 → 10s/60s 双延迟重投 → 耗尽终态；限流 / 代次取消 /
+              REPO_USER 等路径全部不动
+            </div>
+          </div>
+        </div>
+        <div class="callout ok">
+          <b>评审重点（2026-12-11 已裁决闭环）</b>：①终态日志复用现有
+          <code>exhausted 3 attempts</code> 文案但实际仅执行 1
+          次的表述差异——已裁决文案维持不动（不动文案为终裁硬口径）；②IllegalStateException
+          在 REPO_IMPORT 链路的收敛性——已按实施基线 a6963d00 重核全部 3
+          处抛点（消费链路内 2 处纳入判定、发布侧 1 处不纳入），混入的 429/5xx
+          瞬时软化成分已裁决当轮终态、下轮自愈、判定不细分（见 D5）。
+        </div>
+      </section>
+
+      <section>
+        <h2>4 · 关键决策点</h2>
+        <div class="dgrid">
+          <div class="decision">
+            <div class="dt">D1 · 实施范围收窄为仅 #11、仅重试逻辑</div>
+            <div class="dd">
+              2026-12-11 终裁：其余 20 项一律不动代码、业务逻辑。#1
+              不修复（白名单责任在设计服务侧）、#3 转 issue #349、#13 专人修复
+              #347、17 项标记清除。改动仅集中在
+              <code>RepoSyncTaskConsumer#handleFailure</code> 一个方法内。
+            </div>
+          </div>
+          <div class="decision">
+            <div class="dt">D2 · 判定口径：类型判定 + 子任务限定</div>
+            <div class="dd">
+              采用
+              <b>REPO_IMPORT &amp;&amp; instanceof IllegalStateException</b
+              >。不采用消息前缀匹配（字符串耦合）、不采用新增专用异常类型（改动跨类，超出「仅动重试部分」）、不采用全子任务通用（证据链仅覆盖
+              REPO_IMPORT，保守限定）。
+            </div>
+          </div>
+          <div class="decision">
+            <div class="dt">D3 · 终态路径完全复用耗尽路径</div>
+            <div class="dd">
+              命中判定后登记顺序与耗尽分支一致：<code
+                >incrProgressQuietly(true)</code
+              >
+              → <code>markBatchTaskDoneQuietly(true)</code> →
+              <code>logExhausted</code>。attempt 不递增（无后续消费）。进度 /
+              批次 Redis 计数结构不变。
+            </div>
+          </div>
+          <div class="decision">
+            <div class="dt">D4 · error 条数不降是预期，不是缺陷</div>
+            <div class="dd">
+              终裁明确日志级别一律不动、终态仍打 error——APM 该类条数不变。收益 =
+              每条消除 2 次无效执行与 10s+60s 延迟（350 条/7 天 ≈ 省 700
+              次无效消费）。验收看 traceId 维度：单条失败不再出现 attempt=2/3
+              重复消费。
+            </div>
+          </div>
+          <div class="decision">
+            <div class="dt">D5 · 业务评审确认点（2026-12-11 已裁决闭环）</div>
+            <div class="dd">
+              <ul>
+                <li>
+                  IllegalStateException 在 REPO_IMPORT
+                  链路的收敛性：已按实施基线 a6963d00 重核 RepoServiceImpl 全部
+                  3 处抛点——:5413 与 :4713 在消费链路内且均纳入判定，:4812
+                  仅在发布侧不纳入；另含被 checkRepoAccess 软化为 ISE 的 429/5xx
+                  瞬时成分，已裁决接受当轮终态、下轮 SIG
+                  周期自愈，判定不细分、RepoServiceImpl 软化链路一律不动；
+                </li>
+                <li>
+                  exhausted
+                  文案与实际执行次数的表述差异：已裁决文案维持不动（终态仍打
+                  error，级别 / 文案 / 告警标识一律不动）。
+                </li>
+              </ul>
+            </div>
+          </div>
+          <div class="decision">
+            <div class="dt">D6 · 非目标（硬边界）</div>
+            <div class="dd">
+              不动 MAX_ATTEMPTS / 队列拓扑 / 消费并发；不动 importSigRepoForTask
+              与 SIG 录入业务；不动 REPO_USER / 限流 /
+              代次取消路径；不动任何日志级别、文案与告警标识。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>5 · 验收与测试点</h2>
+        <table>
+          <tr>
+            <th>用例</th>
+            <th>预期</th>
+          </tr>
+          <tr>
+            <td>REPO_IMPORT + IllegalStateException</td>
+            <td>
+              不投重试队列（verify never）；进度/批次按失败登记；终态 ERROR +
+              exhausted 文案
+            </td>
+          </tr>
+          <tr>
+            <td>REPO_IMPORT + 其他 RuntimeException</td>
+            <td>原重试路径：attempt+1、投 delay10s、WARN 留痕</td>
+          </tr>
+          <tr>
+            <td>第一次网络异常 + 第二次 IllegalStateException</td>
+            <td>第二次即短路终态，不再投 delay60s</td>
+          </tr>
+          <tr>
+            <td>attempt=2 第三次非确定性失败</td>
+            <td>原耗尽路径回归（进度/批次 failed + logExhausted）</td>
+          </tr>
+          <tr>
+            <td>REPO_USER + IllegalStateException</td>
+            <td>判定不适用，维持原重试路径（INFO 留痕）</td>
+          </tr>
+          <tr>
+            <td>RateLimitException</td>
+            <td>仍走项目熔断 + 不耗 attempt 的 60s 重投（回归）</td>
+          </tr>
+        </table>
+        <p>
+          验收补充：编译与 RepoSyncTaskConsumerTest 全通过；pre-commit 全
+          Passed；增量行覆盖率 ≥80%；联调构造 SIG
+          录入确定性失败确认单次执行即终态。
+        </p>
+      </section>
+
+      <section>
+        <h2>6 · 终态裁决记录（21 类，2026-12-11 用户裁决）</h2>
+        <p>完整 21 项终态列以 proposal 第二节为准，此处列四类去向：</p>
+        <table>
+          <tr>
+            <th>终态</th>
+            <th class="num">项数</th>
+            <th class="num">条数</th>
+            <th>去向 / 依据</th>
+          </tr>
+          <tr>
+            <td><span class="badge b-impl">实施 · 仅重试逻辑</span></td>
+            <td class="num">1</td>
+            <td class="num">350</td>
+            <td>#11，本期唯一动代码项（本材料 §2-§5）</td>
+          </tr>
+          <tr>
+            <td><span class="badge b-issue">bug · 转 issue</span></td>
+            <td class="num">1</td>
+            <td class="num">6,350</td>
+            <td>#3 → openlibing-coderepo#349（负责人待指定）</td>
+          </tr>
+          <tr>
+            <td><span class="badge b-issue">bug · 专人修复中</span></td>
+            <td class="num">1</td>
+            <td class="num">12</td>
+            <td>#13 → openlibing-coderepo#347</td>
+          </tr>
+          <tr>
+            <td><span class="badge b-note">不修复 · 备注</span></td>
+            <td class="num">1</td>
+            <td class="num">24,627</td>
+            <td>#1 设计服务侧加 JWT 白名单后自愈，责任在设计服务侧</td>
+          </tr>
+          <tr>
+            <td><span class="badge b-exempt">清除 · 不动代码</span></td>
+            <td class="num">17</td>
+            <td class="num">22,863</td>
+            <td>
+              #2 #4 #5 #6 #7 #8 #9 #10 #12 #14 #15 #16 #17 #18 #19 #20
+              #21，按报告逐项裁决关闭
+            </td>
+          </tr>
+        </table>
+      </section>
+
+      <footer class="footer">
+        <p>
+          关联：openlibing-coderepo#336（原始需求）·
+          openlibing-docs#224（设计归档）· openlibing-docs PR #1520（本变更）·
+          数据窗口 2026-12-02 ~ 12-09 · 分析基线 git 6e5acbc · 实施行号基线
+          a6963d00 · 本材料内容均以 design.md / proposal.md 为依据。
+        </p>
+      </footer>
+    </div>
+  </body>
+</html>
