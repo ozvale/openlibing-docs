@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClamAV 病毒扫描 Action — 设计串讲</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #1e293b;
+        --panel-2: #334155;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --green: #34d399;
+        --amber: #fbbf24;
+        --red: #f87171;
+        --border: #475569;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 32px 20px 64px;
+        background: linear-gradient(180deg, #0b1120 0%, var(--bg) 100%);
+        color: var(--text);
+        font-family:
+          "Segoe UI",
+          "Microsoft YaHei",
+          system-ui,
+          -apple-system,
+          sans-serif;
+        line-height: 1.7;
+      }
+      main {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 30px;
+        margin: 0 0 8px;
+        letter-spacing: 0.5px;
+      }
+      h2 {
+        font-size: 20px;
+        margin: 40px 0 14px;
+        padding-left: 12px;
+        border-left: 4px solid var(--accent);
+      }
+      h3 {
+        font-size: 15px;
+        margin: 22px 0 8px;
+        color: var(--accent);
+      }
+      p,
+      li {
+        color: var(--text);
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 14px;
+        margin-bottom: 28px;
+      }
+      .meta span {
+        margin-right: 18px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        border: 1px solid var(--border);
+        color: var(--muted);
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 18px 20px;
+        margin: 14px 0;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 14px;
+      }
+      .kpi {
+        background: var(--panel-2);
+        border-radius: 10px;
+        padding: 14px;
+      }
+      .kpi b {
+        display: block;
+        font-size: 22px;
+        color: var(--accent);
+      }
+      .kpi small {
+        color: var(--muted);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 10px 0;
+        font-size: 14px;
+      }
+      th,
+      td {
+        border: 1px solid var(--border);
+        padding: 8px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #273449;
+        color: #cbd5e1;
+      }
+      code {
+        background: #0b1220;
+        border: 1px solid #24324a;
+        border-radius: 5px;
+        padding: 1px 6px;
+        font-family: Consolas, "Courier New", monospace;
+        font-size: 13px;
+        color: #93c5fd;
+      }
+      pre {
+        background: #0b1220;
+        border: 1px solid #24324a;
+        border-radius: 10px;
+        padding: 14px 16px;
+        overflow-x: auto;
+        font-size: 13px;
+        color: #cbd5e1;
+      }
+      .flow {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .flow .step {
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 14px;
+      }
+      .flow .arrow {
+        color: var(--muted);
+        font-size: 18px;
+      }
+      .ok {
+        color: var(--green);
+        font-weight: 600;
+      }
+      .warn {
+        color: var(--amber);
+        font-weight: 600;
+      }
+      .bad {
+        color: var(--red);
+        font-weight: 600;
+      }
+      .note {
+        border-left: 3px solid var(--amber);
+        padding-left: 12px;
+        color: #fde68a;
+      }
+      .small {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .decision {
+        border-left: 3px solid var(--green);
+        padding-left: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>ClamAV 病毒扫描 Action — 设计串讲</h1>
+      <div class="meta">
+        <span>日期：2026-12-11</span>
+        <span>仓库：openlibing/clamav-action</span>
+        <span>模式：Standard</span>
+        <span class="badge">v1.0.1 / 已实施</span>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-top: 0">一、目标与边界</h2>
+        <div class="grid">
+          <div class="kpi">
+            <b>只扫描</b><small>解析 inputs → 调用 clamscan → 解析结果</small>
+          </div>
+          <div class="kpi">
+            <b>零安装</b
+            ><small>ClamAV 由 SFS 预装；action 不检测、不安装</small>
+          </div>
+          <div class="kpi">
+            <b>零拉库</b><small>病毒库由 ECS cron 每日更新；job 只读</small>
+          </div>
+          <div class="kpi">
+            <b>可审计</b><small>日志 + Step Summary + JSON + outputs</small>
+          </div>
+        </div>
+        <p class="small">
+          前提：执行机已通过 SFS 预装 ClamAV 与病毒库，环境与 trivy SOP
+          同构。Action 不负责环境生命周期。
+        </p>
+      </div>
+
+      <h2>二、总体流程</h2>
+      <div class="card">
+        <div class="flow">
+          <div class="step">解析/校验 inputs</div>
+          <span class="arrow">→</span>
+          <div class="step">解析 clamscan 路径 / 库目录</div>
+          <span class="arrow">→</span>
+          <div class="step">执行 clamscan</div>
+          <span class="arrow">→</span>
+          <div class="step">解析 FOUND / summary</div>
+          <span class="arrow">→</span>
+          <div class="step">日志 / Summary / JSON / outputs</div>
+          <span class="arrow">→</span>
+          <div class="step">exit 0 / 1 / 2</div>
+        </div>
+        <h3>退出码</h3>
+        <table>
+          <tr>
+            <th>退出码</th>
+            <th>含义</th>
+            <th>Action 行为</th>
+          </tr>
+          <tr>
+            <td><code>0</code></td>
+            <td>未发现病毒</td>
+            <td>scan-result=pass</td>
+          </tr>
+          <tr>
+            <td><code>1</code></td>
+            <td>检出病毒</td>
+            <td>scan-result=fail；fail-on-detection 时 exit 1</td>
+          </tr>
+          <tr>
+            <td><code>2</code></td>
+            <td>超限（Heuristics.Limits.Exceeded）</td>
+            <td>scan-result=fail；fail-on-exceeds-max 时 exit 1</td>
+          </tr>
+          <tr>
+            <td><code>2</code></td>
+            <td>扫描错误 / 未预装 / 库不可用</td>
+            <td>scan-result=error，exit 2</td>
+          </tr>
+        </table>
+        <p class="note">
+          开启 <code>--alert-exceeds-max=yes</code> 后，超限文件会让 clamscan 返回
+          exit 2；插件先判断 exceedsMax 再判断 exit 2，避免误判为扫描错误。超限项不计入感染数。
+        </p>
+        <p class="note">
+          未预装或命令不可执行：不自动安装，直接报错并提示检查 SFS 挂载 /
+          <code>clamscan-path</code>。
+        </p>
+      </div>
+
+      <h2>三、Action 契约</h2>
+      <div class="card">
+        <h3>核心输入</h3>
+        <table>
+          <tr>
+            <th>输入</th>
+            <th>默认</th>
+            <th>说明</th>
+          </tr>
+          <tr>
+            <td><code>scan-path</code></td>
+            <td><code>.</code></td>
+            <td>待扫描文件/目录</td>
+          </tr>
+          <tr>
+            <td><code>clamscan-path</code></td>
+            <td><code>/opt/openlibing-tools/clamav/bin/clamscan</code></td>
+            <td>预装命令绝对路径</td>
+          </tr>
+          <tr>
+            <td><code>db-dir</code></td>
+            <td><code>/opt/cached_resources/clamav_db</code></td>
+            <td>SFS 病毒库</td>
+          </tr>
+          <tr>
+            <td><code>db-max-age-hours</code></td>
+            <td><code>24</code></td>
+            <td>库过期阈值</td>
+          </tr>
+          <tr>
+            <td><code>fail-on-stale-db</code></td>
+            <td><code>false</code></td>
+            <td>库过期是否失败</td>
+          </tr>
+          <tr>
+            <td><code>max-file-size</code></td>
+            <td><code>2G</code></td>
+            <td><code>--max-filesize</code></td>
+          </tr>
+          <tr>
+            <td><code>max-scan-size</code></td>
+            <td><code>4G</code></td>
+            <td><code>--max-scansize</code></td>
+          </tr>
+          <tr>
+            <td><code>max-files</code></td>
+            <td><code>200000</code></td>
+            <td><code>--max-files</code></td>
+          </tr>
+          <tr>
+            <td><code>max-scan-time</code></td>
+            <td><code>1800000</code></td>
+            <td><code>--max-scantime</code></td>
+          </tr>
+        </table>
+        <h3>核心输出</h3>
+        <table>
+          <tr>
+            <th>输出</th>
+            <th>示例</th>
+          </tr>
+          <tr>
+            <td><code>scan-result</code></td>
+            <td>pass / fail / error</td>
+          </tr>
+          <tr>
+            <td><code>infected-count</code></td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>scanned-count</code></td>
+            <td>677</td>
+          </tr>
+          <tr>
+            <td><code>data-scanned</code></td>
+            <td>826.11 MiB</td>
+          </tr>
+          <tr>
+            <td><code>engine-version</code> / <code>db-version</code></td>
+            <td>1.5.5 / 28203</td>
+          </tr>
+          <tr>
+            <td><code>db-age-hours</code></td>
+            <td>7.5</td>
+          </tr>
+          <tr>
+            <td><code>report-path</code></td>
+            <td>JSON 报告路径</td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>四、与 nightly 的衔接</h2>
+      <div class="card">
+        <div class="flow">
+          <div class="step">checkout</div>
+          <span class="arrow">→</span>
+          <div class="step">mvn clean package -Dmaven.test.skip=true</div>
+          <span class="arrow">→</span>
+          <div class="step">
+            clamav-action@v1.0.1<br /><span class="small">scan-path: target / dist</span>
+          </div>
+          <span class="arrow">→</span>
+          <div class="step">Step Summary / 门禁</div>
+        </div>
+        <p>
+          扫描 workflow 内完成「构建 → 扫描」，复用同一次构建产物；业务仓统一固定
+          <code>@v1.0.1</code>，不维护 <code>v1</code> 漂移 tag。
+        </p>
+        <table>
+          <tr>
+            <th>场景</th>
+            <th>执行机</th>
+            <th>说明</th>
+          </tr>
+          <tr>
+            <td>openlibing-framework（Java）</td>
+            <td><code>large</code>（SFS）</td>
+            <td>PR #573：<code>mvn package</code> → 扫描 <code>target</code>；合入后验证</td>
+          </tr>
+          <tr>
+            <td>openlibing-ai-agent（Python）</td>
+            <td><code>large</code>（SFS）</td>
+            <td>PR #88：<code>pip wheel</code> → 扫描 <code>dist</code>；已通过</td>
+          </tr>
+          <tr>
+            <td>插件仓自验</td>
+            <td><code>default</code></td>
+            <td>构建 <code>dist</code> 后用已发布引用扫描；不再维护 EICAR smoke</td>
+          </tr>
+          <tr>
+            <td>其他仓</td>
+            <td>按需</td>
+            <td>同一 step 复用，先评估扫描耗时</td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>五、关键决策</h2>
+      <div class="card">
+        <div class="decision">
+          <b>1. SFS 预装 + cron 更新，而非 job 内安装</b><br />
+          与 trivy 同构；job 内零安装、零拉库，避免并发写共享库。
+        </div>
+        <div class="decision" style="margin-top: 12px">
+          <b>2. Action 只扫描，不检测、不安装、不更新</b><br />
+          执行机环境由 SFS/ECS 负责；未预装时明确失败，不隐式改变环境。
+        </div>
+        <div class="decision" style="margin-top: 12px">
+          <b>3. 显式放大扫描上限 + 超限独立判定</b><br />
+          默认 <code>--max-filesize=100M</code> 会把 175 MB fat jar
+          静默跳过（exit 0）；改为 <code>2G/4G/200000/1800000</code>，并开启
+          <code>--alert-exceeds-max=yes</code>。超限返回 exit 2 时按
+          <code>fail</code> 处理，且 <code>Heuristics.Limits.Exceeded.*</code>
+          不计入感染数。
+        </div>
+        <div class="decision" style="margin-top: 12px">
+          <b>4. Step Summary 写在 action 进程内</b><br />
+          <code>ATOMGIT_STEP_SUMMARY</code> 只在 action 进程注入；shell step
+          中为空。
+        </div>
+        <div class="decision" style="margin-top: 12px">
+          <b>5. 运行时使用 node24</b><br />
+          平台 <code>runs.using</code> 仅支持 <code>docker</code> /
+          <code>node16</code> / <code>node24</code>；<code>node20</code>
+          会在初始化步骤直接失败。setup-node 只影响 shell PATH，不能改变
+          Action 运行时。
+        </div>
+        <div class="decision" style="margin-top: 12px">
+          <b>6. 病毒库年龄优先看 daily 的 .cld/.cvd</b><br />
+          freshclam 用 CDIFF 更新后活动库是 <code>daily.cld</code>；main/bytecode
+          是低频库。只认 <code>.cvd</code> 会把 <code>main.cvd</code> 的旧 mtime
+          误报成库过期（v1.0.1 修复）。
+        </div>
+        <div class="decision" style="margin-top: 12px">
+          <b>7. 业务仓固定精确版本 @v1.0.1</b><br />
+          v1.0.1 同时包含 exceeds-max 与 .cld 修复；不维护 <code>v1</code>
+          漂移 tag，升级需显式改引用版本。
+        </div>
+        <div class="decision" style="margin-top: 12px">
+          <b>8. v1 仅 Linux、单次 clamscan</b><br />
+          不引入常驻 clamd；扫描耗时约 9.5 分钟/175 MB，仅接 nightly。
+        </div>
+      </div>
+
+      <h2>六、失败与回滚</h2>
+      <div class="card">
+        <table>
+          <tr>
+            <th>场景</th>
+            <th>行为</th>
+            <th>回滚/恢复</th>
+          </tr>
+          <tr>
+            <td>clamscan 不存在</td>
+            <td>exit 2，提示检查 SFS 挂载/路径</td>
+            <td>修复 SFS/软链后重跑（默认绝对路径）</td>
+          </tr>
+          <tr>
+            <td>病毒库过期</td>
+            <td>默认告警；<code>fail-on-stale-db=true</code> 时失败</td>
+            <td>检查 <code>daily.cld</code> mtime、cron、freshclam.log</td>
+          </tr>
+          <tr>
+            <td>扫描检出病毒</td>
+            <td>exit 1，阻断</td>
+            <td>清理产物后重跑；不自动删除</td>
+          </tr>
+          <tr>
+            <td>文件超过扫描上限</td>
+            <td>scan-result=fail；默认 exit 1</td>
+            <td>调大上限或拆分产物；关闭 <code>fail-on-exceeds-max</code> 仅报告</td>
+          </tr>
+          <tr>
+            <td>扫描错误（exit 2 且无超限）</td>
+            <td>exit 2</td>
+            <td>查日志/库/参数</td>
+          </tr>
+          <tr>
+            <td>nightly 接入异常</td>
+            <td>移除扫描 step</td>
+            <td>回退 workflow / 改回上一个精确版本</td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>七、验证计划</h2>
+      <div class="card">
+        <table>
+          <tr>
+            <th>用例</th>
+            <th>预期</th>
+          </tr>
+          <tr>
+            <td>SFS 环境 <code>clamscan --version</code></td>
+            <td class="ok">输出引擎/库版本</td>
+          </tr>
+          <tr>
+            <td>175 MB fat jar</td>
+            <td class="ok">Data scanned ≥ 800 MiB，Infected 0，exit 0</td>
+          </tr>
+          <tr>
+            <td>EICAR 测试文件</td>
+            <td class="bad">infected-count=1，exit 1</td>
+          </tr>
+          <tr>
+            <td>2 MiB 文件 + <code>max-file-size=1M</code></td>
+            <td class="bad">超限不计感染；默认 exit 1，关闭开关 exit 0</td>
+          </tr>
+          <tr>
+            <td>ECS <code>daily.cld</code> + 旧 <code>main.cvd</code></td>
+            <td class="ok">年龄按 daily 计算（约 7.5h），不再误报 71.7h</td>
+          </tr>
+          <tr>
+            <td>插件仓自扫描</td>
+            <td class="ok">dist 1 个文件、命中 0、pass（run 57940a）</td>
+          </tr>
+          <tr>
+            <td>Python wheel（ai-agent PR #88）</td>
+            <td class="ok">dist 1 个文件、命中 0、pass（large）</td>
+          </tr>
+          <tr>
+            <td>Java jar（framework PR #573）</td>
+            <td class="small">待合入 master 后由 push 触发验证</td>
+          </tr>
+          <tr>
+            <td>clamscan 路径错误</td>
+            <td class="bad">exit 2 + 明确错误</td>
+          </tr>
+          <tr>
+            <td>nightly 手动触发</td>
+            <td class="ok">概览展示、统计正确、耗时记录</td>
+          </tr>
+        </table>
+      </div>
+
+      <h2>八、风险</h2>
+      <div class="card">
+        <ul>
+          <li>
+            <b>SFS 部署/权限</b>：需 ECS 部署 + cron + Runner manifest
+            重建；freshclam 更新后需补 <code>a+rX</code>。
+          </li>
+          <li>
+            <b>库更新失败/官方间隔</b>：cron/网络异常或官方 daily
+            长时间无新版本时，mtime 仍可能超过 24h；可调
+            <code>db-max-age-hours</code> 或接受告警。
+          </li>
+          <li>
+            <b>Java 验证待完成</b>：framework 新 workflow 不在 base 分支，PR
+            阶段无法触发；合入 master 后由 push 验证。
+          </li>
+          <li>
+            <b>平台运行时</b>：仅支持 <code>node16</code> / <code>node24</code>；
+            写 <code>node20</code> 会在初始化步骤失败。
+          </li>
+          <li>
+            <b>扫描耗时</b>：175 MB fat jar 约 9.5 分钟；仅 nightly，PR 暂不接。
+          </li>
+          <li><b>2 GB 上限</b>：单产物超过 2 GB 需拆分。</li>
+          <li>
+            <b>精确版本</b>：业务仓固定 <code>@v1.0.1</code>；升级需显式改版本，
+            不依赖 <code>v1</code> 漂移 tag。
+          </li>
+        </ul>
+      </div>
+
+      <p class="small" style="margin-top: 36px">
+        依据：<code>design.md</code> / <code>tasks.md</code> /
+        <code>sfs-setup.md</code>（openlibing-docs spec/clamav-action）。
+      </p>
+    </main>
+  </body>
+</html>
