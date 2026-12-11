@@ -187,5 +187,5 @@ GitCode：静态 include 直接维护（每仓一格：`repository` 完整 `.git
 - **语义定义**：本需求的缺省归因对象是**工作流所在仓**（本次运行所属仓）。「统一 CI 仓」只是它的一种形态——工作流恰好放在统一 CI 仓时，表现为「归到 CI 仓」；工作流放在任一业务仓时，归到该业务仓。
 - **代码/文本收尾**：`resolveCiRepositoryUrl` → `resolveWorkflowRepositoryUrl`、`resolveCiHost` → `resolveWorkflowHost`；缺省日志 `repository 未提供，扫描结果归到工作流所在仓: …`；`action.yml` 与 README 同步措辞。行为、`repository` 契约、归一化规则、回落链不变。
 - **兼容性核正**：上表「存量单仓工作流」原标「行为变更（2026-12-09）」，按实际取值核正为**取值不变**——对「工作流所在仓 = 被扫目标仓」的常规单仓写法，v1.0.4 上报值与 v1.0.3 一致；唯一取值变化出现在「目标仓被 checkout 到工作区根」的反例写法（v1.0.3 误归目标仓 → v1.0.4 归工作流所在仓），须在 release notes 明示。
-- **证据边界**：上述「取值不变」由 v1.0.3 注释语义、归一化规则与 BETA 库 338 行（https + `.git`）核验支撑；E2E 证据已补（run `c1c19213` 等，见 §8.2）；**存量单仓 nightly 回归仍未执行**（self-test §5.3 / archive §4），release notes 引用时须注明；self-test §5.3 的三项待补（多行 `artifact-path`、`$ATOMGIT_OUTPUT` 多行、存量回归）由开发补齐后再更新本节。
+- **证据边界**：上述「取值不变」由 v1.0.3 注释语义、归一化规则与 BETA 库 338 行（https + `.git`）核验支撑；缺省归因（新语义）E2E 已补（run `c1c19213`，见 §8.2），该 E2E 不与 v1.0.3 上报值对照，不构成「取值不变」的等值证明；**存量单仓 nightly 回归仍未执行**（self-test §5.3 / archive §4），release notes 引用「取值不变」时须注明该前提与「目标仓 checkout 到工作区根」的反例写法；self-test §5.3 的三项待补（多行 `artifact-path`、`$ATOMGIT_OUTPUT` 多行、存量回归）由开发补齐后再更新本节。
 - **证据**：提交 `ce656f2`（fork `feat-multi-repo-scan`，命名收尾）→ 新 PR #52 基于 `ab09229`（!51 合入后 master）carry 该提交；`node --test` 18/18、`repository.test.js` 10/10；E2E 在 `ab09229` 上执行（命名前后行为一致）。
