@@ -25,19 +25,19 @@
 
 ### 1.3 影响仓与组件
 
-| 仓 / 组件              | 结论                     | 依据与交付                                                                    |
-| ---------------------- | ------------------------ | ----------------------------------------------------------------------------- |
-| `openlibing-coderepo`  | 需代码改动               | 新表、三平台适配、列表、同步、Webhook、定时任务、测试                         |
-| `openlibing-web`       | 需后续前端实现，本轮不改 | 依据原型新增 Tag 页签；消费本文 API 契约                                      |
-| `openlibing-framework` | 仅配置或数据             | `menu_url_info` 登记列表、筛选元数据、手动同步权限锚点；不改 Java 公共能力    |
-| `openlibing-gateway`   | 依赖但无需改动           | 复用 `/gateway/openlibing-coderepo/**` 路由、登录鉴权、CSRF 和 `userId` 注入  |
-| `openlibing-common`    | 依赖但无需改动           | 复用 `DataResult`、校验、操作日志能力；不下沉单服务 Tag 逻辑                  |
-| RDS MySQL              | 需数据变更               | coderepo Liquibase 创建 `repo_tag`                                            |
-| RabbitMQ               | 复用，无新队列           | Tag Webhook 继续走现有持久化 Webhook 事件链路                                 |
-| xxl-job                | 需任务编排               | 增加 Tag 全量对账执行步骤或独立 handler；最终实现按现有任务耗时评估确定       |
-| Nacos                  | 原则上无新增配置         | 若新增同步并发/批量上限配置，必须登记 `coderepo` dataId 的 beta/gamma/prod 值 |
-| APIG / OBS             | 不涉及                   | 面向登录用户的页面接口；不新增公网机机接口或 OBS 对象                         |
-| LTS / CCE              | 依赖但无需部署改动       | 日志增加 traceId/repoId；容量按 coderepo 2–4 副本评估                         |
+| 仓 / 组件              | 结论                     | 依据与交付                                                                                      |
+| ---------------------- | ------------------------ | ----------------------------------------------------------------------------------------------- |
+| `openlibing-coderepo`  | 需代码改动               | 新表、三平台适配、列表、同步、Webhook、定时任务、测试                                           |
+| `openlibing-web`       | 需后续前端实现，本轮不改 | 依据原型新增 Tag 页签；消费本文 API 契约                                                        |
+| `openlibing-framework` | 仅配置或数据             | `menu_url_info` 登记列表、筛选元数据、手动同步权限锚点；不改 Java 公共能力                      |
+| `openlibing-gateway`   | 依赖但无需改动           | 复用 `/gateway/openlibing-coderepo/**` 路由、登录鉴权、CSRF 和 `userId` 注入                    |
+| `openlibing-common`    | 依赖但无需改动           | 复用 `DataResult`、校验、操作日志能力；不下沉单服务 Tag 逻辑                                    |
+| RDS MySQL              | 需数据变更               | coderepo Liquibase 创建 `repo_tag`                                                              |
+| RabbitMQ               | 复用，无新队列           | Tag Webhook 继续走现有持久化 Webhook 事件链路                                                   |
+| xxl-job                | 复用现有任务，无需新增   | Tag 全量对账作为同步仓库定时任务（`syncRepoInfoHandler`）的第六步执行，不新增独立任务或 handler |
+| Nacos                  | 原则上无新增配置         | 若新增同步并发/批量上限配置，必须登记 `coderepo` dataId 的 beta/gamma/prod 值                   |
+| APIG / OBS             | 不涉及                   | 面向登录用户的页面接口；不新增公网机机接口或 OBS 对象                                           |
+| LTS / CCE              | 依赖但无需部署改动       | 日志增加 traceId/repoId；容量按 coderepo 2–4 副本评估                                           |
 
 ### 1.4 总体架构
 
@@ -58,7 +58,7 @@ openlibing-coderepo
   ├─ RepoTagSyncService
   │    ├─ Webhook 单 Tag 增量
   │    ├─ 手动全量同步
-  │    └─ xxl-job 定时全量对账
+  │    └─ 同步仓库定时任务内的 Tag 全量对账步骤
   └─ RepoTagInfoMapper → repo_tag
 ```
 
@@ -81,7 +81,7 @@ openlibing-coderepo
 1. 先发布数据库 changeSet 和后端。此时新接口存在但前端未调用，不影响现有功能。
 2. 执行存量 webhook 订阅补齐和首次 Tag 全量同步；失败仓保留待重试，不阻塞后端发布。
 3. 前端依据本 SPEC 上线 Tag 页签。
-4. 回滚前端只隐藏新入口；回滚后端时先停止 Tag 定时任务和 webhook Tag 处理，再回滚应用。`repo_tag` 为新增独立表，可保留数据；如必须回滚表结构，Liquibase rollback 仅在确认无旧版本实例访问后执行。
+4. 回滚前端只隐藏新入口；回滚后端时先停止同步仓库定时任务（Tag 对账已并入其中）和 webhook Tag 处理，再回滚应用。`repo_tag` 为新增独立表，可保留数据；如必须回滚表结构，Liquibase rollback 仅在确认无旧版本实例访问后执行。
 
 ## 2. 实现逻辑设计
 
@@ -230,9 +230,12 @@ record PlatformTag(
 
 ### 2.6 定时全量对账
 
-- 执行周期固化为每天 00:00、12:00 各一次，全量同步所有项目仓库；分批限并发，单仓失败不阻断其他仓库，失败仓由下一轮继续校正。
-- 优先复用现有仓库同步任务编排，将 Tag 作为独立子任务；若会显著拉长既有任务窗口，则实现独立 `repoTagSyncHandler`。开发前用仓库数、Tag 数和平台限流数据做选择，禁止无数据拍板。
-- 多实例下通过 xxl-job 分片/现有锁保证同一目标只执行一次。
+- 2026-12-10 变更：Tag 定时对账并入同步仓库定时任务，不再是独立 xxl-job 任务；执行频率即同步仓库定时任务的频率，全量同步所有项目仓库；分批限并发，单仓失败不阻断其他仓库，失败仓由下一轮继续校正。
+- 落点为 `XxlJobHandler.syncRepoInfoHandler` → `runSyncRepoInfoJob` 在 `syncProjectsByJob(...)` 之后新增的第六步 `syncProjectTagsByJob(projectIdFilter, errors)`；`RepoTagSyncHandler` 及其测试已删除，不再需要单独配置 xxl-job，原全局 job 锁与 `XxlJobHelper.handleFail/handleSuccess` 一并移除。
+- 目标仓按项目分组（LinkedHashMap 保持查询序），逐项目复用项目级 Tag 锁 `ProjectConstant.PROJECT_TAG_SYNC_LOCK_PREFIX`（`coderepo:tag:project-sync-lock:{projectId}`）`tryLock(0, TimeUnit.SECONDS)`；抢不到锁则整项目跳过且不计失败，多实例并发由该锁互斥。
+- 项目内按 `TagSyncProperties.getJobBatchSize()`（配置前缀 `tag-sync`，默认 50）分批调用 `RepoTagSyncService.syncProjectTags`，批次内平台请求串行、并发恒为 1。
+- 目标范围剔除 `hasRepo="0"` 的已移除仓；`projectId` 任务参数同样生效；无项目归属的仓 warn 跳过。
+- 失败口径：Tag 对账失败仓按分支口径 `errors.add("项目" + projectId + describeTagFailures(summary))` 计入同步仓库定时任务的 errors，由同步仓库操作日志统一收口，不再单独写 Tag 项目级操作日志；明细最多展开 20 条、超出折叠为「，…等N个仓」，单条原因超 500 字符截断加 `...`，仓名缺失回退 `repoId`、再兜底「未知仓库」。`SyncRepoTagOperationLogWriter` 仍保留，仅供手动 `/sync-repo-tag` 使用。
 - 仓库批次和平台请求并发设置硬上限；默认值若配置化，进入 Nacos `coderepo` dataId，并给出 beta/gamma/prod 数值。
 - 失败仓进入下次重试候选，不把失败状态作为永久排除条件。
 
@@ -249,24 +252,25 @@ record PlatformTag(
 
 ### 2.8 异常矩阵
 
-| 场景                | 处理                                               |
-| ------------------- | -------------------------------------------------- |
-| Token 缺失/失效     | 单仓失败，保留旧数据，进入摘要；不影响其他仓       |
-| 限流/超时/5xx       | 可重试；全量未完成时禁止差集删除                   |
-| 返回重复 Tag        | 按名称去重并告警；最终 upsert                      |
-| Tag 强制移动        | 唯一键命中后更新 Commit 与元数据                   |
-| Webhook 重投/乱序   | upsert/delete 幂等；定时全量最终修正               |
-| 同仓并发全量同步    | 分布式互斥；后触发任务返回处理中或复用任务         |
-| 单条平台字段非法    | 记录平台、repoId、Tag 名称和原因；不得截断后入库   |
-| 全量结果为空        | 只有确认平台请求完整成功且仓库确实为空时才清空本地 |
-| 用户跨项目传 repoId | 统一无权限/资源不存在口径，禁止存在性探测          |
+| 场景                                                                                 | 处理                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Token 缺失/失效                                                                      | 单仓失败，保留旧数据，进入摘要；不影响其他仓                                                                                                                              |
+| 限流/超时/5xx                                                                        | 可重试；全量未完成时禁止差集删除                                                                                                                                          |
+| 平台返回 2xx 非 200（2026-12-11 实测：GitCode tags 列表/详情固定返回 `201 Created`） | `isSuccessStatus` 按 2xx 区间判定成功（与分支链路 `isSuccessful()` 口径一致）；严格判 200 会把成功响应误报为 CLIENT_ERROR，导致 GitCode 全仓 Tag 同步失败（PR !396 修复） |
+| 返回重复 Tag                                                                         | 按名称去重并告警；最终 upsert                                                                                                                                             |
+| Tag 强制移动                                                                         | 唯一键命中后更新 Commit 与元数据                                                                                                                                          |
+| Webhook 重投/乱序                                                                    | upsert/delete 幂等；定时全量最终修正                                                                                                                                      |
+| 同仓并发全量同步                                                                     | 分布式互斥；后触发任务返回处理中或复用任务                                                                                                                                |
+| 单条平台字段非法                                                                     | 记录平台、repoId、Tag 名称和原因；不得截断后入库                                                                                                                          |
+| 全量结果为空                                                                         | 只有确认平台请求完整成功且仓库确实为空时才清空本地                                                                                                                        |
+| 用户跨项目传 repoId                                                                  | 统一无权限/资源不存在口径，禁止存在性探测                                                                                                                                 |
 
 ### 2.9 同步结果记录
 
 - `repo_tag` 保存同步后的 Tag 数据，以及本地 `create_time/update_time`，不增加逐 Tag `sync_time`。
 - 手动同步复用 `SyncProgressService`（Redis 临时进度）反馈执行中状态，并在完成后返回全成功、部分成功或全部失败摘要；列表页面不新增持久化同步状态字段，不新建同步状态表。
-- 同步触发人、触发方式、开始/结束时间及结果写入现有操作日志；定时任务的详细执行结果同时进入现有任务日志和告警链路。
-- 操作日志状态口径（2026-12-09 确认）：任一仓失败即记「失败」，不再把部分成功记为成功；失败信息写明「成功X个，失败Y个」及失败仓脱敏明细。手动同步、定时对账与完整同步的 Tag 阶段统一采用该口径；仓库同步（手动 / 定时）自 2026-12-09 起采用同一口径，见 §11.7。
+- 同步触发人、触发方式、开始/结束时间写入现有操作日志；定时对账不再单独写 Tag 项目级操作日志，仓级失败明细经同步仓库定时任务以服务日志留痕（2026-12-11 变更，不再计入其操作日志），见 §11.7。
+- 操作日志状态口径（2026-12-10 变更，取代 2026-12-09「任一仓失败即记失败」）：执行结果只表达「接口是否受理成功」——接口层失败记失败；异步受理后的内部结果（部分/全部仓失败、批次未完成、执行异常、被更新任务取代）一律记成功且不写失败信息，内部失败明细只写服务日志。`/sync-repo-tag` 已加入 `AsyncOperationLogSkipFilter`（框架主切面不再写起止时间相同的行），Tag `begin` 移到握手成功之后，空仓直接成功返回时补一条成功操作日志。手动同步与完整同步的 Tag 阶段统一采用该口径；定时对账不经接口受理，失败仓并入同步仓库定时任务 errors 由其操作日志收口，见 §11.7。
 - 列表接口只查询 Tag 业务数据，不依赖操作日志或任务日志。
 
 ## 3. 类设计
@@ -291,14 +295,14 @@ record PlatformTag(
 
 ### 3.2 修改类
 
-| 类                                                  | 修改点                                                                                    |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `PushEventHandler`                                  | 仅对 GitHub `push` 事件扩展 `refs/tags/` 路由（新建/强制移动/删除兜底），分支逻辑保持不变 |
-| `GithubBranchChangeEventHandler` 或新增并列 handler | 处理 `ref_type=tag`；若为保持单一职责，推荐新增 `GithubTagChangeEventHandler`             |
-| `RepoServiceImpl`                                   | webhook 订阅创建/刷新补齐 tag 事件；避免承载 Tag 查询业务                                 |
-| `XxlJobHandler`                                     | 接入 Tag 全量对账任务或新增 handler 方法                                                  |
-| `RepoWebhook`                                       | 核对/复用 `tag_push_events` 序列化字段                                                    |
-| `db.changelog.xml`                                  | include 新 changeSet                                                                      |
+| 类                                                  | 修改点                                                                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PushEventHandler`                                  | 仅对 GitHub `push` 事件扩展 `refs/tags/` 路由（新建/强制移动/删除兜底），分支逻辑保持不变                                                                                                                                                                                                                                                                                                                      |
+| `GithubBranchChangeEventHandler` 或新增并列 handler | 处理 `ref_type=tag`；若为保持单一职责，推荐新增 `GithubTagChangeEventHandler`                                                                                                                                                                                                                                                                                                                                  |
+| `RepoServiceImpl`                                   | webhook 订阅创建/刷新补齐 tag 事件；新增仓库时异步补一次单仓 Tag 同步（`buildRepoTagSyncTask`，在 `addRepoInfo` 的 afterCommit 与无事务两个分支、`syncRepoBranchInfo`、`importSigRepoByJob` 三处 `submitTaskQuietly(tagSyncTask, "syncRepoTags", repoId)`，内部 catch 后只 `logger.error`；单仓同步走 `RepoTagSyncService.syncRepoTags`，仓库级锁 `distributed_lock:REPO_TAG_SYNC:%d`）；避免承载 Tag 查询业务 |
+| `XxlJobHandler`                                     | 在 `syncRepoInfoHandler` → `runSyncRepoInfoJob` 中新增第六步 `syncProjectTagsByJob`，不新增独立 handler                                                                                                                                                                                                                                                                                                        |
+| `RepoWebhook`                                       | 核对/复用 `tag_push_events` 序列化字段                                                                                                                                                                                                                                                                                                                                                                         |
+| `db.changelog.xml`                                  | include 新 changeSet                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ### 3.3 依赖方向
 
@@ -465,7 +469,7 @@ Webhook 场景之外必须验证手动和定时全量兜底，确保 Webhook 丢
 
 以下内容不能凭经验写死，编码前必须对三个平台各取样验证并把结果回填到代码测试夹具或本文增量修订：
 
-1. Tag 列表/详情 API 的分页方式、最大页大小，以及说明、创建人、创建时间等字段的返回差异。
+1. Tag 列表/详情 API 的分页方式、最大页大小，以及说明、创建人、创建时间等字段的返回差异。**已实测（2026-12-11）**：GitCode tags 列表/详情对查询请求固定返回 `201 Created`（非 200），成功判定必须按 2xx 区间（`isSuccessStatus`），已回填 §2.8；Gitee/GitHub 仍按 2xx 兼容处理。
 2. GitCode/Gitee `Tag Push Hook` 删除事件判定字段（payload 无 `created/deleted` 标志，推定 `after` 全零为删除，需实测）；Gitee payload `ref` 是否带 `refs/tags/` 前缀（GitCode 官方文档已证实带前缀，Gitee 文档未给 payload 示例）；强制移动（同名 Tag 改指新 Commit）是否触发 `Tag Push Hook` 及其 `before/after` 取值形态（推定均为非零，需实测）；Tag 详情可查询时序。
 3. 三个平台 Tag 名称的最大允许长度，核对是否超出 `repo_tag.tag_name VARCHAR(255)` 列宽；超出则调整列宽并回填本文，行为口径（超长拒绝/跳过 + 告警，列表不静默缺 Tag）不变。
 4. GitHub Tag 引用或对象递归解析到最终 Commit 的响应结构，以及 create/delete 是否与 push 重复投递。
@@ -481,6 +485,8 @@ Webhook 场景之外必须验证手动和定时全量兜底，确保 Webhook 丢
 
 独立 `POST /project-repo/sync-repo-tag` 保留。项目级“同步分支”由其他需求负责，本轮不新增或修改其后端接口。
 
+2026-12-10 变更：新增仓库时异步补一次单仓 Tag 同步（与分支同口径）——`RepoServiceImpl.buildRepoTagSyncTask(RepoInfoEntity)` 在 `addRepoInfo`（afterCommit 与无事务两个分支）、`syncRepoBranchInfo`、`importSigRepoByJob` 三处 `submitTaskQuietly(tagSyncTask, "syncRepoTags", repoId)`；任务内部 catch 后只 `logger.error`，不阻断主流程；单仓同步走 `RepoTagSyncService.syncRepoTags`，仓库级锁 `distributed_lock:REPO_TAG_SYNC:%d`。
+
 ### 11.2 项目级 Tag 单飞协调
 
 锁 key 统一收敛到 `ProjectConstant.PROJECT_TAG_SYNC_LOCK_PREFIX`，由独立 Tag 服务、完整同步与定时对账三处共用，禁止各入口各自维护一套锁：
@@ -490,39 +496,43 @@ Webhook 场景之外必须验证手动和定时全量兜底，确保 Webhook 丢
 3. 完整同步若取得锁，则在当前完整同步任务中执行 Tag，不初始化或更新 `SyncTaskType.TAG` 进度。
 4. 完整同步若发现锁已被独立 Tag 持有，则等待原任务释放锁，不重复拉取；释放后读取独立 Tag 终态并合并到本次 `SyncTaskResult`。若持锁者不维护 Tag 进度（如定时对账），则等待其释放后由本次完整同步自行执行 Tag 阶段（首次执行，非重试）。
 5. 独立 Tag 若发现完整同步已持锁，返回“当前项目正在同步 Tag”，不创建第二个执行任务。
-6. 等待设硬超时并恢复中断标志；超时、被中断、终态缺失或失败均使完整同步 `result.fail(...)`，但不自动重试。
+6. 等待设硬超时并恢复中断标志；超时、被中断、终态缺失或失败均使完整同步 `result.fail(...)`，但不自动重试。2026-12-10 变更：`syncProjectTagsAsRepoStep` 持仓库项目锁等 Tag 锁改为分段等待 + 段间复核代次（总预算与 `TAG_SYNC_REUSE_WAIT_SECONDS` 一致，每段最多阻塞 `PROJECT_SYNC_LOCK_WAIT_SEGMENT_MILLIS`），进入 Tag 阶段前、等待前、等待结束拿到锁后均复核代次，被更新任务取代时立即中止并释放仓库项目锁。
 
 ### 11.3 权限与进度隔离
 
 - 用户直接调用独立 Tag 接口：继续使用 `UrlConstant.SYNC_REPO_TAG` 做项目与仓库范围写权限校验。
 - 完整同步内部 Tag 阶段：继承已通过的 `UrlConstant.SYNC_REPO` 授权，不调用独立 Tag Controller/Service 入口，不要求用户额外拥有 Tag 专项权限。
 - 独立 Tag 原任务拥有并更新 Tag 进度；完整同步等待它时只读取终态，不改写 Tag 进度。
-- 完整同步自己执行 Tag 时，失败仅进入仓库同步结果与操作日志；仓库同步按钮继续使用 `SyncTaskType.REPO` 进度。
+- 完整同步自己执行 Tag 时，失败仅进入仓库同步结果与 `SyncTaskType.REPO` 进度（操作日志按受理成功记录，见 §11.7）；仓库同步按钮继续使用 `SyncTaskType.REPO` 进度。
 
 ### 11.4 失败语义
 
-Tag 摘要 `failCount > 0` 即视为完整同步失败，失败摘要写入 `SyncTaskResult` 和完整同步操作日志。已成功同步的仓库不回滚，失败仓旧 Tag 数据仍按既有“完整快照成功才差集删除”规则保留。本轮不增加自动重试、专项重试接口、部分失败新状态或新按钮；用户可稍后通过现有独立 Tag 入口发起一次普通任务。
+Tag 摘要 `failCount > 0` 即视为完整同步失败，失败摘要写入 `SyncTaskResult` 与仓库同步进度；完整同步操作日志按受理成功记录、不写失败信息（见 §11.7）。已成功同步的仓库不回滚，失败仓旧 Tag 数据仍按既有“完整快照成功才差集删除”规则保留。本轮不增加自动重试、专项重试接口、部分失败新状态或新按钮；用户可稍后通过现有独立 Tag 入口发起一次普通任务。
 
 ### 11.5 类与测试变更
 
-- 修改：`RepoTagServiceImpl` 在独立任务内完成抢锁与启动握手；`RepoServiceImpl.syncProjectTagsAsRepoStep` 承担完整同步 Tag 阶段的等锁、终态复用与结果映射；`RepoTagSyncHandler` 定时对账逐项目抢同一把锁。
+- 修改：`RepoTagServiceImpl` 在独立任务内完成抢锁与启动握手；`RepoServiceImpl.syncProjectTagsAsRepoStep` 承担完整同步 Tag 阶段的等锁（分段等待 + 段间复核代次）、终态复用与结果映射；`XxlJobHandler.syncProjectTagsByJob` 定时对账逐项目抢同一把锁（`RepoTagSyncHandler` 及其测试已删除，不再需要单独配置 xxl-job）。
 - 测试：覆盖两个入口的先后竞态、跨实例锁占用、等待结果复用、持锁者无进度时自行执行、权限不串用、进度不串写、部分失败/超时/终态缺失，测试先于生产代码。
 
 ### 11.6 维护边界与影响面核对
 
 本轮可修改仓为 `openlibing-coderepo`、`openlibing-repos-web`、`openlibing-docs`。`openlibing-gateway`、`openlibing-framework`、`openlibing-common` 仅核对：没有新增 HTTP 路径、权限码、公共 DTO 或网关规则，预期无需修改；若代码核验发现必须修改，将先停止并重新向用户确认范围。
 
-### 11.7 操作日志口径统一（仓库同步 ↔ Tag 同步，2026-12-09）
+### 11.7 操作日志口径（仓库同步 ↔ Tag 同步，2026-12-10 推翻重写）
 
-**背景**：仓库同步的单仓子任务（分支 / 令牌元信息 / 令牌权限 / SIG 仓录入 / 成员）失败只计入 Redis 进度 `failedCount`，不回传 `SyncTaskResult`，手动与定时仓库同步的操作日志一律记「成功」且无失败明细；Tag 同步则任一仓失败即记「失败」并附明细，两套口径不一致。
+**背景**：仓库同步的单仓子任务（分支 / 令牌元信息 / 令牌权限 / SIG 仓录入 / 成员）失败只计入 Redis 进度 `failedCount`，不回传 `SyncTaskResult`；Tag 同步曾按 2026-12-09 口径「任一仓失败即记失败」并附明细写入操作日志。2026-12-10 用户口径推翻该判定：操作日志执行结果只表达「接口是否受理成功」。
 
-**统一口径**（以 Tag 侧为准）：以 `SyncProgressService` 进度哈希的 `failedCount` 作为仓级失败事实来源（与进度弹窗、xxl-job `handleFail` 一致），任一仓子任务终态失败即仓库同步操作日志记「失败」，失败信息写明分布与明细：
+**已确认口径**：
 
-- 消费端 `RepoSyncTaskConsumer` 在子任务终态失败时，除推进进度外，通过 `SyncProgressService.appendFailReason`（Lua 原子去重追加、上限 100 条、TTL 与进度一致）向 REPO 进度 `failReasons` 追加 `仓名(子任务同步失败)`；仓名取 `RepoSyncTaskMessage.repoName`，缺失回退 `repoUrl`，再回退 `repoId=N`。中间态失败不追加，避免同一仓重复登记。
-- `RepoSyncSubtaskDispatcher.describeBatchFailures(projectId)` 在批次 `FINISHED` 后读取进度，`failedCount > 0` 时生成 `部分仓库同步失败：仓库数N个，成功X个，失败Y个；失败仓：a(分支同步失败)，b(…)`，明细最多 20 条，超出折叠为 `…等Y个仓`。手动 `RepoServiceImpl.submitProjectSyncTask`（当前批次未被取代时）与定时 `XxlJobHandler.syncRepoInfoByMessages` 均据此把结果置为失败并写入操作日志；批次 `TIMEOUT` / `SUPERSEDED` 仍按既有口径处理。
-- Tag 侧手动摘要 `RepoTagServiceImpl.buildSyncSummaryMessage` 与定时摘要 `RepoTagSyncHandler.buildSummaryMessage` 格式对齐（全部成功 / 部分成功 / 全部失败 + 失败仓明细，最多 20 条、单条原因截 500 字），仓名缺失回退 `repoId`，再缺失兜底「未知仓库」。
-- `SyncRepoOperationLogWriter` 对 `exMessage` 做 10000 字符兜底截断（追加「…（已截断）」），空白视为无内容；`SyncRepoTagOperationLogWriter` 同样处理。
+- 接口层失败记失败（受理前失败统一由 `AsyncOperationLogFailureRecorder` 补记，不再直写日志）；异步受理后的内部结果（部分/全部仓失败、批次未完成、执行异常、被更新任务取代）一律记成功且不写失败信息，内部失败明细只写服务日志。
+- `/sync-repo-tag` 已加入 `AsyncOperationLogSkipFilter`，框架主切面不再写起止时间相同的行；Tag `begin` 移到任务侧握手成功之后；空仓直接成功返回时补一条成功操作日志，避免剥掉操作日志头后该次点击无审计记录。
+- 逐仓失败事实仍以 `SyncProgressService` 进度哈希 `failedCount` / `failReasons` 为准（进度弹窗承载）；`RepoSyncTaskConsumer` 在子任务终态失败时通过 `SyncProgressService.appendFailReason`（Lua 原子去重追加、上限 100 条、TTL 与进度一致）向 REPO 进度 `failReasons` 追加 `仓名(子任务同步失败)` 的既有机制不变，仓名取 `RepoSyncTaskMessage.repoName`，缺失回退 `repoUrl`，再回退 `repoId=N`，中间态失败不追加。
+- `RepoSyncSubtaskDispatcher.describeBatchFailures(projectId)` 在批次 `FINISHED` 后读取进度生成失败摘要（明细最多 20 条，超出折叠为 `…等Y个仓`）：手动入口 `RepoServiceImpl.submitProjectSyncTask` 仅据此置 `SyncTaskResult` 失败与进度展示，操作日志按受理成功记录、不写失败信息；定时入口 `XxlJobHandler` 2026-12-11 起同样只 `logger.warn` 服务日志留痕、不再 `errors.add`，仓级失败时操作日志记成功（对齐手动受理口径）。批次 `TIMEOUT`（记失败）/ `SUPERSEDED`（记 warnings）仍按既有口径处理。
+- 定时对账不写 Tag 项目级操作日志：Tag 对账失败仓 2026-12-11 起不再计入同步仓库定时任务的 errors，改为 `logger.warn` 服务日志留痕（明细已在进度 `failReasons`，弹窗可见）；明细最多展开 20 条、超出折叠为「，…等N个仓」，单条原因超 500 字符截断加 `...`，仓名缺失回退 `repoId`、再兜底「未知仓库」——折叠/截断格式不变，仅出口由操作日志改为服务日志。
+- `RepoTagSyncHandler.buildSummaryMessage` 与 `RepoTagServiceImpl.buildSyncSummaryMessage`（含 `repoLabel` / `truncateFailReason` 及摘要限流常量）已删除/失效；`SyncRepoTagOperationLogWriter` 仍保留，仅供手动 `/sync-repo-tag` 使用。
+- `RepoSyncBatchServiceImpl.markTaskDone` 终态登记改为 Lua 原子脚本（扣减 pending、累加 failed、续期一步完成），等待端读到 pending=0 时 failed 必已落地。
+- `SyncRepoOperationLogWriter` / `SyncRepoTagOperationLogWriter` 对 `exMessage` 做 10000 字符兜底截断（追加「…（已截断）」），空白视为无内容。
 
-**副作用说明**：成员同步（`REPO_USER`）失败同样导致仓库同步操作日志记失败，与进度弹窗的「失败」计数一致；不新增「部分成功」状态。
+**副作用说明**：成员同步（`REPO_USER`）等单仓子任务失败只进入进度 `failedCount` 与 `SyncTaskResult`，不再使操作日志记失败（2026-12-11 起手动与定时入口口径一致）；不新增「部分成功」状态。
 
-**涉及类**：`RepoSyncSubtaskType`（`label`）、`RepoSyncTaskMessage`（`repoName`）、`RepoSyncTaskProducer`、`SyncProgressService` / `SyncProgressServiceImpl`、`RepoSyncTaskConsumer`、`RepoSyncSubtaskDispatcher`、`RepoServiceImpl`、`XxlJobHandler`、`RepoTagServiceImpl`、`RepoTagSyncHandler`、`SyncProgressVO`、`SyncRepoOperationLogWriter`、`SyncRepoTagOperationLogWriter`；测试覆盖消费端终态 / 中间态 / 成功三分支、批次摘要分布与折叠、手动与定时入口的部分失败置败、Tag 摘要仓名回退、`appendFailReason` 脚本参数、`exMessage` 截断与空白。
+**涉及类**：`RepoSyncSubtaskType`（`label`）、`RepoSyncTaskMessage`（`repoName`）、`RepoSyncTaskProducer`、`SyncProgressService` / `SyncProgressServiceImpl`、`RepoSyncTaskConsumer`、`RepoSyncSubtaskDispatcher`、`RepoSyncBatchServiceImpl`、`RepoServiceImpl`、`XxlJobHandler`、`RepoTagServiceImpl`、`AsyncOperationLogSkipFilter`、`AsyncOperationLogFailureRecorder`、`SyncProgressVO`、`SyncRepoOperationLogWriter`、`SyncRepoTagOperationLogWriter`；测试覆盖消费端终态 / 中间态 / 成功三分支、批次摘要分布与折叠、被取代场景记成功且不写失败信息、Tag 摘要仓名回退、`appendFailReason` 脚本参数、`exMessage` 截断与空白。
