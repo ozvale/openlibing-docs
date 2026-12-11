@@ -57,9 +57,11 @@ SRE 诉求两层——清理冗余接口调用（无变化调用、确定性失�
 
 ## 三、本期功能描述（#11：SIG 同步子任务重试逻辑改造）
 
-REPO_IMPORT 子任务（SIG 仓库录入）的**确定性业务失败**——`importSigRepoForTask` 两条分支的入库失败均属此类：非 byJob 分支经 `addRepoInfo` 返回非 ok 抛 `IllegalStateException("sig 仓库录入失败：…")`，byJob 分支（XxlJob 触发）经 `importSigRepoByJob` 低层入库返回非 ok 抛 `IllegalStateException("sig 仓库低层入库失败：…")`（仓库已存在双写竞态、参数非法、别名冲突等；基线 `6e5acbc` 行号与全链路可达性核对见 design.md 1.2）——重试必然同因失败。但 MQ 消费侧 `RepoSyncTaskConsumer#handleFailure` 对全部异常无差别计数重试：未达 `MAX_ATTEMPTS=3` 即重投延迟队列（第一次 10s、第二次 60s），空转 2 次后才进终态。
+REPO_IMPORT 子任务（SIG 仓库录入）的**确定性业务失败**——`importSigRepoForTask` 两条分支的入库失败均属此类：非 byJob 分支经 `addRepoInfo` 返回非 ok 抛 `IllegalStateException("sig 仓库录入失败：…")`（RepoServiceImpl.java:5413），byJob 分支（XxlJob 触发）经 `importSigRepoByJob` 低层入库返回非 ok 抛 `IllegalStateException("sig 仓库低层入库失败：…")`（:4713）（仓库已存在双写竞态、参数非法、别名冲突等；行号按实施基线 `a6963d00`，全链路可达性核对见 design.md 1.2）——重试必然同因失败。但 MQ 消费侧 `RepoSyncTaskConsumer#handleFailure` 对全部异常无差别计数重试：未达 `MAX_ATTEMPTS=3` 即重投延迟队列（第一次 10s、第二次 60s），空转 2 次后才进终态。
 
 本期在 `handleFailure` 入口增加确定性失败判定（REPO_IMPORT 子任务 && `IllegalStateException`）：命中即直接走与「重试耗尽」完全一致的终态路径（进度/批次按失败登记 + 终态日志），不投递重试队列。**日志级别、文案、告警标识及其余全部逻辑一律不动**；判定未命中（非确定性异常）时原重试路径逐字不变。
+
+边界说明（2026-12-11 裁决）：录入前置的访问权校验（`checkRepoAccess`）会把少量平台瞬时故障（429/5xx，须先穿透 3 次内部退避重试）软化为用户可读文案后按非 ok 返回，同样以 ISE 形态到达消费侧。已裁决接受该瞬时尾巴按当轮终态处理（SIG 同步为周期任务，下轮重新发现并重发该仓库自愈），判定不细分、`RepoServiceImpl` 一律不动。详见 design.md 1.2 与 2.6。
 
 详见 design.md 第 2 节。
 
@@ -67,7 +69,7 @@ REPO_IMPORT 子任务（SIG 仓库录入）的**确定性业务失败**——`im
 
 1. SIG 仓库录入确定性业务失败（REPO_IMPORT + IllegalStateException）**单次执行即进终态**：不投递重试队列、无 10s/60s 延迟重投；APM 按该 traceId 检索不再出现 attempt=2/3 的重复消费。
 2. 终态日志仍为 ERROR 级别（`exhausted` 文案与 `SyncLogTag.ERROR` 告警标识不变），error 条数不因本改动下降——符合终裁口径，收益是消除空转。
-3. 非确定性异常（网络抖动、平台 5xx 等）重试行为不变：attempt 递增、10s/60s 双延迟重投、耗尽后终态。
+3. 非 `IllegalStateException` 异常与 REPO_IMPORT 以外子任务的重试行为不变：attempt 递增、10s/60s 双延迟重投、耗尽后终态（REPO_IMPORT 被访问权校验软化为 ISE 的平台瞬时尾巴按裁决当轮终态、下轮自愈，不属本条范围）。
 4. 项目限流（RateLimitException）路径不受影响：仍走项目熔断 + 不耗 attempt 的 60s 重投。
 5. 批次与进度计数在确定性终态后正确归零（与耗尽终态一致），批次不悬挂。
 6. 单测覆盖判定分支、终态登记与原重试路径回归；业务仓增量行覆盖率 ≥80%。

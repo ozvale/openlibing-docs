@@ -8,26 +8,26 @@
 
 ## 1. #11 确定性业务失败短路终态（RepoSyncTaskConsumer）
 
-- [ ] 1.1 新增私有静态判定 `isDeterministicBizFailure(task, cause)`：`subtaskType == REPO_IMPORT && cause instanceof IllegalStateException`（design.md 2.2）
-- [ ] 1.2 `handleFailure` 入口接入判定：命中 → 与「重试耗尽」完全一致的终态路径（`incrProgressQuietly(true)` → `markBatchTaskDoneQuietly(true)` → `logExhausted`），不递增 attempt、不投重试队列；未命中 → 原逻辑逐字不变（design.md 2.4）
-- [ ] 1.3 自查：不改动 `logExhausted` / `handleRateLimit` / `deferForProjectRateLimit` / 消费主流程 / `MAX_ATTEMPTS` / 队列拓扑 / 任何日志级别与文案（design.md 1.5 非目标）
+- [x] 1.1 新增私有静态判定 `isDeterministicBizFailure(task, cause)`：`subtaskType == REPO_IMPORT && cause instanceof IllegalStateException`（design.md 2.2）
+- [x] 1.2 `handleFailure` 入口接入判定：命中 → 与「重试耗尽」完全一致的终态路径（`incrProgressQuietly(true)` → `markBatchTaskDoneQuietly(true)` → `logExhausted`），不递增 attempt、不投重试队列；未命中 → 原逻辑逐字不变（design.md 2.4）
+- [x] 1.3 自查：不改动 `logExhausted` / `handleRateLimit` / `deferForProjectRateLimit` / 消费主流程 / `MAX_ATTEMPTS` / 队列拓扑 / 任何日志级别与文案（design.md 1.5 非目标）
 
 ## 2. #11 单元测试（RepoSyncTaskConsumerTest 增补）
 
-- [ ] 2.1 REPO_IMPORT + IllegalStateException：不投重试队列（verify never）、进度与批次按失败登记、终态 ERROR + exhausted 文案
-- [ ] 2.2 REPO_IMPORT + 其他 RuntimeException：原重试路径（attempt+1、投 delay10s、WARN 留痕）
-- [ ] 2.3 第一次网络异常 + 第二次 IllegalStateException：第二次即短路终态，不再投 delay60s
-- [ ] 2.4 attempt=2 第三次非确定性失败：原耗尽路径回归（进度/批次 failed + logExhausted）
-- [ ] 2.5 REPO_USER + IllegalStateException：判定不适用，维持原重试路径（INFO 留痕）
-- [ ] 2.6 RateLimitException：仍走项目熔断 + 不耗 attempt 的 60s 重投（回归）
-- [ ] 2.7 代次取消 / 空消息 / 慢任务告警等既有用例全部保持通过（回归）
+- [x] 2.1 REPO_IMPORT + IllegalStateException：不投重试队列（verify never）、进度与批次按失败登记、终态 ERROR + exhausted 文案
+- [x] 2.2 REPO_IMPORT + 其他 RuntimeException：原重试路径（attempt+1、投 delay10s、WARN 留痕）
+- [x] 2.3 第一次网络异常 + 第二次 IllegalStateException：第二次即短路终态，不再投 delay60s
+- [x] 2.4 attempt=2 第三次非确定性失败：原耗尽路径回归（进度/批次 failed + logExhausted）
+- [x] 2.5 REPO_USER + IllegalStateException：判定不适用，维持原重试路径（INFO 留痕）
+- [x] 2.6 RateLimitException：仍走项目熔断 + 不耗 attempt 的 60s 重投（回归）
+- [x] 2.7 代次取消 / 空消息 / 慢任务告警等既有用例全部保持通过（回归）
 
 ## 3. 验证与收尾
 
-- [ ] 3.1 `mvn -q -DskipTests compile` 编译通过
-- [ ] 3.2 `mvn test -Dtest=RepoSyncTaskConsumerTest` 全部通过
+- [x] 3.1 `mvn -q -DskipTests compile` 编译通过（2026-12-11）
+- [x] 3.2 `mvn test -Dtest=RepoSyncTaskConsumerTest` 全部通过（25 用例全绿，2026-12-11）
 - [ ] 3.3 `pre-commit run --files <变更文件>` 全 Passed
-- [ ] 3.4 增量行覆盖率达标（业务仓 ≥80%，按 gitcode-dev-quality 口径实测）
+- [x] 3.4 增量行覆盖率达标（全量 clean test 2486 用例全绿；本地脚本 --ignore-absent 6/6 行 100%，CI 同口径 diff-cover 对 upstream/master 100%（0 missing），2026-12-11 实测）
 - [ ] 3.5 联调：构造 SIG 录入确定性失败（如仓库别名冲突），确认单次执行即终态、无 10s/60s 重投、终态 error 留痕；构造瞬时异常确认重试自愈不受影响
 - [ ] 3.6 本地预检视（多子代理并发、连续多轮至收敛，末轮零新增意见）
 - [ ] 3.7 用户自测通过后提交 commit、创建业务 PR（标题含 FE 名称，关联 #336 / docs #224）
