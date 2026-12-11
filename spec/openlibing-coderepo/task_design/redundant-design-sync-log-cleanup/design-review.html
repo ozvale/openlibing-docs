@@ -424,10 +424,13 @@
         <h2>2 · #11 现状与证据</h2>
         <div class="callout info">
           <b>确定性业务失败的证据链</b>：REPO_IMPORT 子任务（SIG 仓库录入）→
-          <code>importSigRepoForTask</code>（RepoServiceImpl.java:4905）→
-          <code>addRepoInfo</code> 返回非 ok → 抛
-          <code>IllegalStateException("sig 仓库录入失败：" + msg)</code
-          >（:4964）。仓库已存在双写竞态、参数非法、别名冲突等失败重试必然同因，属确定性失败。
+          <code>importSigRepoForTask</code>（RepoServiceImpl.java:4777，基线
+          6e5acbc）→ 两条分支的入库失败均会抛
+          <code>IllegalStateException</code>：非 byJob 分支
+          <code>addRepoInfo</code> 返回非 ok 抛「sig 仓库录入失败」（:4836）；
+          byJob 分支（XxlJob 触发）经 <code>importSigRepoByJob</code>
+          低层入库返回非 ok 抛「sig
+          仓库低层入库失败」（:4183）。仓库已存在双写竞态、参数非法、别名冲突等失败重试必然同因，属确定性失败。
         </div>
         <p><b>现状链路（确定性失败仍空转）</b>：</p>
         <div class="flow">
@@ -466,9 +469,15 @@
             次确定性失败各空转 2 次、累计约 700 次无效消费。
           </li>
           <li>
-            边界核对：importSigRepoForTask 内其余失败点（非法坐标 / 幂等命中 /
-            Job 幂等 / 平台详情降级）均不抛 IllegalStateException；项目限流
-            RateLimitException 在消费入口单独 catch，不进 handleFailure。
+            边界核对（基线 6e5acbc）：RepoServiceImpl 全文 3 处
+            IllegalStateException 抛点——:4836（非 byJob）与 :4183（byJob，经
+            importSigRepoByJob，XxlJobHandler.java:566 置 byJob=true
+            真实可达）均在消费链路内且同属确定性入库失败，一并纳入判定；
+            :4280（buildSigRepoUrl）仅在 SIG
+            快照与发布侧（syncSigRepos），不在消费链路、不纳入。其余失败点（非法坐标
+            / 幂等命中 / byJob 幂等 / 平台详情降级）均不抛
+            IllegalStateException；项目限流 RateLimitException 在消费入口单独
+            catch，不进 handleFailure。
           </li>
         </ul>
       </section>
@@ -504,7 +513,8 @@
           <b>评审重点</b>：终态日志复用现有
           <code>exhausted 3 attempts</code> 文案但实际仅执行 1
           次——文案表述差异是否接受（不动文案为终裁硬口径）；IllegalStateException
-          在 REPO_IMPORT 链路的收敛性需业务方确认无遗漏抛点。
+          在 REPO_IMPORT 链路的收敛性（3 处抛点已逐一核对：消费链路内 2
+          处纳入判定、发布侧 1 处不纳入）需业务方确认无框架 / 客户端层遗漏来源。
         </div>
       </section>
 
@@ -555,8 +565,9 @@
               <ul>
                 <li>
                   IllegalStateException 在 REPO_IMPORT
-                  链路的收敛性（设计已核对唯一抛点
-                  RepoServiceImpl.java:4964，业务方确认无框架/客户端层遗漏）；
+                  链路的收敛性（设计已按基线 6e5acbc 核对 RepoServiceImpl 全部 3
+                  处抛点：:4836 与 :4183 在消费链路内且均纳入判定，:4280
+                  仅在发布侧不纳入；业务方确认无框架/客户端层遗漏）；
                 </li>
                 <li>exhausted 文案与实际执行次数的表述差异是否接受。</li>
               </ul>

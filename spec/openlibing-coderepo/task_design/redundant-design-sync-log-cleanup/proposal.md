@@ -57,7 +57,7 @@ SRE 诉求两层——清理冗余接口调用（无变化调用、确定性失�
 
 ## 三、本期功能描述（#11：SIG 同步子任务重试逻辑改造）
 
-REPO_IMPORT 子任务（SIG 仓库录入）的**确定性业务失败**——`importSigRepoForTask` 经 `addRepoInfo` 返回非 ok 时抛出的 `IllegalStateException("sig 仓库录入失败：…")`（仓库已存在双写竞态、参数非法、别名冲突等）——重试必然同因失败。但 MQ 消费侧 `RepoSyncTaskConsumer#handleFailure` 对全部异常无差别计数重试：未达 `MAX_ATTEMPTS=3` 即重投延迟队列（第一次 10s、第二次 60s），空转 2 次后才进终态。
+REPO_IMPORT 子任务（SIG 仓库录入）的**确定性业务失败**——`importSigRepoForTask` 两条分支的入库失败均属此类：非 byJob 分支经 `addRepoInfo` 返回非 ok 抛 `IllegalStateException("sig 仓库录入失败：…")`，byJob 分支（XxlJob 触发）经 `importSigRepoByJob` 低层入库返回非 ok 抛 `IllegalStateException("sig 仓库低层入库失败：…")`（仓库已存在双写竞态、参数非法、别名冲突等；基线 `6e5acbc` 行号与全链路可达性核对见 design.md 1.2）——重试必然同因失败。但 MQ 消费侧 `RepoSyncTaskConsumer#handleFailure` 对全部异常无差别计数重试：未达 `MAX_ATTEMPTS=3` 即重投延迟队列（第一次 10s、第二次 60s），空转 2 次后才进终态。
 
 本期在 `handleFailure` 入口增加确定性失败判定（REPO_IMPORT 子任务 && `IllegalStateException`）：命中即直接走与「重试耗尽」完全一致的终态路径（进度/批次按失败登记 + 终态日志），不投递重试队列。**日志级别、文案、告警标识及其余全部逻辑一律不动**；判定未命中（非确定性异常）时原重试路径逐字不变。
 

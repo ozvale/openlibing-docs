@@ -4,6 +4,7 @@
 - 目标仓：`openlibing/openlibing-coderepo`
 - 关联 Issue：openlibing/openlibing-coderepo#336（原始需求）；openlibing/openlibing-docs#224（本仓设计归档）
 - 变更目录：`redundant-design-sync-log-cleanup`
+- 源码行号基线：git `6e5acbc`（与分析报告同基线）；正文所有源码行号均按该提交核对，代码前移导致行号漂移时按方法名与异常文案定位
 - 需求依据：APM 近 7 天（2026-12-02 ~ 12-09）21 类 error 日志 54,202 条的清理分析报告；2026-12-11 用户终裁：本期唯一动代码项为 **#11（仅重试逻辑）**，其余 20 项不动代码（终态裁决记录见 proposal 第二节）
 
 ## 1. 方案设计
@@ -17,16 +18,18 @@
 
 链路：XxlJob / SIG 同步发布批次 → RabbitMQ 子任务队列 → `RepoSyncTaskConsumer`（消费并发 4，:77）→ `RepoSyncSubtaskExecutor` 按 subtaskType 分派（REPO_IMPORT → `importSigRepoForTask`，:57-60）。
 
-| 现状                                                                                                                                                                 | 证据                                                                                                                                                                                                  |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SIG 仓库录入业务失败抛 `IllegalStateException("sig 仓库录入失败：" + msg)`，属确定性失败（仓库已存在双写竞态、参数非法、别名冲突等），重试必败同因                   | RepoServiceImpl.java:4964（`importSigRepoForTask` :4905 内，`addRepoInfo` 返回非 ok 分支 :4961-4965）                                                                                                 |
-| 消费侧对全部异常无差别计数重试：`handleFailure` 中 `attempt+1`，未达 `MAX_ATTEMPTS=3` 即重投延迟队列（第一次 10s、第二次 60s），耗尽后才按失败终态登记并打终态 error | RepoSyncTaskConsumer.java:235-280（handleFailure）、:49（MAX_ATTEMPTS）、:301-315（logExhausted，非 REPO_USER 子任务打 ERROR）；RepoSyncTaskProducer.java:46-50、:117-125（delay10s / delay60s 队列） |
-| APM 近 7 天 `retry exhausted` 350 条，即约 350 次确定性失败各空转 2 次重投、累计约 700 次无效消费与 10s+60s 延迟等待                                                 | 分析报告 §4 G4、APM app_id 3811053                                                                                                                                                                    |
+| 现状                                                                                                                                                                                                                                                                                           | 证据                                                                                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SIG 仓库录入业务失败抛 `IllegalStateException`，两条分支均会抛且同属确定性失败（入库返回非 ok：仓库已存在双写竞态、参数非法、别名冲突等，重试必败同因）：非 byJob 分支 `addRepoInfo` 非 ok 抛「sig 仓库录入失败」；byJob 分支低层入库 `createAndSaveRepoInfo` 非 ok 抛「sig 仓库低层入库失败」 | RepoServiceImpl.java:4836（`importSigRepoForTask` :4777 内非 byJob 分支 :4833-4837）；RepoServiceImpl.java:4183（`importSigRepoByJob` :4175 内，由 :4824-4827 byJob 分支调用）                        |
+| 消费侧对全部异常无差别计数重试：`handleFailure` 中 `attempt+1`，未达 `MAX_ATTEMPTS=3` 即重投延迟队列（第一次 10s、第二次 60s），耗尽后才按失败终态登记并打终态 error                                                                                                                           | RepoSyncTaskConsumer.java:235-280（handleFailure）、:49（MAX_ATTEMPTS）、:301-315（logExhausted，非 REPO_USER 子任务打 ERROR）；RepoSyncTaskProducer.java:46-50、:117-125（delay10s / delay60s 队列） |
+| APM 近 7 天 `retry exhausted` 350 条，即约 350 次确定性失败各空转 2 次重投、累计约 700 次无效消费与 10s+60s 延迟等待                                                                                                                                                                           | 分析报告 §4 G4、APM app_id 3811053                                                                                                                                                                    |
 
-判定可靠性的边界证据（`importSigRepoForTask` 全路径核对）：
+判定可靠性的边界证据（`importSigRepoForTask` 全路径核对，基线 `6e5acbc`）：
 
-- 其余失败点均不抛 `IllegalStateException`：非法坐标直接 return（:4914-4919，error 留痕后跳过）；幂等命中（URL 全串或坐标兜底）直接 return（:4925-4928）；Job 路径幂等 return（:4952-4958）；平台详情补齐失败降级 `orElse(null)` 不抛（:4939-4940）。
-- 因此 REPO_IMPORT 链路中 `IllegalStateException` 的来源收敛于 :4964 的确定性业务失败——`instanceof` 判定误伤面小，仍列业务评审确认点（见 2.6）。
+- `RepoServiceImpl` 全文 `IllegalStateException` 抛点共 3 处，逐一判定：:4836（非 byJob 分支 `addRepoInfo` 非 ok）与 :4183（`importSigRepoByJob` 低层入库 `createAndSaveRepoInfo` 非 ok）均在 REPO_IMPORT 消费链路内且同为确定性业务失败——一并纳入判定范围，既有 `instanceof` 判定天然同时覆盖两处、口径无需调整；:4280（`buildSigRepoUrl` default「不支持的功能平台」）仅被 `syncSigRepos`（公有入口 :3816 / 私有实现 :3820）的 SIG 全集快照与导入消息发布循环调用（调用点 :3936/:3984/:4049），不在消费链路内、异常不会进入 handleFailure，不纳入。
+- byJob=true 真实存在：`XxlJobHandler.java:566` 置 `taskTemplate.setByJob(true)`（注释明示「byJob=true 使消费端录入走低层入库」），经 `RepoSyncTaskProducer.java:84` 透传进模板消息、`RepoServiceImpl.java:4071` 透传进 SIG 录入消息，消费侧 :4824-4827 走低层入库分支。
+- 其余失败点均不抛 `IllegalStateException`：非法坐标直接 return（:4786-4791，error 留痕后跳过）；幂等命中（URL 全串或坐标兜底）直接 return（:4797-4800）；byJob 分支低层入库命中已存在时幂等跳过（`importSigRepoByJob` :4176-4178 返回 false → :4828-4831 INFO 留痕后 return）；平台详情补齐失败降级 `orElse(null)` 不抛（`fetchRepoDetail` :4811-4812、:4821）；低层入库后异步分支提交失败仅记 error 不抛（:4194-4198）。
+- 因此 REPO_IMPORT 消费链路中 `IllegalStateException` 的来源收敛于 :4836 与 :4183 两处确定性业务失败——`instanceof` 判定误伤面小，仍列业务评审确认点（见 2.6）。
 - 项目限流 `RateLimitException` 在消费入口已单独 catch（:148-151 → handleRateLimit），不进入 handleFailure，不受本改动影响。
 
 ### 1.3 方案
@@ -56,7 +59,8 @@
 
 ```text
 现链路（确定性业务失败仍空转）：
-execute → executor(REPO_IMPORT) → importSigRepoForTask → addRepoInfo 非 ok
+execute → executor(REPO_IMPORT) → importSigRepoForTask
+  →（非 byJob）addRepoInfo 非 ok /（byJob）importSigRepoByJob 低层入库非 ok
   → IllegalStateException → 兜底 catch → handleFailure
   → attempt=1 <3 → 重投 delay10s（10s）→ 再次执行 → 必败同因
   → attempt=2 <3 → 重投 delay60s（60s）→ 再次执行 → 必败同因
@@ -78,7 +82,7 @@ private static boolean isDeterministicBizFailure(RepoSyncTaskMessage task, Excep
 ```
 
 - **子任务类型限定 REPO_IMPORT**：证据链（1.2）仅覆盖 SIG 仓库录入；REPO_USER 等其他子任务抛 IllegalStateException 时维持原重试路径（保守口径，业务评审后可扩展）。
-- **异常类型取 IllegalStateException**：REPO_IMPORT 链路内该异常唯一抛点为 RepoServiceImpl.java:4964 的确定性业务失败。
+- **异常类型取 IllegalStateException**：REPO_IMPORT 消费链路内该异常抛点收敛为两处确定性业务失败——非 byJob 分支 RepoServiceImpl.java:4836（`addRepoInfo` 非 ok）与 byJob 分支 :4183（`importSigRepoByJob` 低层入库非 ok），两处重试均必败同因，既有 `instanceof` 判定天然同时覆盖；`buildSigRepoUrl` :4280 仅在发布侧、不在消费链路（见 1.2）。
 - **每次失败独立判定**：若第一次失败为非确定性（网络异常，正常重试）、第二次转为 IllegalStateException，则在第二次失败时短路进终态——判定天然覆盖。
 
 ### 2.3 终态登记与日志口径（一律不动）
@@ -119,7 +123,7 @@ private void handleFailure(RepoSyncTaskMessage task, Exception cause) {
 
 ### 2.6 业务评审确认点（串讲时决策）
 
-1. `instanceof IllegalStateException` 在 REPO_IMPORT 链路的收敛性：`importSigRepoForTask` 全路径核对无其他 IllegalStateException 抛点（1.2 已列）；业务方确认无框架层 / 平台客户端层遗漏来源。
+1. `instanceof IllegalStateException` 在 REPO_IMPORT 链路的收敛性：基线 `6e5acbc` 上 `RepoServiceImpl` 的 3 处抛点中，消费链路内可达的 :4836（非 byJob）与 :4183（byJob）均已核对为确定性业务失败并纳入判定范围，第 3 处 :4280（`buildSigRepoUrl`）仅在发布侧、不在消费链路（1.2 已列）；业务方确认无框架层 / 平台客户端层遗漏来源。
 2. 终态复用 `exhausted 3 attempts` 文案但实际仅执行 1 次：接受表述差异（不动文案为终裁硬口径），或经评审同意后另行微调文案（超出本期范围）。
 
 ## 3. 类设计
