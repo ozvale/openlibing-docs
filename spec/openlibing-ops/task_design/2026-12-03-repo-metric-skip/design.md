@@ -253,7 +253,7 @@ WHERE status = 1
 ORDER BY create_time, fileurl;
 ```
 
-用 `pymysql`（`DictCursor`）执行；空结果直接成功退出（result 清理仍执行）。
+用 `pymysql`（`DictCursor`）执行；空结果直接成功退出，并跳过全局清理，避免误删整张 result 表。
 
 ### 5.3 URL 归一化
 
@@ -266,7 +266,7 @@ ORDER BY create_time, fileurl;
 Python 函数 `normalize_gitcode_url(fileurl)`：
 
 - 只允许 `gitcode.com` / `raw.gitcode.com`，HTTPS；
-- 其他 host 直接跳过并记日志；
+- 其他 host 抛错，该源计 failed（退出码 1，DS 告警）；
 - `source_url` 始终保留 conf 原文，`fetch_url` 只用于请求。
 
 ### 5.4 HTTP 拉取
@@ -276,10 +276,10 @@ Python 函数 `normalize_gitcode_url(fileurl)`：
 - `Request` 带 `User-Agent`、`Accept-Encoding: identity`，`GET`；
 - 连接/读取超时 5s；
 - 最多读取 `1 MB + 1`，超限视为失败；
-- 响应非 2xx 视为失败（404 不重试）；
+- 响应非 2xx 视为失败（3xx/4xx 不重试，5xx 重试）；
 - 网络异常/超时重试 3 次，退避 1s/2s；
-- 解码 UTF-8（`errors='replace'`），空内容视为失败；
-- **禁止跨 host 重定向**：自定义 `HTTPRedirectHandler` 拒绝跳转，或校验每一跳仍在 `gitcode.com`/`raw.gitcode.com`；防止 SSRF；
+- 解码 UTF-8（`errors='replace'`）；空内容视为空配置，按 `rows=[]` 清空该来源；
+- **只允许 GitCode 域名内的 HTTPS 重定向**：跨 host / 降级 / 带 userinfo 的跳转一律拒绝；最多 3 跳；防止 SSRF；
 - URL 长度 ≤512，拒绝带 userinfo 的 URL；
 - 失败只记日志，不写 raw，旧 raw 保留。
 
@@ -313,9 +313,10 @@ Doris UNIQUE KEY(`source_url`) 覆盖旧值；每个 URL 只保留最新成功�
 - 文件级失败：不写 result，旧 result 保留；raw 已更新（用于下次重试/排查）；
 - 条目级失败：只跳过该条，同文件有效条目仍入库；
 - **白名单不在解析阶段过滤**：result 可以保留非白名单仓库的条目，看板读路径 join `dm_rd_efc_security_repo_whitelist` 后自然忽略；
-- 指标码闭集 18 项，从常量表读取；
+- 指标码闭集 18 项，脚本内置常量集（与 `SecurityScoreMapper.xml` 的 18 个 `CASE` 一致）；
 - 配置 `repo` 归一化为 `owner/repo`，在 `sdi_repo_info` 映射中查出对应 `repo_url`；result 写入该 `repo_url`；不带 `/` 的跳过并日志；
 - **`sdi_repo_info` 与白名单是两件事**：不在 `sdi_repo_info` → 不写 result；在 `sdi_repo_info` 但不在白名单 → 仍写 result，看板读路径过滤；
+- 实测 2026-12-12：`openlibing-examples` 不在 `sdi_repo_info`，日志 `WARN repo not found in sdi_repo_info`，未写 result；这是无效配置，不是写入失败。
 - 未知顶层/条目字段忽略（向前兼容），不阻断；
 - `yaml.safe_load` 只解析数据，不执行标签；raw 已限制 1 MB。
 
@@ -324,10 +325,10 @@ Doris UNIQUE KEY(`source_url`) 覆盖旧值；每个 URL 只保留最新成功�
 对每个 source：
 
 1. 先解析完全部条目，得到 `rows`；
-2. `ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')`；
-3. 批量 `INSERT` 新行（`etl_time=ts`；UNIQUE KEY 覆盖同键）；
+2. `ts` 取数据库 `SELECT NOW()`，避免 DS Worker 时钟漂移；
+3. 单条批量 `INSERT` 新行（`etl_time=ts`；UNIQUE KEY 覆盖同键）；
 4. `DELETE FROM dim_..._skip WHERE source_url=%s AND etl_time < %s`；
-5. 空文件（`repos: []`）→ `rows=[]` → 删除该 source 全部旧行；
+5. 空文件（`repos: []` 或 0 字节）→ `rows=[]` → 删除该 source 全部旧行；
 6. 解析失败 → 不执行 3/4，旧 result 保留；
 7. 全部 source 处理完后：
    ```sql
@@ -337,11 +338,12 @@ Doris UNIQUE KEY(`source_url`) 覆盖旧值；每个 URL 只保留最新成功�
    );
    ```
 
-事务约定：
+写入约定：
 
 - `raw` 写成功后立即 `commit`（raw 是拉取留档，不因解析失败回滚）；
-- `result` 的 INSERT + DELETE 放在同一事务，成功后 `commit`，失败 `rollback`；
-- `pymysql` 默认非 autocommit，需显式 `commit/rollback`；
+- `result` 是「单条批量 INSERT + 单条 DELETE」，两条语句各自原子，但 **Doris 不提供跨语句事务**，整体非原子；
+- 不再承诺 `rollback` 能撤销已写入的批次；中途失败靠下一次重跑修正；
+- 无启用配置源时跳过全局清理，避免误删整张 result 表；
 - 同秒边界：若旧行 `etl_time` 与本次 `ts` 相同，`< ts` 不会删除；概率低，重跑可修正。
 
 ### 5.8 失败与重跑
@@ -351,7 +353,8 @@ Doris UNIQUE KEY(`source_url`) 覆盖旧值；每个 URL 只保留最新成功�
 | 单 URL 404/超时/超 1 MB | 不写 raw，旧 raw 保留；记日志；其他 URL 继续 |
 | raw 写失败 | 该源失败，不解析；旧 raw/result 保留 |
 | YAML 解析/校验失败 | raw 已更新；result 不动；记日志 |
-| result 写入失败 | 重试；仍失败则记录；旧 result 可能部分被覆盖，下次重跑修正 |
+| result 写入失败 | 记录错误，继续其他 source；旧 result 可能部分被覆盖，下次重跑修正 |
+| 无启用配置源 | 跳过全局清理，避免误删整张 result 表 |
 | 配置停用 | 不查/不拉；result 清理删除该源行 |
 | 全部成功 | 退出 0 |
 | 有源失败 | 退出非 0，DS 告警 |
@@ -406,11 +409,11 @@ def get_dolphinscheduler_params():
 | `normalize_gitcode_url(fileurl)` | blob/raw 归一化 + host 白名单 |
 | `http_get(url)` | urllib GET、超时、1 MB、重试 3、UTF-8 |
 | `upsert_raw(conn, source_url, content)` | 写 raw |
-| `parse_yaml(text)` | `yaml.safe_load` + 结构校验 |
-| `validate_entries(doc)` | 指标码/原因/重复/配置仓库归一化 |
+| `parse_config(text, repo_map)` | `yaml.safe_load` + 结构/指标码/原因校验 + repo_url 映射 |
+| `normalize_repo_name(value)` | 配置 `repo` 归一化为 `owner/repo` |
 | `load_repo_map(conn)` | `sdi_repo_info(platform='gitcode')` 仓库映射；不做白名单过滤 |
-| `replace_result(conn, source_url, rows)` | 先 INSERT 新行，再 DELETE 旧行 |
-| `cleanup_disabled(conn)` | 删除停用来源 result |
+| `replace_result(conn, source_url, rows)` | 单条批量 INSERT + 单条 DELETE |
+| `cleanup_disabled(conn, confs)` | 删除停用来源 result；无 conf 时跳过 |
 | `main()` | 循环 conf、调用上述函数、汇总退出码 |
 
 ### 6.4 核心 SQL
@@ -704,7 +707,7 @@ SELECT t.repo_id, m.metric_code, m.metric_type, m.weight, m.status,
 FROM (
   SELECT repo_id, ..., ROW_NUMBER() OVER (PARTITION BY repo_id ORDER BY scan_time DESC) rn
   FROM dm_rd_efc_security_scan_score
-  WHERE repo_id IN (...) AND scan_time < #{startDate} + 1 DAY
+  WHERE repo_id IN (...) AND scan_time &lt; DATE_ADD(#{startDate}, INTERVAL 1 DAY)
 ) t
 CROSS JOIN dm_rd_efc_security_metric_conf m
 WHERE t.rn = 1
@@ -768,7 +771,7 @@ WHERE fileurl = 'https://gitcode.com/caoxiaolin/License/blob/test/secscore-metri
 | `raw_security_metric_skip_file` | 新增 DDL |
 | `dim_rd_efc_security_metric_skip` | 新增 DDL（5 字段，repo_url） |
 | 旧 owner/repo 结果表迁移 | `V20261212__security_metric_skip_repo_url.sql`（已建旧表时使用） |
-| DS Python 任务 `[dim][security]指标屏蔽配置采集解析` | 新增：`metric_skip_sync.py`，一个任务完成查询/拉取/解析/落库 |
+| DS Python 任务 `[workflow][dim][security]指标屏蔽配置采集解析` | 新增：`metric_skip_sync.py`，一个任务完成查询/拉取/解析/落库 |
 | DS 告警 | 任务失败告警 |
 
 ### 10.2 `openlibing-ops`
@@ -783,7 +786,7 @@ WHERE fileurl = 'https://gitcode.com/caoxiaolin/License/blob/test/secscore-metri
 | `app/service/security/SecurityMetricSkipService.java` | 新增：快照 + 60s 缓存 |
 | `app/service/security/SecurityEffectiveScoreService.java` | 新增：覆盖值计算 + context |
 | `app/service/security/SecuritySkipQueryContext.java` | 新增 |
-| `SecurityScoreMapper.java` | 修改：6 个查询增加 `overrides` / `skipPairs` 参数 |
+| `SecurityScoreMapper.java` | 修改：7 个查询增加 `overrides`、1 个增加 `skipPairs`，新增 1 个 `selectRepoLatestMetricRows` |
 | `SecurityScoreMapper.xml` | 修改：`repoListFrom`、`whitelistProjectAggJoin`、`selectNodeMetricRows`；新增覆盖片段 |
 | `SecurityCommunitySummaryService` / `SecurityProjectListService` | 修改：透传 |
 | `SecurityRepoListService` / `SecurityRepoSummaryService` | 修改：透传 |
@@ -902,7 +905,7 @@ def main():
                 continue
             upsert_raw(conn, fileurl, content)
             try:
-                rows = parse_and_validate(content, repo_map)
+                rows = parse_config(content, repo_map)
                 replace_result(conn, fileurl, rows)
             except Exception as e:
                 print(f"WARN parse {fileurl}: {e}")
@@ -930,7 +933,7 @@ def main():
 |---|---|---|---|
 | R1 | 展示层屏蔽，扫描照跑 | D1 / §1.2 / §7 | 满足 |
 | R2 | 当前配置对所有快照日生效 | D11 / §7.7 | 满足 |
-| R3 | 未知仓库忽略 + 告警 | §5.6 W004 / 日志 | 满足 |
+| R3 | 未知仓库忽略 + WARN 日志 | §5.6 W004 / 日志（不触发 DS 告警） | 满足 |
 | R4 | 节点下所有仓库屏蔽时显示「已屏蔽」 | §7.6 | 满足 |
 | R5 | 原因放指标名下方小字 + tooltip | §7.3 / §8.5 | 满足 |
 | R6 | conf 仅 4 字段 | §4.1 | 满足 |
@@ -951,15 +954,15 @@ def main():
 |---|---|---|
 | DS Python 任务 | 查 conf、归一化 URL、HTTP 拉取、写 raw | 合法 URL 拉取成功；失败不覆盖旧 raw；raw 只留最新 |
 | 解析 | `yaml.safe_load`、校验、配置仓库映射为 repo_url | 有效条目写 result；不在白名单也写，由看板过滤 |
-| result 写入 | 先 INSERT 新行，再 DELETE 旧行；清理停用来源 | result 只含当前启用来源；失败保留旧值 |
+| result 写入 | 单条批量 INSERT + 单条 DELETE；清理停用来源 | result 只含当前启用来源；失败可能部分覆盖，重跑修正 |
 | ops 读取/计分 | 60s 快照；skipped/NA/reason；聚合剔除 | 结果表为空零回归；历史日期用该日期前批次 |
 
 ### 16.3 仍需现场验证
 
 | # | 验证项 | 兜底 |
 |---|---|---|
-| V1 | DS Python 任务环境：Python 3、`pymysql`、`PyYAML`、`decrypt-tool.jar` | 按 `安全许可证扫描.py` 同款环境 |
-| V2 | GitCode 出网/代理 | 出网白名单/代理；失败日志 |
-| V3 | Doris 对 result 先 INSERT 后 DELETE 的事务/并发行为 | 重跑；必要时调整删除条件 |
+| V1 | DS Python 任务环境：Python 3、`pymysql`、`PyYAML`、`decrypt-tool.jar` | 2026-12-12 已验证（任务执行成功） |
+| V2 | GitCode 出网/代理 | 2026-12-12 已验证出网成功；失败日志 |
+| V3 | Doris 对 result 先 INSERT 后 DELETE 的并发行为 | Doris 无跨语句事务；两条语句各自原子，失败重跑 |
 | V4 | 同秒 `etl_time` 边界 | 重跑修正 |
 | V5 | Doris 派生表 `UNION ALL` | 改用覆盖表/拆两步 |

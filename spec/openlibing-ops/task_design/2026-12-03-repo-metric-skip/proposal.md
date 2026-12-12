@@ -11,7 +11,9 @@
 **做什么：**
 
 - 新增 3 张 Doris 表：配置源、原始 YAML、解析结果，均只保留当前状态；
+- 解析结果固定 5 字段：`repo_url`、`metric_code`、`source_url`、`reason`、`etl_time`；`repo_url` 取 `sdi_repo_info.repo_url` 原值；
 - 新增 1 个 DS Python 任务：查配置表 → 拉取 YAML → 写 raw → 解析校验 → 写结果表；
+- 解析阶段只校验仓库存在于 `sdi_repo_info`，**不校验仓库白名单**；不在白名单的仓库仍写 result，由看板读路径 join 白名单过滤；
 - 看板读路径把命中指标显示为 `skipped` / `NA` / 原因，并从仓库、项目、社区、节点单元格计分中剔除；
 - 配置变更仅通过 SQL 维护，不提供接口/页面。
 
@@ -24,18 +26,18 @@
 
 ## 验收标准
 
-- [ ] 3 张表 DDL 可执行，配置源可增删改；
-- [ ] 单 Python 任务完成查配置、拉取、raw、解析、result；
+- [x] 3 张表 DDL 可执行，配置源可增删改；
+- [x] 单 Python 任务完成查配置、拉取、raw、解析、result；
 - [ ] 单 URL 失败不影响其他来源，解析失败保留旧结果；
 - [ ] 仓库详情显示「已屏蔽 + 原因 + NA」；矩阵 tooltip；抽屉提示；
 - [ ] 仓库/项目/社区/节点单元格分数剔除，全屏蔽显示已屏蔽；
 - [ ] 历史日期用该日期前批次；
 - [ ] 结果表为空时接口逐字段零回归；
-- [ ] 未修改 dwi/dm/扫描/metric_conf。
+- [x] 未修改 dwi/dm/扫描/metric_conf。
 
 ## 当前状态（2026-12-12）
 
-- 3 张表已创建；
+- 3 张表已创建，使用 `V20261209__security_metric_skip.sql`（新建表，**未执行** `V20261212` 旧表迁移）；
 - DS Python 单任务已执行成功；
 - `dim_rd_efc_security_metric_skip` 已按新结构（`repo_url`）产出有效记录；
 - `openlibing-examples` 不是有效仓库，未进入 `sdi_repo_info`，脚本按设计跳过；

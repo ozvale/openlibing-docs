@@ -6,7 +6,6 @@
 """
 
 import argparse
-import datetime
 import os
 import re
 import subprocess
@@ -54,32 +53,51 @@ METRIC_CODES = {
 }
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """拒绝跨 host 重定向，避免配置 URL 被跳转到内网地址（SSRF）。"""
+class _AllowedRedirect(urllib.request.HTTPRedirectHandler):
+    """只允许 GitCode 域名内的 HTTPS 重定向，拒绝跨 host 跳转（SSRF）。"""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+        target = urllib.parse.urlsplit(newurl)
+        if (
+            target.scheme != "https"
+            or target.hostname not in ALLOWED_HOSTS
+            or target.username
+            or target.password
+        ):
+            return None
+        hops = getattr(req, "_redirect_hops", 0)
+        if hops >= 3:
+            return None
+        req._redirect_hops = hops + 1
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+_OPENER = urllib.request.build_opener(_AllowedRedirect)
 
 
 def decrypt_credential(cipher, name):
-    """调用 decrypt-tool.jar 解密 DS 注入的凭证，失败让任务失败。"""
+    """调用 decrypt-tool.jar 解密 DS 注入的凭证，失败让任务失败。
+
+    兼容两种 jar CLI：新版本 `-s <cipher>`，旧版本 positional `<cipher>`。
+    """
     if not os.path.isfile(DECRYPT_JAR):
         raise RuntimeError(f"{name} 解密失败：找不到 {DECRYPT_JAR}")
-    result = subprocess.run(
-        ["java", "-jar", DECRYPT_JAR, "--salt", SALT, cipher],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="ignore",
-    )
-    output = ((result.stdout or "") + (result.stderr or "")).strip()
-    plain = output.split("\n")[-1].strip() if output else ""
-    if result.returncode != 0 or not plain:
-        raise RuntimeError(f"{name} 解密失败: {output[-300:]}")
-    return plain
+    attempts = (["-s", cipher], [cipher])
+    last_output = ""
+    for extra in attempts:
+        result = subprocess.run(
+            ["java", "-jar", DECRYPT_JAR, "--salt", SALT] + extra,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="ignore",
+        )
+        output = ((result.stdout or "") + (result.stderr or "")).strip()
+        plain = output.split("\n")[-1].strip() if output else ""
+        if result.returncode == 0 and plain:
+            return plain
+        last_output = output
+    raise RuntimeError(f"{name} 解密失败: {last_output[-300:]}")
 
 
 def parse_arguments():
@@ -93,11 +111,13 @@ def parse_arguments():
 
 
 def get_dolphinscheduler_params():
-    """DS 运行时占位符注入；与安全许可证扫描.py 同款写法。"""
+    """DS 运行时占位符注入；同时支持环境变量调试。"""
     return (
-        "${openlibing_doris_url}",
-        decrypt_credential("${openlibing_doris_username_crypto}", "openlibing_doris_username"),
-        decrypt_credential("${openlibing_doris_password_crypto}", "openlibing_doris_password"),
+        os.environ.get("OPENLIBING_DORIS_URL") or "${openlibing_doris_url}",
+        os.environ.get("OPENLIBING_DORIS_USERNAME_CRYPTO")
+        or decrypt_credential("${openlibing_doris_username_crypto}", "openlibing_doris_username"),
+        os.environ.get("OPENLIBING_DORIS_PASSWORD_CRYPTO")
+        or decrypt_credential("${openlibing_doris_password_crypto}", "openlibing_doris_password"),
     )
 
 
@@ -177,11 +197,11 @@ def http_get(url):
             text = content.decode("utf-8", errors="replace")
             if not text.strip():
                 print(f"WARN empty content: {url}", flush=True)
-                return None
+                return ""
             return text
         except urllib.error.HTTPError as exc:
             print(f"WARN HTTP {exc.code}: {url}", flush=True)
-            if exc.code == 404:
+            if 300 <= exc.code < 500:
                 return None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             print(f"WARN attempt {attempt + 1}/{RETRY_TIMES} {url}: {exc}", flush=True)
@@ -226,7 +246,9 @@ def load_repo_map(conn):
 
 
 def normalize_repo_name(value):
-    text = (value or "").strip()
+    if value is None:
+        return ""
+    text = value.strip() if isinstance(value, str) else str(value).strip()
     text = re.sub(r"^https?://[^/]+/", "", text).strip("/")
     if text.endswith(".git"):
         text = text[: -len(".git")]
@@ -235,14 +257,17 @@ def normalize_repo_name(value):
 
 def parse_config(text, repo_map):
     """解析 YAML 并校验；文件级错误抛 ValueError，条目级错误跳过并打印。"""
+    if not text or not text.strip():
+        return []
     try:
         doc = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         raise ValueError(f"YAML parse failed: {exc}") from exc
     if not isinstance(doc, dict):
         raise ValueError("top-level must be a mapping")
-    if doc.get("version") != 1:
-        raise ValueError("version must be 1")
+    version = doc.get("version")
+    if isinstance(version, bool) or not isinstance(version, int) or version != 1:
+        raise ValueError("version must be integer 1")
     repos = doc.get("repos")
     if not isinstance(repos, list):
         raise ValueError("repos must be a list")
@@ -271,7 +296,11 @@ def parse_config(text, repo_map):
                 print(f"WARN repos[{index}] metric not a mapping, skip", flush=True)
                 continue
             code = str(metric.get("code") or "").strip().upper()
-            reason = str(metric.get("reason") or "").strip()
+            raw_reason = metric.get("reason")
+            if not isinstance(raw_reason, str):
+                print(f"WARN reason must be string for {repo_name}/{code}, skip", flush=True)
+                continue
+            reason = raw_reason.strip()
             if code not in METRIC_CODES:
                 print(f"WARN unknown metric {code!r} in {repo_name}, skip", flush=True)
                 continue
@@ -304,34 +333,40 @@ def upsert_raw(conn, source_url, content):
 
 
 def replace_result(conn, source_url, rows):
-    ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    try:
-        with conn.cursor() as cursor:
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT NOW() AS now")
+        ts = cursor.fetchone()["now"]
+        if rows:
+            placeholders = ",".join(["(%s,%s,%s,%s,%s)"] * len(rows))
+            params = []
             for row in rows:
-                cursor.execute(
-                    "INSERT INTO dim_rd_efc_security_metric_skip "
-                    "(repo_url, metric_code, source_url, reason, etl_time) "
-                    "VALUES (%s, %s, %s, %s, %s)",
-                    (
+                params.extend(
+                    [
                         row["repo_url"],
                         row["metric_code"],
                         source_url,
                         row["reason"],
                         ts,
-                    ),
+                    ]
                 )
             cursor.execute(
-                "DELETE FROM dim_rd_efc_security_metric_skip "
-                "WHERE source_url = %s AND etl_time < %s",
-                (source_url, ts),
+                "INSERT INTO dim_rd_efc_security_metric_skip "
+                "(repo_url, metric_code, source_url, reason, etl_time) "
+                f"VALUES {placeholders}",
+                params,
             )
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
+        cursor.execute(
+            "DELETE FROM dim_rd_efc_security_metric_skip "
+            "WHERE source_url = %s AND etl_time < %s",
+            (source_url, ts),
+        )
+    conn.commit()
 
 
-def cleanup_disabled(conn):
+def cleanup_disabled(conn, confs):
+    if not confs:
+        print("WARN no enabled conf source, skip cleanup", flush=True)
+        return
     with conn.cursor() as cursor:
         cursor.execute(
             "DELETE FROM dim_rd_efc_security_metric_skip "
@@ -352,6 +387,16 @@ def main():
         )
     else:
         doris_url, doris_username, doris_password = get_dolphinscheduler_params()
+
+    for name, value in (
+        ("openlibing_doris_url", doris_url),
+        ("openlibing_doris_username", doris_username),
+        ("openlibing_doris_password", doris_password),
+    ):
+        if "${" in str(value):
+            raise RuntimeError(
+                f"DS 占位符未替换: {name}，请检查 DS 参数/环境变量或使用 --doris-* 本地调试"
+            )
 
     connection = get_db_connection(doris_url, doris_username, doris_password)
     success = 0
@@ -377,7 +422,7 @@ def main():
             except Exception as exc:  # 单源失败不阻断其他源
                 failed += 1
                 print(f"  ERROR {source_url}: {exc}", flush=True)
-        cleanup_disabled(connection)
+        cleanup_disabled(connection, confs)
         print(f"Summary: success={success}, failed={failed}", flush=True)
         return 0 if failed == 0 else 1
     finally:

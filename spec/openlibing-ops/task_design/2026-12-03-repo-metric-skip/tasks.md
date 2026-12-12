@@ -13,7 +13,7 @@
 - [x] T9 前端类型与单元格映射
 - [x] T10 前端指标表原因、矩阵 tooltip、抽屉提示
 - [x] T11 后端单测：skip snapshot、有效分、节点状态、XML 解析
-- [x] T12 前端测试：cell/light-status
+- [x] T12 前端测试：cell/light-status/indicator-table
 - [x] T13 DS 任务部署与 GitCode 出网联调（3 张表已建，任务已执行成功）
 - [ ] T14 页面端到端验收（result 已产出，页面效果待验证）
 
