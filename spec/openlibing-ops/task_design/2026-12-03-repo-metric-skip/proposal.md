@@ -33,6 +33,14 @@
 - [ ] 结果表为空时接口逐字段零回归；
 - [ ] 未修改 dwi/dm/扫描/metric_conf。
 
+## 当前状态（2026-12-12）
+
+- 3 张表已创建；
+- DS Python 单任务已执行成功；
+- `dim_rd_efc_security_metric_skip` 已按新结构（`repo_url`）产出有效记录；
+- `openlibing-examples` 不是有效仓库，未进入 `sdi_repo_info`，脚本按设计跳过；
+- 页面端到端和结果为空零回归仍待验证。
+
 ## 影响范围
 
 | 仓/系统 | 影响 |

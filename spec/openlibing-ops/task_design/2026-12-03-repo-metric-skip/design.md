@@ -2,9 +2,10 @@
 
 | 项 | 内容 |
 |---|---|
-| 日期 | 2026-12-09 |
-| 状态 | 待评审（设计阶段，不含代码） |
+| 日期 | 2026-12-12 |
+| 状态 | 已实现（表已创建，DS 任务已执行成功；页面 E2E 待验证） |
 | 影响仓 | `openlibing-ops`、`openlibing-ops-web`、`DolphinScheduler`、Doris（新增 3 张表） |
+| 结果表字段 | 5 个：`repo_url`、`metric_code`、`source_url`、`reason`、`etl_time` |
 | 不涉及 | dwi/dm 分数计算、扫描任务、`dm_rd_efc_security_metric_conf` 现有链路 |
 | 配置示例 | `https://gitcode.com/caoxiaolin/License/blob/test/secscore-metric-skip-config.yaml` |
 
@@ -305,6 +306,7 @@ Doris UNIQUE KEY(`source_url`) 覆盖旧值；每个 URL 只保留最新成功�
 - **白名单不在解析阶段过滤**：result 可以保留非白名单仓库的条目，看板读路径 join `dm_rd_efc_security_repo_whitelist` 后自然忽略；
 - 指标码闭集 18 项，从常量表读取；
 - 配置 `repo` 归一化为 `owner/repo`，在 `sdi_repo_info` 映射中查出对应 `repo_url`；result 写入该 `repo_url`；不带 `/` 的跳过并日志；
+- **`sdi_repo_info` 与白名单是两件事**：不在 `sdi_repo_info` → 不写 result；在 `sdi_repo_info` 但不在白名单 → 仍写 result，看板读路径过滤；
 - 未知顶层/条目字段忽略（向前兼容），不阻断；
 - `yaml.safe_load` 只解析数据，不执行标签；raw 已限制 1 MB。
 
@@ -755,7 +757,8 @@ WHERE fileurl = 'https://gitcode.com/caoxiaolin/License/blob/test/secscore-metri
 |---|---|
 | `dim_rd_efc_security_metric_skip_conf` | 新增 DDL + 初始化（DBA） |
 | `raw_security_metric_skip_file` | 新增 DDL |
-| `dim_rd_efc_security_metric_skip` | 新增 DDL |
+| `dim_rd_efc_security_metric_skip` | 新增 DDL（5 字段，repo_url） |
+| 旧 owner/repo 结果表迁移 | `V20261212__security_metric_skip_repo_url.sql`（已建旧表时使用） |
 | DS Python 任务 `[dim][security]指标屏蔽配置采集解析` | 新增：`metric_skip_sync.py`，一个任务完成查询/拉取/解析/落库 |
 | DS 告警 | 任务失败告警 |
 
@@ -947,7 +950,7 @@ def main():
 | # | 验证项 | 兜底 |
 |---|---|---|
 | V1 | DS Python 任务环境：Python 3、`pymysql`、`PyYAML`、`decrypt-tool.jar` | 按 `安全许可证扫描.py` 同款环境 |
-| V2 | GitCode 出网/代理 | 白名单/代理；失败日志 |
+| V2 | GitCode 出网/代理 | 出网白名单/代理；失败日志 |
 | V3 | Doris 对 result 先 INSERT 后 DELETE 的事务/并发行为 | 重跑；必要时调整删除条件 |
 | V4 | 同秒 `etl_time` 边界 | 重跑修正 |
 | V5 | Doris 派生表 `UNION ALL` | 改用覆盖表/拆两步 |

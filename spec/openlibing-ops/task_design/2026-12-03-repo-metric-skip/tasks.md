@@ -1,6 +1,6 @@
 # 仓库级指标屏蔽 — 实现任务
 
-## 进度: 12/14 complete
+## 进度: 13/14 complete
 
 - [x] T1 Doris DDL：conf / raw / result 三张表
 - [x] T2 Python 单任务：查配置、URL 归一化、HTTP 拉取、raw 写入
@@ -14,8 +14,8 @@
 - [x] T10 前端指标表原因、矩阵 tooltip、抽屉提示
 - [x] T11 后端单测：skip snapshot、有效分、节点状态、XML 解析
 - [x] T12 前端测试：cell/light-status
-- [ ] T13 DS 任务部署与 GitCode 出网联调
-- [ ] T14 真实 Doris/页面端到端验收
+- [x] T13 DS 任务部署与 GitCode 出网联调（3 张表已建，任务已执行成功）
+- [ ] T14 页面端到端验收（result 已产出，页面效果待验证）
 
 ## 验证命令
 
