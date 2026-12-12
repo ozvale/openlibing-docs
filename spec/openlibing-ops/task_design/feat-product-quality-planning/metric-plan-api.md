@@ -239,7 +239,7 @@ Content-Type: application/json
 POST /projects/product-quality/metric-plans/sync?milestoneId=7
 ```
 
-项目维度基础指标行由定时任务 `/projects/product-quality/basic-metrics/sync` 每日同步维护，手动同步的目的是补齐历史数据不全的项目数据，因此不再做 basic 定义对齐：直接读取 `pq_basic_metric` 中项目维度指标行参与同步，不查询、不回写 `project_id='basic'` 定义行；项目维度指标行缺失时保持回退 basic 定义行逻辑（basic 定义行的实际值与状态可能为空）。同步按项目从 `pq_basic_metric` 刷新非自定义指标并补齐业务表缺失的基础指标。同步更新语句对目标值（`version_target_value`）、实际值（`actual_value`）与状态（`status`）三个字段无条件更新：未人工修改的指标直接写入基础指标值，人工修改过的目标值（`manual_target_flag=1`）与状态值（`manual_status_flag=1`）回传记录原值写入，保持不变。同步写入的目标值与实际值仅存数值（来源值若携带单位，剥离后入库），单位取自基础指标 `unit` 字段单独存储。被裁剪（`trim_flag=1`）的指标同步时保持隐藏，不因同步自动恢复。成功时 `data` 为实际同步（更新 + 补齐插入）的指标条数。
+项目维度基础指标行由定时任务 `/projects/product-quality/basic-metrics/sync` 每日同步维护，手动同步的目的是补齐历史数据不全的项目数据，因此不再做 basic 定义对齐：直接读取 `pq_basic_metric` 中项目维度指标行参与同步，不查询、不回写 `project_id='basic'` 定义行；项目维度指标行缺失时保持回退 basic 定义行逻辑（basic 定义行的实际值与状态可能为空）。同步按项目从 `pq_basic_metric` 刷新非自定义指标并补齐业务表缺失的基础指标。同步更新语句对目标值（`version_target_value`）、实际值（`actual_value`）与状态（`status`）三个字段无条件更新，状态取值按人工修改标记分三种情况：未人工修改的指标直接写入基础指标行状态；人工修改过目标值（`manual_target_flag=1`）但未人工修改状态的指标，基础指标行状态与记录目标值不匹配，按点灯算法由同步后的实际值与记录目标值重算状态（与服务端编辑目标值时的重算逻辑一致），重算失败（无法判定）时回传记录原值保持不变；人工修改过状态（`manual_status_flag=1`）的指标状态回传记录原值写入保持不变。目标值与实际值始终写入基础指标值（人工修改过的目标值回传记录原值），仅存数值（来源值若携带单位，剥离后入库），单位取自基础指标 `unit` 字段单独存储。被裁剪（`trim_flag=1`）的指标同步时保持隐藏，不因同步自动恢复。成功时 `data` 为实际同步（更新 + 补齐插入）的指标条数。
 
 ## 10. 裁剪
 
