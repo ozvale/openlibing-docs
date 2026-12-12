@@ -23,14 +23,13 @@ DISTRIBUTED BY HASH(`source_url`) BUCKETS 1
 PROPERTIES ("replication_num" = "3");
 
 CREATE TABLE IF NOT EXISTS dim_rd_efc_security_metric_skip (
-    `owner`       VARCHAR(128) NOT NULL COMMENT "仓库 owner",
-    `repo`        VARCHAR(256) NOT NULL COMMENT "仓库名",
+    `repo_url`    VARCHAR(512) NOT NULL COMMENT "仓库地址（与 sdi_repo_info.repo_url 对齐）",
     `metric_code` VARCHAR(64)  NOT NULL COMMENT "18 指标码之一",
     `source_url`  VARCHAR(512) NOT NULL COMMENT "来源链接（与 conf.fileurl 对应）",
     `reason`      VARCHAR(512) NOT NULL COMMENT "屏蔽原因",
     `etl_time`    DATETIME     NOT NULL COMMENT "入库时间（多来源取最新）"
 )
-UNIQUE KEY(`owner`, `repo`, `metric_code`, `source_url`)
+UNIQUE KEY(`repo_url`, `metric_code`, `source_url`)
 COMMENT "安全看板-仓库指标屏蔽解析结果（仅有效条目，按来源保留）"
-DISTRIBUTED BY HASH(`owner`) BUCKETS 1
+DISTRIBUTED BY HASH(`repo_url`) BUCKETS 1
 PROPERTIES ("replication_num" = "3");

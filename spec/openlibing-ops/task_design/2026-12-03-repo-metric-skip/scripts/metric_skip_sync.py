@@ -203,7 +203,7 @@ def load_conf(conn):
 
 
 def load_repo_map(conn):
-    """加载所有 gitcode 仓，key=owner/repo（小写），value=repo_id。
+    """加载所有 gitcode 仓，key=owner/repo（小写），value=sdi_repo_info.repo_url。
 
     白名单过滤由看板读路径负责；这里只校验仓库存在于 sdi_repo_info。
     """
@@ -221,7 +221,7 @@ def load_repo_map(conn):
         if path.endswith(".git"):
             path = path[: -len(".git")]
         if path:
-            repo_map[path.lower()] = row.get("repo_id")
+            repo_map[path.lower()] = repo_url
     return repo_map
 
 
@@ -261,7 +261,7 @@ def parse_config(text, repo_map):
         if repo_key not in repo_map:
             print(f"WARN repo not found in sdi_repo_info: {repo_name}", flush=True)
             continue
-        owner, repo = repo_name.rsplit("/", 1)
+        repo_url = repo_map[repo_key]
         metrics = item.get("skip_metrics")
         if not isinstance(metrics, list):
             print(f"WARN repos[{index}] skip_metrics not a list, skip", flush=True)
@@ -285,8 +285,7 @@ def parse_config(text, repo_map):
             seen.add(key)
             rows.append(
                 {
-                    "owner": owner,
-                    "repo": repo,
+                    "repo_url": repo_url,
                     "metric_code": code,
                     "reason": reason,
                 }
@@ -311,11 +310,10 @@ def replace_result(conn, source_url, rows):
             for row in rows:
                 cursor.execute(
                     "INSERT INTO dim_rd_efc_security_metric_skip "
-                    "(owner, repo, metric_code, source_url, reason, etl_time) "
-                    "VALUES (%s, %s, %s, %s, %s, %s)",
+                    "(repo_url, metric_code, source_url, reason, etl_time) "
+                    "VALUES (%s, %s, %s, %s, %s)",
                     (
-                        row["owner"],
-                        row["repo"],
+                        row["repo_url"],
                         row["metric_code"],
                         source_url,
                         row["reason"],

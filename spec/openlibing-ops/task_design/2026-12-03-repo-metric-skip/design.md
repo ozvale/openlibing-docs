@@ -15,7 +15,7 @@
 1. 用 `pymysql` 查 `dim_rd_efc_security_metric_skip_conf(status=1)`；
 2. 逐个 URL 归一化 GitCode blob/raw 链接并 HTTP 拉取 YAML；
 3. 拉取成功写 `raw_security_metric_skip_file`；
-4. `yaml.safe_load` + 校验 + owner/repo 存在性匹配（白名单由看板读路径过滤）；
+4. `yaml.safe_load` + 校验 + 配置仓库解析为 `sdi_repo_info.repo_url`（白名单由看板读路径过滤）；
 5. 解析成功按 `source_url` 替换 `dim_rd_efc_security_metric_skip` 当前条目；
 6. 清理停用来源的结果行。
 
@@ -54,7 +54,7 @@
 |---|---|
 | 支持仓库部分指标不扫描能力 | 看板把「仓库 × 指标」视为不采集：不展示扫描结论、不参与计分 |
 | 业务提供配置文件链接 | `dim_..._skip_conf.fileurl`，可配多行 |
-| 解析哪些仓库哪个指标不需要扫描、理由 | Python 任务解析为 `owner × repo × metric_code × reason` |
+| 解析哪些仓库哪个指标不需要扫描、理由 | Python 任务解析为 `repo_url × metric_code × reason` |
 | 只在页面展示时进行展示 | 解析结果只作为配置数据落 dim 表；扫描与 dm 分数不变 |
 | 屏蔽指标分数展示 NA | `score=null`，页面 `NA` |
 | 不参与分数计算 | 从仓库/项目/社区加权分与亮灯的分母中剔除 |
@@ -122,11 +122,11 @@
 - 无 `conf_name`/`description`：说明写在 Git 仓/文件注释里；
 - SQL 维护，无接口。
 
-### 3.2 结果表 6 个字段
+### 3.2 结果表 5 个字段
 
-`dim_rd_efc_security_metric_skip`：`owner`、`repo`、`metric_code`、`source_url`、`reason`、`etl_time`。
+`dim_rd_efc_security_metric_skip`：`repo_url`、`metric_code`、`source_url`、`reason`、`etl_time`。
 
-- `owner`/`repo` 拆开，直接对应 `sdi_repo_info.repo_url` 的 `owner/name`；
+- `repo_url` 使用 `sdi_repo_info.repo_url` 原值，直接等值关联，避免 owner/repo 拆分和大小写差异；
 - 只保留**有效条目**；未知仓库/未知指标/缺原因不写；
 - 无 `batch_id`/`valid`/`error_code`/`priority`；
 - `source_url` 保留来源，支持多文件、停用回退；
@@ -188,16 +188,15 @@ PROPERTIES ("replication_num" = "3");
 
 ```sql
 CREATE TABLE IF NOT EXISTS dim_rd_efc_security_metric_skip (
-    `owner`       VARCHAR(128) NOT NULL COMMENT "仓库 owner",
-    `repo`        VARCHAR(256) NOT NULL COMMENT "仓库名",
+    `repo_url`    VARCHAR(512) NOT NULL COMMENT "仓库地址（与 sdi_repo_info.repo_url 对齐）",
     `metric_code` VARCHAR(64)  NOT NULL COMMENT "18 指标码之一",
     `source_url`  VARCHAR(512) NOT NULL COMMENT "来源链接（与 conf.fileurl 对应）",
     `reason`      VARCHAR(512) NOT NULL COMMENT "屏蔽原因",
     `etl_time`    DATETIME     NOT NULL COMMENT "入库时间（多来源取最新）"
 )
-UNIQUE KEY(`owner`, `repo`, `metric_code`, `source_url`)
+UNIQUE KEY(`repo_url`, `metric_code`, `source_url`)
 COMMENT "安全看板-仓库指标屏蔽解析结果（仅有效条目，按来源保留）"
-DISTRIBUTED BY HASH(`owner`) BUCKETS 1
+DISTRIBUTED BY HASH(`repo_url`) BUCKETS 1
 PROPERTIES ("replication_num" = "3");
 ```
 
@@ -210,7 +209,7 @@ dim_..._skip_conf (fileurl, project_name, status, create_time)
 raw_..._file (source_url, raw_content, etl_time)
         │ 同一 Python 任务解析
         ▼
-dim_..._skip (owner, repo, metric_code, source_url, reason, etl_time)
+dim_..._skip (repo_url, metric_code, source_url, reason, etl_time)
 ```
 
 ## 5. 采集与解析（DS Python 单任务）
@@ -225,7 +224,7 @@ DS Python 任务 metric_skip_sync.py
    │     a. 归一化 blob→raw
    │     b. urllib HTTP GET（超时/大小/host 白名单/UTF-8）
    │     c. 成功 → upsert raw(source_url, raw_content, etl_time)
-   │     d. yaml.safe_load + 校验 + owner/repo 存在性
+   │     d. yaml.safe_load + 校验 + 配置仓库映射到 sdi_repo_info.repo_url
    │     e. 成功 → 按 source_url 替换 result；失败 → 保留旧 result
    ├─ 3. 清理停用来源的 result 行
    └─ 4. 汇总成功/失败，失败返回非 0
@@ -305,7 +304,7 @@ Doris UNIQUE KEY(`source_url`) 覆盖旧值；每个 URL 只保留最新成功�
 - 条目级失败：只跳过该条，同文件有效条目仍入库；
 - **白名单不在解析阶段过滤**：result 可以保留非白名单仓库的条目，看板读路径 join `dm_rd_efc_security_repo_whitelist` 后自然忽略；
 - 指标码闭集 18 项，从常量表读取；
-- owner/repo 拆分：`repo` 字段按**最后一个** `/` 拆成 owner 与 repo（兼容 `group/sub/repo`）；不带 `/` 的跳过并日志；
+- 配置 `repo` 归一化为 `owner/repo`，在 `sdi_repo_info` 映射中查出对应 `repo_url`；result 写入该 `repo_url`；不带 `/` 的跳过并日志；
 - 未知顶层/条目字段忽略（向前兼容），不阻断；
 - `yaml.safe_load` 只解析数据，不执行标签；raw 已限制 1 MB。
 
@@ -397,7 +396,7 @@ def get_dolphinscheduler_params():
 | `http_get(url)` | urllib GET、超时、1 MB、重试 3、UTF-8 |
 | `upsert_raw(conn, source_url, content)` | 写 raw |
 | `parse_yaml(text)` | `yaml.safe_load` + 结构校验 |
-| `validate_entries(doc)` | 指标码/原因/重复/owner-repo 拆分 |
+| `validate_entries(doc)` | 指标码/原因/重复/配置仓库归一化 |
 | `load_repo_map(conn)` | `sdi_repo_info(platform='gitcode')` 仓库映射；不做白名单过滤 |
 | `replace_result(conn, source_url, rows)` | 先 INSERT 新行，再 DELETE 旧行 |
 | `cleanup_disabled(conn)` | 删除停用来源 result |
@@ -418,8 +417,8 @@ VALUES (%s, %s, NOW());
 
 -- result insert
 INSERT INTO dim_rd_efc_security_metric_skip
-  (owner, repo, metric_code, source_url, reason, etl_time)
-VALUES (%s, %s, %s, %s, %s, %s);
+  (repo_url, metric_code, source_url, reason, etl_time)
+VALUES (%s, %s, %s, %s, %s);
 
 -- result delete old
 DELETE FROM dim_rd_efc_security_metric_skip
@@ -596,9 +595,9 @@ cell(node,m) = AVG{ score_m(r) | r∈node, ¬skip(r,m), score_m(r)≠null }
 
 ```sql
 WITH latest AS (
-  SELECT s.owner, s.repo, s.metric_code, s.reason, s.source_url, s.etl_time,
+  SELECT s.repo_url, s.metric_code, s.reason, s.source_url, s.etl_time,
          ROW_NUMBER() OVER (
-           PARTITION BY s.owner, s.repo, s.metric_code
+           PARTITION BY s.repo_url, s.metric_code
            ORDER BY s.etl_time DESC, s.source_url DESC
          ) AS rn
   FROM   dim_rd_efc_security_metric_skip s
@@ -609,14 +608,13 @@ SELECT i.repo_id, l.metric_code, l.reason
 FROM   latest l
 JOIN   sdi_repo_info i
        ON i.platform = 'gitcode'
-      AND LOWER(REPLACE(REGEXP_EXTRACT(i.repo_url, 'gitcode\\.com/(.*)', 1), '.git', ''))
-          = LOWER(CONCAT(l.owner, '/', l.repo))
+      AND i.repo_url = l.repo_url
 JOIN   dm_rd_efc_security_repo_whitelist w
        ON w.repo_id = i.repo_id AND w.status = 1
 WHERE  l.rn = 1;
 ```
 
-- 同一 `owner/repo/metric_code` 多来源取 `etl_time` 最新；同时间按 `source_url` 字典序；
+- 同一 `repo_url/metric_code` 多来源取 `etl_time` 最新；同时间按 `source_url` 字典序；
 - 停用来源 join 时被过滤，自动回退其他启用来源；
 - 缓存 60s；查询失败沿用旧快照；多实例读同一张表，天然一致。
 
@@ -801,7 +799,7 @@ WHERE fileurl = 'https://gitcode.com/caoxiaolin/License/blob/test/secscore-metri
 |---|---|
 | Python URL | blob/raw/非法 host/非 yaml/超长 URL |
 | Python HTTP | 200、404、超时、超过 1 MB、UTF-8 中文、重试、跨 host 重定向被拒 |
-| Python 解析 | 合法示例；`version` 错；`repos` 非列表；未知指标；`"*"`；缺 reason；重复仓库/指标；空文件；owner/repo 拆分；未知字段忽略 |
+| Python 解析 | 合法示例；`version` 错；`repos` 非列表；未知指标；`"*"`；缺 reason；重复仓库/指标；空文件；配置仓库归一化；未知字段忽略 |
 | Python 写库 | raw upsert；result 先写后删；解析失败不动旧值；空文件清空；停用来源清理 |
 | 看板查询 | 最新 `etl_time` 选择；停用来源回退；`SecurityScoreMapperXmlTest` 补 overrides/skip join/日期过滤 |
 | 看板边界 | countRepoList/countRepoMatrix 传 null overrides；矩阵仅 scanTime 非空叠加 skipped；雷达全 skipped 保留 skipped |
@@ -924,7 +922,7 @@ def main():
 | R4 | 节点下所有仓库屏蔽时显示「已屏蔽」 | §7.6 | 满足 |
 | R5 | 原因放指标名下方小字 + tooltip | §7.3 / §8.5 | 满足 |
 | R6 | conf 仅 4 字段 | §4.1 | 满足 |
-| R7 | result 仅 6 字段 | §4.3 | 满足 |
+| R7 | result 仅 5 字段 | §4.3 | 满足 |
 | R8 | raw 仅 3 字段 | §4.2 | 满足 |
 | R9 | conf/raw/result 只保留最新当前状态 | §4 / §5.7 | 满足 |
 | R10 | DS 单 Python 任务完成采集+解析 | §5.1 | 满足 |
@@ -940,7 +938,7 @@ def main():
 | 节点 | 职责 | 验收点 |
 |---|---|---|
 | DS Python 任务 | 查 conf、归一化 URL、HTTP 拉取、写 raw | 合法 URL 拉取成功；失败不覆盖旧 raw；raw 只留最新 |
-| 解析 | `yaml.safe_load`、校验、owner/repo 存在性 | 有效条目写 result；不在白名单也写，由看板过滤 |
+| 解析 | `yaml.safe_load`、校验、配置仓库映射为 repo_url | 有效条目写 result；不在白名单也写，由看板过滤 |
 | result 写入 | 先 INSERT 新行，再 DELETE 旧行；清理停用来源 | result 只含当前启用来源；失败保留旧值 |
 | ops 读取/计分 | 60s 快照；skipped/NA/reason；聚合剔除 | 结果表为空零回归；历史日期用该日期前批次 |
 
