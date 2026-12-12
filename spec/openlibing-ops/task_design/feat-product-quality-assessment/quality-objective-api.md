@@ -4,7 +4,7 @@
 
 质量目标达成情况数据由质量评估报告所属里程碑从质量策划表 `pq_quality_objective` 同步而来。评估结论与评价描述允许人工维护，其余字段只读。
 
-- 同步：支持手动同步（前端按钮）和自动同步（服务端每天 02:00 定时任务），两者共用同一业务逻辑。
+- 同步：支持手动同步（前端按钮）和自动同步（DolphinScheduler 定时调用 `POST /schedule/quality-assessment/sync`），两者共用同一业务逻辑。
 - 创建报告：创建质量评估报告（`POST /projects/quality-assessment/reports/add`）时自动同步本模块数据并刷新评估项灯色，前端无需再额外调用同步接口。
 - 查询：分页查询与详情查询。
 - 修改：仅允许修改评估结论和评价描述。
@@ -91,13 +91,13 @@ POST /projects/quality-assessment/quality-objectives/sync?reportId=QA20261120000
 
 ### 3.8 定时任务
 
-- 执行时间：每天 02:00（`@Scheduled(cron = "0 0 2 * * ?")`）。
+- 触发方式：DolphinScheduler 定时编排调用 `POST /schedule/quality-assessment/sync`（原 `@Scheduled` 每日 02:00 定时任务 `QualityAssessmentSyncJob` 已移除，编排逻辑迁移至 `QualityAssessmentSyncService`，灰度实例跳过）。
 - 手动同步与定时同步共用同一个业务方法 `QaQualityObjectiveService.sync(reportId, operator)`，仅操作人不同：手动为当前登录用户中文名称（按 `user_id` 查询 `openlibing.user_basic_info.user_name`），定时为系统身份 `SYSTEM`。
 - 遍历所有未删除的质量评估报告，逐个报告同步；单个报告失败记录错误日志，不阻断其他报告。
 - 定时任务通过 `QualityAssessmentSyncTask` 扩展点聚合各模块同步任务，后续新增模块（度量指标、遗留问题等）实现该接口并注册为 Bean 即可自动接入。
 - 同步事务内对报告行加锁（`select ... for update`），与手动同步串行执行，避免重复写入。
 - 每次同步（手动或定时）写入一条 `qa_sync_log` 同步日志：开始时状态为「同步中」，结束后回填结束时间、耗时（秒）和最终状态。
-- 创建报告时同样复用上述同步逻辑：`QaReportDomainService.create` 在报告入库后调用 `QaPlanningSyncDomainService.syncAll`，依次同步质量目标、质量要求、交付件、度量指标四张策划表并刷新各自评估项灯色，保证报告创建完成即可查询到本模块数据。
+- 创建报告时同样复用上述同步逻辑：创建报告流程先完成目录与各评估项业务表明细数据初始化，再由应用服务调用 `QaPlanningSyncDomainService.syncAll`，依次同步质量目标、质量要求、交付件、度量指标四张策划表并刷新各自评估项灯色，保证报告创建完成即可查询到本模块数据。
 
 ### 3.9 同步日志
 
@@ -173,6 +173,7 @@ GET /projects/quality-assessment/quality-objectives/getPage?reportId=QA202611200
         "descriptionModifyFlag": 0,
         "sourceUpdateTime": "2026-11-19 18:00:00",
         "syncTime": "2026-11-20 02:00:03",
+        "customFlag": 0,
         "createBy": "SYSTEM",
         "createTime": "2026-11-20 02:00:03",
         "updateBy": "SYSTEM",
@@ -265,6 +266,7 @@ Content-Type: application/json
     "conclusionModifyFlag": 1,
     "evaluationDescription": "交付及时率虽然达标，但存在一个中风险问题待跟踪",
     "descriptionModifyFlag": 1,
+    "customFlag": 0,
     "updateBy": "张三",
     "updateTime": "2026-11-20 10:30:00"
   }
@@ -334,8 +336,11 @@ POST /projects/quality-assessment/quality-objectives/reset-conclusion?reportId=Q
 | descriptionModifyFlag | int    | 评价描述是否人工修改：0 否，1 是                                   |
 | sourceUpdateTime      | string | 来源记录更新时间                                                   |
 | syncTime              | string | 最近一次同步时间                                                   |
+| customFlag            | int    | 是否自定义：0 否（同步或初始化维护），1 是（人工新增默认值）       |
 | createBy / createTime | string | 创建人 / 创建时间                                                  |
 | updateBy / updateTime | string | 最后修改人 / 最后修改时间                                          |
+
+> 说明：业务表 `qa_quality_objective` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。同步产出的行固定写 `0`，人工新增写 `1`，修改保留原值；该字段由服务端维护，`QaQualityObjectiveResp` 已透出该字段，前端无需传参。
 
 ## 7. 错误码
 

@@ -203,6 +203,8 @@ Controller
 
 ## 4. 数据模型
 
+> 2026-12-08 增量：指标业务表统一增加自定义标识列 `custom_flag TINYINT NOT NULL DEFAULT 1`（是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`），覆盖 `pq_quality_objective`、`pq_metric_plan`、`pq_feature_plan` 等指标业务表（`pq_basic_metric` 为同步维护的定义源，不加该字段）；同步或初始化产出的行写 `0`，人工新增写 `1`，更新保留原值，SQL 追加于 `V20261203__quality_basic.sql`。
+
 ### 4.1 公共约定
 
 - 21 张表均位于 OPS MySQL schema，统一 `pq_` 前缀，字符集 `utf8mb4`。
@@ -308,34 +310,35 @@ Controller
 
 #### `pq_quality_objective`
 
-| Issue 字段        | 列                              |
-| ----------------- | ------------------------------- |
-| 视角分类          | `perspective_category`          |
-| 小类              | `sub_category`                  |
-| 一级分类(QFD展开) | `qfd_primary_category`          |
-| 二级分类(QFD展开) | `qfd_secondary_category`        |
-| *本版本质量策略   | `quality_strategy TEXT`         |
-| 策划类别          | `planning_category`             |
-| 策划项子模块      | `planning_submodule`            |
-| 责任角色          | `owner_role`                    |
-| 子模块责任人      | `submodule_owner`               |
-| 策划完成时间      | `planning_finish_time DATETIME` |
-| *质量目标         | `quality_objective TEXT`        |
-| *差距&风险分析    | `gap_risk_analysis TEXT`        |
-| 策划要点          | `planning_key_points TEXT`      |
-| *关键措施         | `key_measure TEXT`              |
-| *措施实施责任人   | `measure_owner`                 |
-| *计划完成时间     | `planned_finish_time DATETIME`  |
-| 措施进展说明      | `progress_description TEXT`     |
-| 措施进展（%）     | `progress DECIMAL(5,2)`         |
-| 措施完成状态      | `completion_status`             |
-| 验收标准          | `acceptance_criteria TEXT`      |
-| 度量指标          | `metric_name`                   |
-| 里程碑            | `milestone_id BIGINT`           |
-| 目标值            | `target_value`                  |
-| 实际值            | `actual_value`                  |
-| 目标达成结果      | `achievement_result`            |
-| 目标达成情况说明  | `achievement_description TEXT`  |
+| Issue 字段                 | 列                                       |
+| -------------------------- | ---------------------------------------- |
+| 视角分类                   | `perspective_category`                   |
+| 小类                       | `sub_category`                           |
+| 一级分类(QFD展开)          | `qfd_primary_category`                   |
+| 二级分类(QFD展开)          | `qfd_secondary_category`                 |
+| *本版本质量策略            | `quality_strategy TEXT`                  |
+| 策划类别                   | `planning_category`                      |
+| 策划项子模块               | `planning_submodule`                     |
+| 责任角色                   | `owner_role`                             |
+| 子模块责任人               | `submodule_owner`                        |
+| 策划完成时间               | `planning_finish_time DATETIME`          |
+| *质量目标                  | `quality_objective TEXT`                 |
+| *差距&风险分析             | `gap_risk_analysis TEXT`                 |
+| 策划要点                   | `planning_key_points TEXT`               |
+| *关键措施                  | `key_measure TEXT`                       |
+| *措施实施责任人            | `measure_owner`                          |
+| *计划完成时间              | `planned_finish_time DATETIME`           |
+| 措施进展说明               | `progress_description TEXT`              |
+| 措施进展（%）              | `progress DECIMAL(5,2)`                  |
+| 措施完成状态               | `completion_status`                      |
+| 验收标准                   | `acceptance_criteria TEXT`               |
+| 度量指标                   | `metric_name`                            |
+| 里程碑                     | `milestone_id BIGINT`                    |
+| 目标值                     | `target_value`                           |
+| 实际值                     | `actual_value`                           |
+| 目标达成结果               | `achievement_result`                     |
+| 目标达成情况说明           | `achievement_description TEXT`           |
+| 是否自定义（2026-12 增量） | `custom_flag TINYINT NOT NULL DEFAULT 1` |
 
 `*` 字段必填，进展 0–100，里程碑同项目；目标达成结果由用户填写，本期不自动计算。
 
@@ -365,19 +368,20 @@ Controller
 
 #### `pq_metric_plan`
 
-| Issue 字段   | 列                       | 规则             |
-| ------------ | ------------------------ | ---------------- |
-| 指标名称     | `metric_name`            | 字符串           |
-| 指标评估项   | `evaluation_item`        | 字符串           |
-| 指标定义     | `metric_definition TEXT` | 可空             |
-| 指标属性     | `metric_attribute`       | 字符串           |
-| 指标算法     | `metric_algorithm TEXT`  | 可空，不执行公式 |
-| 里程碑       | `milestone_id BIGINT`    | 同项目校验       |
-| 责任人       | `owner_name`             | 字符串           |
-| 版本级目标值 | `version_target_value`   | 字符串           |
-| IT实际值     | `it_actual_value`        | 字符串           |
-| 实际值       | `actual_value`           | 字符串           |
-| 状态         | `status`                 | 字符串           |
+| Issue 字段                 | 列                                       | 规则                                     |
+| -------------------------- | ---------------------------------------- | ---------------------------------------- |
+| 指标名称                   | `metric_name`                            | 字符串                                   |
+| 指标评估项                 | `evaluation_item`                        | 字符串                                   |
+| 指标定义                   | `metric_definition TEXT`                 | 可空                                     |
+| 指标属性                   | `metric_attribute`                       | 字符串                                   |
+| 指标算法                   | `metric_algorithm TEXT`                  | 可空，不执行公式                         |
+| 里程碑                     | `milestone_id BIGINT`                    | 同项目校验                               |
+| 责任人                     | `owner_name`                             | 字符串                                   |
+| 版本级目标值               | `version_target_value`                   | 字符串                                   |
+| IT实际值                   | `it_actual_value`                        | 字符串                                   |
+| 实际值                     | `actual_value`                           | 字符串                                   |
+| 状态                       | `status`                                 | 字符串                                   |
+| 是否自定义（2026-12 增量） | `custom_flag TINYINT NOT NULL DEFAULT 1` | 0-否（同步或初始化维护），1-是（默认值） |
 
 #### `pq_evaluation_plan`
 
@@ -458,15 +462,16 @@ Controller
 
 #### `pq_feature_plan`
 
-| Issue 字段 | 列                             |
-| ---------- | ------------------------------ |
-| 类别       | `category`                     |
-| 需求描述   | `requirement_description TEXT` |
-| 需求       | `requirement_name TEXT`        |
-| 需求来源   | `requirement_source`           |
-| 规划指标   | `planned_metric TEXT`          |
-| 达成指标   | `achieved_metric TEXT`         |
-| 落地情况   | `implementation_status TEXT`   |
+| Issue 字段                 | 列                                       |
+| -------------------------- | ---------------------------------------- |
+| 类别                       | `category`                               |
+| 需求描述                   | `requirement_description TEXT`           |
+| 需求                       | `requirement_name TEXT`                  |
+| 需求来源                   | `requirement_source`                     |
+| 规划指标                   | `planned_metric TEXT`                    |
+| 达成指标                   | `achieved_metric TEXT`                   |
+| 落地情况                   | `implementation_status TEXT`             |
+| 是否自定义（2026-12 增量） | `custom_flag TINYINT NOT NULL DEFAULT 1` |
 
 #### `pq_engineering_stage`
 
@@ -545,11 +550,12 @@ Controller
 | ---- | ------------------------- | ---------- | ----------------------------------------------- |
 | POST | `/plans/initialize`       | 写权限     | body 为 `milestoneId`；显式、幂等创建策划及目录 |
 | GET  | `/plans/{planId}/catalog` | 项目成员   | 返回树形目录，最多三级                          |
-| GET  | `/permissions`            | 项目成员   | 返回 `canRead/canWrite/canManageOwners`         |
 | GET  | `/quality-owners`         | 项目成员   | 查询本项目质量负责人                            |
 | PUT  | `/quality-owners`         | 项目管理员 | 整体替换质量负责人列表；事务内校验、增删和恢复  |
 
 质量负责人整体替换使用用户 ID 列表，服务端去重并逐个验证其项目成员资格。任何用户不合法则整次不修改。项目管理员身份不能通过该接口由质量负责人自我提升。
+
+> 当前权限实现已统一收敛到人员角色判定（`ProductQualityUserRoleService` 的 `canRead` / `canWrite` 内部方法，见第 7 节）：产品质量策划与质量评估全部业务接口的读写校验均复用该判定，不再使用本节早期规划的质量负责人/管理员白名单模型；早期规划的 `/can-read`、`/can-write` HTTP 接口已取消，权限校验不作为前端接口提供。
 
 ### 6.2 单条内容资源
 
@@ -609,30 +615,31 @@ Controller
 
 ## 7. 权限与身份设计
 
-### 7.1 决策矩阵
+### 7.1 权限判定模型
 
-| 用户类型         |   读 | 里程碑/策划/业务写 | 维护质量负责人 |
-| ---------------- | ---: | -----------------: | -------------: |
-| 无有效身份       | 拒绝 |               拒绝 |           拒绝 |
-| 非项目成员       | 拒绝 |               拒绝 |           拒绝 |
-| 项目普通成员     | 允许 |               拒绝 |           拒绝 |
-| 项目质量负责人   | 允许 |               允许 |           拒绝 |
-| 项目管理员       | 允许 |               允许 |           允许 |
-| OPS 全局管理角色 | 允许 |               允许 |           允许 |
+产品质量策划与质量评估两个模块的读写权限统一由 `ProductQualityPermissionService` 判定，其注入 `ProductQualityUserRoleService` 并调用服务内部方法 `canRead` / `canWrite`（不经过 HTTP 与 `Result` 封装，直接使用 `boolean` 返回结果）：
 
-判定顺序固定为：有效 token 身份 → 项目归属 → 是否管理员 → 是否质量负责人。任何查询异常或空结果都按拒绝处理。
+| 用户类型                                  |   读 | 写（查看、新增、编辑、删除和同步） |
+| ----------------------------------------- | ---: | ---------------------------------: |
+| 无有效 token 身份                         | 拒绝 |                               拒绝 |
+| 项目内人员角色列表为空                    | 拒绝 |                               拒绝 |
+| 角色列表有数据但无 `project_manager` 角色 | 允许 |                               拒绝 |
+| 角色列表含 `project_manager` 角色         | 允许 |                               允许 |
 
-### 7.2 当前角色映射
+判定规则：
 
-- 项目归属复用 `ResourcePermissionService.check(userId, PROJECT, [projectId])`。
-- 全局管理角色沿用当前 SQL：`super_admin`、`admin`、`platform_operater`、`数字化运营看板管理员`。
-- 项目管理员沿用当前权限设计：`role_type_info.type = 'project'` 且 `user_role_info.project_id = projectId`。
-- 通过 product/repo 归属获得项目访问权的用户只读；质量负责人记录在 `pq_project_quality_owner`，只在同项目内生效。
-- 管理员/负责人判定集中在新 Mapper，不复制到各 Controller。后续角色模型变化只修改适配器及测试。
+- 读权限（`canRead`）：以当前 token 用户 + 项目 ID 查询人员角色，列表有数据即允许。
+- 写权限（`canWrite`）：角色列表中存在 `project_manager` 角色即允许。
+- 业务服务按操作归属解析项目 ID：里程碑维度操作经 `ProductQualityMilestoneDomainService.getRequiredProjectId(milestoneId)` 解析；质量评估报告维度操作经 `QaReportDomainService.getRequired(reportId)` 取 `QaReport.projectId`；权限校验均发生在业务读写之前。
+- 无权限返回 `403`；角色查询异常按拒绝处理。
+
+### 7.2 角色来源
+
+人员角色数据来自 openlibing-framework 内部接口 `POST /internal-server/get-user-role`，由 `ProductQualityUserRoleService` 分页循环汇总后一次性返回。`project_manager` 角色具备项目内全部读写权限；其余任意角色仅可查看。接口契约与判定规则见 `user-role-api.md`。
 
 ### 7.3 身份来源
 
-为 `UserUtil` 增加只读取 token Cookie 的公开方法，内部复用当前私有 JWT 解析逻辑；`ProductQualityUserAdapter` 只调用该新方法。原 `currentUserId` 保持不变，避免本需求改变其他模块行为。新模块任何接口都不使用 query 参数中的 `userId` 作为身份。
+`ProductQualityUserAdapter` 只读取 token Cookie 解析当前用户 ID；权限判定与操作人记录均使用 token 身份，任何接口都不使用 query 参数中的 `userId` 作为身份。人员角色查询请求体中的 `userId` 仅表示查询目标用户，不用于鉴权。
 
 ## 8. 操作日志与审计
 

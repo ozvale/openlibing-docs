@@ -1,6 +1,6 @@
 # 产品质量人员角色查询接口文档（前端联调）
 
-> 适用范围：仅包含 `ProductQualityUserRoleController` 的 1 个接口。
+> 适用范围：包含 `ProductQualityUserRoleController` 的 1 个接口（人员角色查询）。权限校验不作为前端接口提供，由服务内部 `ProductQualityUserRoleService` 的 `canRead` / `canWrite` 方法完成，见第 4 节。
 >
 > 本文以当前代码为最终依据。接口通过 openlibing-framework 的内部接口 `POST /internal-server/get-user-role` 查询人员角色信息，示例中的 ID、名称和内容仅用于说明数据结构。
 
@@ -18,7 +18,7 @@
 
 ### 2.1 身份认证
 
-接口要求请求携带有效的 `token` Cookie，服务端从 JWT 中读取用户身份并校验产品质量策划读权限。
+接口要求请求携带有效的 `token` Cookie，服务端从 JWT 中读取用户身份。
 
 - 不接收通过 Query 参数传递的用户身份。
 - 请求体中的 `userId` 仅表示要查询的目标用户，不用于鉴权。
@@ -105,7 +105,7 @@ Content-Type: application/json
 
 ### 3.2 查询逻辑
 
-- 服务端先校验当前请求的产品质量策划读权限，再调用 openlibing-framework 的 `POST /internal-server/get-user-role`。
+- 服务端调用 openlibing-framework 的 `POST /internal-server/get-user-role`。
 - 请求参数透传 `productId`、`projectId`、`repoId`、`userRoles`；分页参数由服务端固定控制。
 - `userId` 为空时使用 token 中的当前用户 ID。
 - 服务端从第 1 页开始循环调用 framework（每页固定 100 条），直到累计条数达到 `total` 或返回空数据为止，汇总全部记录后一次性返回。
@@ -165,7 +165,21 @@ Content-Type: application/json
 }
 ```
 
-## 4. 前端类型参考
+## 4. 服务内部权限判定（非前端接口）
+
+权限校验不暴露 HTTP 接口，由 `ProductQualityUserRoleService` 内部方法实现，与 `/query` 共用同一个公共角色查询方法（循环调用 framework 汇总全量角色）：
+
+| 方法                     | 判定规则                                      | 语义                                         |
+| ------------------------ | --------------------------------------------- | -------------------------------------------- |
+| `canRead(request, req)`  | 角色列表有数据（`req` 仅传 `projectId` 即可） | 可查看                                       |
+| `canWrite(request, req)` | 角色列表中存在 `project_manager` 角色         | 可查看和操作（查看、新增、编辑、删除和同步） |
+| 角色列表为空             | —                                             | 不可查看、不可操作                           |
+
+### 4.1 权限服务复用
+
+`ProductQualityPermissionService` 注入 `ProductQualityUserRoleService`，其 `canRead(request, projectId)` / `canWrite(request, projectId)` 直接构建仅含 `projectId` 的 `UserRoleQueryReq` 并调用上述内部方法，直接使用 `boolean` 返回结果判定，不经过 HTTP 与 `Result` 封装。产品质量策划与质量评估两个模块的全部业务接口在执行读写前都会按操作归属解析项目 ID 并调用该服务完成权限校验：无权限返回 `403`，token 身份无效同样返回 `403`。
+
+## 5. 前端类型参考
 
 ```typescript
 interface Result<T> {

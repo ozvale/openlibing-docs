@@ -85,6 +85,7 @@
 | `plannedMetric`          | String/null | 规划指标                                 |
 | `achievedMetric`         | String/null | 达成指标                                 |
 | `implementationStatus`   | String/null | 落地情况                                 |
+| `customFlag`             | Integer     | 是否自定义：`0` 否，`1` 是               |
 | `createBy`               | String      | 创建人用户 ID                            |
 | `createTime`             | String      | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
 | `updateBy`               | String/null | 最后修改人用户 ID                        |
@@ -109,6 +110,7 @@
     "plannedMetric": "示例",
     "achievedMetric": "示例",
     "implementationStatus": "示例",
+    "customFlag": 1,
     "createBy": "user-1",
     "createTime": "2026-11-09 10:00:00",
     "updateBy": "user-1",
@@ -116,6 +118,8 @@
   }
 }
 ```
+
+> 说明：业务表 `pq_feature_plan` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。人工新增写 `1`，修改时服务端保留原值；该字段由服务端维护，`FeaturePlanSaveReq` 不包含该字段，`FeaturePlanResp` 已透出该字段，前端无需传参。
 
 ## 3. 新增
 

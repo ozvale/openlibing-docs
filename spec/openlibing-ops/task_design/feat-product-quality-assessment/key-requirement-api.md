@@ -67,10 +67,13 @@
 | `conclusionModifyFlag`   | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是                                 |
 | `evaluationDescription`  | String  | 是              | 评价描述                                                             |
 | `descriptionModifyFlag`  | Integer | 否              | 评价描述是否人工修改：`0` 否，`1` 是                                 |
+| `customFlag`             | Integer | 否              | 是否自定义：`0` 否（同步或初始化维护），`1` 是（人工新增默认值）     |
 | `createBy`               | String  | 否              | 创建人（操作人中文名称）                                             |
 | `createTime`             | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                                 |
 | `updateBy`               | String  | 是              | 最后修改人（操作人中文名称）                                         |
 | `updateTime`             | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                             |
+
+> 说明：业务表 `qa_key_requirement_assessment` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。首次查询自动初始化写入的行写 `0`，人工新增写 `1`，修改保留原值；该字段由服务端维护，`QaKeyRequirementAssessmentResp` 已透出该字段，前端无需传参。
 
 ### 2.5 点灯卷积规则
 
@@ -180,6 +183,7 @@ Query 参数：
     "conclusionModifyFlag": 0,
     "evaluationDescription": "指标达成，无需遗留风险",
     "descriptionModifyFlag": 0,
+    "customFlag": 1,
     "createBy": "张三",
     "createTime": "2026-11-23 18:00:00",
     "updateBy": "张三",

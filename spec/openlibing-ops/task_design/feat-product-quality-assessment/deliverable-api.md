@@ -4,7 +4,7 @@
 
 交付件完成情况数据由质量评估报告所属里程碑从质量策划表 `pq_deliverable_plan` 同步而来。**每个报告只保留一条汇总记录**，记录交付件总数、已完成/未完成数量、完成率、评估结论与评价描述。评估结论与评价描述允许人工维护，其余字段只读。
 
-- 同步：支持手动同步（前端按钮）和自动同步（服务端每天 02:00 定时任务），两者共用同一业务逻辑。
+- 同步：支持手动同步（前端按钮）和自动同步（DolphinScheduler 定时调用 `POST /schedule/quality-assessment/sync`），两者共用同一业务逻辑。
 - 创建报告：创建质量评估报告（`POST /projects/quality-assessment/reports/add`）时自动同步本模块数据并刷新评估项灯色，前端无需再额外调用同步接口。
 - 查询：分页查询（每个报告最多返回 1 条）与详情查询。
 - 修改：仅允许修改评估结论和评价描述。
@@ -103,12 +103,12 @@ POST /projects/quality-assessment/deliverables/sync?reportId=QA20261121000002
 
 ### 3.9 定时任务
 
-- 执行时间：每天 02:00（`@Scheduled(cron = "0 0 2 * * ?")`）。
+- 触发方式：DolphinScheduler 定时编排调用 `POST /schedule/quality-assessment/sync`（原 `@Scheduled` 每日 02:00 定时任务 `QualityAssessmentSyncJob` 已移除，编排逻辑迁移至 `QualityAssessmentSyncService`，灰度实例跳过）。
 - 手动同步与定时同步共用同一个业务方法 `QaDeliverableService.sync(reportId, operator)`，仅操作人不同：手动为当前登录用户中文名称（按 `user_id` 查询 `openlibing.user_basic_info.user_name`），定时为系统身份 `SYSTEM`。
 - 遍历所有未删除的质量评估报告，逐个报告同步；单个报告失败记录错误日志，不阻断其他报告。
 - 定时任务通过 `QualityAssessmentSyncTask` 扩展点聚合，`QaDeliverableSyncTask` 实现该接口并注册为 Bean 自动接入。
 - 每次同步（手动或定时）写入一条 `qa_sync_log` 同步日志：开始时状态为「同步中」，结束后回填结束时间、耗时（秒）和最终状态。
-- 创建报告时同样复用上述同步逻辑：`QaReportDomainService.create` 在报告入库后先初始化全部评估项汇总结论，再调用 `QaPlanningSyncDomainService.syncAll`，依次同步质量目标、质量要求、交付件、度量指标四张策划表并刷新各自评估项灯色，保证报告创建完成即可查询到本模块数据。
+- 创建报告时同样复用上述同步逻辑：创建报告流程先完成目录与各评估项业务表明细数据初始化，再初始化全部评估项汇总结论，随后由应用服务调用 `QaPlanningSyncDomainService.syncAll`，依次同步质量目标、质量要求、交付件、度量指标四张策划表并刷新各自评估项灯色，最后卷积报告整体评估结论，保证报告创建完成即可查询到本模块数据。
 
 ## 4. 查询接口
 

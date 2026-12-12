@@ -74,10 +74,13 @@
 | `conclusion`           | String  | 否              | 评估结论：`Go` / `Go With Risk` / `Redirect` / `Reset`，空表示未评估 |
 | `conclusionModifyFlag` | Integer | 否              | 评估结论是否人工修改：`0` 否，`1` 是                                 |
 | `reasonRecord`         | String  | 是              | 原因说明及备案信息                                                   |
+| `customFlag`           | Integer | 否              | 是否自定义：`0` 否（同步或初始化维护），`1` 是（人工新增默认值）     |
 | `createBy`             | String  | 否              | 创建人（操作人中文名称）                                             |
 | `createTime`           | String  | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`                                 |
 | `updateBy`             | String  | 是              | 最后修改人（操作人中文名称）                                         |
 | `updateTime`           | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                             |
+
+> 说明：业务表 `qa_test_execution_metric` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。首次查询自动初始化写入的行写 `0`，人工新增写 `1`，修改保留原值；该字段由服务端维护，`QaTestExecutionMetricResp` 已透出该字段，前端无需传参。
 
 ### 2.5 点灯卷积规则
 
@@ -196,6 +199,7 @@ Query 参数：
     "conclusion": "Go With Risk",
     "conclusionModifyFlag": 0,
     "reasonRecord": "剩余 2 个用例未通过，已备案",
+    "customFlag": 1,
     "createBy": "张三",
     "createTime": "2026-11-19 16:20:00",
     "updateBy": "张三",
@@ -219,6 +223,8 @@ Query 参数：
 | `pageSize` | Query | Integer | 否   | 每页条数，默认 `20`，范围 `1`–`200` |
 
 列表按 `id` 倒序返回，仅返回未删除数据。
+
+首次查询自动初始化：当报告内无有效指标数据时，服务端按评估项编码 `test_execution_completed` 从基础映射表 `qa_assessment_target_relation` 查询映射数据并批量写入 `qa_test_execution_metric`，随后返回初始化后的分页数据。映射规则：`metricName` 取 `target_cn_name`（为空时回退 `target_en_name`）；`targetValue` 取 `target_value`；其余字段留空（视为未评估）。业务表已有有效数据或映射表无该评估项数据时不做任何写入；初始化成功后按最新指标数据重新卷积整体灯色。
 
 ### 3.3 查询指标详情
 
