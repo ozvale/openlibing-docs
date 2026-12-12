@@ -71,7 +71,7 @@ DFX可靠性评估接口基础路径：`/projects/quality-assessment/assessments
 | `updateBy`              | String  | 是              | 最后修改人（操作人中文名称）                                         |
 | `updateTime`            | String  | 是              | 最后修改时间，格式 `yyyy-MM-dd HH:mm:ss`                             |
 
-> 说明：业务表 `qa_dfx_reliability_assessment` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。首次查询自动初始化写入的行写 `0`，人工新增写 `1`，修改保留原值；该字段由服务端维护，`QaDfxReliabilityAssessmentResp` 暂未透出，前端无需传参与展示。
+> 说明：业务表 `qa_dfx_reliability_assessment` 已增加 `custom_flag` 列（`TINYINT NOT NULL DEFAULT 1`，是否自定义：0-否（同步或初始化维护），1-是（默认值），实体字段 `customFlag`）。首次查询自动初始化写入的行写 `0`，人工新增写 `1`，修改保留原值；该字段由服务端维护，评估记录响应已透出 `customFlag`。同步或初始化维护的记录（`custom_flag=0`）不允许删除。
 
 ### 2.5 影响分析统一响应对象
 
@@ -102,6 +102,7 @@ DFX可靠性评估接口基础路径：`/projects/quality-assessment/assessments
 | `40001` | `新增DFX可靠性评估失败`                                    | 写入评估记录失败                    |
 | `40001` | `修改DFX可靠性评估失败，记录不存在或已被删除`              | 修改时记录已被其他请求删除          |
 | `40001` | `删除DFX可靠性评估失败，记录不存在或已被删除`              | 删除时记录已被其他请求删除          |
+| `40001` | `DFX可靠性评估记录由系统同步或初始化维护，不允许删除`      | 删除时记录为同步或初始化维护数据    |
 | `40001` | `DFX可靠性遗留ISSUE影响分析记录不存在或已被删除`           | 影响分析详情/修改/删除时记录不存在  |
 | `40001` | `新增DFX可靠性遗留ISSUE影响分析失败`                       | 写入影响分析失败                    |
 | `40001` | `修改DFX可靠性遗留ISSUE影响分析失败，记录不存在或已被删除` | 修改影响分析时记录已被其他请求删除  |
@@ -257,7 +258,7 @@ Content-Type: application/json
 | `reportId` | Query | String     | 是   | 质量评估报告编号                           |
 | `ids`      | Body  | List<Long> | 是   | 评估记录 ID 数组；不能为空，元素须为正整数 |
 
-对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条记录不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入 `qa_reliability_log`（`resourceType=ASSESSMENT`、`operationType=DELETE`，包含删除前完整快照），整批删除完成后按固定编码 `dfx_reliability` 重新卷积一次。
+对 `ids` 去重后逐条逻辑删除。同步或初始化维护的评估记录（`custom_flag=0`）不允许删除，`ids` 中任一命中时整批拒绝并返回业务失败提示。批量删除在同一事务内执行：任一条记录不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入 `qa_reliability_log`（`resourceType=ASSESSMENT`、`operationType=DELETE`，包含删除前完整快照），整批删除完成后按固定编码 `dfx_reliability` 重新卷积一次。
 
 ## 4. DFX可靠性遗留ISSUE影响分析接口（已合并）
 

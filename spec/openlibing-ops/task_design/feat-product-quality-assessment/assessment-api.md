@@ -156,7 +156,7 @@ Content-Type: application/json
 | `reportId` | Query | String     | 是   | 质量评估报告编号                           |
 | `ids`      | Body  | List<Long> | 是   | 评估记录 ID 数组；不能为空，元素须为正整数 |
 
-对 `ids` 去重后逐条逻辑删除，同一事务内整批回滚；删除写入模块日志表后按 `itemCode` 重新卷积一次，并联动刷新 `qa_report.conclusion`（定时任务统一在该报告全部模块完成后刷新）。
+对 `ids` 去重后逐条逻辑删除，同一事务内整批回滚；删除写入模块日志表后按 `itemCode` 重新卷积一次，并联动刷新 `qa_report.conclusion`（定时任务统一在该报告全部模块完成后刷新）。同步或初始化维护的评估记录（`custom_flag=0`）不允许删除，`ids` 中任一命中时整批拒绝并返回业务失败提示。
 
 ## 4. 分发规则
 
