@@ -203,13 +203,14 @@ def load_conf(conn):
 
 
 def load_repo_map(conn):
-    """加载白名单内 gitcode 仓，key=owner/repo（小写），value=repo_id。"""
+    """加载所有 gitcode 仓，key=owner/repo（小写），value=repo_id。
+
+    白名单过滤由看板读路径负责；这里只校验仓库存在于 sdi_repo_info。
+    """
     with conn.cursor() as cursor:
         cursor.execute(
             "SELECT i.repo_id, i.repo_url "
             "FROM sdi_repo_info i "
-            "JOIN dm_rd_efc_security_repo_whitelist w "
-            "  ON w.repo_id = i.repo_id AND w.status = 1 "
             "WHERE i.platform = 'gitcode'"
         )
         rows = cursor.fetchall()
@@ -258,7 +259,7 @@ def parse_config(text, repo_map):
             continue
         repo_key = repo_name.lower()
         if repo_key not in repo_map:
-            print(f"WARN repo not found/whitelisted: {repo_name}", flush=True)
+            print(f"WARN repo not found in sdi_repo_info: {repo_name}", flush=True)
             continue
         owner, repo = repo_name.rsplit("/", 1)
         metrics = item.get("skip_metrics")

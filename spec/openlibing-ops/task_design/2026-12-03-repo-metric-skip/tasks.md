@@ -4,7 +4,7 @@
 
 - [x] T1 Doris DDL：conf / raw / result 三张表
 - [x] T2 Python 单任务：查配置、URL 归一化、HTTP 拉取、raw 写入
-- [x] T3 Python 解析：YAML 校验、owner/repo、白名单、result 替换、停用清理
+- [x] T3 Python 解析：YAML 校验、owner/repo、仓库存在性、result 替换、停用清理（白名单由看板过滤）
 - [x] T4 ops skip 数据层：Mapper、Snapshot、60s 缓存
 - [x] T5 ops 有效分重算：`scoreRule/scoreAll/light` 覆盖值
 - [x] T6 Mapper XML：`repoListFrom` / `whitelistProjectAggJoin` / `selectNodeMetricRows`
