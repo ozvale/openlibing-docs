@@ -111,6 +111,15 @@
 
 新增 `skipped` 需同步改类型、单元格映射、指标表、明细抽屉。
 
+### 2.4 最新 main 复核（2026-12-12）
+
+| 仓库 | main 基线 | 新增内容 | 对本设计影响 |
+|---|---|---|---|
+| `openlibing-ops` | `86bd9e54` | 74 个文件，集中在 pipeline / resource-operation / productquality；安全模块文件无改动；`DateUtil` 增加 4 行 | 无契约变化；已 rebase，安全模块 78 个单测通过 |
+| `openlibing-ops-web` | `438c1e98` | 29 个文件，集中在 open-source-project / npu-resource / quality-assessment；`engineering-security` 文件无改动 | 无契约变化；已 rebase，ESLint + 17 个相关 Vitest 通过 |
+
+结论：新 main 未改动安全看板后端/前端的本次接入点，现有设计假设仍成立；仅需更新代码基线。
+
 ## 3. 字段设计与分析
 
 ### 3.1 配置源表 4 个字段
