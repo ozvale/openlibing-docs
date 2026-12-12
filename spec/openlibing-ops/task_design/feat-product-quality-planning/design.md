@@ -310,34 +310,34 @@ Controller
 
 #### `pq_quality_objective`
 
-| Issue 字段        | 列                              |
-| ----------------- | ------------------------------- |
-| 视角分类          | `perspective_category`          |
-| 小类              | `sub_category`                  |
-| 一级分类(QFD展开) | `qfd_primary_category`          |
-| 二级分类(QFD展开) | `qfd_secondary_category`        |
-| *本版本质量策略   | `quality_strategy TEXT`         |
-| 策划类别          | `planning_category`             |
-| 策划项子模块      | `planning_submodule`            |
-| 责任角色          | `owner_role`                    |
-| 子模块责任人      | `submodule_owner`               |
-| 策划完成时间      | `planning_finish_time DATETIME` |
-| *质量目标         | `quality_objective TEXT`        |
-| *差距&风险分析    | `gap_risk_analysis TEXT`        |
-| 策划要点          | `planning_key_points TEXT`      |
-| *关键措施         | `key_measure TEXT`              |
-| *措施实施责任人   | `measure_owner`                 |
-| *计划完成时间     | `planned_finish_time DATETIME`  |
-| 措施进展说明      | `progress_description TEXT`     |
-| 措施进展（%）     | `progress DECIMAL(5,2)`         |
-| 措施完成状态      | `completion_status`             |
-| 验收标准          | `acceptance_criteria TEXT`      |
-| 度量指标          | `metric_name`                   |
-| 里程碑            | `milestone_id BIGINT`           |
-| 目标值            | `target_value`                  |
-| 实际值            | `actual_value`                  |
-| 目标达成结果      | `achievement_result`            |
-| 目标达成情况说明  | `achievement_description TEXT`  |
+| Issue 字段                 | 列                                       |
+| -------------------------- | ---------------------------------------- |
+| 视角分类                   | `perspective_category`                   |
+| 小类                       | `sub_category`                           |
+| 一级分类(QFD展开)          | `qfd_primary_category`                   |
+| 二级分类(QFD展开)          | `qfd_secondary_category`                 |
+| *本版本质量策略            | `quality_strategy TEXT`                  |
+| 策划类别                   | `planning_category`                      |
+| 策划项子模块               | `planning_submodule`                     |
+| 责任角色                   | `owner_role`                             |
+| 子模块责任人               | `submodule_owner`                        |
+| 策划完成时间               | `planning_finish_time DATETIME`          |
+| *质量目标                  | `quality_objective TEXT`                 |
+| *差距&风险分析             | `gap_risk_analysis TEXT`                 |
+| 策划要点                   | `planning_key_points TEXT`               |
+| *关键措施                  | `key_measure TEXT`                       |
+| *措施实施责任人            | `measure_owner`                          |
+| *计划完成时间              | `planned_finish_time DATETIME`           |
+| 措施进展说明               | `progress_description TEXT`              |
+| 措施进展（%）              | `progress DECIMAL(5,2)`                  |
+| 措施完成状态               | `completion_status`                      |
+| 验收标准                   | `acceptance_criteria TEXT`               |
+| 度量指标                   | `metric_name`                            |
+| 里程碑                     | `milestone_id BIGINT`                    |
+| 目标值                     | `target_value`                           |
+| 实际值                     | `actual_value`                           |
+| 目标达成结果               | `achievement_result`                     |
+| 目标达成情况说明           | `achievement_description TEXT`           |
 | 是否自定义（2026-12 增量） | `custom_flag TINYINT NOT NULL DEFAULT 1` |
 
 `*` 字段必填，进展 0–100，里程碑同项目；目标达成结果由用户填写，本期不自动计算。
@@ -368,19 +368,19 @@ Controller
 
 #### `pq_metric_plan`
 
-| Issue 字段   | 列                       | 规则             |
-| ------------ | ------------------------ | ---------------- |
-| 指标名称     | `metric_name`            | 字符串           |
-| 指标评估项   | `evaluation_item`        | 字符串           |
-| 指标定义     | `metric_definition TEXT` | 可空             |
-| 指标属性     | `metric_attribute`       | 字符串           |
-| 指标算法     | `metric_algorithm TEXT`  | 可空，不执行公式 |
-| 里程碑       | `milestone_id BIGINT`    | 同项目校验       |
-| 责任人       | `owner_name`             | 字符串           |
-| 版本级目标值 | `version_target_value`   | 字符串           |
-| IT实际值     | `it_actual_value`        | 字符串           |
-| 实际值       | `actual_value`           | 字符串           |
-| 状态         | `status`                 | 字符串           |
+| Issue 字段                 | 列                                       | 规则                                     |
+| -------------------------- | ---------------------------------------- | ---------------------------------------- |
+| 指标名称                   | `metric_name`                            | 字符串                                   |
+| 指标评估项                 | `evaluation_item`                        | 字符串                                   |
+| 指标定义                   | `metric_definition TEXT`                 | 可空                                     |
+| 指标属性                   | `metric_attribute`                       | 字符串                                   |
+| 指标算法                   | `metric_algorithm TEXT`                  | 可空，不执行公式                         |
+| 里程碑                     | `milestone_id BIGINT`                    | 同项目校验                               |
+| 责任人                     | `owner_name`                             | 字符串                                   |
+| 版本级目标值               | `version_target_value`                   | 字符串                                   |
+| IT实际值                   | `it_actual_value`                        | 字符串                                   |
+| 实际值                     | `actual_value`                           | 字符串                                   |
+| 状态                       | `status`                                 | 字符串                                   |
 | 是否自定义（2026-12 增量） | `custom_flag TINYINT NOT NULL DEFAULT 1` | 0-否（同步或初始化维护），1-是（默认值） |
 
 #### `pq_evaluation_plan`
@@ -462,15 +462,15 @@ Controller
 
 #### `pq_feature_plan`
 
-| Issue 字段 | 列                             |
-| ---------- | ------------------------------ |
-| 类别       | `category`                     |
-| 需求描述   | `requirement_description TEXT` |
-| 需求       | `requirement_name TEXT`        |
-| 需求来源   | `requirement_source`           |
-| 规划指标   | `planned_metric TEXT`          |
-| 达成指标   | `achieved_metric TEXT`         |
-| 落地情况   | `implementation_status TEXT`   |
+| Issue 字段                 | 列                                       |
+| -------------------------- | ---------------------------------------- |
+| 类别                       | `category`                               |
+| 需求描述                   | `requirement_description TEXT`           |
+| 需求                       | `requirement_name TEXT`                  |
+| 需求来源                   | `requirement_source`                     |
+| 规划指标                   | `planned_metric TEXT`                    |
+| 达成指标                   | `achieved_metric TEXT`                   |
+| 落地情况                   | `implementation_status TEXT`             |
 | 是否自定义（2026-12 增量） | `custom_flag TINYINT NOT NULL DEFAULT 1` |
 
 #### `pq_engineering_stage`
@@ -619,12 +619,12 @@ Controller
 
 产品质量策划与质量评估两个模块的读写权限统一由 `ProductQualityPermissionService` 判定，其注入 `ProductQualityUserRoleService` 并调用服务内部方法 `canRead` / `canWrite`（不经过 HTTP 与 `Result` 封装，直接使用 `boolean` 返回结果）：
 
-| 用户类型                                   | 读 | 写（查看、新增、编辑、删除和同步） |
-| ------------------------------------------ | -: | ---------------------------------: |
-| 无有效 token 身份                          | 拒绝 |                             拒绝 |
-| 项目内人员角色列表为空                     | 拒绝 |                             拒绝 |
-| 角色列表有数据但无 `project_manager` 角色  | 允许 |                             拒绝 |
-| 角色列表含 `project_manager` 角色          | 允许 |                             允许 |
+| 用户类型                                  |   读 | 写（查看、新增、编辑、删除和同步） |
+| ----------------------------------------- | ---: | ---------------------------------: |
+| 无有效 token 身份                         | 拒绝 |                               拒绝 |
+| 项目内人员角色列表为空                    | 拒绝 |                               拒绝 |
+| 角色列表有数据但无 `project_manager` 角色 | 允许 |                               拒绝 |
+| 角色列表含 `project_manager` 角色         | 允许 |                               允许 |
 
 判定规则：
 

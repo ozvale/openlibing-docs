@@ -14,11 +14,11 @@
 - SQL 以 `ALTER TABLE` 形式追加到 `V20261203__quality_basic.sql`（13 条），存量数据按 DEFAULT 回填为 1。
 - 字段写入与维护规则：
 
-  | 场景 | 写入值 | 说明 |
-  | ---- | ------ | ---- |
-  | 同步或初始化产出的行 | 0 | `qa_metric`/`qa_quality_objective` 同步、`QaAssessmentItemInitService` 初始化、`QaConclusionConvolutionService` 卷积产出的 summary 等 |
-  | 人工新增 | 1 | 服务端显式写 1，DB 默认值兜底 |
-  | 更新 | 保留原值 | 前端不传该字段，服务端从原记录继承 |
+  | 场景                 | 写入值   | 说明                                                                                                                                  |
+  | -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+  | 同步或初始化产出的行 | 0        | `qa_metric`/`qa_quality_objective` 同步、`QaAssessmentItemInitService` 初始化、`QaConclusionConvolutionService` 卷积产出的 summary 等 |
+  | 人工新增             | 1        | 服务端显式写 1，DB 默认值兜底                                                                                                         |
+  | 更新                 | 保留原值 | 前端不传该字段，服务端从原记录继承                                                                                                    |
 
 - 该字段由服务端维护：`SaveReq` 不接收，除既有 `MetricPlanResp` 外其余 `Resp` 暂未透出，前端无需传参与展示。
 - `pq_basic_metric` 为基础指标定义源（整表由同步维护、无人工新增），**不增加**该字段。

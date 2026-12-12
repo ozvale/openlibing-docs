@@ -17,11 +17,11 @@
 }
 ```
 
-| code | 含义 |
-|------|------|
-| 200 | 成功 |
+| code  | 含义         |
+| ----- | ------------ |
+| 200   | 成功         |
 | 40001 | 请求参数异常 |
-| 50001 | 查询异常 |
+| 50001 | 查询异常     |
 
 - **认证**：携带系统统一登录态（Cookie/Header token）。
 - **权限**：标注"写权限"的接口要求当前用户在目标项目具有 `project_manager` 角色，无权限返回 `PermissionDeniedException` 错误响应。
@@ -39,12 +39,12 @@ POST /projects/product-quality/basic-metrics/sync
 
 POST 请求体（JSON，均可选，可传空对象）：
 
-| 参数       | 类型      | 必填 | 说明                                       |
-| ---------- | --------- | ---- | ------------------------------------------ |
-| `startDate` | LocalDate | 否   | 统计开始日期，缺省默认昨天                 |
-| `endDate`   | LocalDate | 否   | 统计结束日期，缺省默认昨天                 |
-| `page`      | Integer   | 否   | 起始页码，默认 1                           |
-| `pageSize`  | Integer   | 否   | 每页大小，默认 100，最大 100               |
+| 参数        | 类型      | 必填 | 说明                         |
+| ----------- | --------- | ---- | ---------------------------- |
+| `startDate` | LocalDate | 否   | 统计开始日期，缺省默认昨天   |
+| `endDate`   | LocalDate | 否   | 统计结束日期，缺省默认昨天   |
+| `page`      | Integer   | 否   | 起始页码，默认 1             |
+| `pageSize`  | Integer   | 否   | 每页大小，默认 100，最大 100 |
 
 统计区间为空时默认昨天，不为空时按传入时间查询；起始页码与页大小由服务内部兜底。
 
@@ -58,10 +58,10 @@ POST 请求体（JSON，均可选，可传空对象）：
 
 **失败响应**（`code` 非 200）：
 
-| code | 场景 | messageCn 示例 |
-|------|------|----------------|
+| code  | 场景                                                      | messageCn 示例                                      |
+| ----- | --------------------------------------------------------- | --------------------------------------------------- |
 | 40001 | 业务异常（未录入 basic 指标定义、运营总览接口调用失败等） | `未查询到 basic 指标定义，请先录入质量策划基础指标` |
-| 500 | 未预期系统异常 | `系统异常` |
+| 500   | 未预期系统异常                                            | `系统异常`                                          |
 
 ### 说明
 
@@ -90,13 +90,23 @@ GET /schedule/quality-assessment/sync
 成功（全部报告同步成功）：
 
 ```json
-{ "code": 200, "messageCn": "成功", "messageEn": "success", "data": "质量评估同步完成，成功 12 个，失败 0 个" }
+{
+  "code": 200,
+  "messageCn": "成功",
+  "messageEn": "success",
+  "data": "质量评估同步完成，成功 12 个，失败 0 个"
+}
 ```
 
 失败（存在失败报告，`code` 为 50001，汇总描述置于 `messageCn`）：
 
 ```json
-{ "code": 50001, "messageCn": "质量评估同步完成，成功 10 个，失败 2 个", "messageEn": "query error", "data": null }
+{
+  "code": 50001,
+  "messageCn": "质量评估同步完成，成功 10 个，失败 2 个",
+  "messageEn": "query error",
+  "data": null
+}
 ```
 
 ### 特殊行为（均视为同步成功，返回 `code=200`）
@@ -117,6 +127,7 @@ GET /schedule/quality-assessment/sync
 ## 3. 手动同步度量指标策划（前端用）
 
 前端"刷新"按钮入口。按里程碑所属项目从 `pq_basic_metric` 刷新度量指标策划（`pq_metric_plan`）：
+
 - 仅刷新**非自定义**指标（`custom_flag = 0`）；人工新增的自定义指标整行跳过；
 - 同步后**非自定义指标覆盖基础指标全集**（plans ⊇ basics）：已存在且编码匹配的行按基础指标刷新；
   基础指标存在而业务表缺失的指标按初始化逻辑补齐插入（`custom_flag = 0`）；
@@ -135,9 +146,9 @@ POST /projects/product-quality/metric-plans/sync?milestoneId={milestoneId}
 
 ### 请求参数（Query）
 
-| 字段 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| milestoneId | Long | 是 | 里程碑 ID |
+| 字段        | 类型 | 必填 | 说明      |
+| ----------- | ---- | ---- | --------- |
+| milestoneId | Long | 是   | 里程碑 ID |
 
 ### 权限
 
