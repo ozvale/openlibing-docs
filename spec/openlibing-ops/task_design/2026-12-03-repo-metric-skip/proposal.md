@@ -42,6 +42,7 @@
 - `dim_rd_efc_security_metric_skip` 已按新结构（`repo_url`）产出有效记录；
 - `openlibing-examples` 不是有效仓库，未进入 `sdi_repo_info`，脚本按设计跳过；
 - 页面端到端和结果为空零回归仍待验证。
+- 2026-12-14 服务验证（`https://127.0.0.1:8098`）：`metric-conf`、`repo-matrix`、`repo-summary`、`repo-metric-detail`、`metric-detail`、`common/detail` 均返回 200；但 result 的 `repo_url`（`openlibing-docs.git`、`vulnerability-manager-platform-website.git`）与看板白名单仓库（`openlibing/docs.git` 等）不一致，导致 skip 当前未生效，需修正 YAML 仓库名/白名单。
 
 ## 影响范围
 

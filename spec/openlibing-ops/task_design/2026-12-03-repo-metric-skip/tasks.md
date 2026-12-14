@@ -15,7 +15,7 @@
 - [x] T11 后端单测：skip snapshot、有效分、节点状态、XML 解析
 - [x] T12 前端测试：cell/light-status/indicator-table
 - [x] T13 DS 任务部署与 GitCode 出网联调（3 张表已建，任务已执行成功）
-- [ ] T14 页面端到端验收（result 已产出，页面效果待验证）
+- [ ] T14 页面端到端验收（2026-12-14 接口验证：服务 200；skip 未生效，result 的 `repo_url` 与看板白名单 `repo_url` 不一致）
 
 ## 验证命令
 
