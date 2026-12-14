@@ -10,7 +10,7 @@
 | 开发分支   | fix-vuln-overview（基于主仓 master）                                                                                                    |
 | 业务 Issue | https://gitcode.com/openlibing/openlibing-vulnerability/issues/120 、https://gitcode.com/openlibing/openlibing-vulnerability/issues/113 |
 | 业务 PR    | [openlibing/openlibing-web#999](https://gitcode.com/openlibing/openlibing-web/merge_requests/999)（已合并，2026-12-11）                 |
-| 姊妹 spec  | 2026-11-18-vuln-overview-redesign、2026-11-27-vuln-repair-slo-warning-api-integration                                                   |
+| 姊妹 spec  | 2026-11-18-vuln-overview-redesign                                                                                                       |
 
 ## 背景
 
