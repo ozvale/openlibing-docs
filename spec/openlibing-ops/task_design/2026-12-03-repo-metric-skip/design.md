@@ -51,24 +51,24 @@
 
 ### 1.1 边界
 
-| 原文                                 | 落点                                                        |
-| ------------------------------------ | ----------------------------------------------------------- |
-| 支持仓库部分指标不扫描能力           | 看板把「仓库 × 指标」视为不采集：不展示扫描结论、不参与计分 |
-| 业务提供配置文件链接                 | `dim_..._skip_conf.fileurl`，可配多行                       |
-| 解析哪些仓库哪个指标不需要扫描、理由 | Python 任务解析为 `repo_url × metric_code × reason`         |
-| 只在页面展示时进行展示               | 解析结果只作为配置数据落 dim 表；扫描与 dm 分数不变         |
-| 屏蔽指标分数展示 NA                  | `score=null`，页面 `NA`                                     |
-| 不参与分数计算                       | 从仓库/项目/社区加权分与亮灯的分母中剔除                    |
-| 指标状态展示已屏蔽，并展示原因       | `status=skipped` + `skipReason`                             |
+| 原文                                 | 落点                                                                    |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| 支持仓库部分指标不扫描能力           | 看板把「仓库 × 指标」视为不采集：不参与计分，明细页仍可查看原始检查数据 |
+| 业务提供配置文件链接                 | `dim_..._skip_conf.fileurl`，可配多行                                   |
+| 解析哪些仓库哪个指标不需要扫描、理由 | Python 任务解析为 `repo_url × metric_code × reason`                     |
+| 只在页面展示时进行展示               | 解析结果只作为配置数据落 dim 表；扫描与 dm 分数不变                     |
+| 屏蔽指标分数展示 NA                  | `score=null`，页面 `NA`                                                 |
+| 不参与分数计算                       | 从仓库/项目/社区加权分与亮灯的分母中剔除                                |
+| 指标状态展示已屏蔽，并展示原因       | `status=skipped` + `skipReason`                                         |
 
 ### 1.2 与 NA、暂缓、0 分的区别
 
-| 状态                 | 由谁决定                      | 得分              | 明细页                     | 计分分母 | 页面文案 |
-| -------------------- | ----------------------------- | ----------------- | -------------------------- | -------- | -------- |
-| **已屏蔽 `skipped`** | 本配置（人工）                | `null`（显示 NA） | 不展示扫描明细，只展示原因 | **剔除** | 已屏蔽   |
-| **不适用 `na`**      | 上游扫描 / 数据判定           | `null`            | 展示 NA 说明               | 剔除     | 不适用   |
-| **暂缓 `deferred`**  | `metric_conf.status` 全局配置 | `null`            | 不展示                     | 剔除     | 暂缓     |
-| **0 分 `scored`**    | 扫描判定不满足                | `0`               | 正常展示                   | 保留     | 不满足   |
+| 状态                 | 由谁决定                      | 得分              | 明细页                      | 计分分母 | 页面文案 |
+| -------------------- | ----------------------------- | ----------------- | --------------------------- | -------- | -------- |
+| **已屏蔽 `skipped`** | 本配置（人工）                | `null`（显示 NA） | 展示原始检查数据 + 屏蔽原因 | **剔除** | 已屏蔽   |
+| **不适用 `na`**      | 上游扫描 / 数据判定           | `null`            | 展示 NA 说明                | 剔除     | 不适用   |
+| **暂缓 `deferred`**  | `metric_conf.status` 全局配置 | `null`            | 不展示                      | 剔除     | 暂缓     |
+| **0 分 `scored`**    | 扫描判定不满足                | `0`               | 正常展示                    | 保留     | 不满足   |
 
 > 本设计取代此前「只隐藏明细、分数不变」的 display-only 语义：命中指标要显示 NA 并从展示分中剔除。
 
@@ -477,20 +477,20 @@ scored   ── score != null
 
 ### 7.2 接口变化
 
-| 接口                           | 变化                                                                                                                                  |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `/security/repo-summary`       | 字段不变；`scoreRule` / `scoreAll` / `light` 为剔除后值；全屏蔽时为 `null`                                                            |
-| `/security/repo-metric-detail` | `status` 新增 `skipped`；`score=null`；新增 `skipReason`                                                                              |
-| `/security/metric-detail`      | `indicator.status=skipped`、`statusText=已屏蔽`、`scoreStatus=SKIPPED`、`score=null`、新增 `skipReason`；不查 dwi 明细、不渲染 blocks |
-| `/security/repo-matrix`        | 单元格 `status=skipped`、`score=null`、`light=null`、新增 `skipReason`；行级分数为剔除后值                                            |
-| `/security/metric-conf`        | 不变                                                                                                                                  |
-| `/common/detail` 社区/项目     | 行级分数为剔除后值；节点单元格按 §7.6；单元格新增 `skipReason`、`skippedRepoCount`                                                    |
-| `/security/industry-data`      | 不变（业界对标不参与屏蔽）                                                                                                            |
-| `/security/compare-radar`      | 项目均值来自节点单元格，自动排除；baseline 不变                                                                                       |
+| 接口                           | 变化                                                                                                                                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/security/repo-summary`       | 字段不变；`scoreRule` / `scoreAll` / `light` 为剔除后值；全屏蔽时为 `null`                                                                                                              |
+| `/security/repo-metric-detail` | `status` 新增 `skipped`；`score=null`；新增 `skipReason`                                                                                                                                |
+| `/security/metric-detail`      | `indicator.status=skipped`、`statusText=已屏蔽`、`scoreStatus=SKIPPED`、`score=null`、新增 `skipReason`；仍返回 raw/engine 渲染的 summary/failItems/groups/blocks，用于展示原始问题数据 |
+| `/security/repo-matrix`        | 单元格 `status=skipped`、`score=null`、`light=null`、新增 `skipReason`；行级分数为剔除后值                                                                                              |
+| `/security/metric-conf`        | 不变                                                                                                                                                                                    |
+| `/common/detail` 社区/项目     | 行级分数为剔除后值；节点单元格按 §7.6；单元格新增 `skipReason`、`skippedRepoCount`                                                                                                      |
+| `/security/industry-data`      | 不变（业界对标不参与屏蔽）                                                                                                                                                              |
+| `/security/compare-radar`      | 项目均值来自节点单元格，自动排除；baseline 不变                                                                                                                                         |
 
 > 不新增配置/解析结果接口：配置变更走 SQL，采集/解析失败查 Python 日志。
 
-`SecurityMetricDetailService` 命中屏蔽时仍需返回完整空结构，避免前端 `detail.groups.length` 空指针：
+`SecurityMetricDetailService` 命中屏蔽时仍查询 raw/engine，仅覆盖 indicator 状态/分数/原因：
 
 - `indicator.status=skipped`、`scoreStatus=SKIPPED`、`statusText=已屏蔽`、`level=na`、`score=null`、`skipReason`；
 - `summary/failItems/groups/blocks` 返回空列表，`failNote/failEmptyText/dataNote/emptyHint` 返回空串，`definition/rule/raw` 为 null。
@@ -500,7 +500,7 @@ scored   ── score != null
 | 位置                | 表现                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------- |
 | 仓库详情 · 指标清单 | 指标名下方小字「已屏蔽：{reason}」，超出省略 + tooltip；得分列 `NA`；仍可点击打开抽屉 |
-| 仓库详情 · 明细抽屉 | 顶部「已屏蔽」徽标 + 原因提示条；不展示扫描数据区块；分数 `NA`                        |
+| 仓库详情 · 明细抽屉 | 顶部「已屏蔽」徽标 + 原因提示条 + 原始检查数据；分数 `NA`                             |
 | 仓库 × 指标矩阵     | 单元格 `NA`（灰色），hover tooltip「已屏蔽：{reason}」                                |
 | 仓库列表 / 详情头部 | 直接取后端剔除后值，不额外处理                                                        |
 | 社区/项目矩阵       | 全仓屏蔽 → 单元格「已屏蔽」；部分屏蔽 → 均值 + tooltip「N 个仓库已屏蔽」              |
@@ -723,7 +723,7 @@ WHERE t.rn = 1
 | `config/light-status.ts`              | `skipped` → 文本 `NA`、灰色                                                                                                                                                          |
 | `components/metric-cell.vue`          | `status=skipped` 时 `el-tooltip` 显示原因                                                                                                                                            |
 | `components/indicator-table.vue`      | 指标名下方小字「已屏蔽：{reason}」+ tooltip；得分 `NA`；`onMetricClick` 放行 `skipped`                                                                                               |
-| `components/metric-detail-drawer.vue` | `scoreStatus=SKIPPED` 时展示原因提示条，不渲染 definition/rule/summary/blocks/fail/scan                                                                                              |
+| `components/metric-detail-drawer.vue` | `scoreStatus=SKIPPED` 时展示原因提示条 + 原始检查数据（definition/rule/summary/blocks/fail/scan）；不隐藏问题数据                                                                    |
 | `components/repo-detail.vue`          | 无需改                                                                                                                                                                               |
 | `config/columns.ts`                   | 无需改                                                                                                                                                                               |
 
@@ -792,7 +792,7 @@ WHERE fileurl = 'https://gitcode.com/caoxiaolin/License/blob/test/secscore-metri
 | `SecurityRepoListService` / `SecurityRepoSummaryService`           | 修改：透传                                                                                   |
 | `SecurityRepoMatrixService`                                        | 修改：透传 + 单元格叠加                                                                      |
 | `SecurityRepoMetricDetailService`                                  | 修改：状态/原因叠加                                                                          |
-| `SecurityMetricDetailService`                                      | 修改：屏蔽前置返回                                                                           |
+| `SecurityMetricDetailService`                                      | 修改：屏蔽时仍查 raw/engine，仅覆盖 indicator 状态/分数/原因                                 |
 | `SecurityMetricCellService` / `SecurityCompareRadarService`        | 修改：透传 skipPairs                                                                         |
 | `api/response/security/*`                                          | 修改：新增 `skipReason`、`skippedRepoCount`                                                  |
 | 测试                                                               | 新增/修改（见 §11）                                                                          |
