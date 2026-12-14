@@ -1,13 +1,13 @@
 # 仓库级指标屏蔽（metric-skip）— 展示与计分口径设计
 
-| 项 | 内容 |
-|---|---|
-| 日期 | 2026-12-12 |
-| 状态 | 已实现（表已创建，DS 任务已执行成功；页面 E2E 待验证） |
-| 影响仓 | `openlibing-ops`、`openlibing-ops-web`、`DolphinScheduler`、Doris（新增 3 张表） |
-| 结果表字段 | 5 个：`repo_url`、`metric_code`、`source_url`、`reason`、`etl_time` |
-| 不涉及 | dwi/dm 分数计算、扫描任务、`dm_rd_efc_security_metric_conf` 现有链路 |
-| 配置示例 | `https://gitcode.com/caoxiaolin/License/blob/test/secscore-metric-skip-config.yaml` |
+| 项         | 内容                                                                                |
+| ---------- | ----------------------------------------------------------------------------------- |
+| 日期       | 2026-12-12                                                                          |
+| 状态       | 已实现（表已创建，DS 任务已执行成功；页面 E2E 待验证）                              |
+| 影响仓     | `openlibing-ops`、`openlibing-ops-web`、`DolphinScheduler`、Doris（新增 3 张表）    |
+| 结果表字段 | 5 个：`repo_url`、`metric_code`、`source_url`、`reason`、`etl_time`                 |
+| 不涉及     | dwi/dm 分数计算、扫描任务、`dm_rd_efc_security_metric_conf` 现有链路                |
+| 配置示例   | `https://gitcode.com/caoxiaolin/License/blob/test/secscore-metric-skip-config.yaml` |
 
 ## 0. 结论
 
@@ -31,44 +31,44 @@
 
 ### 决策摘要
 
-| # | 决策点 | 结论 | 理由 |
-|---|---|---|---|
-| D1 | 生效层 | **展示层**：ops 读路径重算；扫描与 dm 分数不变 | 需求明确「只在页面展示时」；回滚成本最低 |
-| D2 | 表设计 | 3 张表：`dim_..._skip_conf`（配置源）、`raw_..._file`（原始 YAML）、`dim_..._skip`（解析结果） | raw 留档/可重放；result 只保留有效条目 |
-| D3 | 采集 | **单个 DS Python 任务**：pymysql 查 conf → urllib 拉 YAML → 写 raw | 减少任务交互；与现有 `安全许可证扫描.py` 同构 |
-| D4 | 解析 | **同一个 Python 任务**：`yaml.safe_load` + 校验 → 写 result | 无需 raw→ST→Python 多跳 |
-| D5 | 配置变更 | **仅 SQL**：对 `dim_..._skip_conf` 增删改，不提供接口/页面 | 配置变更低频，SQL 即审批与审计载体 |
-| D6 | 多来源 | result 按 `source_url` 保留；看板按 `etl_time`（入库时间）最新取一条 | 无 priority；后入库来源优先，停用来源自动回退 |
-| D7 | 单源失败 | 拉取失败不覆盖 raw；解析失败不覆盖 result；失败看 Python 日志 | 一个链接挂了不影响其他来源 |
-| D8 | 状态模型 | 新增 `skipped`；优先级 `skipped > deferred > na > scored` | 与「不适用」「暂缓」区分 |
-| D9 | 分数表现 | `score=null`，页面 `NA`；不计入 rule / all 两套分 | 满足「不参与分数计算」 |
-| D10 | 聚合口径 | 仓库分、项目分、社区分、节点逐指标均值全部剔除 | 只改仓库层会出现「分项之和 ≠ 总分」 |
-| D11 | 历史快照 | 当前配置对**所有快照日**生效 | 屏蔽是「指标对该仓无意义」，与日期无关 |
-| D12 | 看板缓存 | ops 快照缓存 60s；调度由 DS 平台决定，不在本文约束 | 减少重复查询 |
-| D13 | 治理 | `reason` 必填、不支持 `"*"`、无管理后台 | 配置文件 + Git 评审 + SQL 变更记录 |
+| #   | 决策点   | 结论                                                                                           | 理由                                          |
+| --- | -------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| D1  | 生效层   | **展示层**：ops 读路径重算；扫描与 dm 分数不变                                                 | 需求明确「只在页面展示时」；回滚成本最低      |
+| D2  | 表设计   | 3 张表：`dim_..._skip_conf`（配置源）、`raw_..._file`（原始 YAML）、`dim_..._skip`（解析结果） | raw 留档/可重放；result 只保留有效条目        |
+| D3  | 采集     | **单个 DS Python 任务**：pymysql 查 conf → urllib 拉 YAML → 写 raw                             | 减少任务交互；与现有 `安全许可证扫描.py` 同构 |
+| D4  | 解析     | **同一个 Python 任务**：`yaml.safe_load` + 校验 → 写 result                                    | 无需 raw→ST→Python 多跳                       |
+| D5  | 配置变更 | **仅 SQL**：对 `dim_..._skip_conf` 增删改，不提供接口/页面                                     | 配置变更低频，SQL 即审批与审计载体            |
+| D6  | 多来源   | result 按 `source_url` 保留；看板按 `etl_time`（入库时间）最新取一条                           | 无 priority；后入库来源优先，停用来源自动回退 |
+| D7  | 单源失败 | 拉取失败不覆盖 raw；解析失败不覆盖 result；失败看 Python 日志                                  | 一个链接挂了不影响其他来源                    |
+| D8  | 状态模型 | 新增 `skipped`；优先级 `skipped > deferred > na > scored`                                      | 与「不适用」「暂缓」区分                      |
+| D9  | 分数表现 | `score=null`，页面 `NA`；不计入 rule / all 两套分                                              | 满足「不参与分数计算」                        |
+| D10 | 聚合口径 | 仓库分、项目分、社区分、节点逐指标均值全部剔除                                                 | 只改仓库层会出现「分项之和 ≠ 总分」           |
+| D11 | 历史快照 | 当前配置对**所有快照日**生效                                                                   | 屏蔽是「指标对该仓无意义」，与日期无关        |
+| D12 | 看板缓存 | ops 快照缓存 60s；调度由 DS 平台决定，不在本文约束                                             | 减少重复查询                                  |
+| D13 | 治理     | `reason` 必填、不支持 `"*"`、无管理后台                                                        | 配置文件 + Git 评审 + SQL 变更记录            |
 
 ## 1. 需求语义
 
 ### 1.1 边界
 
-| 原文 | 落点 |
-|---|---|
-| 支持仓库部分指标不扫描能力 | 看板把「仓库 × 指标」视为不采集：不展示扫描结论、不参与计分 |
-| 业务提供配置文件链接 | `dim_..._skip_conf.fileurl`，可配多行 |
-| 解析哪些仓库哪个指标不需要扫描、理由 | Python 任务解析为 `repo_url × metric_code × reason` |
-| 只在页面展示时进行展示 | 解析结果只作为配置数据落 dim 表；扫描与 dm 分数不变 |
-| 屏蔽指标分数展示 NA | `score=null`，页面 `NA` |
-| 不参与分数计算 | 从仓库/项目/社区加权分与亮灯的分母中剔除 |
-| 指标状态展示已屏蔽，并展示原因 | `status=skipped` + `skipReason` |
+| 原文                                 | 落点                                                        |
+| ------------------------------------ | ----------------------------------------------------------- |
+| 支持仓库部分指标不扫描能力           | 看板把「仓库 × 指标」视为不采集：不展示扫描结论、不参与计分 |
+| 业务提供配置文件链接                 | `dim_..._skip_conf.fileurl`，可配多行                       |
+| 解析哪些仓库哪个指标不需要扫描、理由 | Python 任务解析为 `repo_url × metric_code × reason`         |
+| 只在页面展示时进行展示               | 解析结果只作为配置数据落 dim 表；扫描与 dm 分数不变         |
+| 屏蔽指标分数展示 NA                  | `score=null`，页面 `NA`                                     |
+| 不参与分数计算                       | 从仓库/项目/社区加权分与亮灯的分母中剔除                    |
+| 指标状态展示已屏蔽，并展示原因       | `status=skipped` + `skipReason`                             |
 
 ### 1.2 与 NA、暂缓、0 分的区别
 
-| 状态 | 由谁决定 | 得分 | 明细页 | 计分分母 | 页面文案 |
-|---|---|---|---|---|---|
-| **已屏蔽 `skipped`** | 本配置（人工） | `null`（显示 NA） | 不展示扫描明细，只展示原因 | **剔除** | 已屏蔽 |
-| **不适用 `na`** | 上游扫描 / 数据判定 | `null` | 展示 NA 说明 | 剔除 | 不适用 |
-| **暂缓 `deferred`** | `metric_conf.status` 全局配置 | `null` | 不展示 | 剔除 | 暂缓 |
-| **0 分 `scored`** | 扫描判定不满足 | `0` | 正常展示 | 保留 | 不满足 |
+| 状态                 | 由谁决定                      | 得分              | 明细页                     | 计分分母 | 页面文案 |
+| -------------------- | ----------------------------- | ----------------- | -------------------------- | -------- | -------- |
+| **已屏蔽 `skipped`** | 本配置（人工）                | `null`（显示 NA） | 不展示扫描明细，只展示原因 | **剔除** | 已屏蔽   |
+| **不适用 `na`**      | 上游扫描 / 数据判定           | `null`            | 展示 NA 说明               | 剔除     | 不适用   |
+| **暂缓 `deferred`**  | `metric_conf.status` 全局配置 | `null`            | 不展示                     | 剔除     | 暂缓     |
+| **0 分 `scored`**    | 扫描判定不满足                | `0`               | 正常展示                   | 保留     | 不满足   |
 
 > 本设计取代此前「只隐藏明细、分数不变」的 display-only 语义：命中指标要显示 NA 并从展示分中剔除。
 
@@ -86,17 +86,17 @@
 
 ### 2.2 看板读路径
 
-| 关注点 | 入口 |
-|---|---|
-| 社区汇总 | `selectCommunitySummary` + `whitelistProjectAggJoin` |
-| 项目清单 | `selectProjectList` + `whitelistProjectAggJoin` |
-| 仓库清单 | `selectRepoList` / `countRepoList` + `repoListFrom` |
-| 仓库汇总 | `selectRepoScore` |
-| 仓库 × 指标矩阵 | `selectRepoMatrixRows` / `countRepoMatrix` + `repoListFrom` |
-| 仓库 18 指标行 | `selectRepoMetricList` |
-| 单指标明细 | `selectRepoMetricOne` + `MetricDetailConfigEngine` |
-| 节点逐指标单元格 | `selectNodeMetricRows` + `SecurityMetricCellService` |
-| 雷达 | `SecurityCompareRadarService` 复用上表 |
+| 关注点           | 入口                                                        |
+| ---------------- | ----------------------------------------------------------- |
+| 社区汇总         | `selectCommunitySummary` + `whitelistProjectAggJoin`        |
+| 项目清单         | `selectProjectList` + `whitelistProjectAggJoin`             |
+| 仓库清单         | `selectRepoList` / `countRepoList` + `repoListFrom`         |
+| 仓库汇总         | `selectRepoScore`                                           |
+| 仓库 × 指标矩阵  | `selectRepoMatrixRows` / `countRepoMatrix` + `repoListFrom` |
+| 仓库 18 指标行   | `selectRepoMetricList`                                      |
+| 单指标明细       | `selectRepoMetricOne` + `MetricDetailConfigEngine`          |
+| 节点逐指标单元格 | `selectNodeMetricRows` + `SecurityMetricCellService`        |
+| 雷达             | `SecurityCompareRadarService` 复用上表                      |
 
 结论：分数来自后端聚合，必须在 ops 读路径重算，且覆盖上表全部入口；漏一处会出现「仓库页已剔除、项目页仍计入」。
 
@@ -113,9 +113,9 @@
 
 ### 2.4 最新 main 复核（2026-12-12）
 
-| 仓库 | main 基线 | 新增内容 | 对本设计影响 |
-|---|---|---|---|
-| `openlibing-ops` | `86bd9e54` | 74 个文件，集中在 pipeline / resource-operation / productquality；安全模块文件无改动；`DateUtil` 增加 4 行 | 无契约变化；已 rebase，安全模块 78 个单测通过 |
+| 仓库                 | main 基线  | 新增内容                                                                                                     | 对本设计影响                                          |
+| -------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| `openlibing-ops`     | `86bd9e54` | 74 个文件，集中在 pipeline / resource-operation / productquality；安全模块文件无改动；`DateUtil` 增加 4 行   | 无契约变化；已 rebase，安全模块 78 个单测通过         |
 | `openlibing-ops-web` | `438c1e98` | 29 个文件，集中在 open-source-project / npu-resource / quality-assessment；`engineering-security` 文件无改动 | 无契约变化；已 rebase，ESLint + 17 个相关 Vitest 通过 |
 
 结论：新 main 未改动安全看板后端/前端的本次接入点，现有设计假设仍成立；仅需更新代码基线。
@@ -153,13 +153,13 @@
 
 ### 3.4 取舍
 
-| 取舍 | 影响 | 缓解 |
-|---|---|---|
-| 无 `priority` | 多来源重复配置按 `etl_time` 最新 | 业务避免重复；`source_url` 可追溯 |
-| raw/result 只留最新一份 | 无历史批次 | 配置原文在 Git 可追溯；失败保留上一次成功 |
-| 无 `valid`/错误码 | result 只有有效条目；失败诊断看日志 | Python 日志 + DS 告警 |
-| `source_url` 较长 | result 唯一键较大 | 限制 URL ≤512；超长调整键/短链 |
-| 写新行+删旧行非事务 | 写入中途失败可能缺行 | 先写新行再删旧行；单条 SQL/重试 |
+| 取舍                    | 影响                                | 缓解                                      |
+| ----------------------- | ----------------------------------- | ----------------------------------------- |
+| 无 `priority`           | 多来源重复配置按 `etl_time` 最新    | 业务避免重复；`source_url` 可追溯         |
+| raw/result 只留最新一份 | 无历史批次                          | 配置原文在 Git 可追溯；失败保留上一次成功 |
+| 无 `valid`/错误码       | result 只有有效条目；失败诊断看日志 | Python 日志 + DS 告警                     |
+| `source_url` 较长       | result 唯一键较大                   | 限制 URL ≤512；超长调整键/短链            |
+| 写新行+删旧行非事务     | 写入中途失败可能缺行                | 先写新行再删旧行；单条 SQL/重试           |
 
 ## 4. 数据模型（3 张表）
 
@@ -257,11 +257,11 @@ ORDER BY create_time, fileurl;
 
 ### 5.3 URL 归一化
 
-| 输入 | 拉取地址 |
-|---|---|
-| `https://gitcode.com/{o}/{r}/blob/{rest}` | `https://raw.gitcode.com/{o}/{r}/raw/{rest}` |
-| `https://gitcode.com/{o}/{r}/raw/{rest}` | `https://raw.gitcode.com/{o}/{r}/raw/{rest}` |
-| `https://raw.gitcode.com/{o}/{r}/raw/{rest}` | 原样 |
+| 输入                                         | 拉取地址                                     |
+| -------------------------------------------- | -------------------------------------------- |
+| `https://gitcode.com/{o}/{r}/blob/{rest}`    | `https://raw.gitcode.com/{o}/{r}/raw/{rest}` |
+| `https://gitcode.com/{o}/{r}/raw/{rest}`     | `https://raw.gitcode.com/{o}/{r}/raw/{rest}` |
+| `https://raw.gitcode.com/{o}/{r}/raw/{rest}` | 原样                                         |
 
 Python 函数 `normalize_gitcode_url(fileurl)`：
 
@@ -298,17 +298,17 @@ Doris UNIQUE KEY(`source_url`) 覆盖旧值；每个 URL 只保留最新成功�
 
 `yaml.safe_load(raw_content)` 后：
 
-| 级别 | 码 | 条件 | 处理 |
-|---|---|---|---|
-| 文件级 | F001 | `repos` 非列表 / 顶层结构非法 | 该源解析失败，日志 |
-| 文件级 | F002 | `version` 缺失/≠1 | 同上 |
-| 文件级 | F003 | YAML 解析失败 | 同上 |
-| 条目级 | W001 | 同仓库多个条目 | 合并 + 日志 |
-| 条目级 | W002 | 同仓库同指标重复 | 保留第一条 + 日志 |
-| 条目级 | W003 | 仓库名归一化 | 采用归一化值 + 日志 |
-| 条目级 | W004 | 仓库不在 `sdi_repo_info(platform='gitcode')` | 跳过 + 日志 |
-| 条目级 | E009 | 指标码未知/`"*"` | 跳过 + 日志 |
-| 条目级 | E010 | `reason` 缺失/空白/>200 字 | 跳过 + 日志 |
+| 级别   | 码   | 条件                                         | 处理                |
+| ------ | ---- | -------------------------------------------- | ------------------- |
+| 文件级 | F001 | `repos` 非列表 / 顶层结构非法                | 该源解析失败，日志  |
+| 文件级 | F002 | `version` 缺失/≠1                            | 同上                |
+| 文件级 | F003 | YAML 解析失败                                | 同上                |
+| 条目级 | W001 | 同仓库多个条目                               | 合并 + 日志         |
+| 条目级 | W002 | 同仓库同指标重复                             | 保留第一条 + 日志   |
+| 条目级 | W003 | 仓库名归一化                                 | 采用归一化值 + 日志 |
+| 条目级 | W004 | 仓库不在 `sdi_repo_info(platform='gitcode')` | 跳过 + 日志         |
+| 条目级 | E009 | 指标码未知/`"*"`                             | 跳过 + 日志         |
+| 条目级 | E010 | `reason` 缺失/空白/>200 字                   | 跳过 + 日志         |
 
 - 文件级失败：不写 result，旧 result 保留；raw 已更新（用于下次重试/排查）；
 - 条目级失败：只跳过该条，同文件有效条目仍入库；
@@ -348,16 +348,16 @@ Doris UNIQUE KEY(`source_url`) 覆盖旧值；每个 URL 只保留最新成功�
 
 ### 5.8 失败与重跑
 
-| 场景 | 行为 |
-|---|---|
-| 单 URL 404/超时/超 1 MB | 不写 raw，旧 raw 保留；记日志；其他 URL 继续 |
-| raw 写失败 | 该源失败，不解析；旧 raw/result 保留 |
-| YAML 解析/校验失败 | raw 已更新；result 不动；记日志 |
-| result 写入失败 | 记录错误，继续其他 source；旧 result 可能部分被覆盖，下次重跑修正 |
-| 无启用配置源 | 跳过全局清理，避免误删整张 result 表 |
-| 配置停用 | 不查/不拉；result 清理删除该源行 |
-| 全部成功 | 退出 0 |
-| 有源失败 | 退出非 0，DS 告警 |
+| 场景                    | 行为                                                              |
+| ----------------------- | ----------------------------------------------------------------- |
+| 单 URL 404/超时/超 1 MB | 不写 raw，旧 raw 保留；记日志；其他 URL 继续                      |
+| raw 写失败              | 该源失败，不解析；旧 raw/result 保留                              |
+| YAML 解析/校验失败      | raw 已更新；result 不动；记日志                                   |
+| result 写入失败         | 记录错误，继续其他 source；旧 result 可能部分被覆盖，下次重跑修正 |
+| 无启用配置源            | 跳过全局清理，避免误删整张 result 表                              |
+| 配置停用                | 不查/不拉；result 清理删除该源行                                  |
+| 全部成功                | 退出 0                                                            |
+| 有源失败                | 退出非 0，DS 告警                                                 |
 
 ### 5.9 与 SeaTunnel 的关系
 
@@ -400,21 +400,21 @@ def get_dolphinscheduler_params():
 
 ### 6.3 函数结构
 
-| 函数 | 职责 |
-|---|---|
-| `parse_arguments()` | 本地调试参数 |
-| `get_dolphinscheduler_params()` | DS 占位符 + 解密 |
-| `parse_doris_url()` / `get_db_connection()` | `jdbc:mysql://` → pymysql；`DictCursor` |
-| `load_conf(conn)` | 查 `conf(status=1)` |
-| `normalize_gitcode_url(fileurl)` | blob/raw 归一化 + host 白名单 |
-| `http_get(url)` | urllib GET、超时、1 MB、重试 3、UTF-8 |
-| `upsert_raw(conn, source_url, content)` | 写 raw |
-| `parse_config(text, repo_map)` | `yaml.safe_load` + 结构/指标码/原因校验 + repo_url 映射 |
-| `normalize_repo_name(value)` | 配置 `repo` 归一化为 `owner/repo` |
-| `load_repo_map(conn)` | `sdi_repo_info(platform='gitcode')` 仓库映射；不做白名单过滤 |
-| `replace_result(conn, source_url, rows)` | 单条批量 INSERT + 单条 DELETE |
-| `cleanup_disabled(conn, confs)` | 删除停用来源 result；无 conf 时跳过 |
-| `main()` | 循环 conf、调用上述函数、汇总退出码 |
+| 函数                                        | 职责                                                         |
+| ------------------------------------------- | ------------------------------------------------------------ |
+| `parse_arguments()`                         | 本地调试参数                                                 |
+| `get_dolphinscheduler_params()`             | DS 占位符 + 解密                                             |
+| `parse_doris_url()` / `get_db_connection()` | `jdbc:mysql://` → pymysql；`DictCursor`                      |
+| `load_conf(conn)`                           | 查 `conf(status=1)`                                          |
+| `normalize_gitcode_url(fileurl)`            | blob/raw 归一化 + host 白名单                                |
+| `http_get(url)`                             | urllib GET、超时、1 MB、重试 3、UTF-8                        |
+| `upsert_raw(conn, source_url, content)`     | 写 raw                                                       |
+| `parse_config(text, repo_map)`              | `yaml.safe_load` + 结构/指标码/原因校验 + repo_url 映射      |
+| `normalize_repo_name(value)`                | 配置 `repo` 归一化为 `owner/repo`                            |
+| `load_repo_map(conn)`                       | `sdi_repo_info(platform='gitcode')` 仓库映射；不做白名单过滤 |
+| `replace_result(conn, source_url, rows)`    | 单条批量 INSERT + 单条 DELETE                                |
+| `cleanup_disabled(conn, confs)`             | 删除停用来源 result；无 conf 时跳过                          |
+| `main()`                                    | 循环 conf、调用上述函数、汇总退出码                          |
 
 ### 6.4 核心 SQL
 
@@ -477,16 +477,16 @@ scored   ── score != null
 
 ### 7.2 接口变化
 
-| 接口 | 变化 |
-|---|---|
-| `/security/repo-summary` | 字段不变；`scoreRule` / `scoreAll` / `light` 为剔除后值；全屏蔽时为 `null` |
-| `/security/repo-metric-detail` | `status` 新增 `skipped`；`score=null`；新增 `skipReason` |
-| `/security/metric-detail` | `indicator.status=skipped`、`statusText=已屏蔽`、`scoreStatus=SKIPPED`、`score=null`、新增 `skipReason`；不查 dwi 明细、不渲染 blocks |
-| `/security/repo-matrix` | 单元格 `status=skipped`、`score=null`、`light=null`、新增 `skipReason`；行级分数为剔除后值 |
-| `/security/metric-conf` | 不变 |
-| `/common/detail` 社区/项目 | 行级分数为剔除后值；节点单元格按 §7.6；单元格新增 `skipReason`、`skippedRepoCount` |
-| `/security/industry-data` | 不变（业界对标不参与屏蔽） |
-| `/security/compare-radar` | 项目均值来自节点单元格，自动排除；baseline 不变 |
+| 接口                           | 变化                                                                                                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `/security/repo-summary`       | 字段不变；`scoreRule` / `scoreAll` / `light` 为剔除后值；全屏蔽时为 `null`                                                            |
+| `/security/repo-metric-detail` | `status` 新增 `skipped`；`score=null`；新增 `skipReason`                                                                              |
+| `/security/metric-detail`      | `indicator.status=skipped`、`statusText=已屏蔽`、`scoreStatus=SKIPPED`、`score=null`、新增 `skipReason`；不查 dwi 明细、不渲染 blocks |
+| `/security/repo-matrix`        | 单元格 `status=skipped`、`score=null`、`light=null`、新增 `skipReason`；行级分数为剔除后值                                            |
+| `/security/metric-conf`        | 不变                                                                                                                                  |
+| `/common/detail` 社区/项目     | 行级分数为剔除后值；节点单元格按 §7.6；单元格新增 `skipReason`、`skippedRepoCount`                                                    |
+| `/security/industry-data`      | 不变（业界对标不参与屏蔽）                                                                                                            |
+| `/security/compare-radar`      | 项目均值来自节点单元格，自动排除；baseline 不变                                                                                       |
 
 > 不新增配置/解析结果接口：配置变更走 SQL，采集/解析失败查 Python 日志。
 
@@ -497,13 +497,13 @@ scored   ── score != null
 
 ### 7.3 页面行为
 
-| 位置 | 表现 |
-|---|---|
+| 位置                | 表现                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------- |
 | 仓库详情 · 指标清单 | 指标名下方小字「已屏蔽：{reason}」，超出省略 + tooltip；得分列 `NA`；仍可点击打开抽屉 |
-| 仓库详情 · 明细抽屉 | 顶部「已屏蔽」徽标 + 原因提示条；不展示扫描数据区块；分数 `NA` |
-| 仓库 × 指标矩阵 | 单元格 `NA`（灰色），hover tooltip「已屏蔽：{reason}」 |
-| 仓库列表 / 详情头部 | 直接取后端剔除后值，不额外处理 |
-| 社区/项目矩阵 | 全仓屏蔽 → 单元格「已屏蔽」；部分屏蔽 → 均值 + tooltip「N 个仓库已屏蔽」 |
+| 仓库详情 · 明细抽屉 | 顶部「已屏蔽」徽标 + 原因提示条；不展示扫描数据区块；分数 `NA`                        |
+| 仓库 × 指标矩阵     | 单元格 `NA`（灰色），hover tooltip「已屏蔽：{reason}」                                |
+| 仓库列表 / 详情头部 | 直接取后端剔除后值，不额外处理                                                        |
+| 社区/项目矩阵       | 全仓屏蔽 → 单元格「已屏蔽」；部分屏蔽 → 均值 + tooltip「N 个仓库已屏蔽」              |
 
 ### 7.4 仓库有效分
 
@@ -558,16 +558,16 @@ cell(node,m) = AVG{ score_m(r) | r∈node, ¬skip(r,m), score_m(r)≠null }
 
 ### 7.7 边界
 
-| 场景 | 结果 |
-|---|---|
-| 跳过指标原始分非空 | 剔除分子+分母；仓库分可能升高、降低或不变 |
-| 跳过指标原始分为 NA | 无变化（本来不在分母），仅展示状态变化 |
-| 全部规则项被屏蔽 | `scoreRule=null`、`light=null`，页面 `NA` |
-| 全部指标被屏蔽 | `scoreRule/scoreAll/light` 均为 `null` |
-| 仓库无扫描记录 | 不参与重算；展示按现有「无数据」逻辑 |
-| 配置仓库不在白名单 | 结果表可以有条目；看板读路径 join 白名单后忽略 |
-| 历史日期 | 按该日期**之前最近批次** + 当前配置重算，不取全局最新 |
-| 权重在批次后被调整 | 重算用当前 `metric_conf.weight`；未命中仓库仍用 dm 快照（见 §12） |
+| 场景                | 结果                                                              |
+| ------------------- | ----------------------------------------------------------------- |
+| 跳过指标原始分非空  | 剔除分子+分母；仓库分可能升高、降低或不变                         |
+| 跳过指标原始分为 NA | 无变化（本来不在分母），仅展示状态变化                            |
+| 全部规则项被屏蔽    | `scoreRule=null`、`light=null`，页面 `NA`                         |
+| 全部指标被屏蔽      | `scoreRule/scoreAll/light` 均为 `null`                            |
+| 仓库无扫描记录      | 不参与重算；展示按现有「无数据」逻辑                              |
+| 配置仓库不在白名单  | 结果表可以有条目；看板读路径 join 白名单后忽略                    |
+| 历史日期            | 按该日期**之前最近批次** + 当前配置重算，不取全局最新             |
+| 权重在批次后被调整  | 重算用当前 `metric_conf.weight`；未命中仓库仍用 dm 快照（见 §12） |
 
 ### 7.8 时间点口径与数据可见性
 
@@ -578,23 +578,23 @@ cell(node,m) = AVG{ score_m(r) | r∈node, ¬skip(r,m), score_m(r)≠null }
 - 节点单元格沿用 `selectNodeMetricRows` 现有批次，只把被屏蔽仓库的该指标置空；
 - 被屏蔽指标原始分只用于剔除权重，不进入接口/页面。
 
-| 数据 | 用途 | 是否对外可见 |
-|---|---|---|
-| 命中指标原始分 | 仅用于计算时剔除 | ❌ |
-| 接口 `score` | 强制 null | ✅ 显示 `NA` |
-| `status` / `skipReason` | 展示屏蔽状态与原因 | ✅ |
-| 重算后的分数/亮灯 | 展示剔除后值 | ✅ |
+| 数据                    | 用途               | 是否对外可见 |
+| ----------------------- | ------------------ | ------------ |
+| 命中指标原始分          | 仅用于计算时剔除   | ❌           |
+| 接口 `score`            | 强制 null          | ✅ 显示 `NA` |
+| `status` / `skipReason` | 展示屏蔽状态与原因 | ✅           |
+| 重算后的分数/亮灯       | 展示剔除后值       | ✅           |
 
 ## 8. 看板读路径实现
 
 ### 8.1 组件
 
-| 组件 | 职责 |
-|---|---|
-| `SecurityMetricSkipMapper` | 读结果表 + 配置源 + `sdi_repo_info`，按 `etl_time` 取最新 |
-| `SecurityMetricSkipService` | 构建不可变 `SkipSnapshot`（repoId → metric → reason），60s TTL 缓存 |
-| `SecurityEffectiveScoreService` | 按快照日计算命中仓库的 `scoreRule/scoreAll/light` 覆盖值 |
-| `SecuritySkipQueryContext` | 一次请求内复用：`overrides`、`skipPairs`、`repoReason`、`snapshotVersion` |
+| 组件                            | 职责                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------- |
+| `SecurityMetricSkipMapper`      | 读结果表 + 配置源 + `sdi_repo_info`，按 `etl_time` 取最新                 |
+| `SecurityMetricSkipService`     | 构建不可变 `SkipSnapshot`（repoId → metric → reason），60s TTL 缓存       |
+| `SecurityEffectiveScoreService` | 按快照日计算命中仓库的 `scoreRule/scoreAll/light` 覆盖值                  |
+| `SecuritySkipQueryContext`      | 一次请求内复用：`overrides`、`skipPairs`、`repoReason`、`snapshotVersion` |
 
 读取链路：
 
@@ -686,18 +686,18 @@ LEFT JOIN (
 
 ### 8.4 查询改造清单
 
-| 查询 | 改造 |
-|---|---|
-| `selectCommunitySummary` | 透传 `overrides`；`whitelistProjectAggJoin` 内套覆盖值再 AVG/MAX；`null_repo_count` 按覆盖后 `scoreRule` 重算 |
-| `selectProjectList` | 同上 |
-| `selectRepoList` | `repoListFrom` 内 LEFT JOIN 覆盖；行级分数/亮灯取覆盖 |
-| `selectRepoScore` | 同上（单仓） |
-| `countRepoList` / `countRepoMatrix` | 增加 `overrides` 参数并传 `null`；`repoScoreOverrideJoin` 的占位行保证 SQL 合法 |
-| `selectRepoMatrixRows` | `repoListFrom` 已覆盖；Service 叠加单元格 `skipped` + 原因；仅当 `scanTime != null` 才叠加 |
-| `selectRepoMetricList` | SQL 不变；Service 叠加 `status=skipped`、`score=null`、`skipReason` |
-| `selectRepoMetricOne` | SQL 不变；Service 在明细接口前置判断 |
-| `selectNodeMetricRows` | 透传 `skipPairs`；被屏蔽单元格置 NULL；返回屏蔽计数 |
-| `SecurityCompareRadarService` | 传 ctx；`averageSeries` 对全 skipped 指标保留 `status=skipped`，不降级为 `na` |
+| 查询                                | 改造                                                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `selectCommunitySummary`            | 透传 `overrides`；`whitelistProjectAggJoin` 内套覆盖值再 AVG/MAX；`null_repo_count` 按覆盖后 `scoreRule` 重算 |
+| `selectProjectList`                 | 同上                                                                                                          |
+| `selectRepoList`                    | `repoListFrom` 内 LEFT JOIN 覆盖；行级分数/亮灯取覆盖                                                         |
+| `selectRepoScore`                   | 同上（单仓）                                                                                                  |
+| `countRepoList` / `countRepoMatrix` | 增加 `overrides` 参数并传 `null`；`repoScoreOverrideJoin` 的占位行保证 SQL 合法                               |
+| `selectRepoMatrixRows`              | `repoListFrom` 已覆盖；Service 叠加单元格 `skipped` + 原因；仅当 `scanTime != null` 才叠加                    |
+| `selectRepoMetricList`              | SQL 不变；Service 叠加 `status=skipped`、`score=null`、`skipReason`                                           |
+| `selectRepoMetricOne`               | SQL 不变；Service 在明细接口前置判断                                                                          |
+| `selectNodeMetricRows`              | 透传 `skipPairs`；被屏蔽单元格置 NULL；返回屏蔽计数                                                           |
+| `SecurityCompareRadarService`       | 传 ctx；`averageSeries` 对全 skipped 指标保留 `status=skipped`，不降级为 `na`                                 |
 
 新增查询：命中仓库在**所选快照日之前**的最近批次 18 指标行（不是全局最新）：
 
@@ -717,24 +717,24 @@ WHERE t.rn = 1
 
 ### 8.5 前端改造
 
-| 文件 | 变化 |
-|---|---|
-| `types/engineering-security.ts` | `SecurityMetricStatus` 加 `'skipped'`；`MetricScoreStatus` 加 `'SKIPPED'`；`SecurityMatrixMetric`/`SecurityMetricItem`/`MetricDetailIndicator` 加 `skipReason?`、`skippedRepoCount?` |
-| `config/light-status.ts` | `skipped` → 文本 `NA`、灰色 |
-| `components/metric-cell.vue` | `status=skipped` 时 `el-tooltip` 显示原因 |
-| `components/indicator-table.vue` | 指标名下方小字「已屏蔽：{reason}」+ tooltip；得分 `NA`；`onMetricClick` 放行 `skipped` |
-| `components/metric-detail-drawer.vue` | `scoreStatus=SKIPPED` 时展示原因提示条，不渲染 definition/rule/summary/blocks/fail/scan |
-| `components/repo-detail.vue` | 无需改 |
-| `config/columns.ts` | 无需改 |
+| 文件                                  | 变化                                                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `types/engineering-security.ts`       | `SecurityMetricStatus` 加 `'skipped'`；`MetricScoreStatus` 加 `'SKIPPED'`；`SecurityMatrixMetric`/`SecurityMetricItem`/`MetricDetailIndicator` 加 `skipReason?`、`skippedRepoCount?` |
+| `config/light-status.ts`              | `skipped` → 文本 `NA`、灰色                                                                                                                                                          |
+| `components/metric-cell.vue`          | `status=skipped` 时 `el-tooltip` 显示原因                                                                                                                                            |
+| `components/indicator-table.vue`      | 指标名下方小字「已屏蔽：{reason}」+ tooltip；得分 `NA`；`onMetricClick` 放行 `skipped`                                                                                               |
+| `components/metric-detail-drawer.vue` | `scoreStatus=SKIPPED` 时展示原因提示条，不渲染 definition/rule/summary/blocks/fail/scan                                                                                              |
+| `components/repo-detail.vue`          | 无需改                                                                                                                                                                               |
+| `config/columns.ts`                   | 无需改                                                                                                                                                                               |
 
 ### 8.6 性能与安全
 
-| 项 | 措施 |
-|---|---|
-| dim 表查询 | 60s TTL；小表；失败沿用旧快照 |
-| 覆盖值计算 | 30s 缓存；命中仓库数上限告警（>500） |
-| 覆盖派生表 | EXPLAIN 验证；必要时升级为 Doris 覆盖表 |
-| ops 安全 | 只读 dim 表；原因纯文本渲染（`v-html` 必须 `getCleanHtml`） |
+| 项          | 措施                                                             |
+| ----------- | ---------------------------------------------------------------- |
+| dim 表查询  | 60s TTL；小表；失败沿用旧快照                                    |
+| 覆盖值计算  | 30s 缓存；命中仓库数上限告警（>500）                             |
+| 覆盖派生表  | EXPLAIN 验证；必要时升级为 Doris 覆盖表                          |
+| ops 安全    | 只读 dim 表；原因纯文本渲染（`v-html` 必须 `getCleanHtml`）      |
 | Python 安全 | host 白名单、HTTPS、1 MB、超时、`yaml.safe_load`、不执行配置内容 |
 
 ## 9. 配置变更（仅 SQL）
@@ -765,37 +765,37 @@ WHERE fileurl = 'https://gitcode.com/caoxiaolin/License/blob/test/secscore-metri
 
 ### 10.1 DolphinScheduler / Doris
 
-| 项 | 操作 |
-|---|---|
-| `dim_rd_efc_security_metric_skip_conf` | 新增 DDL + 初始化（DBA） |
-| `raw_security_metric_skip_file` | 新增 DDL |
-| `dim_rd_efc_security_metric_skip` | 新增 DDL（5 字段，repo_url） |
-| 旧 owner/repo 结果表迁移 | `V20261212__security_metric_skip_repo_url.sql`（已建旧表时使用） |
-| DS Python 任务 `[workflow][dim][security]指标屏蔽配置采集解析` | 新增：`metric_skip_sync.py`，一个任务完成查询/拉取/解析/落库 |
-| DS 告警 | 任务失败告警 |
+| 项                                                             | 操作                                                             |
+| -------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `dim_rd_efc_security_metric_skip_conf`                         | 新增 DDL + 初始化（DBA）                                         |
+| `raw_security_metric_skip_file`                                | 新增 DDL                                                         |
+| `dim_rd_efc_security_metric_skip`                              | 新增 DDL（5 字段，repo_url）                                     |
+| 旧 owner/repo 结果表迁移                                       | `V20261212__security_metric_skip_repo_url.sql`（已建旧表时使用） |
+| DS Python 任务 `[workflow][dim][security]指标屏蔽配置采集解析` | 新增：`metric_skip_sync.py`，一个任务完成查询/拉取/解析/落库     |
+| DS 告警                                                        | 任务失败告警                                                     |
 
 ### 10.2 `openlibing-ops`
 
-| 文件 | 操作 |
-|---|---|
-| `domain/mapper/security/SecurityMetricSkipMapper.java` | 新增：读结果表/配置源 |
-| `domain/model/security/aggregate/SecurityMetricSkipAggregate.java` | 新增 |
-| `domain/model/security/aggregate/SecurityRepoScoreOverride.java` | 新增 |
-| `domain/model/security/aggregate/SecurityRepoMetricSkip.java` | 新增 |
-| `domain/model/security/aggregate/SecurityRepoLatestMetricRow.java` | 新增 |
-| `app/service/security/SecurityMetricSkipService.java` | 新增：快照 + 60s 缓存 |
-| `app/service/security/SecurityEffectiveScoreService.java` | 新增：覆盖值计算 + context |
-| `app/service/security/SecuritySkipQueryContext.java` | 新增 |
-| `SecurityScoreMapper.java` | 修改：7 个查询增加 `overrides`、1 个增加 `skipPairs`，新增 1 个 `selectRepoLatestMetricRows` |
-| `SecurityScoreMapper.xml` | 修改：`repoListFrom`、`whitelistProjectAggJoin`、`selectNodeMetricRows`；新增覆盖片段 |
-| `SecurityCommunitySummaryService` / `SecurityProjectListService` | 修改：透传 |
-| `SecurityRepoListService` / `SecurityRepoSummaryService` | 修改：透传 |
-| `SecurityRepoMatrixService` | 修改：透传 + 单元格叠加 |
-| `SecurityRepoMetricDetailService` | 修改：状态/原因叠加 |
-| `SecurityMetricDetailService` | 修改：屏蔽前置返回 |
-| `SecurityMetricCellService` / `SecurityCompareRadarService` | 修改：透传 skipPairs |
-| `api/response/security/*` | 修改：新增 `skipReason`、`skippedRepoCount` |
-| 测试 | 新增/修改（见 §11） |
+| 文件                                                               | 操作                                                                                         |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `domain/mapper/security/SecurityMetricSkipMapper.java`             | 新增：读结果表/配置源                                                                        |
+| `domain/model/security/aggregate/SecurityMetricSkipAggregate.java` | 新增                                                                                         |
+| `domain/model/security/aggregate/SecurityRepoScoreOverride.java`   | 新增                                                                                         |
+| `domain/model/security/aggregate/SecurityRepoMetricSkip.java`      | 新增                                                                                         |
+| `domain/model/security/aggregate/SecurityRepoLatestMetricRow.java` | 新增                                                                                         |
+| `app/service/security/SecurityMetricSkipService.java`              | 新增：快照 + 60s 缓存                                                                        |
+| `app/service/security/SecurityEffectiveScoreService.java`          | 新增：覆盖值计算 + context                                                                   |
+| `app/service/security/SecuritySkipQueryContext.java`               | 新增                                                                                         |
+| `SecurityScoreMapper.java`                                         | 修改：7 个查询增加 `overrides`、1 个增加 `skipPairs`，新增 1 个 `selectRepoLatestMetricRows` |
+| `SecurityScoreMapper.xml`                                          | 修改：`repoListFrom`、`whitelistProjectAggJoin`、`selectNodeMetricRows`；新增覆盖片段        |
+| `SecurityCommunitySummaryService` / `SecurityProjectListService`   | 修改：透传                                                                                   |
+| `SecurityRepoListService` / `SecurityRepoSummaryService`           | 修改：透传                                                                                   |
+| `SecurityRepoMatrixService`                                        | 修改：透传 + 单元格叠加                                                                      |
+| `SecurityRepoMetricDetailService`                                  | 修改：状态/原因叠加                                                                          |
+| `SecurityMetricDetailService`                                      | 修改：屏蔽前置返回                                                                           |
+| `SecurityMetricCellService` / `SecurityCompareRadarService`        | 修改：透传 skipPairs                                                                         |
+| `api/response/security/*`                                          | 修改：新增 `skipReason`、`skippedRepoCount`                                                  |
+| 测试                                                               | 新增/修改（见 §11）                                                                          |
 
 ### 10.3 `openlibing-ops-web`
 
@@ -810,59 +810,59 @@ WHERE fileurl = 'https://gitcode.com/caoxiaolin/License/blob/test/secscore-metri
 
 ## 11. 测试策略
 
-| 层 | 用例 |
-|---|---|
-| Python URL | blob/raw/非法 host/非 yaml/超长 URL |
-| Python HTTP | 200、404、超时、超过 1 MB、UTF-8 中文、重试、跨 host 重定向被拒 |
+| 层          | 用例                                                                                                                    |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Python URL  | blob/raw/非法 host/非 yaml/超长 URL                                                                                     |
+| Python HTTP | 200、404、超时、超过 1 MB、UTF-8 中文、重试、跨 host 重定向被拒                                                         |
 | Python 解析 | 合法示例；`version` 错；`repos` 非列表；未知指标；`"*"`；缺 reason；重复仓库/指标；空文件；配置仓库归一化；未知字段忽略 |
-| Python 写库 | raw upsert；result 先写后删；解析失败不动旧值；空文件清空；停用来源清理 |
-| 看板查询 | 最新 `etl_time` 选择；停用来源回退；`SecurityScoreMapperXmlTest` 补 overrides/skip join/日期过滤 |
-| 看板边界 | countRepoList/countRepoMatrix 传 null overrides；矩阵仅 scanTime 非空叠加 skipped；雷达全 skipped 保留 skipped |
-| 时间点 | 旧日期用该日期前批次；更新最新批次后历史分数不变 |
-| 服务 | 社区/项目/仓库/矩阵/明细：命中仓库分数/状态/原因；未命中仓库零回归 |
-| 前端 | `skipped` 映射；指标名下方原因 + tooltip；抽屉 `SKIPPED` 空列表不报错；tooltip 转义 |
-| 端到端 | 配 1 仓 1 指标 → 仓库页 NA/已屏蔽/原因、总分变化、项目分变化；停用 → 恢复 |
+| Python 写库 | raw upsert；result 先写后删；解析失败不动旧值；空文件清空；停用来源清理                                                 |
+| 看板查询    | 最新 `etl_time` 选择；停用来源回退；`SecurityScoreMapperXmlTest` 补 overrides/skip join/日期过滤                        |
+| 看板边界    | countRepoList/countRepoMatrix 传 null overrides；矩阵仅 scanTime 非空叠加 skipped；雷达全 skipped 保留 skipped          |
+| 时间点      | 旧日期用该日期前批次；更新最新批次后历史分数不变                                                                        |
+| 服务        | 社区/项目/仓库/矩阵/明细：命中仓库分数/状态/原因；未命中仓库零回归                                                      |
+| 前端        | `skipped` 映射；指标名下方原因 + tooltip；抽屉 `SKIPPED` 空列表不报错；tooltip 转义                                     |
+| 端到端      | 配 1 仓 1 指标 → 仓库页 NA/已屏蔽/原因、总分变化、项目分变化；停用 → 恢复                                               |
 
 关键回归断言：**结果表为空时，所有接口响应与改造前逐字段一致**。
 
 ## 12. 风险与缓解
 
-| 风险 | 影响 | 缓解 |
-|---|---|---|
-| Python HTTP 失败/超时 | 该源 raw 不更新 | 重试 3 次、超时、日志；旧 raw/result 保留 |
-| 跨 host 重定向/SSRF | 拉取到非 GitCode 地址 | 拒绝重定向或逐跳校验 host；只允许 GitCode 域名 |
-| 中文编码 | reason 乱码 | `decode('utf-8', errors='replace')`；日志校验 |
-| result 写新+删旧非事务 | 中途失败可能缺行 | 先解析完再写；先 INSERT 后 DELETE；失败重跑 |
-| 无 priority | 多来源重复配置按 `etl_time` 最新 | 业务避免重复；`source_url` 可追溯；停用回退 |
-| 无历史批次 | 无法回看旧解析结果 | 配置原文在 Git；raw 最新一份；需要历史另立需求 |
-| dim 表查询/覆盖值 | 读路径开销 | 60s/30s 缓存；命中仓库数上限告警 |
-| 动态派生表性能 | 聚合查询变慢 | EXPLAIN；必要时升级为 Doris 覆盖表 |
-| 权重快照差 | 命中仓库用当前权重、未命中用批次权重 | 文档标注；权重变更走「下批生效」 |
-| 配置 SQL 写错 | 拉取/解析失败或条目无效 | Python 日志；SQL 审计 |
-| 历史口径回溯 | 同一仓历史分数与旧报表不一致 | 文档说明；如要求不回溯，再加 `effective_from` |
-| 原因 XSS | 前端注入 | 纯文本渲染 / `getCleanHtml` |
+| 风险                   | 影响                                 | 缓解                                           |
+| ---------------------- | ------------------------------------ | ---------------------------------------------- |
+| Python HTTP 失败/超时  | 该源 raw 不更新                      | 重试 3 次、超时、日志；旧 raw/result 保留      |
+| 跨 host 重定向/SSRF    | 拉取到非 GitCode 地址                | 拒绝重定向或逐跳校验 host；只允许 GitCode 域名 |
+| 中文编码               | reason 乱码                          | `decode('utf-8', errors='replace')`；日志校验  |
+| result 写新+删旧非事务 | 中途失败可能缺行                     | 先解析完再写；先 INSERT 后 DELETE；失败重跑    |
+| 无 priority            | 多来源重复配置按 `etl_time` 最新     | 业务避免重复；`source_url` 可追溯；停用回退    |
+| 无历史批次             | 无法回看旧解析结果                   | 配置原文在 Git；raw 最新一份；需要历史另立需求 |
+| dim 表查询/覆盖值      | 读路径开销                           | 60s/30s 缓存；命中仓库数上限告警               |
+| 动态派生表性能         | 聚合查询变慢                         | EXPLAIN；必要时升级为 Doris 覆盖表             |
+| 权重快照差             | 命中仓库用当前权重、未命中用批次权重 | 文档标注；权重变更走「下批生效」               |
+| 配置 SQL 写错          | 拉取/解析失败或条目无效              | Python 日志；SQL 审计                          |
+| 历史口径回溯           | 同一仓历史分数与旧报表不一致         | 文档说明；如要求不回溯，再加 `effective_from`  |
+| 原因 XSS               | 前端注入                             | 纯文本渲染 / `getCleanHtml`                    |
 
 ## 13. 分期
 
-| 阶段 | 内容 | 产出 |
-|---|---|---|
-| **P0** | 3 张表 DDL + 配置源初始化 | DBA 执行；conf 至少 1 行 |
-| **P1** | DS Python 单任务 | 查 conf → 拉取 → raw → result；失败 last-good |
-| **P2** | ops 读结果表 + 覆盖值 + 查询改造 | 仓库/项目/社区分口径一致 |
-| **P3** | 前端 `skipped` 展示 + 原因 + tooltip | 页面可见 |
-| **P4（可选）** | 真停扫 / dm 汇聚排除 | 另立需求 |
+| 阶段           | 内容                                 | 产出                                          |
+| -------------- | ------------------------------------ | --------------------------------------------- |
+| **P0**         | 3 张表 DDL + 配置源初始化            | DBA 执行；conf 至少 1 行                      |
+| **P1**         | DS Python 单任务                     | 查 conf → 拉取 → raw → result；失败 last-good |
+| **P2**         | ops 读结果表 + 覆盖值 + 查询改造     | 仓库/项目/社区分口径一致                      |
+| **P3**         | 前端 `skipped` 展示 + 原因 + tooltip | 页面可见                                      |
+| **P4（可选）** | 真停扫 / dm 汇聚排除                 | 另立需求                                      |
 
 > P2 必须一次性覆盖「仓库 + 项目 + 社区 + 节点单元格」，不允许先上仓库层、后补聚合层。
 
 ## 14. 待确认问题
 
-| # | 问题 | 推荐 |
-|---|---|---|
-| Q-1 | 多来源冲突按 `etl_time`（入库时间）最新，是否可接受？ | 可接受；业务避免重复配置 |
+| #   | 问题                                                                   | 推荐                                |
+| --- | ---------------------------------------------------------------------- | ----------------------------------- |
+| Q-1 | 多来源冲突按 `etl_time`（入库时间）最新，是否可接受？                  | 可接受；业务避免重复配置            |
 | Q-2 | DS Python 任务运行环境是否有 `pymysql`、`PyYAML`、`decrypt-tool.jar`？ | 按 `安全许可证扫描.py` 同款环境准备 |
-| Q-3 | Python 任务出网 GitCode 是否放通？ | 需要；否则无法拉取 |
-| Q-4 | 结果表 `source_url` 长度限制 512 是否够用？ | 够用；超长调整键 |
-| Q-5 | 同秒新旧 `etl_time` 边界是否接受重跑修正？ | 可接受；概率低 |
+| Q-3 | Python 任务出网 GitCode 是否放通？                                     | 需要；否则无法拉取                  |
+| Q-4 | 结果表 `source_url` 长度限制 512 是否够用？                            | 够用；超长调整键                    |
+| Q-5 | 同秒新旧 `etl_time` 边界是否接受重跑修正？                             | 可接受；概率低                      |
 
 ## 15. 附录
 
@@ -916,54 +916,54 @@ def main():
 
 ### 15.3 页面文案
 
-| 位置 | 文案 |
-|---|---|
-| 状态标签 | `已屏蔽` |
-| 得分 | `NA` |
-| 原因小字 | `已屏蔽：{reason}` |
-| 抽屉提示 | `该指标已屏蔽，不参与计分：{reason}` |
-| 矩阵 tooltip | `已屏蔽：{reason}` |
-| 节点部分屏蔽 | tooltip `N 个仓库已屏蔽` |
-| 节点全屏蔽 | 单元格 `已屏蔽`；tooltip `已屏蔽（N 个仓库）` |
+| 位置         | 文案                                          |
+| ------------ | --------------------------------------------- |
+| 状态标签     | `已屏蔽`                                      |
+| 得分         | `NA`                                          |
+| 原因小字     | `已屏蔽：{reason}`                            |
+| 抽屉提示     | `该指标已屏蔽，不参与计分：{reason}`          |
+| 矩阵 tooltip | `已屏蔽：{reason}`                            |
+| 节点部分屏蔽 | tooltip `N 个仓库已屏蔽`                      |
+| 节点全屏蔽   | 单元格 `已屏蔽`；tooltip `已屏蔽（N 个仓库）` |
 
 ## 16. 需求对照与节点验收
 
 ### 16.1 需求对照
 
-| # | 要求 | 设计落点 | 结论 |
-|---|---|---|---|
-| R1 | 展示层屏蔽，扫描照跑 | D1 / §1.2 / §7 | 满足 |
-| R2 | 当前配置对所有快照日生效 | D11 / §7.7 | 满足 |
-| R3 | 未知仓库忽略 + WARN 日志 | §5.6 W004 / 日志（不触发 DS 告警） | 满足 |
-| R4 | 节点下所有仓库屏蔽时显示「已屏蔽」 | §7.6 | 满足 |
-| R5 | 原因放指标名下方小字 + tooltip | §7.3 / §8.5 | 满足 |
-| R6 | conf 仅 4 字段 | §4.1 | 满足 |
-| R7 | result 仅 5 字段 | §4.3 | 满足 |
-| R8 | raw 仅 3 字段 | §4.2 | 满足 |
-| R9 | conf/raw/result 只保留最新当前状态 | §4 / §5.7 | 满足 |
-| R10 | DS 单 Python 任务完成采集+解析 | §5.1 | 满足 |
-| R11 | Python 解析 raw → result | §5.6 / §5.7 | 满足 |
-| R12 | 配置变更仅 SQL，无接口 | §9 | 满足 |
-| R13 | 频率由 DS 平台决定 | D12 | 不在本文约束 |
-| R14 | `etl_time` 为入库时间 | §4.2 / §4.3 | 满足 |
-| R15 | 不改 dwi/dm 分数与扫描 | D1 / §10.4 | 满足 |
-| R16 | 页面按时间点实际数据 + 当前配置 | §7.8 / §8.4 | 满足 |
+| #   | 要求                               | 设计落点                           | 结论         |
+| --- | ---------------------------------- | ---------------------------------- | ------------ |
+| R1  | 展示层屏蔽，扫描照跑               | D1 / §1.2 / §7                     | 满足         |
+| R2  | 当前配置对所有快照日生效           | D11 / §7.7                         | 满足         |
+| R3  | 未知仓库忽略 + WARN 日志           | §5.6 W004 / 日志（不触发 DS 告警） | 满足         |
+| R4  | 节点下所有仓库屏蔽时显示「已屏蔽」 | §7.6                               | 满足         |
+| R5  | 原因放指标名下方小字 + tooltip     | §7.3 / §8.5                        | 满足         |
+| R6  | conf 仅 4 字段                     | §4.1                               | 满足         |
+| R7  | result 仅 5 字段                   | §4.3                               | 满足         |
+| R8  | raw 仅 3 字段                      | §4.2                               | 满足         |
+| R9  | conf/raw/result 只保留最新当前状态 | §4 / §5.7                          | 满足         |
+| R10 | DS 单 Python 任务完成采集+解析     | §5.1                               | 满足         |
+| R11 | Python 解析 raw → result           | §5.6 / §5.7                        | 满足         |
+| R12 | 配置变更仅 SQL，无接口             | §9                                 | 满足         |
+| R13 | 频率由 DS 平台决定                 | D12                                | 不在本文约束 |
+| R14 | `etl_time` 为入库时间              | §4.2 / §4.3                        | 满足         |
+| R15 | 不改 dwi/dm 分数与扫描             | D1 / §10.4                         | 满足         |
+| R16 | 页面按时间点实际数据 + 当前配置    | §7.8 / §8.4                        | 满足         |
 
 ### 16.2 节点验收
 
-| 节点 | 职责 | 验收点 |
-|---|---|---|
-| DS Python 任务 | 查 conf、归一化 URL、HTTP 拉取、写 raw | 合法 URL 拉取成功；失败不覆盖旧 raw；raw 只留最新 |
-| 解析 | `yaml.safe_load`、校验、配置仓库映射为 repo_url | 有效条目写 result；不在白名单也写，由看板过滤 |
-| result 写入 | 单条批量 INSERT + 单条 DELETE；清理停用来源 | result 只含当前启用来源；失败可能部分覆盖，重跑修正 |
-| ops 读取/计分 | 60s 快照；skipped/NA/reason；聚合剔除 | 结果表为空零回归；历史日期用该日期前批次 |
+| 节点           | 职责                                            | 验收点                                              |
+| -------------- | ----------------------------------------------- | --------------------------------------------------- |
+| DS Python 任务 | 查 conf、归一化 URL、HTTP 拉取、写 raw          | 合法 URL 拉取成功；失败不覆盖旧 raw；raw 只留最新   |
+| 解析           | `yaml.safe_load`、校验、配置仓库映射为 repo_url | 有效条目写 result；不在白名单也写，由看板过滤       |
+| result 写入    | 单条批量 INSERT + 单条 DELETE；清理停用来源     | result 只含当前启用来源；失败可能部分覆盖，重跑修正 |
+| ops 读取/计分  | 60s 快照；skipped/NA/reason；聚合剔除           | 结果表为空零回归；历史日期用该日期前批次            |
 
 ### 16.3 仍需现场验证
 
-| # | 验证项 | 兜底 |
-|---|---|---|
-| V1 | DS Python 任务环境：Python 3、`pymysql`、`PyYAML`、`decrypt-tool.jar` | 2026-12-12 已验证（任务执行成功） |
-| V2 | GitCode 出网/代理 | 2026-12-12 已验证出网成功；失败日志 |
-| V3 | Doris 对 result 先 INSERT 后 DELETE 的并发行为 | Doris 无跨语句事务；两条语句各自原子，失败重跑 |
-| V4 | 同秒 `etl_time` 边界 | 重跑修正 |
-| V5 | Doris 派生表 `UNION ALL` | 改用覆盖表/拆两步 |
+| #   | 验证项                                                                | 兜底                                           |
+| --- | --------------------------------------------------------------------- | ---------------------------------------------- |
+| V1  | DS Python 任务环境：Python 3、`pymysql`、`PyYAML`、`decrypt-tool.jar` | 2026-12-12 已验证（任务执行成功）              |
+| V2  | GitCode 出网/代理                                                     | 2026-12-12 已验证出网成功；失败日志            |
+| V3  | Doris 对 result 先 INSERT 后 DELETE 的并发行为                        | Doris 无跨语句事务；两条语句各自原子，失败重跑 |
+| V4  | 同秒 `etl_time` 边界                                                  | 重跑修正                                       |
+| V5  | Doris 派生表 `UNION ALL`                                              | 改用覆盖表/拆两步                              |

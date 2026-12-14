@@ -46,10 +46,10 @@
 
 ## 影响范围
 
-| 仓/系统 | 影响 |
-|---|---|
-| `openlibing-ops` | 新增 skip 模块、Mapper/XML 覆盖值、Service/Response |
-| `openlibing-ops-web` | `skipped` 类型、单元格/指标表/抽屉展示 |
-| `DolphinScheduler` | 新增单 Python 任务 |
-| Doris | 新增 3 张表 |
-| `openlibing-docs` | proposal/design/tasks + 部署脚本归档 |
+| 仓/系统              | 影响                                                |
+| -------------------- | --------------------------------------------------- |
+| `openlibing-ops`     | 新增 skip 模块、Mapper/XML 覆盖值、Service/Response |
+| `openlibing-ops-web` | `skipped` 类型、单元格/指标表/抽屉展示              |
+| `DolphinScheduler`   | 新增单 Python 任务                                  |
+| Doris                | 新增 3 张表                                         |
+| `openlibing-docs`    | proposal/design/tasks + 部署脚本归档                |
