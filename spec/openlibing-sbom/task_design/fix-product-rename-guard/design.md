@@ -2,7 +2,7 @@
 
 ## 方案概述
 
-本需求为生产异常驱动的系列加固（Light 模式）：7 个独立异常修复点收敛为一次交付，共同目标是**把"外部输入异常 / 并发竞争 / 外部服务抖动"从"中断主流程的 5xx 异常"降级为"可观测的空结果或显式业务拒绝"**。核心改动：漏洞查询入口空参归一（恢复过滤语义）；addProduct 改名门禁（悲观锁 + 安全状态白名单）；batch create\* 事务隔离降级；quartz 锁独立事务化；VCS/UVP 外部调用兜底容错；SPDX 许可证列表离线加载。无接口契约变化、无 schema 变化、无新增组件。
+本需求为生产异常驱动的系列加固与冗余清理（Light 模式）：7 个独立异常修复点 + 1 项无用接口下线收敛为一次交付，共同目标是**把"外部输入异常 / 并发竞争 / 外部服务抖动"从"中断主流程的 5xx 异常"降级为"可观测的空结果或显式业务拒绝"，并清理无调用方的历史遗留入口**。核心改动：漏洞查询入口空参归一（恢复过滤语义）；addProduct 改名门禁（悲观锁 + 安全状态白名单）；batch create\* 事务隔离降级；quartz 锁独立事务化；VCS/UVP 外部调用兜底容错；SPDX 许可证列表离线加载；SbomController 6 个无用接口下线。除 SbomController 冗余入口下线外无在用接口契约变化、无 schema 变化、无新增组件。
 
 ## 问题清单与修复设计
 
@@ -109,6 +109,33 @@ org.spdx.useJARLicenseInfoOnly=true
 
 `true` = 跳过在线拉取 license 列表，直接使用 jar 内置数据；需要更新 license 列表时升级 java-spdx-library 依赖版本。
 
+### 8. SbomController 无用接口下线
+
+**现状缺陷**：SbomController 中存在 6 个历史遗留入口，在该通道无任何调用方，属无用接口：
+
+| 接口路径                | 注解              | 说明                           |
+| ----------------------- | ----------------- | ------------------------------ |
+| `/querySbomPackageList` | `@PostMapping`    | 制品软件包列表查询（旧版分页） |
+| `/querySbomPackages`    | `@GetMapping`     | 制品软件包列表查询             |
+| `/exportSbomFile`       | `@RequestMapping` | SBOM 文件导出                  |
+| `/exportSbom`           | `@RequestMapping` | SBOM 导出                      |
+| `/exportPackageSbom`    | `@RequestMapping` | 软件包 SBOM 导出               |
+| `/exportAllPackageSbom` | `@RequestMapping` | 制品全部软件包 SBOM 导出       |
+
+同名能力已由 ApigController（APIG 网关通道，对外正式入口）与 InternalController（内部通道）承载，SbomController 侧入口冗余，继续保留只会增加攻击面与维护成本（swagger 暴露无用 endpoint、异常路径无人消费）。
+
+**修复设计**（`SbomController`）：
+
+- 删除上述 6 个 endpoint 方法（含 `@Operation` swagger 描述、`@SaCheckLogin`/鉴权注解、方法体及日志）；
+- 同步清理仅被这些入口使用的 `@Autowired` 依赖引用与 import（若某依赖仍被其他在用接口引用则保留）；
+- 同步移除/调整 `SbomControllerTest` 中针对这 6 个入口的用例（如 `querySbomPackages` 权限校验、`exportSbom*` 下载分支测试）。
+
+**范围边界（强制）**：
+
+- 仅移除 SbomController 中的 6 个入口；**不动** ApigController / InternalController 中的同名接口及其调用链、service 实现；
+- 不删除 `doc/api/` 下的接口文档（文档对应 APIG 通道接口，仍有效）；
+- 下线后 `/openlibing-sbom/sbom-api/` 下这 6 个路径返回 404（Spring 默认 NoHandlerFound 行为），对外 APIG 通道（`/sbom-api/*`）行为不变。
+
 ## 涉及文件
 
 | 文件                                                                                        | 操作 | 说明                                                                                                                                                   |
@@ -126,6 +153,8 @@ org.spdx.useJARLicenseInfoOnly=true
 | `sbom-web/src/main/java/org/opensourceway/sbom/service/vul/impl/UvpServiceImpl.java`        | 修改 | persistVulScores 单条 try/catch 容错；NumberFormatException 日志降 warn                                                                                |
 | `sbom-web/src/main/resources/resources/spdx-java-library.properties`                        | 新增 | `org.spdx.useJARLicenseInfoOnly=true`（库固定 classpath 路径）                                                                                         |
 | `sbom-web/src/test/java/org/opensourceway/sbom/service/sbom/impl/SbomServiceImplTest.java`  | 修改 | 新增 2 个改名门禁单测                                                                                                                                  |
+| `sbom-web/src/main/java/org/opensourceway/sbom/controller/SbomController.java`              | 修改 | 移除 6 个无用接口 endpoint 及其独占依赖引用                                                                                                            |
+| `sbom-web/src/test/java/org/opensourceway/sbom/controller/SbomControllerTest.java`          | 修改 | 同步移除/调整对这 6 个入口的用例                                                                                                                       |
 
 ## 关键代码变更对比
 
@@ -164,16 +193,17 @@ if (busy.isPresent()) {
 
 ## 风险 & 缓解
 
-| 风险                                                 | 缓解                                                                                                                              |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| 改名门禁误拒（安全状态判定过严，正常改名被拒）       | 白名单覆盖 WAIT（尚未启动）/ FINISH / FAILED_FINISH（已终态）全部安全态；拒绝时异常消息带状态与白名单，便于定位；被拒上报方可重试 |
-| 历史脏数据 taskStatus 为 null 被误判为非安全         | 门禁过滤条件 `taskStatus != null`——null 视为安全（无任务状态可失配）                                                              |
-| READ_COMMITTED 下 JobInstance 重复创建               | `sbom_job_inst_un` 唯一约束兜底；job 参数含 startTimestamp 恒不同，正常路径不会撞唯一键                                           |
-| VCS 兜底空值导致下游数据缺失（语言/许可证空）        | 下游按"缺失字段"降级处理；warn 日志保留可观测性；与"任务失败"相比属可接受降级                                                     |
-| UVP 单条容错后评分缺失                               | error 日志含 type/score/scoreValue 三元组可追溯；整批其余评分正常落库                                                             |
-| 离线 license 列表滞后（新许可证不在 jar 内置数据中） | 升级 java-spdx-library 依赖版本即更新；与生产无法出网相比属必然取舍                                                               |
-| 增量覆盖率：VCS/UVP/batch/quartz 改动未配套新测试    | 改名门禁（核心行为变化）已补 2 个单测；其余为异常兜底路径，CI diff-cover 若红灯再补                                               |
+| 风险                                                 | 缓解                                                                                                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 改名门禁误拒（安全状态判定过严，正常改名被拒）       | 白名单覆盖 WAIT（尚未启动）/ FINISH / FAILED_FINISH（已终态）全部安全态；拒绝时异常消息带状态与白名单，便于定位；被拒上报方可重试                            |
+| 历史脏数据 taskStatus 为 null 被误判为非安全         | 门禁过滤条件 `taskStatus != null`——null 视为安全（无任务状态可失配）                                                                                         |
+| READ_COMMITTED 下 JobInstance 重复创建               | `sbom_job_inst_un` 唯一约束兜底；job 参数含 startTimestamp 恒不同，正常路径不会撞唯一键                                                                      |
+| VCS 兜底空值导致下游数据缺失（语言/许可证空）        | 下游按"缺失字段"降级处理；warn 日志保留可观测性；与"任务失败"相比属可接受降级                                                                                |
+| UVP 单条容错后评分缺失                               | error 日志含 type/score/scoreValue 三元组可追溯；整批其余评分正常落库                                                                                        |
+| 离线 license 列表滞后（新许可证不在 jar 内置数据中） | 升级 java-spdx-library 依赖版本即更新；与生产无法出网相比属必然取舍                                                                                          |
+| 增量覆盖率：VCS/UVP/batch/quartz 改动未配套新测试    | 改名门禁（核心行为变化）已补 2 个单测；其余为异常兜底路径，CI diff-cover 若红灯再补                                                                          |
+| 接口下线误伤隐藏调用方（6 个入口被直连访问）         | 评估为无调用方的冗余通道入口；对外正式调用统一走 APIG 通道（接口路径 `/sbom-api/*`，不带 `/openlibing-sbom` 前缀），不受影响；若极端情况出现调用，回滚即恢复 |
 
 ## 跨仓影响
 
-无。仅 openlibing-sbom 单仓内部加固（sbom-web / batch / clients / dao 四模块）；无外部接口契约变化、无 schema/迁移、无新增外部依赖与环境侧部署动作。
+仅 openlibing-sbom 单仓内部（sbom-web / batch / clients / dao 四模块）；除 SbomController 6 个无调用方冗余入口下线（对外正式 APIG 通道契约不变）外，无在用接口契约变化、无 schema/迁移、无新增外部依赖与环境侧部署动作。

@@ -6,7 +6,7 @@
 
 ## 需求背景
 
-openlibing-sbom 生产环境暴露 7 类运行时异常：漏洞查询空 packageId 抛 IAE/NPE（生产堆栈）、制品改名与在途任务数据失配、batch create\* 事务 PG 40001 序列化冲突、quartz 撞锁回滚污染外层事务、VCS 外部服务抖动中断主流程、UVP 单条严重度解析失败整批中断、SPDX 许可证列表在线拉取 I/O 告警。本次以一次交付完成全部加固：将外部输入异常/并发竞争/外部服务抖动从"中断主流程的 5xx 异常"降级为"可观测的空结果或显式业务拒绝"。
+openlibing-sbom 生产环境暴露 7 类运行时异常：漏洞查询空 packageId 抛 IAE/NPE（生产堆栈）、制品改名与在途任务数据失配、batch create\* 事务 PG 40001 序列化冲突、quartz 撞锁回滚污染外层事务、VCS 外部服务抖动中断主流程、UVP 单条严重度解析失败整批中断、SPDX 许可证列表在线拉取 I/O 告警。本次以一次交付完成全部加固：将外部输入异常/并发竞争/外部服务抖动从"中断主流程的 5xx 异常"降级为"可观测的空结果或显式业务拒绝"；同时下线 SbomController 中 6 个无调用方的冗余入口（querySbomPackageList / querySbomPackages / exportSbomFile / exportSbom / exportPackageSbom / exportAllPackageSbom），收敛攻击面与维护成本。
 
 ## 领域模型
 
@@ -36,9 +36,15 @@ quartz acquireLock（内部）：UnexpectedRollbackException → 独立事务，
 VCS getRepoInfo/License（内部→外部）：异常中断任务 → 空/null 兜底 + warn
 UVP persistVulScores（内部）：单条异常整批中断 → 跳过该条继续
 SPDX 许可证识别（内部）：在线拉取 TOC I/O 告警 → jar 内置数据离线加载
+SbomController 冗余入口（HTTP）：
+  /openlibing-sbom/sbom-api/{querySbomPackageList, querySbomPackages,
+  exportSbomFile, exportSbom, exportPackageSbom, exportAllPackageSbom}
+    → 6 个无调用方入口移除，路径返回 404
+  （对外正式通道 ApigController /sbom-api/* 与内部通道 InternalController
+    的同名接口不受影响）
 ```
 
-无新增外部依赖调用；无新增数据库表/索引；无 HTTP 接口路径与出入参结构变化。
+无新增外部依赖调用；无新增数据库表/索引；在用接口路径与出入参结构零变化（SbomController 6 个无调用方入口下线属冗余清理，不涉及任何在用契约）。
 
 ## 安全设计
 
@@ -72,8 +78,8 @@ SPDX 许可证识别（内部）：在线拉取 TOC I/O 告警 → jar 内置数
 
 ## 回滚方案
 
-- 整包单 commit（`256d7702`）回滚即恢复全部原行为；无数据迁移、无状态不可逆操作，回滚零副作用。
-- 回滚后恢复的风险 = 原缺陷（IAE/改名失配/40001 等）重现，属可接受（回滚通常为应急）。
+- 整包回滚即恢复全部原行为（含 6 个冗余入口重新可访问）；无数据迁移、无状态不可逆操作，回滚零副作用。
+- 回滚后恢复的风险 = 原缺陷（IAE/改名失配/40001 等）重现 + 6 个冗余入口重新暴露，属可接受（回滚通常为应急）。
 - spdx-java-library.properties 回滚后恢复在线拉取告警（生产不出网时仅噪音，不影响功能）。
 
 ## 兼容性矩阵
@@ -86,3 +92,4 @@ SPDX 许可证识别（内部）：在线拉取 TOC I/O 告警 → jar 内置数
 | quartz 撞锁             | UnexpectedRollbackException    | 返回 false（预期竞争）                        | 无                             |
 | VCS 拉取失败            | 任务失败                       | 空值降级 + warn                               | 语言/许可证列可能为空          |
 | UVP 单条解析失败        | 整批中断                       | 跳过该条                                      | 该漏洞评分缺失                 |
+| SbomController 6 入口   | 可访问（无调用方，冗余暴露）   | 404（入口移除）                               | 无（对外走 APIG 通道不受影响） |

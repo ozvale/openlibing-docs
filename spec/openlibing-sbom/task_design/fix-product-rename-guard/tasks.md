@@ -1,6 +1,6 @@
 # 【openlibing】【sbom】修复空 packageId 查询异常并加固改名门禁等系列异常处理 — 实现任务
 
-## 进度: 9/9 complete
+## 进度: 10/10 complete
 
 - [x] Task 1: 漏洞查询空参归一 — `SbomServiceImpl#queryVulnerability`：`StringUtils.isBlank(packageId) ? null : UUID.fromString(packageId)` 归一后传 repository（null 跳过包过滤）；包查询 null 守卫 `Objects.isNull(packageUUID) ? new Package() : findById(...)`，消除 IAE/NPE
 - [x] Task 2: 改名门禁 DAO — `dao/.../RawSbomRepository.java` 新增 `findAllByProductIdWithLock`（`@Lock(PESSIMISTIC_WRITE)` + JPQL 投影仅取 id/taskStatus，避免加载 value 大字段）+ 新增 `dao/.../RawSbomStatusRef.java` 投影接口
@@ -11,3 +11,4 @@
 - [x] Task 7: UVP 容错 — `UvpServiceImpl#persistVulScores` 段：单条 severity 整段 try/catch，失败 error（type/score/scoreValue）continue；NumberFormatException 分支 error → warn
 - [x] Task 8: SPDX 离线加载 — 新增 `sbom-web/src/main/resources/resources/spdx-java-library.properties`（库固定 classpath `/resources/` 前缀）：`org.spdx.useJARLicenseInfoOnly=true`
 - [x] Task 9: 测试与质量门禁 — 新增 `testAddProduct_RenameAllowed_WhenRawSbomsInSafeStatus` / `testAddProduct_RenameRejected_WhenRawSbomRunning` 单测（SbomServiceImplTest 142 用例全绿）；`mvn -B -ntp -pl sbom-web -am test -Dtest=SbomServiceImplTest` 编译 + 测试通过；pre-commit（spotless/checkstyle/spotbugs/pmd/gitleaks）全过；commit `256d7702` → PR #221 关联 Issue #207
+- [x] Task 10: SbomController 无用接口下线 — 移除 6 个无调用方入口：`/querySbomPackageList`（@PostMapping）、`/querySbomPackages`（@GetMapping）、`/exportSbomFile`、`/exportSbom`、`/exportPackageSbom`、`/exportAllPackageSbom`（@RequestMapping），同步清理仅被这些入口使用的依赖引用与 import；`SbomControllerTest` 中对应用例同步移除/调整；**范围边界**：不动 ApigController / InternalController 同名接口，不删 `doc/api/` 接口文档（对应 APIG 通道仍有效）

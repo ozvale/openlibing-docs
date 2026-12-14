@@ -11,6 +11,7 @@ openlibing-sbom 生产环境暴露多类运行时异常，影响 SBOM 漏洞查�
 5. **VCS 客户端异常中断主流程**：gitcode/gitee/github 获取仓库信息与许可证失败直接中断主流程，外部服务抖动放大为制品处理失败。
 6. **UVP 严重度单条解析失败整批中断**：`persistVulScores` 中任一 severity 解析异常导致整批漏洞评分落库失败。
 7. **SPDX 许可证列表在线拉取 I/O 告警**：生产环境无法出网访问 spdx.org，`SpdxListedLicenseException: I/O error reading license TOC` 告警噪音。
+8. **SbomController 冗余无用接口**：`/querySbomPackageList`、`/querySbomPackages`、`/exportSbomFile`、`/exportSbom`、`/exportPackageSbom`、`/exportAllPackageSbom` 六个入口在该通道无调用方，属历史遗留冗余；同名能力已由 ApigController（APIG 网关通道）与 InternalController（内部通道）承载，SbomController 侧入口需下线清理。
 
 关联 Issue: https://gitcode.com/openlibing/openlibing-sbom/issues/207
 
@@ -23,12 +24,15 @@ openlibing-sbom 生产环境暴露多类运行时异常，影响 SBOM 漏洞查�
 - VCS 客户端：gitcode/gitee/github 获取仓库信息与许可证失败时降日志并返回空兜底，不再中断主流程；ApigController 业务异常日志同步降级
 - UVP：persistVulScores 逐条解析严重度并容错，单条失败不再整批中断
 - 新增 `resources/spdx-java-library.properties`：SPDX 许可证列表改用 jar 内置数据离线加载，消除 TOC 拉取 I/O 告警
+- 下线无用接口：移除 SbomController 中 6 个无调用方冗余入口（`/querySbomPackageList`、`/querySbomPackages`、`/exportSbomFile`、`/exportSbom`、`/exportPackageSbom`、`/exportAllPackageSbom`），同步清理仅被这些入口使用的依赖引用，并同步调整 SbomControllerTest 中对应用例
 
 ### 不做什么
 
-- 不改任何 HTTP 接口契约（路径、出入参结构、成功响应语义均不变；仅消除异常路径）
+- 不改任何在用接口的 HTTP 契约（路径、出入参结构、成功响应语义均不变；仅消除异常路径）
 - 不改任务状态机的状态集合与流转、maxRestart 熔断计数逻辑
 - 不新增数据库表 / 索引 / 迁移脚本（改名门禁复用现有 raw_sbom 表行锁）
+- 不动 ApigController / InternalController 中的同名接口及其调用链（对外 APIG 通道与内部通道行为不变）
+- 不删除对外接口文档 `doc/api/`（对应 APIG 通道接口仍有效）
 - 前端零改动；CI / sbom-action 零改动
 - 不引入新组件、新外部依赖（仅配置文件 + 既有依赖内部行为）
 
@@ -42,6 +46,8 @@ openlibing-sbom 生产环境暴露多类运行时异常，影响 SBOM 漏洞查�
 - [x] VCS gitcode/gitee/github 拉取仓库信息/许可证失败时返回空兜底，主流程继续
 - [x] UVP 单条 severity 解析失败仅跳过该条，其余评分正常落库
 - [x] SPDX 许可证识别不再产生 TOC 在线拉取 I/O 告警
+- [x] SbomController 中 6 个无用接口（`querySbomPackageList` / `querySbomPackages` / `exportSbomFile` / `exportSbom` / `exportPackageSbom` / `exportAllPackageSbom`）移除，`/openlibing-sbom/sbom-api/` 下对应路径不再暴露；ApigController / InternalController 同名接口不受影响，对外 APIG 通道行为不变
+- [x] SbomControllerTest 中对这 6 个入口的用例同步移除/调整
 - [x] 单元测试：改名门禁放行/拒绝 2 个新增用例通过，SbomServiceImplTest 142 用例全绿
 - [x] pre-commit 质量门禁通过（spotless / checkstyle / spotbugs / pmd / gitleaks）
 
@@ -60,6 +66,9 @@ openlibing-sbom 生产环境暴露多类运行时异常，影响 SBOM 漏洞查�
 | `sbom-web/src/main/resources/resources/spdx-java-library.properties`                        | 新增 | SPDX 许可证离线加载开关                                |
 | `sbom-web/src/test/.../SbomServiceImplTest.java`                                            | 修改 | 改名门禁放行/拒绝单测                                  |
 
+| `sbom-web/.../controller/SbomController.java` | 修改 | 移除 6 个无用接口 endpoint |
+| `sbom-web/src/test/.../SbomControllerTest.java` | 修改 | 同步移除/调整对应用例 |
+
 ## 跨仓影响
 
-无。本次仅涉及 openlibing-sbom 单仓（sbom-web / batch / clients / dao 四模块）内部加固；无外部接口契约变化，无新增数据库访问路径，无环境侧部署动作。
+无。本次仅涉及 openlibing-sbom 单仓（sbom-web / batch / clients / dao 四模块）内部加固；除 SbomController 6 个无调用方冗余入口下线外，对外正式通道（APIG）接口契约不变，无新增数据库访问路径，无环境侧部署动作。

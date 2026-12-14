@@ -75,7 +75,7 @@ ul.tight li{margin:4px 0}
   </ul>
 </div>
 
-<h2>二、问题总览（7 项）</h2>
+<h2>二、问题总览（8 项）</h2>
 <div class="card">
   <table>
     <tr><th>#</th><th>链路</th><th>改动前（缺陷）</th><th>改动后（行为）</th><th>级别</th></tr>
@@ -86,8 +86,9 @@ ul.tight li{margin:4px 0}
     <tr><td>5</td><td>VCS gitcode/gitee/github</td><td>外呼失败中断主流程（任务失败）</td><td>空/null 兜底 + warn，下游按"字段缺失"降级</td><td><span class="badge b-mid">可用性</span></td></tr>
     <tr><td>6</td><td>UVP persistVulScores</td><td>单条 severity 解析异常 → 整批评分中断</td><td>逐条 try/catch，跳过该条继续</td><td><span class="badge b-mid">可用性</span></td></tr>
     <tr><td>7</td><td>SPDX 许可证识别</td><td>生产不出网，TOC 在线拉取 I/O 告警</td><td>classpath 配置 <code>useJARLicenseInfoOnly=true</code> 离线加载</td><td><span class="badge b-low">告警噪音</span></td></tr>
+    <tr><td>8</td><td>SbomController 冗余入口</td><td>6 个无调用方接口（querySbomPackageList / querySbomPackages / exportSbomFile / exportSbom / exportPackageSbom / exportAllPackageSbom）冗余暴露</td><td>入口移除，路径 404；同名能力由 APIG / 内部通道承载不受影响</td><td><span class="badge b-low">冗余清理</span></td></tr>
   </table>
-  <div class="note">项 1-2 为核心行为变化（含新单测）；项 3-7 为并发/容错/降噪加固。</div>
+  <div class="note">项 1-2 为核心行为变化（含新单测）；项 3-7 为并发/容错/降噪加固；项 8 为无用接口下线（仅 SbomController，不动 ApigController / InternalController）。</div>
 </div>
 
 <h2>三、核心决策点 ①：queryVulnerability 空参归一</h2>
@@ -141,7 +142,7 @@ ul.tight li{margin:4px 0}
   <div class="note">配套单测 2 个：<b>放行</b>（WAIT + null → 名字更新）/ <b>拒绝</b>（RUNNING → 异常 + 名字保持旧名），SbomServiceImplTest 142 用例全绿。</div>
 </div>
 
-<h2>五、其余修复点速览（3-7）</h2>
+<h2>五、其余修复点速览（3-8）</h2>
 <div class="card">
   <table>
     <tr><th>修复点</th><th>关键手法</th><th>为什么这样改</th></tr>
@@ -150,6 +151,7 @@ ul.tight li{margin:4px 0}
     <tr><td>VCS 兜底</td><td>getRepoInfo/License 异常 → 空/null + warn；License 走 API→raw 文件双级回落</td><td>外部抖动只损失该字段（语言/许可证空），不该放大为任务失败</td></tr>
     <tr><td>UVP 容错</td><td>单条 severity 整段 try/catch，error 带 type/score/scoreValue</td><td>一条坏数据不该拖垮整批评分落库</td></tr>
     <tr><td>SPDX 离线</td><td>新增 <code>resources/resources/spdx-java-library.properties</code>（库固定 classpath 路径）：<code>useJARLicenseInfoOnly=true</code></td><td>库不读 Spring Environment，配置必须放嵌套 resources 目录；出网拉 TOC 在生产必失败</td></tr>
+    <tr><td>无用接口下线</td><td>移除 SbomController 6 个无调用方入口（querySbomPackageList / querySbomPackages / exportSbomFile / exportSbom / exportPackageSbom / exportAllPackageSbom）+ 清理独占依赖 + 测试同步</td><td>同名能力由 ApigController（APIG 通道）/ InternalController（内部通道）承载，SbomController 侧入口冗余，只增攻击面与维护成本；<b>范围边界：仅 SbomController，不删 doc/api 文档</b></td></tr>
   </table>
 </div>
 
@@ -159,8 +161,8 @@ ul.tight li{margin:4px 0}
     <li>编译 + 测试：<code>mvn -B -ntp -pl sbom-web -am test -Dtest=SbomServiceImplTest</code>，10 模块编译通过、<b>142 用例 0 失败</b>（含 2 个新增门禁单测）。</li>
     <li>质量门禁：pre-commit 全过（spotless / checkstyle / spotbugs / pmd / gitleaks）。</li>
     <li>交付链路：commit <code>256d7702</code> → PR <a href="https://gitcode.com/openlibing/openlibing-sbom/merge_requests/221">#221</a>（head <code>fix-product-rename-guard</code> ← fork xsyj）→ 关联 Issue <a href="https://gitcode.com/openlibing/openlibing-sbom/issues/207">#207</a>，标签 <code>ai-assisted</code>。</li>
-    <li>影响面：单仓（sbom-web / batch / clients / dao 四模块）14 文件 +240/−59；<b>无接口契约变化、无 schema、无新组件、无环境侧部署动作</b>；单 commit 回滚零副作用。</li>
-    <li>残留风险：VCS/UVP/batch/quartz 兜底路径未配新测试（CI diff-cover 80% 阈值有红灯可能，红灯则补）；离线 license 列表滞后需靠升级 java-spdx-library 版本更新。</li>
+    <li>影响面：单仓（sbom-web / batch / clients / dao 四模块）16 文件——异常修复 14 文件 + SbomController.java（6 入口移除）与 SbomControllerTest.java（用例同步）；<b>除 SbomController 6 个无调用方冗余入口下线（404）外，在用接口契约零变化、无 schema、无新组件、无环境侧部署动作</b>；回滚即恢复原行为（含 6 个冗余入口重新可访问）。</li>
+    <li>残留风险：VCS/UVP/batch/quartz 兜底路径未配新测试（CI diff-cover 80% 阈值有红灯可能，红灯则补）；离线 license 列表滞后需靠升级 java-spdx-library 版本更新；6 个下线入口若存在隐藏调用方（评估为无，对外正式通道走 APIG）将收到 404，回滚即恢复。</li>
   </ul>
 </div>
 
