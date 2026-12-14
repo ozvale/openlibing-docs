@@ -19,11 +19,11 @@ openlibing-sbom 生产环境暴露多类运行时异常，影响 SBOM 漏洞查�
 
 - 漏洞查询：`queryVulnerability` 将空白 packageId 归一为 null（null = 不过滤包、查整个产品），修复 IAE 并消除 NPE 隐患
 - 改名门禁：`addProduct` 改名时经悲观锁查询该产品全部 raw_sbom 任务状态，仅当全部处于安全状态（WAIT / FINISH / FAILED_FINISH）才放行，防止任务执行与数据失配
-- batch：create\* 事务隔离级别 SERIALIZABLE 降为 READ_COMMITTED，消除 PG 序列化冲突报错，唯一键约束仍兜底防重
-- quartz 锁：acquireLock 走 REQUIRES_NEW 独立事务，撞主键视为正常竞争（返回 false），不再向外层事务传播回滚
+- batch：create\* 事务隔离级别 SERIALIZABLE 降为 READ_COMMITTED，消除 PG 序列化冲突报错；防重由任务占用（tryOccupy CAS）与运行中执行检查保证，唯一键约束仅兜底同参数（同毫秒双触发）并发插入
+- quartz 锁：acquireLock 改为单语句原子 upsert（插入或接管已过期锁，受影响行数 0/1 判定），彻底消除跨事务回滚传播与互等窗口
 - VCS 客户端：gitcode/gitee/github 获取仓库信息与许可证失败时降日志并返回空兜底，不再中断主流程；ApigController 业务异常日志同步降级
-- UVP：persistVulScores 逐条解析严重度并容错，单条失败不再整批中断
-- 新增 `resources/spdx-java-library.properties`：SPDX 许可证列表改用 jar 内置数据离线加载，消除 TOC 拉取 I/O 告警
+- UVP：persistVulScores 逐条解析严重度并容错，单条失败不再整批中断；空 severity 条目前置跳过（不进入解析，避免 catch 日志二次 NPE）
+- 新增 `sbom-web/src/main/resources/resources/spdx-java-library.properties`（classpath 路径 `/resources/spdx-java-library.properties`，为 java-spdx-library 固定读取路径）：SPDX 许可证列表改用 jar 内置数据离线加载，消除 TOC 拉取 I/O 告警
 - 下线无用接口：移除 SbomController 中 6 个无调用方冗余入口（`/querySbomPackageList`、`/querySbomPackages`、`/exportSbomFile`、`/exportSbom`、`/exportPackageSbom`、`/exportAllPackageSbom`），同步清理仅被这些入口使用的依赖引用，并同步调整 SbomControllerTest 中对应用例
 
 ### 不做什么
@@ -41,33 +41,33 @@ openlibing-sbom 生产环境暴露多类运行时异常，影响 SBOM 漏洞查�
 - [x] packageId 为空串/空白时 queryVulnerability 正常返回该产品全部漏洞（过滤语义 = 不按包过滤），不再抛 IAE/NPE
 - [x] 改名门禁生效：产品下全部 raw_sbom 处于 WAIT / FINISH / FAILED_FINISH 时放行改名；任一处于 RUNNING / FAILED / VUL_REFRESHING 等非安全状态时拒绝并抛 `AddProductException`，产品名保持旧名
 - [x] 悲观锁互斥：改名校验与任务抢占在同一把行锁上排队，消除"检查时 WAIT、转眼被作业抢占"的竞态窗口
-- [x] batch 并发启动不再出现 PG 40001 序列化冲突；防重由 `sbom_job_inst_un` 唯一约束兜底
-- [x] quartz 撞锁不再向外层事务传播回滚（无 UnexpectedRollbackException），竞争路径降为 info 日志
-- [x] VCS gitcode/gitee/github 拉取仓库信息/许可证失败时返回空兜底，主流程继续
-- [x] UVP 单条 severity 解析失败仅跳过该条，其余评分正常落库
-- [x] SPDX 许可证识别不再产生 TOC 在线拉取 I/O 告警
+- [x] batch 并发启动不再出现 PG 40001 序列化冲突；防重由任务占用（tryOccupy CAS）与运行中执行检查保证，`sbom_job_inst_un` 唯一约束仅兜底同参数（同毫秒双触发）并发插入（验证方式：代码审查 + 上线后日志观测，运行时行为单测无法证明）
+- [x] quartz 抢锁为单语句原子 upsert（插入或接管已过期锁，受影响行数 0 = 被持有且未过期），无跨事务回滚传播与互等窗口（QuartzLockManagerImplTest 覆盖成功/竞争失败/仓库异常路径 3 用例）
+- [x] VCS gitcode/gitee/github 拉取仓库信息/许可证失败时返回空兜底，主流程继续（验证方式：代码审查 + 上线后日志观测）
+- [x] UVP 单条 severity 解析失败仅跳过该条，其余评分正常落库；空 severity 条目前置跳过（UvpServiceImplTest 空条目跳过 + 混合 severity 用例）
+- [x] SPDX 许可证识别不再产生 TOC 在线拉取 I/O 告警（验证方式：代码审查 + 上线后告警观测）
 - [x] SbomController 中 6 个无用接口（`querySbomPackageList` / `querySbomPackages` / `exportSbomFile` / `exportSbom` / `exportPackageSbom` / `exportAllPackageSbom`）移除，`/openlibing-sbom/sbom-api/` 下对应路径不再暴露；ApigController / InternalController 同名接口不受影响，对外 APIG 通道行为不变
 - [x] SbomControllerTest 中对这 6 个入口的用例同步移除/调整
-- [x] 单元测试：改名门禁放行/拒绝 2 个新增用例通过，SbomServiceImplTest 142 用例全绿
+- [x] 单元测试：改名门禁放行/拒绝 2 个新增用例通过，SbomServiceImplTest 用例全绿（含检视回应后补的参数化白名单/混合 severity/非法 packageId 用例）
 - [x] pre-commit 质量门禁通过（spotless / checkstyle / spotbugs / pmd / gitleaks）
 
 ## 影响范围
 
-| 文件                                                                                        | 操作 | 说明                                                   |
-| ------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------ |
-| `sbom-web/.../service/sbom/impl/SbomServiceImpl.java`                                       | 修改 | queryVulnerability 空 packageId 归一 + 改名门禁        |
-| `dao/.../RawSbomRepository.java`                                                            | 修改 | 新增 `findAllByProductIdWithLock`（悲观锁 + 状态投影） |
-| `dao/.../RawSbomStatusRef.java`                                                             | 新增 | raw_sbom 状态校验投影接口（id + taskStatus）           |
-| `batch/.../batch/job/JobConfiguration.java`                                                 | 修改 | create\* 事务 READ_COMMITTED                           |
-| `clients/.../lock/QuartzLockManagerImpl.java`、`dao/.../QuartzLockRepository.java`          | 修改 | acquireLock REQUIRES_NEW + 撞键视为正常竞争            |
-| `clients/.../vcs/GitCodeApi.java`、`GiteeApi.java`、`GithubApi.java`、`VcsServiceImpl.java` | 修改 | 仓库信息/许可证获取异常兜底，日志降级                  |
-| `sbom-web/.../controller/ApigController.java`                                               | 修改 | 业务异常日志降级（error → warn/info）                  |
-| `sbom-web/.../service/vul/impl/UvpServiceImpl.java`                                         | 修改 | persistVulScores 逐条容错                              |
-| `sbom-web/src/main/resources/resources/spdx-java-library.properties`                        | 新增 | SPDX 许可证离线加载开关                                |
-| `sbom-web/src/test/.../SbomServiceImplTest.java`                                            | 修改 | 改名门禁放行/拒绝单测                                  |
-
-| `sbom-web/.../controller/SbomController.java` | 修改 | 移除 6 个无用接口 endpoint |
-| `sbom-web/src/test/.../SbomControllerTest.java` | 修改 | 同步移除/调整对应用例 |
+| 文件                                                                                        | 操作 | 说明                                                                                              |
+| ------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------- |
+| `sbom-web/.../service/sbom/impl/SbomServiceImpl.java`                                       | 修改 | queryVulnerability 空 packageId 归一 + 改名门禁                                                   |
+| `dao/.../RawSbomRepository.java`                                                            | 修改 | 新增 `findAllByProductIdWithLock`（悲观锁 + 状态投影）                                            |
+| `dao/.../RawSbomStatusRef.java`                                                             | 新增 | raw_sbom 状态校验投影接口（id + taskStatus）                                                      |
+| `batch/.../batch/job/JobConfiguration.java`                                                 | 修改 | create\* 事务 READ_COMMITTED                                                                      |
+| `clients/.../lock/QuartzLockManagerImpl.java`、`dao/.../QuartzLockRepository.java`          | 修改 | acquireLock 单语句原子 upsert（过期接管内建于 WHERE 子句）；删除 deleteLock / queryLockByLockName |
+| `clients/.../vcs/GitCodeApi.java`、`GiteeApi.java`、`GithubApi.java`、`VcsServiceImpl.java` | 修改 | 仓库信息/许可证获取异常兜底，日志降级                                                             |
+| `sbom-web/.../controller/ApigController.java`                                               | 修改 | 业务异常日志降级（error → warn/info）                                                             |
+| `sbom-web/.../service/vul/impl/UvpServiceImpl.java`                                         | 修改 | persistVulScores 逐条容错                                                                         |
+| `sbom-web/src/main/resources/resources/spdx-java-library.properties`                        | 新增 | SPDX 许可证离线加载开关                                                                           |
+| `sbom-web/src/test/.../SbomServiceImplTest.java`                                            | 修改 | 改名门禁放行/拒绝单测（检视回应后补参数化/混合 severity/非法 packageId 用例）                     |
+| `clients/src/test/.../lock/QuartzLockManagerImplTest.java`                                  | 新增 | quartz 抢锁单测：成功 / 竞争失败 / 仓库异常                                                       |
+| `sbom-web/.../controller/SbomController.java`                                               | 修改 | 移除 6 个无用接口 endpoint                                                                        |
+| `sbom-web/src/test/.../SbomControllerTest.java`                                             | 修改 | 同步移除/调整对应用例                                                                             |
 
 ## 跨仓影响
 

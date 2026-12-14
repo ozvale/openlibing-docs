@@ -62,7 +62,7 @@ ul.tight li{margin:4px 0}
 <div class="wrap">
 <header>
   <h1>Design Review：修复空 packageId 查询异常并加固改名门禁等系列异常处理</h1>
-  <div class="meta">openlibing/openlibing-sbom#207 · 变更名 fix-product-rename-guard · 影响仓：openlibing-sbom · 交付 commit 256d7702 · PR #221 · 2026-12-14</div>
+  <div class="meta">openlibing/openlibing-sbom#207 · 变更名 fix-product-rename-guard · 影响仓：openlibing-sbom · 交付 commit 256d7702（检视修复 7d7d50c3） · PR #221 · 2026-12-14</div>
 </header>
 
 <h2>一、需求背景</h2>
@@ -81,8 +81,8 @@ ul.tight li{margin:4px 0}
     <tr><th>#</th><th>链路</th><th>改动前（缺陷）</th><th>改动后（行为）</th><th>级别</th></tr>
     <tr><td>1</td><td>queryVulnerability</td><td>packageId 空串 <code>UUID.fromString("")</code> 抛 IAE（<b>生产堆栈</b>）；null 再抛 NPE</td><td>空白归一 null，正常返回产品全部漏洞（恢复"不传包=查整个产品"语义）</td><td><span class="badge b-high">生产故障</span></td></tr>
     <tr><td>2</td><td>addProduct 改名</td><td>在途任务持旧名快照，改名后 step <code>findByName</code> 落空，任务不可恢复</td><td>悲观锁 + 安全状态白名单，非安全状态显式拒绝（可重试）</td><td><span class="badge b-high">数据失配</span></td></tr>
-    <tr><td>3</td><td>batch create*</td><td>SERIALIZABLE 被 PG SSI 误伤，40001 噪音</td><td>READ_COMMITTED，唯一约束兜底防重</td><td><span class="badge b-mid">噪音</span></td></tr>
-    <tr><td>4</td><td>quartz acquireLock</td><td>撞键回滚污染外层事务 → <code>UnexpectedRollbackException</code></td><td>REQUIRES_NEW 独立事务，撞键=预期竞争返回 false</td><td><span class="badge b-mid">误报错</span></td></tr>
+    <tr><td>3</td><td>batch create*</td><td>SERIALIZABLE 被 PG SSI 误伤，40001 噪音</td><td>READ_COMMITTED 消除误伤；防重由任务占用（tryOccupy CAS）+ 运行中执行检查保证</td><td><span class="badge b-mid">噪音</span></td></tr>
+    <tr><td>4</td><td>quartz acquireLock</td><td>撞键回滚污染外层事务 → <code>UnexpectedRollbackException</code></td><td>单语句原子 upsert，受影响行数 0 = 被持有且未过期</td><td><span class="badge b-mid">误报错</span></td></tr>
     <tr><td>5</td><td>VCS gitcode/gitee/github</td><td>外呼失败中断主流程（任务失败）</td><td>空/null 兜底 + warn，下游按"字段缺失"降级</td><td><span class="badge b-mid">可用性</span></td></tr>
     <tr><td>6</td><td>UVP persistVulScores</td><td>单条 severity 解析异常 → 整批评分中断</td><td>逐条 try/catch，跳过该条继续</td><td><span class="badge b-mid">可用性</span></td></tr>
     <tr><td>7</td><td>SPDX 许可证识别</td><td>生产不出网，TOC 在线拉取 I/O 告警</td><td>classpath 配置 <code>useJARLicenseInfoOnly=true</code> 离线加载</td><td><span class="badge b-low">告警噪音</span></td></tr>
@@ -139,15 +139,15 @@ ul.tight li{margin:4px 0}
   <div class="decision"><b>决策 B：为什么投影只取 id + taskStatus</b>——raw_sbom.value 是大字段（SBOM 原文），悲观锁行集加载会拖大事务；投影接口 <code>RawSbomStatusRef</code>（非实体）只锁行不载大字段。</div>
   <div class="decision"><b>决策 C：为什么拒绝用 AddProductException</b>——复用既有业务异常体系（上报方已有处理路径），消息自带全部定位要素；被拒上报可重试，等任务终态后再来即可。</div>
 
-  <div class="note">配套单测 2 个：<b>放行</b>（WAIT + null → 名字更新）/ <b>拒绝</b>（RUNNING → 异常 + 名字保持旧名），SbomServiceImplTest 142 用例全绿。</div>
+  <div class="note">配套单测 2 个：<b>放行</b>（WAIT + null → 名字更新）/ <b>拒绝</b>（RUNNING → 异常 + 名字保持旧名），SbomServiceImplTest 用例全绿（含检视回应后补的参数化白名单用例）。</div>
 </div>
 
 <h2>五、其余修复点速览（3-8）</h2>
 <div class="card">
   <table>
     <tr><th>修复点</th><th>关键手法</th><th>为什么这样改</th></tr>
-    <tr><td>batch 40001</td><td><code>isolationLevelForCreate = READ_COMMITTED</code></td><td>防重不靠隔离级别靠 <code>sbom_job_inst_un</code> 唯一约束（job 参数含 startTimestamp 恒不同）；SERIALIZABLE 只剩误伤</td></tr>
-    <tr><td>quartz 撞锁</td><td>acquireLock <code>REQUIRES_NEW</code> + catch <code>DataIntegrityViolationException</code></td><td>REQUIRED 时撞键回滚把外层事务标 rollback-only，吞异常后提交必炸；独立小事务回滚不外溢</td></tr>
+    <tr><td>batch 40001</td><td><code>isolationLevelForCreate = READ_COMMITTED</code></td><td>防重主机制 = 任务占用（<code>tryOccupy</code> CAS）+ 运行中执行检查；<code>startTimestamp</code>（identifying 参数）保证补偿重试可行而非防重；<code>sbom_job_inst_un</code> 唯一约束仅兜底同毫秒双触发；READ_COMMITTED 消除 SSI 误伤</td></tr>
+    <tr><td>quartz 撞锁</td><td>acquireLock 单语句原子 upsert（<code>ON CONFLICT ... DO UPDATE ... WHERE</code> 过期接管），按受影响行数 0/1 判定</td><td>单语句在同一事务内完成，无跨事务互等与回滚传播，不再需要 REQUIRES_NEW 与撞键 catch；删除 deleteLock / queryLockByLockName / isExpired 多步支撑方法</td></tr>
     <tr><td>VCS 兜底</td><td>getRepoInfo/License 异常 → 空/null + warn；License 走 API→raw 文件双级回落</td><td>外部抖动只损失该字段（语言/许可证空），不该放大为任务失败</td></tr>
     <tr><td>UVP 容错</td><td>单条 severity 整段 try/catch，error 带 type/score/scoreValue</td><td>一条坏数据不该拖垮整批评分落库</td></tr>
     <tr><td>SPDX 离线</td><td>新增 <code>resources/resources/spdx-java-library.properties</code>（库固定 classpath 路径）：<code>useJARLicenseInfoOnly=true</code></td><td>库不读 Spring Environment，配置必须放嵌套 resources 目录；出网拉 TOC 在生产必失败</td></tr>
@@ -158,11 +158,11 @@ ul.tight li{margin:4px 0}
 <h2>六、验证与影响</h2>
 <div class="card">
   <ul class="tight">
-    <li>编译 + 测试：<code>mvn -B -ntp -pl sbom-web -am test -Dtest=SbomServiceImplTest</code>，10 模块编译通过、<b>142 用例 0 失败</b>（含 2 个新增门禁单测）。</li>
+    <li>编译 + 测试：<code>mvn -B -ntp -pl sbom-web -am test -Dtest=SbomServiceImplTest</code>，10 模块编译通过、<b>用例全绿 0 失败</b>（含 2 个新增门禁单测与检视回应后补的参数化白名单 / 混合 severity / 非法 packageId 用例）。</li>
     <li>质量门禁：pre-commit 全过（spotless / checkstyle / spotbugs / pmd / gitleaks）。</li>
-    <li>交付链路：commit <code>256d7702</code> → PR <a href="https://gitcode.com/openlibing/openlibing-sbom/merge_requests/221">#221</a>（head <code>fix-product-rename-guard</code> ← fork xsyj）→ 关联 Issue <a href="https://gitcode.com/openlibing/openlibing-sbom/issues/207">#207</a>，标签 <code>ai-assisted</code>。</li>
+    <li>交付链路：commit <code>256d7702</code>（检视修复 <code>7d7d50c3</code>）→ PR <a href="https://gitcode.com/openlibing/openlibing-sbom/merge_requests/221">#221</a>（head <code>fix-product-rename-guard</code> ← fork xsyj）→ 关联 Issue <a href="https://gitcode.com/openlibing/openlibing-sbom/issues/207">#207</a>，标签 <code>ai-assisted</code>。</li>
     <li>影响面：单仓（sbom-web / batch / clients / dao 四模块）16 文件——异常修复 14 文件 + SbomController.java（6 入口移除）与 SbomControllerTest.java（用例同步）；<b>除 SbomController 6 个无调用方冗余入口下线（404）外，在用接口契约零变化、无 schema、无新组件、无环境侧部署动作</b>；回滚即恢复原行为（含 6 个冗余入口重新可访问）。</li>
-    <li>残留风险：VCS/UVP/batch/quartz 兜底路径未配新测试（CI diff-cover 80% 阈值有红灯可能，红灯则补）；离线 license 列表滞后需靠升级 java-spdx-library 版本更新；6 个下线入口若存在隐藏调用方（评估为无，对外正式通道走 APIG）将收到 404，回滚即恢复。</li>
+    <li>残留风险：VCS/batch 兜底路径未配新测试（UVP 空条目 / 混合 severity 与 quartz 抢锁用例已补；CI diff-cover 80% 阈值有红灯可能，红灯则补）；离线 license 列表滞后需靠升级 java-spdx-library 版本更新；6 个下线入口若存在隐藏调用方（评估为无，对外正式通道走 APIG）将收到 404，回滚即恢复。</li>
   </ul>
 </div>
 
