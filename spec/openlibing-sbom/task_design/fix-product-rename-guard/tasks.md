@@ -1,0 +1,13 @@
+# 【openlibing】【sbom】修复空 packageId 查询异常并加固改名门禁等系列异常处理 — 实现任务
+
+## 进度: 9/9 complete
+
+- [x] Task 1: 漏洞查询空参归一 — `SbomServiceImpl#queryVulnerability`：`StringUtils.isBlank(packageId) ? null : UUID.fromString(packageId)` 归一后传 repository（null 跳过包过滤）；包查询 null 守卫 `Objects.isNull(packageUUID) ? new Package() : findById(...)`，消除 IAE/NPE
+- [x] Task 2: 改名门禁 DAO — `dao/.../RawSbomRepository.java` 新增 `findAllByProductIdWithLock`（`@Lock(PESSIMISTIC_WRITE)` + JPQL 投影仅取 id/taskStatus，避免加载 value 大字段）+ 新增 `dao/.../RawSbomStatusRef.java` 投影接口
+- [x] Task 3: 改名门禁服务层 — `SbomServiceImpl`：`RENAME_ALLOWED_TASK_STATUSES = Set.of(WAIT, FINISH, FAILED_FINISH)`；addProduct 改名分支先 `findAllByProductIdWithLock`，存在非白名单状态（null 视为安全）→ warn + `AddProductException`（消息含旧名/新名/raw sbom id/状态/白名单），否则走原改名续跑
+- [x] Task 4: batch 事务隔离 — `JobConfiguration`：`isolationLevelForCreate = Isolation.READ_COMMITTED`（原 SERIALIZABLE 消 PG 40001；防重由 `sbom_job_inst_un` 唯一约束兜底）
+- [x] Task 5: quartz 锁独立事务 — `QuartzLockRepository#acquireLock` 加 `@Transactional(REQUIRES_NEW)`；`QuartzLockManagerImpl` catch `DataIntegrityViolationException` → info + 返回 false（预期竞争），真异常 error 补堆栈
+- [x] Task 6: VCS 兜底 — `GitCodeApi`（getRepoLanguages catch 扩充 IllegalArgumentException/NPE；getRepoLicense 外层兜底；fetchLicenseFromApi/RawFile 各自 warn + `""`）、`GiteeApi`/`GithubApi`（getRepoInfo/getRepoLicense 兜底 null/`""`）、`VcsServiceImpl`（getRepoInfo 兜底 null）、`ApigController`（业务异常日志降级）
+- [x] Task 7: UVP 容错 — `UvpServiceImpl#persistVulScores` 段：单条 severity 整段 try/catch，失败 error（type/score/scoreValue）continue；NumberFormatException 分支 error → warn
+- [x] Task 8: SPDX 离线加载 — 新增 `sbom-web/src/main/resources/resources/spdx-java-library.properties`（库固定 classpath `/resources/` 前缀）：`org.spdx.useJARLicenseInfoOnly=true`
+- [x] Task 9: 测试与质量门禁 — 新增 `testAddProduct_RenameAllowed_WhenRawSbomsInSafeStatus` / `testAddProduct_RenameRejected_WhenRawSbomRunning` 单测（SbomServiceImplTest 142 用例全绿）；`mvn -B -ntp -pl sbom-web -am test -Dtest=SbomServiceImplTest` 编译 + 测试通过；pre-commit（spotless/checkstyle/spotbugs/pmd/gitleaks）全过；commit `256d7702` → PR #221 关联 Issue #207

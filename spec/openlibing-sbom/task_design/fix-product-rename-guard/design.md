@@ -1,0 +1,179 @@
+# 【openlibing】【sbom】修复空 packageId 查询异常并加固改名门禁等系列异常处理 — 技术设计
+
+## 方案概述
+
+本需求为生产异常驱动的系列加固（Light 模式）：7 个独立异常修复点收敛为一次交付，共同目标是**把"外部输入异常 / 并发竞争 / 外部服务抖动"从"中断主流程的 5xx 异常"降级为"可观测的空结果或显式业务拒绝"**。核心改动：漏洞查询入口空参归一（恢复过滤语义）；addProduct 改名门禁（悲观锁 + 安全状态白名单）；batch create\* 事务隔离降级；quartz 锁独立事务化；VCS/UVP 外部调用兜底容错；SPDX 许可证列表离线加载。无接口契约变化、无 schema 变化、无新增组件。
+
+## 问题清单与修复设计
+
+### 1. queryVulnerability 空 packageId → IAE/NPE
+
+**现状缺陷**：前端不传 `packageId`（空串）时 `UUID.fromString("")` 抛 `IllegalArgumentException: Invalid UUID string`（生产堆栈）；传 null 时 `findById(UUID.fromString(null))` NPE。空串的既有语义是"不按包过滤、查整个产品"，被异常破坏。
+
+**修复设计**（`SbomServiceImpl#queryVulnerability`）：
+
+```java
+// packageId 为可选过滤：空串/空白归一为 null（null = 不过滤包、查整个产品），防止 UUID.fromString 抛 IAE
+UUID packageUUID = StringUtils.isBlank(packageId) ? null : UUID.fromString(packageId);
+```
+
+`packageUUID` 直接传给 `vulnerabilityRepository.findByProductNameAndPackageIdAndSeverityAndVulId(...)`（该查询对 null 条件本就跳过过滤）；后续包查询增加 null 守卫：
+
+```java
+// packageUUID 为 null（未传/空串）时跳过包查询，避免 fromString(null) NPE
+Package pkg =
+    Objects.isNull(packageUUID)
+        ? new Package()
+        : packageRepository.findById(packageUUID).orElse(new Package());
+```
+
+空 `Package` 仅作为 `getVulnerabilityStatus(...)` 的展示兜底（漏洞状态判定按 productType 兜底），不参与过滤条件。
+
+### 2. 改名门禁（addProduct 改名续跑）
+
+**现状缺陷**：同一社区按相同 attr（`@>` 且 `<@`，限定同一 productType）以新名称重复上报时触发"改名续跑"。在途/待重试/漏洞刷新中的作业持有旧名快照（ExecutionContext productName），改名导致后续 step `findByName` 落空（`can't find xxx's product metadata`），任务失败且不可恢复。
+
+**修复设计**（`SbomServiceImpl#addProduct` + `RawSbomRepository`）：
+
+安全状态白名单——无在途（RUNNING / FINISH_PARSE）、无待重试（FAILED）、无漏洞刷新（VUL_REFRESHING）任务，即仅以下三者可安全改名：
+
+```java
+private static final Set<String> RENAME_ALLOWED_TASK_STATUSES =
+    Set.of(
+        SbomConstants.TASK_STATUS_WAIT,          // 尚未启动
+        SbomConstants.TASK_STATUS_FINISH,        // 已终态（成功）
+        SbomConstants.TASK_STATUS_FAILED_FINISH); // 已终态（失败熔断）
+```
+
+悲观锁查询（`RawSbomRepository`，投影仅取 id + taskStatus，避免加载 raw_sbom.value 大字段）：
+
+```java
+@Lock(LockModeType.PESSIMISTIC_WRITE)
+@Query(
+    "SELECT rs.id AS id, rs.taskStatus AS taskStatus FROM RawSbom rs "
+        + "WHERE rs.product.id = :productId")
+List<RawSbomStatusRef> findAllByProductIdWithLock(@Param("productId") UUID productId);
+```
+
+`RawSbomStatusRef` 为新增查询投影接口（`UUID getId()` / `String getTaskStatus()`），非实体。
+
+互斥语义：与任务抢占在同一把行锁上排队——自选模式 `for update skip locked` 抢任务、定向模式原子 UPDATE 均先持有行锁，改名校验在同一把行锁上排队，谁先拿锁谁先决定状态，**消除"检查时 WAIT、转眼被作业抢占"的竞态窗口**。
+
+门禁判定（`addProduct` 改名分支）：存在任一 `taskStatus != null && !RENAME_ALLOWED_TASK_STATUSES.contains(taskStatus)` 的 raw_sbom → `logger.warn` + 抛 `AddProductException`（消息含旧名、新名、busy raw_sbom id、当前状态、白名单）；否则放行改名（原"改名续跑，不重复创建"逻辑不变）。
+
+### 3. batch create\* 事务隔离降级
+
+**现状缺陷**：JobRepository create 事务默认 SERIALIZABLE，PG SSI 误伤并发启动 / split 写元数据，产生 40001 报错噪音。
+
+**修复设计**（`JobConfiguration`）：`isolationLevelForCreate = Isolation.READ_COMMITTED`。防重复 JobInstance 不依赖隔离级别，由 `sbom_job_inst_un` 唯一约束兜底（job 参数含 startTimestamp 恒不同，唯一键冲突仅在真正重放时触发）。
+
+### 4. quartz 锁独立事务化
+
+**现状缺陷**：`acquireLock` 插入锁行撞 `lock_name` 主键时，若沿用调用方事务（REQUIRED），回滚会把调用方事务标记 rollback-only；调用方捕获异常继续执行，提交时抛 `UnexpectedRollbackException`。
+
+**修复设计**：
+
+- `QuartzLockRepository#acquireLock`：`@Transactional(propagation = Propagation.REQUIRES_NEW)`——撞键回滚只影响本小事务，不影响外层；
+- `QuartzLockManagerImpl`：catch `DataIntegrityViolationException` 视为**预期竞争**（其他实例已插入同名锁行），`logger.info` + 返回 false，外层事务可正常提交；其余真异常 `logger.error` 补异常堆栈。
+
+### 5. VCS 客户端异常兜底
+
+**现状缺陷**：gitcode/gitee/github 获取仓库信息与许可证失败（网络抖动 / 404 / 响应结构变化）直接中断主流程，外部服务抖动放大为制品处理失败；部分路径日志级别 error 噪音大。
+
+**修复设计**：
+
+| 类                       | 改动                                                                                                                                                                                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GitCodeApi`             | `getRepoLanguages` catch 范围补 `IllegalArgumentException` / `NullPointerException`；`getRepoLicense` 外层 try/catch Exception → warn + 返回 `""`；`fetchLicenseFromApi` / `fetchLicenseFromRawFile` 各自兜底 warn + 返回 `""`（API 失败自动回落 LICENSE 文件解析） |
+| `GiteeApi` / `GithubApi` | `getRepoInfo` / `getRepoLicense` 异常兜底返回 null / `""`，日志降 warn                                                                                                                                                                                              |
+| `VcsServiceImpl`         | `getRepoInfo` 兜底返回 null，调用方按"无语言信息"降级处理                                                                                                                                                                                                           |
+| `ApigController`         | 业务异常日志降级（error → warn / info），与异常语义对齐                                                                                                                                                                                                             |
+
+兜底值为空时下游按"缺失该字段"处理（如语言列空、许可证空），不再失败任务。
+
+### 6. UVP persistVulScores 逐条容错
+
+**现状缺陷**：任一 severity 的 type/score 解析异常（`findVulScoringSystemByName` 未知类型、`calculateScore` 非法向量）导致整批漏洞评分落库中断。
+
+**修复设计**（`UvpServiceImpl#persistExternalVulRefChunk` 内 persistVulScores 段）：单条 severity 处理整段包 try/catch Exception，失败 `logger.error`（含 type/score/scoreValue 三元组）后 continue 下一条；既有 `NumberFormatException` 分支日志 error → warn（解析回退默认值 0 属预期降级）。
+
+### 7. SPDX 许可证列表离线加载
+
+**现状缺陷**：java-spdx-library 2.0.3 的 `Configuration` 固定从 classpath `/resources/spdx-java-library.properties` 读配置（不读 Spring Environment），生产无法出网访问 spdx.org 时产生 `SpdxListedLicenseException: I/O error reading license TOC` 告警。
+
+**修复设计**：新增 `sbom-web/src/main/resources/resources/spdx-java-library.properties`（嵌套 `resources/` 目录是库的固定 classpath 路径，非笔误）：
+
+```properties
+org.spdx.useJARLicenseInfoOnly=true
+```
+
+`true` = 跳过在线拉取 license 列表，直接使用 jar 内置数据；需要更新 license 列表时升级 java-spdx-library 依赖版本。
+
+## 涉及文件
+
+| 文件                                                                                        | 操作 | 说明                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sbom-web/src/main/java/org/opensourceway/sbom/service/sbom/impl/SbomServiceImpl.java`      | 修改 | ① queryVulnerability 空 packageId 归一 + 包查询 null 守卫；② `RENAME_ALLOWED_TASK_STATUSES` 白名单 + 改名门禁；③ copyright 正则不匹配日志 error → warn |
+| `dao/src/main/java/org/opensourceway/sbom/dao/RawSbomRepository.java`                       | 修改 | 新增 `findAllByProductIdWithLock`（`@Lock(PESSIMISTIC_WRITE)` + JPQL 投影）                                                                            |
+| `dao/src/main/java/org/opensourceway/sbom/dao/RawSbomStatusRef.java`                        | 新增 | 状态校验投影接口（`getId()` / `getTaskStatus()`）                                                                                                      |
+| `batch/src/main/java/org/opensourceway/sbom/batch/job/JobConfiguration.java`                | 修改 | `isolationLevelForCreate = Isolation.READ_COMMITTED`                                                                                                   |
+| `clients/src/main/java/org/opensourceway/sbom/clients/lock/QuartzLockManagerImpl.java`      | 修改 | 撞 `DataIntegrityViolationException` → info + 返回 false；真异常 error 补堆栈                                                                          |
+| `dao/src/main/java/org/opensourceway/sbom/dao/QuartzLockRepository.java`                    | 修改 | `acquireLock` `@Transactional(REQUIRES_NEW)` + javadoc 说明传播语义                                                                                    |
+| `clients/src/main/java/org/opensourceway/sbom/clients/vcs/GitCodeApi.java`                  | 修改 | getRepoLanguages catch 范围扩充；getRepoLicense / fetchLicenseFromApi / fetchLicenseFromRawFile 兜底降级                                               |
+| `clients/src/main/java/org/opensourceway/sbom/clients/vcs/GiteeApi.java` / `GithubApi.java` | 修改 | getRepoInfo / getRepoLicense 兜底返回 null / `""`                                                                                                      |
+| `clients/src/main/java/org/opensourceway/sbom/clients/vcs/VcsServiceImpl.java`              | 修改 | getRepoInfo 兜底 null                                                                                                                                  |
+| `sbom-web/src/main/java/org/opensourceway/sbom/controller/ApigController.java`              | 修改 | 业务异常日志降级                                                                                                                                       |
+| `sbom-web/src/main/java/org/opensourceway/sbom/service/vul/impl/UvpServiceImpl.java`        | 修改 | persistVulScores 单条 try/catch 容错；NumberFormatException 日志降 warn                                                                                |
+| `sbom-web/src/main/resources/resources/spdx-java-library.properties`                        | 新增 | `org.spdx.useJARLicenseInfoOnly=true`（库固定 classpath 路径）                                                                                         |
+| `sbom-web/src/test/java/org/opensourceway/sbom/service/sbom/impl/SbomServiceImplTest.java`  | 修改 | 新增 2 个改名门禁单测                                                                                                                                  |
+
+## 关键代码变更对比
+
+**改名门禁（SbomServiceImpl#addProduct 改名分支）——改动前后**：
+
+```java
+// ── 改动前（现状）：直接改名，在途作业持有旧名快照会 findByName 落空 ──
+// 同社区按相同 attr 以新名称重复上报时，将制品名改为当前请求名（改名续跑，不重复创建）
+logger.info("product name updated from [{}] to [{}] ...", existed.getName(), req.getProductName());
+```
+
+```java
+// ── 改动后：改名门禁——先悲观锁定该制品名下全部 raw_sbom（投影仅取 id + 状态），
+//    仅当全部处于安全状态（WAIT / FINISH / FAILED_FINISH）才允许改名 ──
+List<RawSbomStatusRef> lockedRawSboms = sbomFileRepository.findAllByProductIdWithLock(existed.getId());
+Optional<RawSbomStatusRef> busy =
+    lockedRawSboms.stream()
+        .filter(it -> it.getTaskStatus() != null
+            && !RENAME_ALLOWED_TASK_STATUSES.contains(it.getTaskStatus()))
+        .findFirst();
+if (busy.isPresent()) {
+  logger.warn("product rename from [{}] to [{}] rejected: raw sbom [{}] is in task status [{}]",
+      existed.getName(), req.getProductName(), busy.get().getId(), busy.get().getTaskStatus());
+  throw new AddProductException("cannot rename product [%s] to [%s]: raw sbom [%s] is in task "
+      + "status [%s], rename is only allowed when all raw sboms are in %s"
+      .formatted(existed.getName(), req.getProductName(),
+          busy.get().getId(), busy.get().getTaskStatus(), RENAME_ALLOWED_TASK_STATUSES));
+}
+// 门禁通过后走原改名续跑逻辑（不重复创建）
+```
+
+**测试**（SbomServiceImplTest）：
+
+- `testAddProduct_RenameAllowed_WhenRawSbomsInSafeStatus`：产品下 raw_sbom 状态为 WAIT + null（历史脏数据）→ 改名放行，`existed.getName()` 更新为新名；
+- `testAddProduct_RenameRejected_WhenRawSbomRunning`：存在 RUNNING → 抛 `AddProductException`，`existed.getName()` 保持旧名。
+
+## 风险 & 缓解
+
+| 风险                                                 | 缓解                                                                                                                              |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 改名门禁误拒（安全状态判定过严，正常改名被拒）       | 白名单覆盖 WAIT（尚未启动）/ FINISH / FAILED_FINISH（已终态）全部安全态；拒绝时异常消息带状态与白名单，便于定位；被拒上报方可重试 |
+| 历史脏数据 taskStatus 为 null 被误判为非安全         | 门禁过滤条件 `taskStatus != null`——null 视为安全（无任务状态可失配）                                                              |
+| READ_COMMITTED 下 JobInstance 重复创建               | `sbom_job_inst_un` 唯一约束兜底；job 参数含 startTimestamp 恒不同，正常路径不会撞唯一键                                           |
+| VCS 兜底空值导致下游数据缺失（语言/许可证空）        | 下游按"缺失字段"降级处理；warn 日志保留可观测性；与"任务失败"相比属可接受降级                                                     |
+| UVP 单条容错后评分缺失                               | error 日志含 type/score/scoreValue 三元组可追溯；整批其余评分正常落库                                                             |
+| 离线 license 列表滞后（新许可证不在 jar 内置数据中） | 升级 java-spdx-library 依赖版本即更新；与生产无法出网相比属必然取舍                                                               |
+| 增量覆盖率：VCS/UVP/batch/quartz 改动未配套新测试    | 改名门禁（核心行为变化）已补 2 个单测；其余为异常兜底路径，CI diff-cover 若红灯再补                                               |
+
+## 跨仓影响
+
+无。仅 openlibing-sbom 单仓内部加固（sbom-web / batch / clients / dao 四模块）；无外部接口契约变化、无 schema/迁移、无新增外部依赖与环境侧部署动作。
