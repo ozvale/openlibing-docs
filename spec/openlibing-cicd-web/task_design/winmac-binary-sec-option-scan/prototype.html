@@ -51,11 +51,11 @@
     <div class="info-row">
       <div class="info-item">
         <span class="info-label">扫描项数</span>
-        <span class="info-value"><a class="link" onclick="openDialog()">29 项</a></span>
+        <span class="info-value"><a class="link" href="javascript:void(0)" onclick="openDialog()">29 项</a></span>
       </div>
       <div class="info-item">
         <span class="info-label">总文件数</span>
-        <span class="info-value"><a class="link" onclick="openDialog()">7</a></span>
+        <span class="info-value"><a class="link" href="javascript:void(0)" onclick="openDialog()">7</a></span>
       </div>
       <div class="info-item">
         <span class="info-label">产物包名</span>
@@ -77,29 +77,29 @@
       </thead>
       <tbody>
         <!-- ELF 14 -->
-        <tr><td><span class="platform-elf">elf</span></td><td>BIND_NOW (elf)</td><td>立即绑定</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('bindNow')">100</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-elf">elf</span></td><td>NX (elf)</td><td>堆栈不可执行</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('nx')">100</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-elf">elf</span></td><td>PIC (elf)</td><td>地址无关</td><td>0</td><td>1</td><td><a class="link" onclick="openDialog('pic')">0</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-elf">elf</span></td><td>PIE (elf)</td><td>随机化</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('pie')">100</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-elf">elf</span></td><td>RELRO (elf)</td><td>GOT表部分定向只读</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('relro')">100</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-elf">elf</span></td><td>FORTIFY (elf)</td><td>缓冲区溢出保护</td><td>0</td><td>1</td><td><a class="link" onclick="openDialog('fortify')">0</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>BIND_NOW (elf)</td><td>立即绑定</td><td>1</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('bindNow')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>NX (elf)</td><td>堆栈不可执行</td><td>1</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('nx')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>PIC (elf)</td><td>地址无关</td><td>0</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('pic')">0</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>PIE (elf)</td><td>随机化</td><td>1</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('pie')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>RELRO (elf)</td><td>GOT表部分定向只读</td><td>1</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('relro')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>FORTIFY (elf)</td><td>缓冲区溢出保护</td><td>0</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('fortify')">0</a></td><td>0</td><td>0</td></tr>
         <!-- ... 其余 ELF 省略 ... -->
         <!-- PE 8 -->
-        <tr><td><span class="platform-pe">pe</span></td><td>DEP (pe)</td><td>数据执行保护</td><td>5</td><td>5</td><td><a class="link" onclick="openDialog('dep')">100</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-pe">pe</span></td><td>ASLR (pe)</td><td>地址空间随机化</td><td>4</td><td>5</td><td><a class="link" onclick="openDialog('dynamicBase')">80</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-pe">pe</span></td><td>HIGH ENTROPY ASLR (pe)</td><td>高熵地址空间随机化</td><td>3</td><td>5</td><td><a class="link" onclick="openDialog('highEntropyASLR')">60</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-pe">pe</span></td><td>CFG (pe)</td><td>控制流防护</td><td>2</td><td>5</td><td><a class="link" onclick="openDialog('cfg')">40</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-pe">pe</span></td><td>SAFESEH (pe)</td><td>安全异常处理</td><td>4</td><td>5</td><td><a class="link" onclick="openDialog('safeSEH')">80</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-pe">pe</span></td><td>GS (pe)</td><td>栈 Cookie</td><td>5</td><td>5</td><td><a class="link" onclick="openDialog('gs')">100</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-pe">pe</span></td><td>AUTHENTICODE (pe)</td><td>数字签名</td><td>1</td><td>5</td><td><a class="link" onclick="openDialog('authenticode')">20</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-pe">pe</span></td><td>STRIP (pe)</td><td>调试信息剥离</td><td>3</td><td>5</td><td><a class="link" onclick="openDialog('peStrip')">60</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>DEP (pe)</td><td>数据执行保护</td><td>5</td><td>5</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('dep')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>ASLR (pe)</td><td>地址空间随机化</td><td>4</td><td>5</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('dynamicBase')">80</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>HIGH ENTROPY ASLR (pe)</td><td>高熵地址空间随机化</td><td>3</td><td>5</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('highEntropyASLR')">60</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>CFG (pe)</td><td>控制流防护</td><td>2</td><td>5</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('cfg')">40</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>SAFESEH (pe)</td><td>安全异常处理</td><td>4</td><td>5</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('safeSEH')">80</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>GS (pe)</td><td>栈 Cookie</td><td>5</td><td>5</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('gs')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>AUTHENTICODE (pe)</td><td>数字签名</td><td>1</td><td>5</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('authenticode')">20</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>STRIP (pe)</td><td>调试信息剥离</td><td>3</td><td>5</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('peStrip')">60</a></td><td>0</td><td>0</td></tr>
         <!-- Mach-O 7 -->
-        <tr><td><span class="platform-macho">macho</span></td><td>PIE (macho)</td><td>随机化</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('mhPie')">100</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-macho">macho</span></td><td>STACK CANARY (macho)</td><td>栈金丝雀</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('stackCanary')">100</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-macho">macho</span></td><td>FORTIFY (macho)</td><td>缓冲区溢出保护</td><td>0</td><td>1</td><td><a class="link" onclick="openDialog('machoFortify')">0</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-macho">macho</span></td><td>HARDENED RUNTIME (macho)</td><td>硬化运行时</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('hardenedRuntime')">100</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-macho">macho</span></td><td>LIBRARY VALIDATION (macho)</td><td>库验证</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('libraryValidation')">100</a></td><td>0</td><td>0</td></tr>
-        <tr><td><span class="platform-macho">macho</span></td><td>RESTRICT (macho)</td><td>限制段</td><td>0</td><td>1</td><td><a class="link" onclick="openDialog('restrict')">0</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>PIE (macho)</td><td>随机化</td><td>1</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('mhPie')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>STACK CANARY (macho)</td><td>栈金丝雀</td><td>1</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('stackCanary')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>FORTIFY (macho)</td><td>缓冲区溢出保护</td><td>0</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('machoFortify')">0</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>HARDENED RUNTIME (macho)</td><td>硬化运行时</td><td>1</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('hardenedRuntime')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>LIBRARY VALIDATION (macho)</td><td>库验证</td><td>1</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('libraryValidation')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>RESTRICT (macho)</td><td>限制段</td><td>0</td><td>1</td><td><a class="link" href="javascript:void(0)" onclick="openDialog('restrict')">0</a></td><td>0</td><td>0</td></tr>
       </tbody>
     </table>
     <div class="note">点击「扫描项数」「总文件数」或任意覆盖率 → 弹出文件详情矩阵</div>
@@ -198,7 +198,7 @@
       <tbody>
         <tr><td><span class="platform-pe">pe</span></td><td>mutilple/TranslucentTB.exe</td><td class="no">NO</td></tr>
         <tr><td><span class="platform-pe">pe</span></td><td>mutilple/a.exe</td><td class="yes">YES</td></tr>
-        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/b.exe</td><td class="yes">YES</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/b.exe</td><td class="no">NO</td></tr>
         <tr><td><span class="platform-pe">pe</span></td><td>mutilple/c.exe</td><td class="no">NO</td></tr>
         <tr><td><span class="platform-pe">pe</span></td><td>mutilple/d.exe</td><td class="yes">YES</td></tr>
       </tbody>
@@ -239,8 +239,8 @@
     <table>
       <thead><tr><th>平台</th><th>文件路径</th><th>选定选项</th></tr></thead>
       <tbody>
-        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/TranslucentTB.exe</td><td class="no">NO</td></tr>
         <tr><td><span class="platform-pe">pe</span></td><td>mutilple/a.exe</td><td class="yes">YES</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/d.exe</td><td class="yes">YES</td></tr>
       </tbody>
     </table>
   </div>
@@ -248,6 +248,11 @@
 
 <script>
 function openDialog(key) {
+  if (key) {
+    document.querySelector('.dialog-title').textContent = '文件扫描结果 - ' + key;
+  } else {
+    document.querySelector('.dialog-title').textContent = '文件扫描结果总览 - mutilple.zip';
+  }
   document.getElementById('dialogOverlay').classList.add('show');
 }
 function closeDialog() {

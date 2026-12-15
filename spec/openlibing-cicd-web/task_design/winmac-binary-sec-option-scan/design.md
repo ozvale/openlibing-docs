@@ -28,10 +28,10 @@ interface OverviewOption {
   description: string; // 选项描述
   platform: string; // 平台归属（elf / pe / macho）
   scanned: boolean; // 是否实际扫描（false = 该平台无文件）
-  totalFiles: number; // 实际参与文件数
-  applicableFiles: number; // 满足条件文件数
-  yesCount: number; // 满足数
-  rate: number | string; // 覆盖率（-1 = N/A）
+  totalFiles: number; // 总文件数（该平台扫描的文件总数）
+  applicableFiles: number; // 实际参与数（适用该选项的文件数）
+  yesCount: number; // 满足数（YES 的文件数）
+  rate: number | string; // 覆盖率 = yesCount / applicableFiles（-1 = N/A）
   confirmedFiles: number; // 已备案文件数（后端计算）
   confirmationCoverage: number | string; // 备案后覆盖率（后端计算）
 }
@@ -44,7 +44,7 @@ interface FileDetail {
   filePath: string;
   fileName: string;
   platform: string; // 文件平台（elf/pe/macho，v6 新增）
-  rawOptions: Record<string, string>; // 全 29 key 的原始扫描值（YES/NO/N/A/UNSCANNED）
+  rawOptions: Record<string, string>; // 仅本平台 key 的原始扫描值（YES/NO/UNSCANNED），非本平台 key 不出现
   options: Record<string, string>; // 已备案项（值为 FILED）
 }
 ```
@@ -183,7 +183,7 @@ fetchData → metricsCodeFileDetail API → fileDetails (含 platform + rawOptio
 ### 3.2 legacy 兼容
 
 - legacy record（仅 14 ELF key）：`overviewData` 只含 14 项，`scanned !== false` 过滤后展示 14 项，PE/Mach-O 列不出现
-- legacy `rawOptions` 仅 14 key：`getCell` 对 ELF key 正常返回 YES/NO，对 PE/Mach-O key（不在 rawOptions 中）→ `optionMetaMap[key]` 为 undefined → `getOptionPlatform(key)` 返回 undefined → `optPlatform` 为空 → 不满足 `optPlatform && filePlatform && optPlatform !== filePlatform` → 返回 `{ unscanned: true }` → 显示 `--`
+- legacy `rawOptions` 仅 14 ELF key：`getCell` 对 ELF key 正常返回 YES/NO；对 PE/Mach-O key（不在 rawOptions 中）→ `optionMetaMap[key]` 为 undefined，但 `getOptionPlatform(key)` 从本地 `V6_PLATFORM_MAP` 返回 'pe'/'macho' → `optPlatform` ≠ `filePlatform`（'elf'）→ 返回 `{ raw: 'N/A' }` → 显示 N/A（跨平台不适用）
 - legacy `platform` 字段为 null：`resolveFilePlatform` fallback 从 rawOptions 推导（ELF 文件首个 YES/NO 选项 → platform=elf）
 
 ## 4. 安全设计
