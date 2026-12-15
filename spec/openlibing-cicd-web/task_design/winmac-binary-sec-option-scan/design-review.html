@@ -56,7 +56,34 @@
 </div>
 
 <div class="slide">
-  <h2>2. 29 key 目录（三平台）</h2>
+  <h2>2. 总体流程设计</h2>
+  <h3>2.1 数据链路</h3>
+  <div class="flow">
+    <strong>插件扫描</strong>（ELF/PE/Mach-O 分类 → 各平台扫描器 → 合并 29 key）<br>
+    <span class="arrow">↓</span> 上报 payload（overviewData + fileDetails，含 platform）<br>
+    <span class="arrow">↓</span> <strong>后端 pass-through</strong>（存储 → 计算 filing → 组装 VO）<br>
+    <span class="arrow">↓</span> <strong>前端数据驱动渲染</strong><br>
+    &nbsp;&nbsp;├ 概览表格（scannedOptions 过滤 → summaryRows → 平台列 + 可点击弹窗）<br>
+    &nbsp;&nbsp;├ 文件详情矩阵（_resolvedPlatform 预计算 → getCell 跨平台 N/A 推导 → YES 绿/NO 红）<br>
+    &nbsp;&nbsp;└ 备案列表（optionMetaMap 动态构建 → 平台后缀消歧）
+  </div>
+  <h3>2.2 用户交互流程</h3>
+  <div class="flow">
+    用户打开产物包 → <strong>概览视图</strong>（29 key × 平台列 + 覆盖率）<br>
+    <span class="arrow">↓</span> 点击「扫描项数」/「总文件数」 → <strong>文件详情矩阵</strong>（全 29 key × 全文件）<br>
+    <span class="arrow">↓</span> 点击某选项覆盖率 → <strong>单选项矩阵</strong>（只展示该列 + YES/NO 文件）<br>
+    <span class="arrow">↓</span> 切换到 <strong>备案列表</strong>（平台列 + 跨平台同名消歧 + 批量备案）
+  </div>
+  <h3>2.3 关键时序</h3>
+  <ul>
+    <li><strong>overviewData 加载</strong>：页面打开时获取，构建 scannedOptions / optionMetaMap / secOptionOptions（computed 缓存）</li>
+    <li><strong>文件详情拉取</strong>：用户点击弹窗时按需请求 fileDetails，预计算 _resolvedPlatform（O(N) 而非 O(29×N)）</li>
+    <li><strong>跨平台 N/A 推导</strong>：getCell 比较选项 platform 与文件 _resolvedPlatform，不同 → N/A，同平台无值 → --</li>
+  </ul>
+</div>
+
+<div class="slide">
+  <h2>3. 29 key 目录（三平台）</h2>
   <table>
     <tr><th>平台</th><th>key 数</th><th>选项列表</th></tr>
     <tr>
@@ -79,7 +106,7 @@
 </div>
 
 <div class="slide">
-  <h2>3. 改动范围（6 个文件）</h2>
+  <h2>4. 改动范围（6 个文件）</h2>
   <table>
     <tr><th>文件</th><th>改动要点</th></tr>
     <tr><td>PackageDetailView.vue</td><td>平台列；扫描项数/总文件数可点击弹窗；rate 点击传 optionKey（单选项弹窗）；summaryRows 复用 scannedOptions 单一过滤源</td></tr>
@@ -92,7 +119,7 @@
 </div>
 
 <div class="slide">
-  <h2>4. 数据流设计</h2>
+  <h2>5. 数据流设计</h2>
   <div class="flow">
     后端 overviewData (29 key, 含 platform/scanned)<br>
     <span class="arrow">↓</span> PackageDetailView.scannedOptions (过滤 scanned !== false)<br>
@@ -108,7 +135,7 @@
 </div>
 
 <div class="slide">
-  <h2>5. 关键决策点</h2>
+  <h2>6. 关键决策点</h2>
   <table>
     <tr><th>决策</th><th>选择</th><th>理由</th></tr>
     <tr>
@@ -145,7 +172,7 @@
 </div>
 
 <div class="slide">
-  <h2>6. legacy 兼容（零回归）</h2>
+  <h2>7. legacy 兼容（零回归）</h2>
   <ul>
     <li>legacy overviewData 仅 14 ELF key → scannedOptions 过滤后展示 14 行，PE/Mach-O 列不出现</li>
     <li>legacy rawOptions 仅 14 key → getCell 对 PE/Mach-O key：optionMetaMap 为 undefined → getOptionPlatform 返回 undefined → 不满足跨平台条件 → 返回 unscanned（显示 --）</li>
@@ -155,7 +182,7 @@
 </div>
 
 <div class="slide">
-  <h2>7. 验收标准</h2>
+  <h2>8. 验收标准</h2>
   <table>
     <tr><th>验证项</th><th>状态</th></tr>
     <tr><td>概览表格平台列（elf/pe/macho）</td><td>✅</td></tr>
