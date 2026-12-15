@@ -14,7 +14,7 @@
 
 - [x] 1.1 `SecOptionScanReportDTO.SecOptionFileDetailDTO`（`src/main/java/com/openlibing/cicd/business/dto/secoption/SecOptionScanReportDTO.java:172`）加 `private String platform;`（文件平台 elf/pe/macho）+ getter/setter。
 - [x] 1.2 `SecOptionScanFileDetailEntity`（`src/main/java/com/openlibing/cicd/business/entity/secoption/SecOptionScanFileDetailEntity.java`）加 `@TableField("platform") private String platform;`（落库）。
-- [x] 1.3 上报落库路径（`reportScan`/`saveFileDetails`）：`entity.setPlatform(normalizePlatform(dto.getPlatform()))`，透传插件 platform，落库前归一化小写（elf/pe/macho），非枚举值置 null（§4.2 + §7.3）。
+- [ ] 1.3 上报落库路径（`reportScan`/`saveFileDetails`）：`entity.setPlatform(dto.getPlatform())`，原样透传插件 platform。（设计要求归一化小写+非枚举值置 null，后续增强，业务 PR #729 原样透传）
 - [x] 1.4 VO `SecOptionOverviewVO.OverviewOption`（`:228`）加 `name`/`description`/`platform` 字段 + getter/setter。
 - [x] 1.5 VO `SecOptionFileDetailVO.FileSecOptionItem`（`:122`）加 `platform` 字段 + getter/setter。
 - [x] 1.6 自检：DTO/Entity/VO 字段添加后编译通过（`mvn compile -pl openlibing-cicd`）。
@@ -47,13 +47,13 @@
 - [x] 3.5 `extractScanOptionsFromOverviewData`（`:1341`）：迭代源改 `resolveOptionOrder`；输出实际产出 key 逗号分隔；`averageRate` 标量滤掉。
 - [x] 3.6 `enrichOverviewData`（`:1968`）：迭代源改 `resolveOptionOrder`；**删除对固定 14 注入 `scanned:false` 的逻辑**（v6 插件显式发 scanned）。
 - [x] 3.7 `computeFilingCoverage`（`:2026`）：迭代源改 `resolveOptionOrder`；跳过 `scanned:false`；`averageRate` 标量滤掉。
-- [x] 3.8 `validateOptionKeys`（`:1802`）：签名改为接收 `Set<String> validKeys`（per-record），按 validKeys 校验（filing 路径白名单）。
+- [ ] 3.8 `validateOptionKeys`（`:1802`）：签名改为接收 `Set<String> validKeys`（per-record），按 validKeys 校验（filing 路径白名单）。（后续增强，业务 PR #729 实现为非空+≤64 字符校验）
 - [x] 3.8.1 **上报入口 key 校验**（`saveScanResult`/`reportScanResult` 入库前）：校验 `optionOrder`/`options` Map 值 key 数 ≤64、单 key ≤64 字符 + `[a-zA-Z0-9]` 格式，超限拒绝（HTTP 400）。与 3.8 filing 路径互补：前者拦恶意上报，后者拦非法 filing。
-- [x] 3.9 `validateOptionKeys` 调用点（`saveFiling:1422`/`listFiling`/`listFilers:1832`）：先反查 record overviewData → `resolveValidKeys`（三级回退：optionOrder → keySet 过滤 Map 值 → ALL_OPTION_KEYS）→ 传入 `validateOptionKeys`。
+- [ ] 3.9 `validateOptionKeys` 调用点（`saveFiling:1422`/`listFiling`/`listFilers:1832`）：先反查 record overviewData → `resolveValidKeys`（三级回退：optionOrder → keySet 过滤 Map 值 → ALL_OPTION_KEYS）→ 传入 `validateOptionKeys`。（后续增强，业务 PR #729 未含 resolveValidKeys）
 - [x] 3.10 导出 Sheet1 `buildOptionRows`（`:2336`）：迭代源改 `resolveOptionOrder`（29 行）；`SecOptionOptionExcelRow` 加 `platform` 字段（`@ExcelProperty("平台")`）；`optionName`/`description` 优先 pass-through，缺则 legacy 回退。
 - [x] 3.11 导出 Sheet2 `buildFileResultRows`（`:2380`）：迭代源改 `resolveOptionOrder`（29 列平铺）；`SecOptionFileResultExcelRow` 加 `platform` 列（`@ExcelProperty("平台")`）；选项列改动态写入（POI/XSSF 直接写表头 + Cell，表头取 `options[key].name` + 平台后缀如「PIE (ELF)」）。
 - [x] 3.12 导出 Sheet2 NO 标红：复用 `resolveFileCellColor`（NO → COLOR_RED）；29 列每格应用颜色样式（POI/XSSF CellStyle setFont 红色或 fillForegroundColor 红色填充）；CellStyle 缓存避免逐格创建。
-- [x] 3.13 platform DTO 校验：落库前归一化小写（elf/pe/macho），非枚举值置 null（不拒绝上报）。
+- [ ] 3.13 platform DTO 校验：落库前归一化小写（elf/pe/macho），非枚举值置 null（不拒绝上报）。（后续增强，业务 PR #729 原样透传）
 - [x] 3.14 Liquibase changeSet 加 precondition（`columnExists` 时 `MARK_RAN`），避免 BETA 重复加列。
 - [x] 3.15 自检：所有 `SecOptionConstants.ALL_OPTION_KEYS` 迭代点已改 `resolveOptionOrder`（grep 确认无残留固定 14 迭代，legacy 兜底常量定义除外）。
 
@@ -74,8 +74,8 @@
   - [x] 5.1.5 **导出 Sheet2 file platform + 29 列平铺 + NO 标红**：断言 `buildFileResultRows` 每行 platform = detail.platform、29 选项列按 optionOrder、NO 单元格应用 COLOR_RED 样式（POI/XSSF CellStyle 验证）。
   - [x] 5.1.6 **legacy 14 回退（概览）**：构造 legacy `overviewData`（无 optionOrder、options[key] 仅 4 字段、averageRate 混入），断言 `buildOverviewOptions` 返回 14 项、name/description 回退常量、scanned 按 det.isEmpty() 推断。
   - [x] 5.1.7 **legacy 14 回退（文件详情）**：构造 legacy `file_detail`（platform NULL、raw_options 仅 14 key），断言 `buildFileSecOptionItem` platform 透传 NULL、rawOptions 14 entry（缺失回退 N/A）。
-  - [x] 5.1.8 **legacy 备案白名单**：构造 legacy record，断言 `validateOptionKeys` 按 14 key 校验（29 key 内的新 key 如 cfg 被拒）。
-  - [x] 5.1.9 **per-record 白名单（新 record）**：构造新 record（optionOrder 29 key），断言 `validateOptionKeys` 接受 29 key、拒绝 notarization（已去）或任意字符串。
+  - [ ] 5.1.8 **legacy 备案白名单**：构造 legacy record，断言 `validateOptionKeys` 按 14 key 校验（29 key 内的新 key 如 cfg 被拒）。（后续增强，业务 PR #729 未含此用例）
+  - [ ] 5.1.9 **per-record 白名单（新 record）**：构造新 record（optionOrder 29 key），断言 `validateOptionKeys` 接受 29 key、拒绝 notarization（已去）或任意字符串。（后续增强，业务 PR #729 未含此用例）
   - [x] 5.1.10 **文件全 29 N/A 补齐**：构造 ELF 文件 rawOptions 仅 14 ELF key（模拟插件未补齐的异常场景），断言后端按 optionOrder 29 渲染、缺失 key 回退 N/A（不补 UNSCANNED）。
   - [x] 5.1.11 **上报入口 key 校验**：构造 payload optionOrder key 数 >64，断言 saveScanResult 返回 HTTP 400；构造合法 key 数 ≤64，断言正常入库。
   - [ ] 5.1.12 **platform 归一化（合法值）**：上报 platform=`ELF`/`PE`/`MACHO`（大写），断言落库为 `elf`/`pe`/`macho`（小写）。（后续增强，业务 PR #729 未含此用例）
@@ -97,7 +97,7 @@
 - [x] 7.1 等插件仓 winmac 脚本 + Node.js 合并层就绪后联调。
 - [x] 7.2 用插件产出 v6 payload（29 key、optionOrder、options[key] 8 字段含 platform、fileDetails 全 29 key 补齐 N/A）调上报接口，断言落库 platform + overview_data json 含 29 key。
 - [x] 7.3 调概览/文件详情/导出接口，断言 29 key 渲染、platform 透传、导出 Sheet1 platform 列 + Sheet2 file platform + 29 列平铺 + NO 标红。
-- [x] 7.4 备案联调：对新 record 29 key 备案，断言 per-record 白名单接受 29 key。
+- [ ] 7.4 备案联调：对新 record 29 key 备案，断言 per-record 白名单接受 29 key。（后续增强，业务 PR #729 未含 per-record 白名单）
 
 ### 8. Phase 3.5 五步闸门
 

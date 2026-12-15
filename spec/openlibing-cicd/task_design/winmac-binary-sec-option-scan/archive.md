@@ -12,17 +12,18 @@
 
 ## 验证结论
 
-- **单元测试**：103 tests, 0 failures（`SecOptionScanServiceImplTest`）
+- **单元测试**：83 @Test + 5 @ParameterizedTest（22 组参数）= 105 次执行、88 个测试方法（`SecOptionScanServiceImplTest`）
 - **增量覆盖率**：93.51%（≥80% 阈值，`--ignore-absent`）
 - **本地联调**：localhost:8077 上传 mutilple.zip（ELF 1 + PE 5 + Mach-O 1），29 keys 全部验证通过
 - **pre-commit**：CheckStyle + SpotBugs + PMD + Gitleaks 全 Passed
 
 ## 覆盖度结论
 
-- SPEC 设计点 35 个：已覆盖 31 个 + 非阻塞性偏差 2 个（validateOptionKeys 实现为非空+≤64 字符校验，设计为 per-record whitelist；Sheet2 空值 `--` vs `N/A`）+ 不适用 2 个（前端适配项在后端 spec 中标记为「不适用」，属前端 PR #217 范围）
+- SPEC 设计点 35 个：已覆盖 30 个 + 非阻塞性偏差 3 个（validateOptionKeys 实现为非空+≤64 字符校验，设计为 per-record whitelist；platform 归一化未落地，原样透传；Sheet2 空值 `--` vs `N/A`）+ 不适用 2 个（前端适配项在后端 spec 中标记为「不适用」，属前端 PR #217 范围）
 - 设计外增强 13 个：scanned 字段精度、Map-value filter、optionOrder 保留等
 
 ## 设计偏差
 
 1. Sheet2 导出空值：设计为 `N/A`，实现为 `--`（可接受偏差，视觉一致）
 2. `validateOptionKeys`：设计为 per-record whitelist（按 record overviewData 的 optionOrder/keySet 校验，§2.5），实现为非空 key + 长度 ≤64 字符校验（后续增强，不阻塞）
+3. platform 归一化：设计为落库前归一化小写+非枚举值置 null（§4.2/§7.3），实现为原样透传 `dto.getPlatform()`（后续增强，不阻塞）
