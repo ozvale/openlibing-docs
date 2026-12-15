@@ -25,11 +25,16 @@
 5. **导出目录按时间戳目录回收**：`msnpureport -f` 执行时已在 `/tmp/privileged-diag` 下，
    产物是同级的 `YYYY-MM-DD-HH-MM-SS` 时间戳目录；按该模式筛出后逐个 `tar -czf` 打包，
    并记录打包后文件大小。目录不存在（命令失败或超时）时只记日志不报错。
-6. **上传保持独立目录**：`dmesg-msnpureport-log` 在 `LogArchiver.archive_conf_log_zip()` 中排除，
+6. **`--docker` 参数按运行时自适应**：特权容器只由 k8s provider 申请，运行时通常是
+   containerd，此时带 `--docker` 会被 msnpureport 以 255 拒绝
+   （`--docker only used in docker env.`）；仅在 cri-dockerd 等 docker 运行时下才必须带。
+   因此先不带 `--docker` 执行，失败再补该参数重试一次，常规路径只跑一次，
+   两条命令的输出都落在流水线日志。
+7. **上传保持独立目录**：`dmesg-msnpureport-log` 在 `LogArchiver.archive_conf_log_zip()` 中排除，
    保持为独立目录，由 `ObsClientUtil.put_file(archive_log_dir)` 递归上传。
-7. **心跳复用现有组件**：特权容器申请成功后启动 `LeaseHeartbeatClient`（TTL 取
+8. **心跳复用现有组件**：特权容器申请成功后启动 `LeaseHeartbeatClient`（TTL 取
    `Config.privileged_log_health_ttl_seconds`，默认 600），释放前先 stop。
-8. **安全前置判断**：仅当 `Config.privileged_log=True`、`env_provider == k8s`、
+9. **安全前置判断**：仅当 `Config.privileged_log=True`、`env_provider == k8s`、
    非 Co-located / 非 `exec_in_runner`、非 mock task、`env_apply_status == SUCCESS` 时执行；
    其余情况打一条 INFO/WARNING 后跳过，不申请任何资源。
 
