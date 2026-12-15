@@ -19,7 +19,7 @@
 
 ## 覆盖度结论
 
-- SPEC 设计点 35 个：已覆盖 30 个 + 非阻塞性偏差 3 个（validateOptionKeys 实现为非空+≤64 字符校验，设计为 per-record whitelist；platform 归一化未落地，原样透传；Sheet2 空值 `--` vs `N/A`）+ 不适用 2 个（前端适配项在后端 spec 中标记为「不适用」，属前端 PR #217 范围）
+- SPEC 设计点 35 个：已覆盖 29 个 + 非阻塞性偏差 4 个（validateOptionKeys 实现为非空+≤64 字符校验，设计为 per-record whitelist；上报入口 key 数/格式校验未落地；platform 归一化未落地，原样透传；Sheet2 空值 `--` vs `N/A`）+ 不适用 2 个（前端适配项在后端 spec 中标记为「不适用」，属前端 PR #217 范围）
 - 设计外增强 13 个：scanned 字段精度、Map-value filter、optionOrder 保留等
 
 ## 设计偏差
@@ -27,3 +27,4 @@
 1. Sheet2 导出空值：设计为 `N/A`，实现为 `--`（可接受偏差，视觉一致）
 2. `validateOptionKeys`：设计为 per-record whitelist（按 record overviewData 的 optionOrder/keySet 校验，§2.5），实现为非空 key + 长度 ≤64 字符校验（后续增强，不阻塞）
 3. platform 归一化：设计为落库前归一化小写+非枚举值置 null（§4.2/§7.3），实现为原样透传 `dto.getPlatform()`（后续增强，不阻塞）
+4. 上报入口 key 校验：设计为 saveScanResult 入库前校验 key 数 ≤64+格式（§2.5），实现为无上报入口校验（后续增强，不阻塞）
