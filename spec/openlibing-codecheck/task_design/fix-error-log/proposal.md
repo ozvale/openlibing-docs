@@ -23,7 +23,7 @@ codeCheck 服务即将对接指标看板，看板有指标「服务日志报错�
 
 用户输入/数据态/预期分支的 ERROR 降级为 WARN 并补齐归因上下文，业务分支与返回值完全不变：getLoginEmailByToken 非 2xx 兜底（#1，81,298 条）、任务规则集数据关联缺失（#3，24,304 条）、看板查询无效 uuid（#10，608 条，补 uuid/summaryId 参数）、SARIF 解析失败（#11，155 条，与底层 WARN 合并为一条）、静态告警 repoUrl 解析失败（#13，111 条）、NPE 兜底分支（#17，47 条）、加解密空入参（#24，15 条）、盾同步失败（#34，2 条）。
 
-### 2. CodeArts API 响应按状态码分级（#2/5/6/9/26/28，67,734 条）
+### 2. CodeArts API 响应按状态码分级（#2/5/6，67,734 条；另 #9/26/28 网络族 1,050 条保留 ERROR）
 
 `RestCodeCheckUtil` 新增统一分级入口：HTTP 4xx（除 401/403 鉴权类保留 ERROR）记 WARN，401/403/5xx/未知保留 ERROR，消息统一携带 HTTP Status；创建任务链路三层重复打印收敛（任务同步第 3 层降 WARN 作汇总定位行）；网络异常族（UnknownHost/SocketTimeout/ConnectTimeout，1,050 条）保留 ERROR 并补充请求 host 上下文、同链路调用方去重。
 
