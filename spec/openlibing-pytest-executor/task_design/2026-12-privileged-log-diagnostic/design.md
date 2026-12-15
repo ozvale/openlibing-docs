@@ -19,10 +19,12 @@
    `EnvironmentManager.task_ids`，因此不会被 `release_all()` 回收、也不受 `--debug_keep_env` /
    `preserve_env` 影响，在 `finally` 中一定释放。
 4. **命令超时双保险**：远端用 `timeout -s KILL <T>` 包裹命令，退出码单独落盘（`dmesg.exit` /
-   `msnpureport.exit`）；SSH channel 侧再设 `channel_timeout = T + 30` 兜住网络挂死。
+   `msnpureport.exit`，仅存在于特权容器内，不随日志目录回传）；SSH channel 侧再设
+   `channel_timeout = T + 30` 兜住网络挂死。
    命令 stdout/stderr 一律重定向到远端文件，避免大输出撑爆 channel 缓冲区。
-5. **导出目录按候选路径回收**：`msnpureport -f` 导出目录候选为 `/var/log/npu/report`、
-   `/var/log/npu/slog`，存在才 `tar -czf` 打包，并记录打包前后体积，不存在只记日志不报错。
+5. **导出目录按时间戳目录回收**：`msnpureport -f` 执行时已在 `/tmp/privileged-diag` 下，
+   产物是同级的 `YYYY-MM-DD-HH-MM-SS` 时间戳目录；按该模式筛出后逐个 `tar -czf` 打包，
+   并记录打包后文件大小。目录不存在（命令失败或超时）时只记日志不报错。
 6. **上传保持独立目录**：`dmesg-msnpureport-log` 在 `LogArchiver.archive_conf_log_zip()` 中排除，
    保持为独立目录，由 `ObsClientUtil.put_file(archive_log_dir)` 递归上传。
 7. **心跳复用现有组件**：特权容器申请成功后启动 `LeaseHeartbeatClient`（TTL 取
@@ -88,7 +90,7 @@ _allocate_environments_and_execute(env_case_info)
     ]
   },
   "extend_env_comments": {
-    "job_info": "<platform>-<job_unique_id>-privileged"
+    "job_info": "<platform>-<job_unique_id>"
   },
   "ssh_mesh": "group",
   "extend_labels": { "kubernetes.io/hostname": "<device.node>" },
@@ -96,29 +98,29 @@ _allocate_environments_and_execute(env_case_info)
 }
 ```
 
+`job_info` 与正常测试容器申请时格式完全一致，不加额外后缀。
+
 ## 日志目录结构
 
 ```
 archive_log_dir/
 └── dmesg-msnpureport-log/
     ├── <unique_id>-<node_1>/
-    │   ├── diagnostic.log        # 采集过程记录（命令、退出码、耗时、异常）
-    │   ├── dmesg.log / dmesg.exit
-    │   ├── msnpureport.log / msnpureport.exit
-    │   └── report.tar.gz | slog.tar.gz   # 存在才生成
+    │   ├── dmesg.log                      # 集群侧原始 dmesg 输出
+    │   └── msnpureport-<timestamp>.tar.gz # msnpureport -f 导出目录打包
     └── <unique_id>-<node_2>/ ...
 ```
 
 ## 风险 & 缓解
 
-| 风险                 | 缓解                                                                              |
-| -------------------- | --------------------------------------------------------------------------------- |
-| 特权容器泄漏占资源   | `try/finally` 保证释放；释放异常只记录不抛出；不受 `debug_keep_env` 影响          |
-| 诊断命令挂死         | 远端 `timeout -s KILL` + channel 超时双保险，退出码 124 记录为超时                |
-| 导出目录过大影响上传 | 打包后记录体积；超过 OBS 单文件限制时由 `put_file` 跳过并打印 error，不影响主流程 |
-| 调度端不返回 `node`  | 逐 device 告警跳过，不阻塞环境释放与任务结果                                      |
-| 多环境并行互相覆盖   | 目录按 `{unique_id}-{node}` 隔离，采集器无共享可变状态                            |
-| 采集拖慢整体任务     | 仅在开启开关且环境失败时触发，单环境内按 node 串行；不占用 NPU                    |
+| 风险                 | 缓解                                                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 特权容器泄漏占资源   | `try/finally` 保证释放；释放异常只记录不抛出；不受 `debug_keep_env` 影响                                         |
+| 诊断命令挂死         | 远端 `timeout -s KILL` + channel 超时双保险；退出码单独落盘（137 = 被 KILL，124 = 默认 TERM 超时），仅记录不归类 |
+| 导出目录过大影响上传 | 打包后记录体积；超过 OBS 单文件限制时由 `put_file` 跳过并打印 error，不影响主流程                                |
+| 调度端不返回 `node`  | 逐 device 告警跳过，不阻塞环境释放与任务结果                                                                     |
+| 多环境并行互相覆盖   | 目录按 `{unique_id}-{node}` 隔离，采集器无共享可变状态                                                           |
+| 采集拖慢整体任务     | 仅在开启开关且环境失败时触发，单环境内按 node 串行；不占用 NPU                                                   |
 
 ## 跨仓影响
 

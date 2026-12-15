@@ -23,9 +23,11 @@ CI Nightly 任务由插件拉起容器执行测试用例。部分失败用例的
    - `extend_labels.kubernetes.io/hostname` 指定记录的 node
    - `health_ttl = 600`，正常心跳；特权容器 env_id 单独记录，**一定释放**，不受 `--debug_keep_env` 影响
 5. **诊断命令**：在特权容器内执行 `dmesg`、`msnpureport -f`，设置超时并记录退出码；
-   命令输出与 `msnpureport -f` 导出目录一并回传执行机。
-6. **日志归集**：在 `archive_log_dir` 下创建 `dmesg-msnpureport-log`，按 `{env_id}-{node}` 子目录归档
-   （`env_id` 取 `env_case_info.get("unique_id", "")`），随任务统一上传，不并入 `all_conf_log.zip`。
+   退出码与命令输出打印到流水线日志（便于定位，不随日志目录归档），
+   `dmesg.log` 与 `msnpureport -f` 的导出目录打包件回传执行机。
+6. **日志归集**：在 `archive_log_dir` 下创建 `dmesg-msnpureport-log`，按 `{unique_id}-{node}` 子目录归档
+   （`unique_id` 取 `env_case_info.get("unique_id", "")`，与环境 id 同名，区别于特权容器 env_id），
+   随任务统一上传，不并入 `all_conf_log.zip`。
 7. **清理释放**：采集完成后销毁特权容器并释放对应测试环境 `envid`。
 
 ### 不做什么
@@ -41,8 +43,8 @@ CI Nightly 任务由插件拉起容器执行测试用例。部分失败用例的
 - [ ] 开启且环境内用例全通过：不申请特权容器。
 - [ ] 开启且环境内有用例失败：该环境每个 node 各申请一个特权容器，参数含 `privileged=true`
       与 `kubernetes.io/hostname=<node>`，镜像复用 device 的 `image_label`。
-- [ ] 特权容器内 `dmesg`、`msnpureport -f` 的 stdout/stderr、退出码、超时信息落盘到
-      `dmesg-msnpureport-log/{env_id}-{node}/`。
+- [ ] 特权容器内 `dmesg.log` 与 `msnpureport -f` 打包件落盘到
+      `dmesg-msnpureport-log/{unique_id}-{node}/`；命令退出码与输出打印到流水线日志，不随该目录归档。
 - [ ] 特权容器在申请失败、命令超时、采集异常等所有路径下都被释放，且不受 `--debug_keep_env` 影响。
 - [ ] 多环境并行时目录按环境隔离，互不覆盖。
 - [ ] 非 k8s provider / Co-located / mock 模式下安全跳过并给出告警日志。

@@ -6,7 +6,7 @@
 - [x] Task 2: `xml_processor.py` 新增 `has_failed_case(xml_files)` 环境级失败判定
 - [x] Task 3: `env_manager.py` 在 apply 响应与状态轮询中按 device 回填 `node`
 - [x] Task 4: 新增 `src/diagnostic/privileged_log.py`：门禁判断、特权容器申请、就绪轮询、心跳保活
-- [x] Task 5: 采集器命令执行与产物回收：`dmesg`、`msnpureport -f`、导出目录打包、`{env_id}-{node}` 归档、
+- [x] Task 5: 采集器命令执行与产物回收：`dmesg`、`msnpureport -f`、导出目录打包、`{unique_id}-{node}` 归档、
       `finally` 释放特权容器
 - [x] Task 6: `run_scheduler.py` 串联（初始化采集器、提前创建大目录、失败后触发、保留原有释放顺序）；
       `log_archiver.py` 排除诊断日志目录
