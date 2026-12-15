@@ -72,14 +72,14 @@
   <h1>2. pass-through 核心方案</h1>
   <h2>后端不解释 key 集合，只做 storage + auth + filing + forward</h2>
   <div class="decision">
-    <strong>核心原则（§2.2）</strong>：插件是「有哪些 key、每个 key 怎么展示」的唯一真源。后端对插件产出字段（<code>name</code>/<code>description</code>/<code>platform</code>/<code>scanned</code>/<code>totalFiles</code>/<code>applicableFiles</code>/<code>yesCount</code>/<code>rate</code>）做 <strong>pass-through</strong>；对 filing 衍生字段（<code>confirmedFiles</code>/<code>confirmationCoverage</code>）仍由后端渲染时计算并 append。
+    <strong>核心原则（§1.1）</strong>：插件是「有哪些 key、每个 key 怎么展示」的唯一真源。后端对插件产出字段（<code>name</code>/<code>description</code>/<code>platform</code>/<code>scanned</code>/<code>totalFiles</code>/<code>applicableFiles</code>/<code>yesCount</code>/<code>rate</code>）做 <strong>pass-through</strong>；对 filing 衍生字段（<code>confirmedFiles</code>/<code>confirmationCoverage</code>）仍由后端渲染时计算并 append。
   </div>
   <h3>改造前后对照</h3>
   <table>
     <tr><th>现有逻辑（剔除）</th><th>替代（数据驱动）</th><th>file:line</th></tr>
     <tr><td><code>ALL_OPTION_KEYS</code> 迭代（固定 14）</td><td>迭代 <code>overviewData.optionOrder</code>（或 <code>options.keySet()</code> 过滤 Map 值）</td><td><code>:1064 :1182 :1968 :2026 :2336 :2380</code></td></tr>
     <tr><td><code>OPTION_DISPLAY_NAMES</code>/<code>OPTION_DESCRIPTIONS</code> 查表</td><td>从 <code>options[key].name/description</code> 取；缺则回退常量（<span class="tag tag-legacy">legacy</span> 兜底）</td><td><code>SecOptionConstants.java:62-97</code> 保留</td></tr>
-    <tr><td><code>enrichOverviewData</code> 对固定 14 注入 <code>scanned:false</code></td><td><strong>删除</strong>（插件显式发 scanned，§7.5 A 方案）</td><td><code>:1968 :2026</code></td></tr>
+    <tr><td><code>enrichOverviewData</code> 对固定 14 注入 <code>scanned:false</code></td><td><strong>删除</strong>（插件显式发 scanned，§2.4 数据驱动）</td><td><code>:1968 :2026</code></td></tr>
     <tr><td><code>validateOptionKeys</code> 全局 14 白名单</td><td>查 record <code>optionOrder/keySet</code>（per-record、server-side 权威）</td><td><code>:1802-1812</code></td></tr>
     <tr><td><code>buildFileSecOptionItem</code> 缺失补 <code>UNSCANNED</code></td><td><span class="tag tag-v6">v6</span> <strong>不补 UNSCANNED</strong>（插件已全补 N/A）</td><td><code>:1182</code></td></tr>
     <tr><td>导出 Sheet1 14 行</td><td><span class="tag tag-v6">v6</span> 29 行 + <strong>platform 列</strong></td><td><code>:2336</code></td></tr>
@@ -131,13 +131,13 @@ private Set&lt;String&gt; resolveValidKeys(Map&lt;String,Object&gt; recordOvervi
   ADD COLUMN platform varchar(16) DEFAULT NULL
   COMMENT '文件平台 elf/pe/macho（插件魔数判定）'
   AFTER file_name;</code></pre>
-  <div class="meta">实测存量（§2.5）：318 records / 43458 file_details；legacy record overview_data 无 optionOrder、options[key] 仅 4 字段、averageRate 混入；file_detail 无 platform 列（迁移后 NULL）。</div>
+  <div class="meta">实测存量（§4.1）：318 records / 43458 file_details；legacy record overview_data 无 optionOrder、options[key] 仅 4 字段、averageRate 混入；file_detail 无 platform 列（迁移后 NULL）。</div>
 </div>
 
 <div class="slide" id="s5">
   <h1>5. 前向兼容</h1>
   <h2>averageRate Map 值过滤 + legacy 兜底</h2>
-  <h3>averageRate 留 options 内（§2.5.5）</h3>
+  <h3>averageRate 留 options 内（§4.4）</h3>
   <div class="decision">
     <strong>约束</strong>：ELF 脚本字节不变 → <code>averageRate</code> 继续放 <code>overviewData.options</code> 内（标量），<strong>不能迁顶层</strong>。
   </div>

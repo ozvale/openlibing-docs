@@ -54,8 +54,8 @@ v6 在 v5（option.platform + 行业 name）基础上对后端提出 4 点增量
 
 ### 2.2 out of scope
 
-- 插件仓 `security-compilation-options-action` 改动（走插件开发链路，独立 PR）。
-- 前端仓 `openlibing-cicd-web` 改动（三仓均已合入：插件 PR #53 + 后端 PR #729 + 前端 PR #217）。前端按 `overviewData` 数据驱动渲染。
+- 插件仓 `security-compilation-options-action` 改动（走插件开发链路，独立 PR #53，已合入）。
+- 前端仓 `openlibing-cicd-web` 改动（独立 PR #217，已合入）。前端按 `overviewData` 数据驱动渲染。
 - ELF 脚本 `sec_option_scan.py` 字节级不变。
 - `sec_option_scan_record` 表 schema 零变化（`overview_data` json 列吸收新字段）。
 - `sec_option_filing` 表 schema 零变化（`option_key` varchar(64) 天然支持任意 key）。
@@ -84,7 +84,7 @@ v6 在 v5（option.platform + 行业 name）基础上对后端提出 4 点增量
 ### 3.3 跨仓协同
 
 - **关联 Issue**：Refs https://gitcode.com/openlibing/security-compilation-options-action/issues/76（跨仓，FE 唯一 Issue）。
-- **协议锚点**：本仓 design.md §6（API 接口设计）与插件仓 design.md 均引用 §2.2 协议（`overviewData.options[key]` 自描述 8 字段 + `fileDetails[].platform` per-file），协议两端同构。
+- **协议锚点**：本仓 design.md §1.4（协议契约）与插件仓 design.md 均定义 `overviewData.options[key]` 自描述 8 字段 + `fileDetails[].platform` per-file，协议两端同构。
 - **交付顺序**：后端 pass-through 重构可先行或与插件同批 PR 互引；插件 winmac 脚本依赖后端接收能力。
 
 ---
@@ -95,7 +95,7 @@ v6 在 v5（option.platform + 行业 name）基础上对后端提出 4 点增量
 | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | 后端重构回归面大（6 处渲染 + 1 处白名单 + 导出 VO 结构变化）         | legacy 兜底常量保留；单测覆盖 29 key + legacy 14 回退 + 文件全 29 N/A + 导出 platform/标红                     |
 | 导出 VO 从固定 14 列改为 29 列平铺（EasyExcel 注解模式不适用动态列） | 改用动态表头写入（POI/XSSF 直接写 Cell）或扩展 VO 为 29 字段；NO 标红复用现有 `resolveFileCellColor` COLOR_RED |
-| `averageRate` 留 options 内可能被误迭代                              | Map 值过滤一行判定（`value instanceof Map`），四象限兼容（§2.5.5）                                             |
+| `averageRate` 留 options 内可能被误迭代                              | Map 值过滤一行判定（`value instanceof Map`），四象限兼容（§4.4）                                               |
 | per-record 白名单需反查 record `overviewData`                        | `validateOptionKeys` 改为接收 record 的 optionOrder/keySet，server-side 权威，SQL 安全不降级                   |
 | 跨仓 Issue 关联                                                      | PR 描述用 `Refs` + 完整 URL（不自动关闭，FE Issue 关闭时机为 beta 验收通过）                                   |
 

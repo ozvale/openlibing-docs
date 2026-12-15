@@ -15,7 +15,7 @@
 
 后端 `SecOptionScanServiceImpl` 当前在 6 处渲染/导出 + 1 处备案白名单硬编码迭代 `SecOptionConstants.ALL_OPTION_KEYS`（固定 14 ELF key），新 key 无法进入概览/文件详情/导出/备案。本设计按 v3 决策**剔除固定 14 项处理逻辑、改为 pass-through 数据驱动**，并叠加 v6 增量（透传 platform、不补 UNSCANNED、导出平台属性 + NO 标红）。
 
-**核心原则（§2.2）**：后端不解释 key 集合，只做 storage + auth + filing + forward。插件是「有哪些 key、每个 key 怎么展示」的唯一真源。后端对插件产出字段（`name`/`description`/`platform`/`scanned`/`totalFiles`/`applicableFiles`/`yesCount`/`rate`）做 pass-through；对 filing 衍生字段（`confirmedFiles`/`confirmationCoverage`）仍由后端渲染时计算并 append 到 VO（filing 数据只在后端侧，不进存储 blob）。
+**核心原则（§1.1）**：后端不解释 key 集合，只做 storage + auth + filing + forward。插件是「有哪些 key、每个 key 怎么展示」的唯一真源。后端对插件产出字段（`name`/`description`/`platform`/`scanned`/`totalFiles`/`applicableFiles`/`yesCount`/`rate`）做 pass-through；对 filing 衍生字段（`confirmedFiles`/`confirmationCoverage`）仍由后端渲染时计算并 append 到 VO（filing 数据只在后端侧，不进存储 blob）。
 
 ### 1.2 v6 终稿要点（后端视角）
 
@@ -44,7 +44,7 @@
 
 `overviewData.options[key]` = 8 字段：`{name, description, platform, scanned, totalFiles, applicableFiles, yesCount, rate}`（v5 的 8 字段，v6 不变）。`name` 取行业标准命名（SSP/RPATH/DEP/ASLR/PIE/STRIP/FORTIFY 等，可跨平台同名）；`platform` 由插件按产出该 key 的检测器平台填入（elf/pe/macho），是 key 的静态属性（v4 互斥保证每 key 仅一平台）。
 
-### 1.4 协议契约（§2.2，两端同构）
+### 1.4 协议契约（两端同构）
 
 **插件 → 后端 payload**（`overviewData.options[key]` 自描述 8 字段 + `fileDetails[].platform` per-file + `fileDetails[].options` 全 29 key 补齐 N/A）：
 
@@ -160,7 +160,7 @@
 }
 ```
 
-> 每文件 options 含全 29 key：本平台 key=YES/NO（或本平台内 N/A 如 fstackCheck），非本平台 key=N/A。后端导出 Sheet2 直接平铺 29 列，无需补齐。`averageRate` 留 `options` 内（标量），靠 Map 值过滤兼容（§2.5.5）。
+> 每文件 options 含全 29 key：本平台 key=YES/NO（或本平台内 N/A 如 fstackCheck），非本平台 key=N/A。后端导出 Sheet2 直接平铺 29 列，无需补齐。`averageRate` 留 `options` 内（标量），靠 Map 值过滤兼容（§4.4）。
 
 **后端 → 前端 VO**（与 payload 同构）：概览 VO `overviewData[].key` + 8 透传字段 + 2 后端计算字段（`confirmedFiles`/`confirmationCoverage`）；文件详情 VO `fileDetails[].platform` + `rawOptions`（全 29 key）+ `options`（已备案项 FILED）。
 
@@ -444,7 +444,7 @@ private Set<String> resolveValidKeys(Map<String,Object> recordOverview);
 
 `overview_data` 是 MySQL `json` 类型，新增 `optionOrder`（29 key 数组）+ `options[key]` 8 字段（含 `name`/`description`/`platform`/`scanned`）+ 保留 `averageRate`（在 options 内）+ `failedCount`/`failedFiles`——全是 JSON 结构变化，json 列自动吸收。**零 schema 迁移**。
 
-**实测存量**（§2.5.2）：`overview_data` = `{"options":{"nx":{...},"averageRate":22.22,...},"failedCount":0,"failedFiles":[],"totalScannedFiles":15}`。新 record 增 `optionOrder` + 每选项 8 字段；legacy record 无 `optionOrder`、4 字段，回退常量。
+**实测存量**（§4.1）：`overview_data` = `{"options":{"nx":{...},"averageRate":22.22,...},"failedCount":0,"failedFiles":[],"totalScannedFiles":15}`。新 record 增 `optionOrder` + 每选项 8 字段；legacy record 无 `optionOrder`、4 字段，回退常量。
 
 ### 4.2 `sec_option_scan_file_detail`（文件明细）—— ADD 1 列 platform
 
@@ -463,13 +463,13 @@ ALTER TABLE sec_option_scan_file_detail
 - `options`/`raw_options` 两列不变（仍纯 key→value，全 29 key 补齐 N/A）。
 - `platform` 由插件上报、后端 pass-through 落库；legacy record 该列 NULL（前端按空处理）。
 - **platform 入参校验**：DTO 落库前归一化为小写（`elf`/`pe`/`macho`），非法值置 null（不拒绝上报，避免阻断扫描流程）；长度 ≤16 字符。
-- **净 schema 迁移：1 列**（§2.5.3 ②）。
+- **净 schema 迁移：1 列**（§4.2）。
 
 ### 4.3 `sec_option_filing`（备案）—— 零 schema 变化
 
-`option_key` varchar(64) + `filing_key_hash`（含 optionKey 的 SHA-256）天然支持任意 key；14 项限制纯应用层（`validateOptionKeys`）。白名单改 per-record（按 record `optionOrder`/keySet 校验）= 纯应用层，**零迁移**（§2.5.3 ③）。
+`option_key` varchar(64) + `filing_key_hash`（含 optionKey 的 SHA-256）天然支持任意 key；14 项限制纯应用层（`validateOptionKeys`）。白名单改 per-record（按 record `optionOrder`/keySet 校验）= 纯应用层，**零迁移**（§4.2）。
 
-### 4.4 averageRate 前向兼容（§2.5.5）
+### 4.4 averageRate 前向兼容
 
 `averageRate` 留 `options` 内（number，与 ELF 脚本字节不变一致）；后端迭代 `options` 作 option 项时通过「Map 值过滤」（`value instanceof Map`）滤掉标量。四象限兼容：
 
@@ -541,7 +541,7 @@ ALTER TABLE sec_option_scan_file_detail
 
 ## 7. 安全设计
 
-### 7.1 per-record 白名单 SQL 安全（§2.2）
+### 7.1 per-record 白名单 SQL 安全（§1.1）
 
 `validateOptionKeys` 从全局 14 白名单改为 per-record（按 record `overviewData.optionOrder`/keySet 校验）：
 
