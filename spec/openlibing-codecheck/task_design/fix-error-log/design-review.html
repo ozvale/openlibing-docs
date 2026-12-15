@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>codeCheck 服务 ERROR 日志清理 · 设计评审</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: #f0f2f5; color: #333; padding: 24px; }
+  .wrap { max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: #888; font-size: 13px; margin-bottom: 24px; line-height: 1.7; }
+  .card { background: #fff; border-radius: 8px; padding: 20px 24px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .card h2 { font-size: 16px; border-left: 4px solid #2563eb; padding-left: 10px; margin-bottom: 16px; }
+  .card h3 { font-size: 14px; margin: 14px 0 10px; color: #444; }
+
+  /* 流程 */
+  .flow { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; }
+  .flow .step { flex: 1; min-width: 200px; background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 12px; margin: 0 6px; }
+  .flow .step b { display: block; font-size: 12px; color: #2563eb; margin-bottom: 4px; }
+  .flow .step span { font-size: 12px; color: #555; line-height: 1.5; }
+
+  /* 统计卡片 */
+  .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .stat { flex: 1; min-width: 150px; background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px 14px; }
+  .stat b { display: block; font-size: 20px; color: #1d4ed8; }
+  .stat span { font-size: 12px; color: #666; }
+  .stat.warn b { color: #16a34a; }
+
+  /* 通用表格 */
+  table.t { width: 100%; border-collapse: collapse; font-size: 12px; margin: 10px 0; }
+  table.t th, table.t td { border: 1px solid #e5e7eb; padding: 6px 10px; text-align: left; vertical-align: top; line-height: 1.6; }
+  table.t th { background: #f8fafc; font-weight: bold; white-space: nowrap; }
+  table.t td.num { text-align: right; font-family: Consolas, monospace; }
+  code { background: #f1f5f9; border-radius: 3px; padding: 1px 5px; font-family: Consolas, monospace; font-size: 11.5px; color: #0f172a; }
+  .note { font-size: 12px; color: #666; margin-top: 8px; line-height: 1.7; }
+  .note b { color: #333; }
+
+  /* 策略 pill */
+  .pill { display: inline-block; border-radius: 10px; padding: 1px 10px; font-size: 12px; white-space: nowrap; }
+  .pill.warn { background: #fff7ed; color: #ea580c; }
+  .pill.http { background: #eff6ff; color: #2563eb; }
+  .pill.root { background: #ecfeff; color: #0891b2; }
+  .pill.client { background: #faf5ff; color: #9333ea; }
+  .pill.bug { background: #fef2f2; color: #dc2626; }
+  .pill.keep { background: #f0fdf4; color: #16a34a; }
+  .pill.ddl { background: #fefce8; color: #a16207; }
+
+  /* 复核状态 */
+  .ok { display:inline-block; background:#f0fdf4; color:#16a34a; border-radius:10px; padding:0 8px; font-size:11px; white-space:nowrap; }
+  .reviewing { display:inline-block; background:#f8fafc; color:#64748b; border:1px solid #e2e8f0; border-radius:10px; padding:0 8px; font-size:11px; white-space:nowrap; }
+  .risk-tag { display:inline-block; background:#fef2f2; color:#dc2626; border-radius:10px; padding:0 8px; font-size:11px; white-space:nowrap; }
+
+  pre { background: #0f172a; color: #e2e8f0; border-radius: 6px; padding: 12px 16px; font-size: 12px; line-height: 1.6; overflow-x: auto; font-family: Consolas, monospace; }
+  pre .cm { color: #94a3b8; }
+  pre .hl { color: #fbbf24; }
+  .legend { font-size:12px; color:#555; background:#fffbeb; border:1px dashed #f59e0b; border-radius:6px; padding:6px 12px; margin-bottom:14px; display:inline-block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>codeCheck 服务 ERROR 日志清理 · 设计评审</h1>
+  <div class="sub">
+    目标：让 error 反映真正的系统级异常，指标看板「服务日志报错详情(24小时)」不失真 ｜ 数据基线：APM 30 天导出（2026-11-14 ~ 2026-12-14，196,520 条 / 37 类） ｜
+    唯一权威：<code>error日志清理策略清单_2026-12-14.xlsx</code>（人工复核版） ｜ 落地详设：<code>design.md</code>（v1，2026-12-15） ｜ 实施分支：openlibing-codecheck <code>fix-error-log-warn</code>（基于 origin/master aa132743）
+  </div>
+  <div class="legend">◉ 复核状态说明：<span class="ok">采纳</span> = 人工复核通过（#1-#16，2026-12-14）；<span class="reviewing">复核中</span> = 策略先行、以复核结论为准（#17-#37）；<span class="risk-tag">改逻辑</span> = 涉及行为修正，重点复核。</div>
+
+  <!-- ===================== 一、目标与处理理念 ===================== -->
+  <div class="card">
+    <h2>一、目标与处理理念（user-request-desc.md）</h2>
+    <div class="flow">
+      <div class="step"><b>① 系统级异常，该报错报错</b><span>DB 故障、外部依赖连通故障（DNS/超时/xxl-job admin）、非预期内部异常 —— 保留 ERROR 触发告警（30 天仅 1,095 条，占 0.6%）</span></div>
+      <div class="step"><b>② 代码 bug，该修修复</b><span>缺判空 NPE、SQL 构造缺陷、存储容量缺陷 —— 修复缺陷本身，日志随根因归类，修复后自然消失</span></div>
+      <div class="step"><b>③ 用户入参/数据态，该降级降级</b><span>已有校验/兜底分支的预期路径（参数缺失、无效 uuid、数据关联缺失）—— error 降 warn，业务分支与返回值不变</span></div>
+      <div class="step"><b>④ 重复打印，去重</b><span>同一根因沿调用链多层 ERROR（链路 A-H）—— 分层分级后自然收敛为一条可归因记录</span></div>
+    </div>
+    <div class="note"><b>硬约束（需求原文）：</b>修复代码不能改变原业务逻辑 —— 对外接口响应码/响应结构、任务状态机（回滚/重试）、消息消费确认语义全部不变；仅日志级别、日志消息与防御性判空允许调整；<b>涉及行为修正的条目单独标注</b>（§七，共 5 处标「改逻辑：是」，其中 3 处为待排查 Bug 修复项）。</div>
+  </div>
+
+  <!-- ===================== 二、数据画像 ===================== -->
+  <div class="card">
+    <h2>二、数据画像（30 天窗口，修复前后对比）</h2>
+    <div class="stats">
+      <div class="stat"><b>196,520</b><span>30 天 ERROR 总条数（37 类聚合）</span></div>
+      <div class="stat"><b>≈6,551/日</b><span>当前日均 ERROR 量</span></div>
+      <div class="stat warn"><b>≈36.5/日</b><span>修复后预计剩余（全部为真系统级异常）</span></div>
+      <div class="stat warn"><b>99.4%</b><span>预计指标降噪幅度</span></div>
+    </div>
+    <h3>修复策略分布（37 类全量）</h3>
+    <table class="t">
+      <tr><th style="width:240px">策略大类</th><th style="width:90px">类别数</th><th style="width:120px">30 天条数</th><th>说明</th></tr>
+      <tr><td><span class="pill warn">降级为 WARN</span></td><td class="num">8</td><td class="num">106,540</td><td>用户输入/数据态/预期分支，业务已有兜底</td></tr>
+      <tr><td><span class="pill http">分级处理（按状态码）</span></td><td class="num">3</td><td class="num">67,734</td><td>CodeArts 4xx→WARN；401/403/5xx 保留 ERROR</td></tr>
+      <tr><td><span class="pill root">分级处理（按根因）</span></td><td class="num">3</td><td class="num">17,426</td><td>解包异常（ExecutionException 等）按真实根因归类</td></tr>
+      <tr><td><span class="pill client">统一方案（客户端异常 handler）</span></td><td class="num">9</td><td class="num">2,255</td><td>GlobalExceptionHandler 客户端异常族统一 WARN（不打全栈）</td></tr>
+      <tr><td><span class="pill bug">修复代码 Bug</span></td><td class="num">5</td><td class="num">1,470</td><td>修复缺陷本身（含 DDL 加宽 1,462 条），日志随之消失</td></tr>
+      <tr><td><span class="pill keep">保留 ERROR（真系统异常）</span></td><td class="num">9</td><td class="num">1,095</td><td>网络/DNS/超时/Mongo/xxl-job 连通等真实故障</td></tr>
+    </table>
+    <div class="note"><b>Top2 占 71.6%（失真主因）：</b>#1 <code>getLoginEmailByToken</code> 非 2xx（81,298，41.4%，token 失效兜底路径）+ #2 <code>RestCodeCheckUtil "Execute error"</code>（59,287，30.2%，CodeArts 4xx 业务响应）—— 均为「已有兜底/业务态响应被按 ERROR 打印」，与 24h 版结论一致。</div>
+  </div>
+
+  <!-- ===================== 三、定性口径 ===================== -->
+  <div class="card">
+    <h2>三、定性口径（唯一裁决基准，沿用 24h 版并经 30 天数据复核）</h2>
+    <table class="t">
+      <tr><th style="width:200px">定性分类</th><th>判定标准</th><th style="width:150px">日志动作</th><th style="width:110px">30 天量</th></tr>
+      <tr><td><span class="pill keep">系统级异常</span></td><td>DB 故障、外部依赖连通故障（DNS/超时/xxl-job admin）、非预期内部异常 —— 反映系统真实健康状态</td><td>保留 ERROR 触发告警</td><td class="num">1,095（0.6%）</td></tr>
+      <tr><td><span class="pill bug">代码 Bug</span></td><td>缺判空致 NPE、二次 insert / SQL 构造缺陷、存储容量缺陷等逻辑缺陷</td><td>修复缺陷；级别随根因</td><td class="num">1,470（0.7%）</td></tr>
+      <tr><td><span class="pill warn">用户输入/数据问题</span></td><td>请求参数缺失/格式错、无效 uuid、repoUrl 无法解析、SARIF 非法、数据关联缺失（已有校验/兜底分支）</td><td>error → warn</td><td class="num">≈108,795（55.4%）</td></tr>
+      <tr><td><span class="pill http">外部 API 业务响应</span></td><td>CodeArts 4xx 业务响应（如「任务尚未检查」）；401/403 凭证类与 5xx 不在此列</td><td>按状态码分级</td><td class="num">≈67,700（34%）</td></tr>
+      <tr><td><span class="pill root">重复打印</span></td><td>同一根因沿调用链多层打印（下节链路 A-H）</td><td>分层分级后去重</td><td class="num">—</td></tr>
+    </table>
+  </div>
+
+  <!-- ===================== 四、重复打印链路 ===================== -->
+  <div class="card">
+    <h2>四、重复打印链路（8 条，修复要点）</h2>
+    <table class="t">
+      <tr><th style="width:60px">链路</th><th style="width:250px">触发条件</th><th>ERROR 打印点（30 天量）</th><th>修复要点</th></tr>
+      <tr><td><b>A</b></td><td>华为云 400「任务尚未检查」（全量 3 层 / 增量 4 层）</td><td>① RestCodeCheckUtil:612/665（59,287）② getTaskSummary:377 ③ SaveFullTaskResult:246（3,788）/ SaveIncTaskResult:618+508</td><td>②③按 4xx 业务码降 WARN，①按状态码分级；任务状态回滚与重试语义不变</td></tr>
+      <tr><td><b>B</b></td><td>创建检查任务失败（3 层），失败仓每日反复重试</td><td>① RestCodeCheckUtil:611/619 ② createCodeCheckTask:171-176 ③ ScheduleDelegateImpl:1647（4,659）</td><td>①②按状态码分级/去重，③降 WARN 作汇总行；同一失败不再打 3 层 ERROR</td></tr>
+      <tr><td><b>C</b></td><td>PR auto-fix 入库失败（<code>pre_commit_record.log</code> TEXT 65535 字节超长）</td><td>① PipelineDelegateImpl:145（1,462）② :105 外层</td><td>根因确认为列容量（生产堆栈人工确认）：DDL log TEXT→MEDIUMTEXT；「唯一键冲突二次 insert」假设作废</td></tr>
+      <tr><td><b>D</b></td><td>SARIF 解析失败双打（内容非法 / OBS 下载失败）</td><td>① SarifParseServiceImpl:329（WARN 底层）② :209（ERROR，包装消息重复携带原始报文）（155）</td><td>上层降 WARN 并与底层合并为一条，原始报文只出现一次</td></tr>
+      <tr><td><b>E</b></td><td>静态告警 repoUrl 解析失败双打（外部系统输入）</td><td>① StaticAlarmReceiveServiceImpl:161（ERROR）② :95（WARN 上层）（111）</td><td>①降 WARN（含 repoUrl/pipelineId/obsUrl）；②保留；双 WARN 重复量小，彻底去重二选一（复核定）</td></tr>
+      <tr><td><b>F</b></td><td>规则集同步每日重复 + 超时误记成功</td><td>① RuleSetScheduleTask:803 ExecutionException（17,262）② :831 TimeoutException（3）</td><td>①解包 cause 分级；②级别保留，但超时不写入已处理集合（行为修正单独复核）</td></tr>
+      <tr><td><b>G</b></td><td>消费者 [ALERT] 与内部 catch 双打</td><td>① CodeCheckEventConsumer:71/112（60）</td><td>根因 BusinessException(4xx) → WARN；其余保留 [ALERT] ERROR 告警语义</td></tr>
+      <tr><td><b>H</b></td><td>CheckboardRepoAccessHelper 多入口重复（无效 uuid）</td><td>① :279（608，原日志不带 uuid 无法定位）</td><td>降 WARN + 补 uuid（LogSanitizer.sanitize）；同文件 290/299/309 同款一并处理</td></tr>
+    </table>
+  </div>
+
+  <!-- ===================== 五、37 项总表 ===================== -->
+  <div class="card">
+    <h2>五、修复策略总表（37 项全量）</h2>
+    <table class="t">
+      <tr><th style="width:34px">#</th><th style="width:150px">组件</th><th>异常 / 消息</th><th style="width:70px">30天次数</th><th style="width:52px">占比</th><th style="width:92px">修复策略</th><th style="width:66px">改逻辑</th><th style="width:58px">消除量</th><th style="width:64px">复核</th></tr>
+      <tr><td>1</td><td>PipelineDelegateImpl</td><td>Call to get user login &amp; email failed</td><td class="num">81,298</td><td class="num">41.4%</td><td><span class="pill warn">降级WARN</span></td><td>否</td><td class="num">81,298</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>2</td><td>RestCodeCheckUtil</td><td>Execute error（CodeArts 非 2xx）</td><td class="num">59,287</td><td class="num">30.2%</td><td><span class="pill http">按状态码</span></td><td>否</td><td class="num">59,287</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>3</td><td>SaveIncTaskResult</td><td>getTaskRuleSets repo id is null</td><td class="num">24,304</td><td class="num">12.4%</td><td><span class="pill warn">降级WARN</span></td><td>否</td><td class="num">24,304</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>4</td><td>RuleSetScheduleTask</td><td>Repo {id} process failed（包装异常）</td><td class="num">17,262</td><td class="num">8.8%</td><td><span class="pill root">按根因</span></td><td>否</td><td class="num">17,262</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>5</td><td>ScheduleDelegateImpl</td><td>create error: gitUrl…</td><td class="num">4,659</td><td class="num">2.4%</td><td><span class="pill http">按状态码</span></td><td>否</td><td class="num">4,659</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>6</td><td>SaveFullTaskResult</td><td>链路 A 第 3 层（defects-summary 400）</td><td class="num">3,788</td><td class="num">1.9%</td><td><span class="pill http">按状态码</span></td><td>否</td><td class="num">3,788</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>7</td><td>GlobalExceptionHandler</td><td>MissingServletRequestParameterException</td><td class="num">1,932</td><td class="num">1.0%</td><td><span class="pill client">客户端统一</span></td><td>否</td><td class="num">1,932</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>8</td><td>PipelineDelegateImpl</td><td>DataIntegrityViolation（log 列超长）</td><td class="num">1,462</td><td class="num">0.7%</td><td><span class="pill ddl">DDL 加宽</span></td><td>否</td><td class="num">1,462</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>9</td><td>RestCodeCheckUtil</td><td>UnknownHostException</td><td class="num">1,038</td><td class="num">0.5%</td><td><span class="pill keep">保留ERROR</span></td><td>否</td><td class="num">0</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>10</td><td>CheckboardRepoAccessHelper</td><td>Failed to query task details by uuid</td><td class="num">608</td><td class="num">0.3%</td><td><span class="pill warn">降级WARN</span></td><td>否</td><td class="num">608</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>11</td><td>SarifParseServiceImpl</td><td>Failed to download or parse SARIF</td><td class="num">155</td><td class="num">0.1%</td><td><span class="pill warn">降级+去重</span></td><td>否</td><td class="num">155</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>12</td><td>GlobalExceptionHandler</td><td>HttpMediaTypeNotSupportedException</td><td class="num">119</td><td class="num">0.1%</td><td><span class="pill client">客户端统一</span></td><td>否</td><td class="num">119</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>13</td><td>StaticAlarmReceiveServiceImpl</td><td>Failed to parse repoUrl</td><td class="num">111</td><td class="num">0.1%</td><td><span class="pill warn">降级WARN</span></td><td>否</td><td class="num">111</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>14</td><td>PipelineDelegateImpl</td><td>IllegalArgumentException（auto-fix）</td><td class="num">104</td><td class="num">0.1%</td><td><span class="pill root">按根因</span></td><td>否</td><td class="num">104</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>15</td><td>GlobalExceptionHandler</td><td>HttpRequestMethodNotSupportedException</td><td class="num">103</td><td class="num">0.1%</td><td><span class="pill client">客户端统一</span></td><td>否</td><td class="num">103</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>16</td><td>CodeCheckEventConsumer</td><td>[ALERT] 消费兜底</td><td class="num">60</td><td class="num">0.0%</td><td><span class="pill root">按根因</span></td><td>否</td><td class="num">60</td><td><span class="ok">采纳</span></td></tr>
+      <tr><td>17</td><td>PipelineDelegateImpl</td><td>Get user login &amp; email failed（NPE 族）</td><td class="num">47</td><td class="num">0.0%</td><td><span class="pill warn">降级WARN</span></td><td>否</td><td class="num">47</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>18</td><td>GlobalExceptionHandler</td><td>StreamReadException</td><td class="num">25</td><td class="num">0.0%</td><td><span class="pill client">客户端统一</span></td><td>否</td><td class="num">25</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>19</td><td>GlobalExceptionHandler</td><td>NoResourceFoundException</td><td class="num">24</td><td class="num">0.0%</td><td><span class="pill client">客户端统一</span></td><td>否</td><td class="num">24</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>20</td><td>GlobalExceptionHandler</td><td>HttpMessageNotReadableException</td><td class="num">21</td><td class="num">0.0%</td><td><span class="pill client">客户端统一</span></td><td>否</td><td class="num">21</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>21</td><td>XxlJobRemotingUtil</td><td>Connect timed out（admin 连通）</td><td class="num">19</td><td class="num">0.0%</td><td><span class="pill keep">保留ERROR</span></td><td>否</td><td class="num">0</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>22</td><td>SuppressionScanServiceImpl</td><td>Failed to fetch PR files</td><td class="num">16</td><td class="num">0.0%</td><td><span class="pill keep">保留+补上下文</span></td><td>否</td><td class="num">0</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>23</td><td>GlobalExceptionHandler</td><td>DatabindException</td><td class="num">16</td><td class="num">0.0%</td><td><span class="pill client">客户端统一</span></td><td>否</td><td class="num">16</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>24</td><td>SecurityHelper</td><td>plaintext/ciphertext is null</td><td class="num">15</td><td class="num">0.0%</td><td><span class="pill warn">降级WARN</span></td><td>否</td><td class="num">15</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>25</td><td>GlobalExceptionHandler</td><td>InvalidFormatException</td><td class="num">13</td><td class="num">0.0%</td><td><span class="pill client">客户端统一</span></td><td>否</td><td class="num">13</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>26</td><td>RestCodeCheckUtil</td><td>SocketTimeoutException</td><td class="num">7</td><td class="num">0.0%</td><td><span class="pill keep">保留ERROR</span></td><td>否</td><td class="num">0</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>27</td><td>ExcelReportImpl</td><td>UncategorizedMongoDbException</td><td class="num">5</td><td class="num">0.0%</td><td><span class="pill keep">保留ERROR</span></td><td>否</td><td class="num">0</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>28</td><td>RestCodeCheckUtil</td><td>ConnectTimeoutException</td><td class="num">5</td><td class="num">0.0%</td><td><span class="pill keep">保留+去重</span></td><td>否</td><td class="num">0</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>29</td><td>RuleSetScheduleTask</td><td>TimeoutException（60s）+ 记账缺陷</td><td class="num">3</td><td class="num">0.0%</td><td><span class="pill keep">保留ERROR</span></td><td><span class="risk-tag">改逻辑</span></td><td class="num">0</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>30</td><td>GitCodePlate</td><td>getParamModel 未判空 NPE</td><td class="num">3</td><td class="num">0.0%</td><td><span class="pill bug">修Bug</span></td><td><span class="risk-tag">改逻辑</span></td><td class="num">3</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>31</td><td>GlobalExceptionHandler</td><td>MismatchedInputException</td><td class="num">2</td><td class="num">0.0%</td><td><span class="pill client">客户端统一</span></td><td>否</td><td class="num">2</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>32</td><td>GlobalExceptionHandler</td><td>MybatisPlusException（待排查）</td><td class="num">2</td><td class="num">0.0%</td><td><span class="pill bug">修Bug</span></td><td><span class="risk-tag">改逻辑</span></td><td class="num">2</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>33</td><td>GlobalExceptionHandler</td><td>NullPointerException（待排查）</td><td class="num">2</td><td class="num">0.0%</td><td><span class="pill bug">修Bug</span></td><td><span class="risk-tag">改逻辑</span></td><td class="num">2</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>34</td><td>ProblemshieldDelegateImpl</td><td>盾同步失败消息</td><td class="num">2</td><td class="num">0.0%</td><td><span class="pill warn">降级WARN</span></td><td>否</td><td class="num">2</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>35</td><td>GitCodeHelper</td><td>getPrDetail 超时 + 文案缺陷</td><td class="num">1</td><td class="num">0.0%</td><td><span class="pill keep">保留+修文案</span></td><td>否</td><td class="num">0</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>36</td><td>GlobalExceptionHandler</td><td>SQLSyntaxErrorException（待排查）</td><td class="num">1</td><td class="num">0.0%</td><td><span class="pill bug">修Bug</span></td><td><span class="risk-tag">改逻辑</span></td><td class="num">1</td><td><span class="reviewing">复核中</span></td></tr>
+      <tr><td>37</td><td>GlobalExceptionHandler</td><td>MongoQueryException</td><td class="num">1</td><td class="num">0.0%</td><td><span class="pill keep">保留ERROR</span></td><td>否</td><td class="num">0</td><td><span class="reviewing">复核中</span></td></tr>
+    </table>
+    <div class="note"><b>修复后剩余 ≈1,095 条/30 天构成：</b>RestCodeCheckUtil 网络异常族 1,050（UnknownHost 1,038 + SocketTimeout 7 + ConnectTimeout 5，运维修复 DNS/网络后可再降）+ XxlJob admin 19 + SuppressionScan 16 + MongoDB 真故障 6 + GitCode 超时 1 + RuleSet 超时 3；另有待排查 Bug 告警 5 条（#32/#33/#36，修复后消失）。全部保留项均为真实系统级异常。</div>
+  </div>
+
+  <!-- ===================== 六、分组件落地设计 ===================== -->
+  <div class="card">
+    <h2>六、分组件落地设计（openlibing-codecheck，13 文件 +259/-80）</h2>
+
+    <h3>1. RestCodeCheckUtil（CodeArts API 统一封装，链路 A/B 第 1 层）</h3>
+    <pre>新增 <span class="hl">logNonSuccessResponse</span>（:685-700）：按 HTTP 状态码分级
+  4xx（除 401/403） ──► log.warn（保留 url + error_msg + HTTP Status）
+  401/403 / 5xx / 未知 ──► log.error（保留告警）
+signAndExecute / signAndExecuteWithException 非 2xx 分支统一接入；getTaskProgress 业务码分支引入 logByBusinessCode 同款分级
+<span class="cm">// resultMap code 组装、BusinessException(errorMsg, code) 抛出、上层业务分支完全不变</span>
+创建任务链路去重（#5b）：createCodeCheckTask / runCodeCheckTask 内部 error → warn（同链路只留层 1 一条分级记录）
+网络异常族（#9/26/28）：级别保留 ERROR；sign request error 补请求 URL（含 host）；同链路调用方重复 ERROR → WARN，底层保留一条（等 7 处调用方，见清单修改点记录）</pre>
+
+    <h3>2. GlobalExceptionHandler（客户端异常统一降级，覆盖 9 类）</h3>
+    <pre>新增 @ExceptionHandler <span class="hl">clientRequestException</span>：10 类客户端异常 → warn（request + msg，不打全栈）
+  MissingServletRequestParameter / MethodArgumentTypeMismatch / HttpMessageNotReadable / HttpRequestMethodNotSupported
+  / HttpMediaTypeNotSupported / NoResourceFound / StreamRead / MismatchedInput / InvalidFormat / Databind
+原全局兜底抽为 <span class="hl">resolveDataResult + unwrapCause</span>（逐行等价：cause 解包、ErrorCode 映射、BusinessException→warn、4010103 等既有分支）
+<span class="cm">// 响应码与响应结构与改动前完全一致；NPE / MybatisPlus / SQLSyntaxError 仍走通用兜底保留 ERROR（待排查）；MongoQuery 保留 ERROR 不修改（真系统异常）</span></pre>
+
+    <h3>3. 任务结果同步链路（链路 A 第 2/3 层 + 链路 F）</h3>
+    <pre>SaveFullTaskResult（#6） handleBusinessExceptionAndRollback：e.getCode() 4xx 业务码 → warn；5xx 保留 ERROR；updateProcessStatusOne（任务置3失败）不变且只调一次
+SaveIncTaskResult（#3/6b）  50002 &amp; "repo id is null"（数据态）→ warn("no repo bound to parentTaskId={}, skip…")；其余失败（含 "The query fails"=华为云真故障）保留 ERROR
+                           <span class="cm">// 底层 getTaskRuleSets 失败仅打 INFO，此 ERROR 为唯一 error 级记录，避免掩盖真实故障</span>
+RuleSetScheduleTask（#4）   submitBatch catch 解包 ExecutionException.getCause() 按真实根因分级：IAE/ISE（projectId/账号缺失）→ warn；其余保留 ERROR 并打印解包后根因堆栈
+ScheduleDelegateImpl（#5a） createFullTask error → warn（消息不变，gitUrl/branch 作汇总定位行）</pre>
+
+    <h3>4. PR auto-fix 链路（PipelineDelegateImpl）</h3>
+    <pre>#1 最大噪音源   getLoginEmailByToken 非 2xx（:368-374）error → warn + 补 repoType / httpStatus；吞异常降级 defaultLoginEmail() 逻辑与返回值不变
+#14             prCodeAutoFix catch 拆分：新增 catch IllegalArgumentException → warn（CommandArgSanitizer 白名单校验失败=调用方输入）；其余保留 error；entity.setLog 与二次 insert 两分支完全一致
+#17             同方法 catch NPE 族（:387-390）error → warn + repoType（保留堆栈）；NPE 根因（响应解析路径）另行排查</pre>
+
+    <h3>5. 消费者与告警链路</h3>
+    <pre>CodeCheckEventConsumer（#16）inc/full 两处 [ALERT] catch：cause 链查到 BusinessException(4xx) → warn（[ALERT] 消息不变）；其余保留 error 告警；新增 findRootBusinessException（不引 commons-lang3）；RabbitListener 确认/重试行为不变
+SarifParseServiceImpl（#11） 同一失败 URL 双条（WARN+ERROR、原始报文×2）合并为 1 条：上层 parseAllUrls error→warn（保留 url/scanRunId/error）；底层重复 WARN 删除
+StaticAlarmReceiveServiceImpl（#13）buildScanRunEntity error→warn（消息与上下文不变）；Optional.empty() 返回与上层 WARN 保留；拒绝入库与响应不变</pre>
+
+    <h3>6. 其他组件</h3>
+    <table class="t">
+      <tr><th style="width:200px">组件</th><th style="width:56px">#</th><th>设计</th></tr>
+      <tr><td>CheckboardRepoAccessHelper</td><td>10</td><td>5 处「查询为空→返回 null→上层 fail-closed」预期分支 error→warn；resolveIncRepo 补 uuid（LogSanitizer.sanitize）、resolveFullRepoBySummaryId 补 summaryId；fail-closed 返回语义不变</td></tr>
+      <tr><td>SecurityHelper</td><td>24</td><td>encrypt/decrypt 空入参分支 error→warn；返回 null 行为不变</td></tr>
+      <tr><td>SuppressionScanServiceImpl</td><td>22</td><td>级别保留 ERROR；上下文增强（platform + 异常原因）<b>（待实施）</b></td></tr>
+      <tr><td>ProblemshieldDelegateImpl</td><td>34</td><td>:2470 error→warn，返回值与分支不变（<b>待实施</b>）</td></tr>
+      <tr><td>GitCodeHelper</td><td>35</td><td>级别保留（外部超时真故障）；文案占位符化（<b>待实施</b>）</td></tr>
+      <tr><td>GitCodePlate</td><td>30</td><td>:79-85 base/head/user 判空：null → warn + 跳过缺失字段赋值；:88 gitee→gitcode 文案修正（<b>待实施，行为修正需复核</b>）</td></tr>
+      <tr><td>XxlJobRemotingUtil</td><td>21</td><td>代码不动（框架内部日志）；运维排查 Nacos <code>xxl.job.admin.addresses</code> 与实例健康</td></tr>
+      <tr><td>ExcelReportImpl / Mongo 查询</td><td>27/37</td><td>不修改，保留 ERROR（应触发告警的真异常）</td></tr>
+    </table>
+
+    <h3>7. DDL：pre_commit_record.log 列加宽（#8，链路 C 根因）</h3>
+    <pre>根因（生产堆栈人工确认）：pre_commit_record.log = TEXT（65535 字节，utf8mb4 中文 3 字节/字符 ≈2.1 万汉字）
+  auto-fix 脚本全量输出（PipelineDelegateImpl:127-142 无截断）写入超限 → MysqlDataTruncation → DataIntegrityViolation
+  catch 换短消息二次 insert 成功（每事件仅 1 条 ERROR，但脚本输出丢失）<span class="cm">// 24h 版「唯一键冲突二次 insert」假设作废</span>
+修复：仅 DDL —— liquibase changeSet modify-pre-commit-record-log-to-mediumtext（db.changelog.xml:66-77）
+  modifyDataType log TEXT → MEDIUMTEXT(16MB)；preConditions tableExists onFail=MARK_RAN；rollback 回 TEXT
+<span class="cm">// 代码零改动，既有数据无损</span></pre>
+  </div>
+
+  <!-- ===================== 七、行为修正与重点复核 ===================== -->
+  <div class="card">
+    <h2>七、行为修正与重点复核项</h2>
+    <div class="note">改逻辑标注共 5 处（#29 记账部分 / #30 / #32 / #33 / #36）；#8 为 DDL 容量变更（明细口径「否」），因涉及表结构变更一并列入本节重点复核。</div>
+    <table class="t">
+      <tr><th style="width:60px">#</th><th style="width:220px">位置</th><th>修正内容</th><th style="width:280px">复核要点</th></tr>
+      <tr><td><span class="risk-tag">8</span></td><td>db.changelog.xml</td><td>log 列 TEXT→MEDIUMTEXT（仅扩大存储容量）</td><td>存量数据无损；liquibase preConditions / rollback 正确性（已实施）</td></tr>
+      <tr><td><span class="risk-tag">29</span></td><td>RuleSetScheduleTask:831→:798</td><td>超时 catch 后当前按「成功」写入已处理集合，该仓规则集永不重试同步 —— 超时应按失败计数、不 addToSet</td><td><b>待实施 + 待复核</b>（日志级别不变）；确认重试语义预期</td></tr>
+      <tr><td><span class="risk-tag">30</span></td><td>GitCodePlate:79-88</td><td>base/head/user 判空后跳过缺失字段（原 NPE 中断后续赋值；改后解析结果更完整）</td><td>确认字段缺失时预期行为（跳过 vs 中断）</td></tr>
+      <tr><td><span class="risk-tag">32/33/36</span></td><td>GlobalExceptionHandler 兜底</td><td>保留 ERROR；按堆栈排查 export 链路 wrapper 构造 / NPE 点 / SQL 构造缺陷并修复</td><td>缺陷修复单独确认，不在日志治理 PR 内强行修复；修复后日志自然消失</td></tr>
+    </table>
+  </div>
+
+  <!-- ===================== 八、requirement-design-check ===================== -->
+  <div class="card">
+    <h2>八、requirement-design-check 核对结论</h2>
+    <table class="t">
+      <tr><th style="width:180px">检查项</th><th>结论</th></tr>
+      <tr><td>跨仓影响面</td><td>仅 openlibing-codecheck；gateway / framework / common、Nacos、RDS DDL（单列加宽）、DDS、RabbitMQ、xxl-job 均无契约/拓扑变化</td></tr>
+      <tr><td>表结构与索引</td><td><code>pre_commit_record.log</code> TEXT→MEDIUMTEXT：仅容量变化，无索引变更；liquibase changeSet 带 preConditions + rollback</td></tr>
+      <tr><td>接口契约</td><td>无接口增删改；响应码、响应结构、BusinessException code/message 全部不变</td></tr>
+      <tr><td>接口授权 / 敏感数据</td><td>无新增接口；日志增强均经 <code>LogSanitizer.sanitize / sanitizeAndMask</code> 处理，不新增明文敏感面</td></tr>
+      <tr><td>幂等与防重</td><td>不涉幂等写路径；任务状态回滚 / 重试语义不变（#29 记账修正待复核后另行实施）</td></tr>
+      <tr><td>中间件语义</td><td>RabbitListener 确认 / 重试、xxl-job 调度、Mongo 读写行为不变</td></tr>
+      <tr><td>日志治理专项</td><td>降级仅限「预期分支 / 用户输入 / 数据态」；401/403/5xx/未知异常一律保留 ERROR，防止掩盖真实故障</td></tr>
+    </table>
+  </div>
+
+  <!-- ===================== 九、验收 ===================== -->
+  <div class="card">
+    <h2>九、验收标准与效果度量</h2>
+    <table class="t">
+      <tr><th style="width:140px">维度</th><th>标准</th></tr>
+      <tr><td>指标效果</td><td>发布后观察 ≥3 天：「服务日志报错详情(24小时)」error 条数回落至 ≈36 条/日量级（突发故障日允许抬升，但不再有 Top2 业务态噪音）；#1/#2 两类消息在 error 流清零（转入 warn 流）</td></tr>
+      <tr><td>行为等价</td><td>PR auto-fix、全量/增量任务同步、规则集同步、SARIF 解析、静态告警接收、消费者重试链路回归通过 —— 响应码/结构与任务状态机与改动前一致</td></tr>
+      <tr><td>可回溯</td><td>37 项逐条在清单「修改点记录」列可定位（文件：行 + 分支 + 验证方式）；人工复核结果列逐条标记</td></tr>
+      <tr><td>质量门禁</td><td>mvn compile / 单测 / pre-commit（gitleaks、prettier）/ 增量覆盖按仓库要求执行；每个修复点 mvn compile 验证通过后才计入修改点记录</td></tr>
+    </table>
+  </div>
+
+  <!-- ===================== 十、风险 ===================== -->
+  <div class="card">
+    <h2>十、风险与应对</h2>
+    <table class="t">
+      <tr><th style="width:240px">风险</th><th style="width:160px">影响</th><th>应对</th></tr>
+      <tr><td>401/403 误降级掩盖凭证失效</td><td>鉴权故障发现延迟</td><td>分级白名单显式排除 401/403（保留 ERROR）；#1 治本项（getAutoFormatRepoAccessToken 失效 token 兜底链）单独跟进</td></tr>
+      <tr><td>WARN 量膨胀（噪音转移）</td><td>warn 日志量上涨</td><td>发布后监控 WARN 总量变化；WARN 均带归因上下文（状态码/uuid/repoType），可按消息聚合观察</td></tr>
+      <tr><td>定性误判（把系统异常降级）</td><td>指标漏报</td><td>37 项逐条人工复核留痕；保留项白名单明确；NPE/SQL/Mongo/网络族全部保留 ERROR</td></tr>
+      <tr><td>DDL 变更风险</td><td>表结构变更</td><td>仅单列容量加宽，preConditions MARK_RAN + rollback，既有数据无损</td></tr>
+      <tr><td>复核进行中项结论变化</td><td>方案返工</td><td>开发按当前策略先行、以复核结论为准；行为修正项（#29/#30）单独复核后才实施</td></tr>
+      <tr><td>链路 E 双 WARN 残留</td><td>少量重复</td><td>111 条/30 天重复量小；如需彻底去重按复核结论二选一</td></tr>
+    </table>
+  </div>
+
+  <!-- ===================== 十一、实施状态 ===================== -->
+  <div class="card">
+    <h2>十一、实施状态（分支 fix-error-log-warn，工作区 13 文件 +259/-80，未提交）</h2>
+    <table class="t">
+      <tr><th style="width:150px">状态</th><th>覆盖项</th><th>说明</th></tr>
+      <tr><td><span class="ok">已实施（待提交）</span></td><td>#1-#10、#11、#13、#14、#16、#17、#24 及由 #7 统一覆盖的 #12/15/18/19/20/23/25/31</td><td>修改点逐条见清单「修改点记录」列（含文件：行与 mvn compile 验证记录）</td></tr>
+      <tr><td><span class="reviewing">待实施</span></td><td>#22 SuppressionScan 上下文增强、#30 GitCodePlate 判空、#34 Problemshield 降级、#35 GitCodeHelper 文案</td><td>策略已定，随复核进度实施</td></tr>
+      <tr><td><span class="reviewing">待复核后实施</span></td><td>#29 超时记账修正</td><td>行为修正，日志级别不变</td></tr>
+      <tr><td><span class="reviewing">待排查修复</span></td><td>#32/#33/#36（MybatisPlus / NPE / SQLSyntaxError）</td><td>保留 ERROR，按堆栈排查，修复后自然消失</td></tr>
+      <tr><td><span class="reviewing">运维排查</span></td><td>#9 网络族（DNS）、#21 xxl-job admin 连通</td><td>修复后剩余量可在 ≈36.5 条/日基础上再降</td></tr>
+      <tr><td><span class="reviewing">独立跟进</span></td><td>#1 治本项（getAutoFormatRepoAccessToken 失效 token 兜底链排查）</td><td>不在本次日志治理范围</td></tr>
+    </table>
+    <div class="note"><b>评审材料：</b>落地详设 <code>design.md</code>（v1，2026-12-15，冲突时以本文为准）｜ 策略与复核唯一权威 <code>error日志清理策略清单_2026-12-14.xlsx</code>（总览 / Error明细与修复建议 / 问题链路分析）｜ 原始数据 <code>APM_异常_2026-12-14_1797212290189.csv</code>｜ 需求原文 <code>user-request-desc.md</code></div>
+  </div>
+</div>
+</body>
+</html>
