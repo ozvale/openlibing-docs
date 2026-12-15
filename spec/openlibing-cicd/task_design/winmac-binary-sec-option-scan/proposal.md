@@ -103,7 +103,7 @@ v6 在 v5（option.platform + 行业 name）基础上对后端提出 4 点增量
 
 ## 5. 关联
 
-- 本设计文档自包含，详细设计见同目录 `design.md`（§1-8）。
+- 本设计文档自包含，详细设计见同目录 `design.md`（§1-9）。
 - 跨仓 Issue：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
 - 同期插件仓 spec：`openlibing-docs/spec/security-compilation-options-action/task_design/winmac-binary-sec-option-scan/`（插件开发链路）
 - 本仓 design.md / tasks.md / design-review.html：同目录

@@ -512,7 +512,7 @@ ALTER TABLE sec_option_scan_file_detail
 `GET /sec-option/overview`：
 
 - 返回 `SecOptionOverviewVO`，`records[].overviewData` 为 `List<OverviewOption>`（29 项，按 `optionOrder`）。
-- 每项 8 透传字段（`key`/`name`/`description`/`platform`/`scanned`/`totalFiles`/`applicableFiles`/`yesCount`/`rate`）+ 2 后端计算字段（`confirmedFiles`/`confirmationCoverage`）。
+- `key`（Map 键）+ 8 透传字段（`name`/`description`/`platform`/`scanned`/`totalFiles`/`applicableFiles`/`yesCount`/`rate`）+ 2 后端计算字段（`confirmedFiles`/`confirmationCoverage`）。
 - `scanOptions` 字段：实际产出 key 逗号分隔（29 中命中的子集）。
 
 ### 6.3 文件详情接口（改数据驱动 + 透传 platform）

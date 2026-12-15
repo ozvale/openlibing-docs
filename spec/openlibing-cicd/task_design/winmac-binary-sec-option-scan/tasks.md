@@ -73,7 +73,7 @@
   - [ ] 6.1.1 抽样 5 条 legacy record（无 optionOrder、14 ELF key）调概览接口，断言与改造前展示一致（14 项、旧 name、scanned 推断）。
   - [ ] 6.1.2 抽样 5 条 legacy file_detail（platform NULL）调文件详情接口，断言 platform 为空/null、rawOptions 14 entry。
   - [ ] 6.1.3 抽样 legacy 备案记录调备案接口，断言白名单按 14 key 校验。
-- [ ] 6.2 导出回归：对 legacy record 触发导出，断言 Sheet1 14 行（无 platform 列或 platform 空）+ Sheet2 14 列（无 platform 列或 platform 空、NO 标红仍生效）。
+- [ ] 6.2 导出回归：对 legacy record 触发导出，断言 Sheet1 14 行 + Sheet2 14 列（legacy record platform 列为 NULL，导出不报错；NO 标红仍生效）。
 - [ ] 6.3 上报回归：用现有 ELF 插件 payload（14 key、无 platform）调上报接口，断言落库正常（platform NULL）、概览/文件详情渲染正常。
 
 ### 7. 联调（与插件仓 winmac 脚本）
