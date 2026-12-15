@@ -2,6 +2,7 @@
 | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------- | -------- | ---------- |
 | [openlibing-coderepo#333](https://gitcode.com/openlibing/openlibing-coderepo/issues/333) | feat(coderepo): 代码仓管理新增 Tag 管理能力                                               | xiezhiqiang     | 通过     | 2026-12-15 |
 | [openlibing-repos-web#9](https://gitcode.com/openlibing/openlibing-repos-web/issues/9)   | fix(repo): 代码仓管理新增 Tag 管理能力——统一平台展示与筛选                                | xiezhiqiang     | 通过     | 2026-12-15 |
+| [openlibing-repos-web#8](https://gitcode.com/openlibing/openlibing-repos-web/issues/8)   | 【缺陷】代码仓运营创建人筛选候选超1000时把截断提示渲染为可勾选选项                        | qq_25027825     | 通过     | 2026-12-15 |
 | [openlibing-repos-web#7](https://gitcode.com/openlibing/openlibing-repos-web/issues/7)   | 【缺陷】代码仓运营切换到分支或Tag使用页签时页头缺少数据更新时间                           | qq_25027825     | 通过     | 2026-12-15 |
 | [openlibing-repos-web#6](https://gitcode.com/openlibing/openlibing-repos-web/issues/6)   | 【缺陷】代码仓运营筛选栏选中代码仓地址或别名时弹层过窄导致确定按钮不可点击                | qq_25027825     | 通过     | 2026-12-15 |
 | [openlibing-web#425](https://gitcode.com/openlibing/openlibing-web/issues/425)           | [缺陷]:仓库管理开源类型提示问题                                                           | weixin_45521051 | 通过     | 2026-12-15 |
