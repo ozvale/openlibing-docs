@@ -20,4 +20,5 @@
 | [openlibing-coderepo#354](https://gitcode.com/openlibing/openlibing-coderepo/issues/354) | [缺陷]:录入和编辑仓库令牌时缺少没有用户（只读）权限的弹框提示                           | 赵威            | 通过     |
 | [openlibing-coderepo#355](https://gitcode.com/openlibing/openlibing-coderepo/issues/355) | 【缺陷】代码仓运营看板在平台级角色授权下接口返回403无权限                               | Yubing0_0       | 通过     |
 | [openlibing-coderepo#356](https://gitcode.com/openlibing/openlibing-coderepo/issues/356) | 升级 openlibing-common 至 1.0.21.8 正式版                                               | 闫兆鸿          | 通过     |
+| [openlibing-coderepo#358](https://gitcode.com/openlibing/openlibing-coderepo/issues/358) | mapper XML 测试联网下载 MyBatis DTD，无外网构建机 UT 失败阻塞部署                       | 闫兆鸿          | 通过     |
 | [openlibing-repos-web#7](https://gitcode.com/openlibing/openlibing-repos-web/issues/7)   | 【缺陷】代码仓运营切换到分支或Tag使用页签时页头缺少数据更新时间                         | Yubing0_0       | 通过     |
