@@ -159,7 +159,7 @@ private Set&lt;String&gt; resolveValidKeys(Map&lt;String,Object&gt; recordOvervi
 
 <div class="slide" id="s6">
   <h1>6. 跨仓协同</h1>
-  <h2>协议两端同构 + 两仓同批交付</h2>
+  <h2>协议两端同构 + 三仓同批交付</h2>
   <div class="decision">
     <strong>交付边界</strong>：本次改 <strong>插件仓 + 后端仓 + 前端仓</strong>（三仓 PR 均已合入）。前端按 <code>overviewData</code> 数据驱动渲染，消除原 14 项硬编码。
   </div>
@@ -178,11 +178,12 @@ private Set&lt;String&gt; resolveValidKeys(Map&lt;String,Object&gt; recordOvervi
   {"filePath":"bin/app.elf","fileName":"app.elf","platform":"elf",
    "options":{"bindNow":"YES",...,"dep":"N/A",...,"restrict":"N/A"}}  // 全 29 key 补齐
 ]</code></pre>
-  <h3>两仓协同</h3>
+  <h3>三仓协同</h3>
   <ul>
-    <li><strong>插件仓</strong>（<code>security-compilation-options-action</code>）：winmac 脚本 + Node.js 合并层补齐 29 key N/A + 上报自描述。走插件开发链路（<code>gitcode-action-development</code>）。</li>
-    <li><strong>后端仓</strong>（<code>openlibing-cicd</code>）：pass-through 重构 + v6 增量。走后端开发链路（<code>gitcode-dev-workflow</code>）。</li>
-    <li><strong>顺序</strong>：后端 pass-through 可先行或同批 PR 互引；插件 winmac 脚本依赖后端接收能力。</li>
+    <li><strong>插件仓</strong>（<code>security-compilation-options-action</code>）：winmac 脚本 + Node.js 合并层补齐 29 key N/A + 上报自描述。走插件开发链路（<code>gitcode-action-development</code>）。PR #53 已合入。</li>
+    <li><strong>后端仓</strong>（<code>openlibing-cicd</code>）：pass-through 重构 + v6 增量。走后端开发链路（<code>gitcode-dev-workflow</code>）。PR #729 已合入。</li>
+    <li><strong>前端仓</strong>（<code>openlibing-cicd-web</code>）：数据驱动渲染 + 平台列 + YES/NO 高亮。PR #217 已合入。</li>
+    <li><strong>顺序</strong>：后端 pass-through 可先行或同批 PR 互引；插件 winmac 脚本依赖后端接收能力；前端适配后端 VO 契约。</li>
     <li><strong>Issue</strong>：<a href="https://gitcode.com/openlibing/security-compilation-options-action/issues/76">#76</a>（跨仓，FE 唯一 Issue，PR 描述用 <code>Refs</code> + 完整 URL）。</li>
   </ul>
 </div>
