@@ -14,7 +14,7 @@
 
 - [x] 1.1 `SecOptionScanReportDTO.SecOptionFileDetailDTO`（`src/main/java/com/openlibing/cicd/business/dto/secoption/SecOptionScanReportDTO.java:172`）加 `private String platform;`（文件平台 elf/pe/macho）+ getter/setter。
 - [x] 1.2 `SecOptionScanFileDetailEntity`（`src/main/java/com/openlibing/cicd/business/entity/secoption/SecOptionScanFileDetailEntity.java`）加 `@TableField("platform") private String platform;`（落库）。
-- [x] 1.3 上报落库路径（`reportScan`/`saveFileDetails`）：`entity.setPlatform(dto.getPlatform())`，透传插件 platform。
+- [x] 1.3 上报落库路径（`reportScan`/`saveFileDetails`）：`entity.setPlatform(normalizePlatform(dto.getPlatform()))`，透传插件 platform，落库前归一化小写（elf/pe/macho），非枚举值置 null（§4.2 + §7.3）。
 - [x] 1.4 VO `SecOptionOverviewVO.OverviewOption`（`:228`）加 `name`/`description`/`platform` 字段 + getter/setter。
 - [x] 1.5 VO `SecOptionFileDetailVO.FileSecOptionItem`（`:122`）加 `platform` 字段 + getter/setter。
 - [x] 1.6 自检：DTO/Entity/VO 字段添加后编译通过（`mvn compile -pl openlibing-cicd`）。
@@ -65,6 +65,7 @@
   - [x] 5.1.8 **legacy 备案白名单**：构造 legacy record，断言 `validateOptionKeys` 按 14 key 校验（29 key 内的新 key 如 cfg 被拒）。
   - [x] 5.1.9 **per-record 白名单（新 record）**：构造新 record（optionOrder 29 key），断言 `validateOptionKeys` 接受 29 key、拒绝 notarization（已去）或任意字符串。
   - [x] 5.1.10 **文件全 29 N/A 补齐**：构造 ELF 文件 rawOptions 仅 14 ELF key（模拟插件未补齐的异常场景），断言后端按 optionOrder 29 渲染、缺失 key 回退 N/A（不补 UNSCANNED）。
+  - [x] 5.1.11 **上报入口 key 校验**：构造 payload optionOrder key 数 >64，断言 saveScanResult 返回 HTTP 400；构造合法 key 数 ≤64，断言正常入库。
 - [x] 5.2 跑全量单测：`mvn test -pl openlibing-cicd -Dtest=SecOptionScanServiceImplTest`，全绿。
 - [x] 5.3 增量覆盖率检查：`python .agents/scripts/incremental_coverage.py`（后端仓 80% 阈值），出示实测值。
 
