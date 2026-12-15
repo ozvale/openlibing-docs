@@ -85,6 +85,10 @@ v6 在 v5（option.platform + 行业 name）基础上对后端提出 4 点增量
 
 - **关联 Issue**：Refs https://gitcode.com/openlibing/security-compilation-options-action/issues/76（跨仓，FE 唯一 Issue）。
 - **协议锚点**：本仓 design.md §1.4（协议契约）与插件仓 design.md 均定义 `overviewData.options[key]` 自描述 8 字段 + `fileDetails[].platform` per-file，协议两端同构。
+- **交付状态**（三仓均已合入）：
+  - 插件仓 PR #53（merged 2026-12-14 16:15）
+  - 后端仓 PR #729（merged 2026-12-14 15:04）
+  - 前端仓 PR #217（merged 2026-12-14 09:27）
 - **交付顺序**：后端 pass-through 重构可先行或与插件同批 PR 互引；插件 winmac 脚本依赖后端接收能力。
 
 ---
