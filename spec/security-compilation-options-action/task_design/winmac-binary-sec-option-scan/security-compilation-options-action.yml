@@ -276,5 +276,5 @@ outputs:
   restrict-yes-count:
     description: "RESTRICT 限制段 - 通过文件数"
 runs:
-  using: "node16"
+  using: "node20"
   main: "dist/index.js"

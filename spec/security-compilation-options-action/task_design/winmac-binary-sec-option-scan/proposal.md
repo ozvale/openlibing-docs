@@ -87,7 +87,7 @@
 
 ## 5. 设计依据
 
-- 计划文档 `/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md`：
+- 本设计文档自包含（design.md §1-7 为完整设计依据），演进决策记录如下：
   - §2.8（v6）：去 notarization + 文件详情补齐全平台 N/A + 导出平台属性
   - §2.7（v5）：行业标准 name + option 内联 platform
   - §2.6（v4）：驳回复用 key，各平台独立 key（30 key）
