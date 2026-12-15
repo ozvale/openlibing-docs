@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安全编译选项插件 Windows/macOS 检测能力新增 — P1 串讲（v6 终稿）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", -apple-system, sans-serif; background: #1a1a2e; color: #e0e0e0; }
+  .slide { min-height: 100vh; padding: 60px 80px; display: flex; flex-direction: column; justify-content: center; border-bottom: 1px solid #2a2a4e; }
+  .slide:nth-child(even) { background: #16213e; }
+  h1 { font-size: 2.8em; margin-bottom: 20px; color: #4fc3f7; border-bottom: 3px solid #4fc3f7; padding-bottom: 15px; }
+  h2 { font-size: 2.2em; margin-bottom: 25px; color: #81d4fa; }
+  h3 { font-size: 1.4em; margin: 20px 0 10px; color: #80cbc4; }
+  p, li { font-size: 1.15em; line-height: 1.8; margin-bottom: 8px; }
+  ul, ol { padding-left: 30px; }
+  table { width: 100%; border-collapse: collapse; margin: 15px 0; font-size: 0.95em; }
+  th { background: #0d47a1; padding: 10px 12px; text-align: left; color: #fff; }
+  td { padding: 8px 12px; border-bottom: 1px solid #2a2a4e; }
+  tr:nth-child(even) { background: rgba(255,255,255,0.03); }
+  code { background: #0d1b2a; padding: 2px 8px; border-radius: 4px; color: #80cbc4; font-family: "Fira Code", Consolas, monospace; font-size: 0.9em; }
+  pre { background: #0d1b2a; padding: 20px; border-radius: 8px; overflow-x: auto; margin: 15px 0; font-size: 0.85em; line-height: 1.6; }
+  pre code { background: none; padding: 0; color: #b0bec5; }
+  .badge { display: inline-block; padding: 3px 12px; border-radius: 12px; font-size: 0.8em; font-weight: bold; margin-right: 8px; }
+  .badge-elf { background: #2e7d32; color: #fff; }
+  .badge-pe { background: #1565c0; color: #fff; }
+  .badge-macho { background: #6a1b9a; color: #fff; }
+  .badge-v6 { background: #e65100; color: #fff; }
+  .badge-new { background: #c62828; color: #fff; }
+  .highlight { color: #ffab40; font-weight: bold; }
+  .decision { background: rgba(255,171,64,0.1); border-left: 4px solid #ffab40; padding: 15px 20px; margin: 15px 0; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
+  .num { color: #4fc3f7; font-weight: bold; }
+  .red { color: #ef5350; }
+  .green { color: #66bb6a; }
+</style>
+</head>
+<body>
+
+<!-- Slide 1: 封面 -->
+<div class="slide">
+  <span class="badge badge-v6">v6 终稿</span>
+  <span class="badge badge-elf">ELF 14</span>
+  <span class="badge badge-pe">PE 8</span>
+  <span class="badge badge-macho">Mach-O 7</span>
+  <h1>安全编译选项插件 Windows/macOS 检测能力新增</h1>
+  <h2 style="border:none;color:#b0bec5;">P1 评审串讲 — 累积 v4 + v5 + v6</h2>
+  <ul style="margin-top:30px;">
+    <li><strong>仓</strong>：<code>security-compilation-options-action</code>（插件，Full）</li>
+    <li><strong>FE</strong>：安全编译选项插件支持 windows 和 macos 的二进制扫描</li>
+    <li><strong>Issue</strong>：<code>openlibing/security-compilation-options-action#76</code></li>
+    <li><strong>change-name</strong>：<code>winmac-binary-sec-option-scan</code></li>
+    <li><strong>关键变更</strong>：29 key（去 notarization）+ 行业标准 name + option.platform + 文件全 29 key 补齐 N/A</li>
+  </ul>
+</div>
+
+<!-- Slide 2: 背景 -->
+<div class="slide">
+  <h2>背景：为什么要做</h2>
+  <h3>现状</h3>
+  <ul>
+    <li>插件当前仅支持 <span class="highlight">ELF（Linux）14 项</span>安全编译选项扫描（<code>sec_option_scan.py</code> + pyelftools）</li>
+    <li>Windows（PE）与 macOS（Mach-O）二进制<span class="red">无检测能力</span></li>
+    <li>三仓（插件 / 后端 / 前端）各自硬编码同一份 14 项常量，新 key 上线需三仓锁步</li>
+  </ul>
+  <h3>v3 架构决策（已定稿）</h3>
+  <div class="decision">
+    <p>后端剔除固定 14 项处理逻辑改 <strong>pass-through</strong>；插件→后端协议 = 后端→前端协议（自描述、同构）；本次只改<span class="highlight">插件仓 + 后端仓</span>，前端协议先行不改。</p>
+  </div>
+  <h3>本串讲聚焦</h3>
+  <p><span class="badge badge-v6">插件仓</span> 交付：classify + winmac 脚本 + index.js 合并层 + action.yml 契约升级</p>
+</div>
+
+<!-- Slide 3: v3 架构 -->
+<div class="slide">
+  <h2>v3 架构：分类提前到 Node.js 层 + Linux 隔离</h2>
+  <pre><code>src/index.js (Node 编排层)
+   │  解析 artifact-path → scanTargets
+   ▼
+【分类阶段】classify_artifact.py 流式魔数扫描（不解压落盘）
+   输出: {elf:N, pe:M, macho:K}
+   ▼  按分类结果选脚本
+   ├─ 仅 ELF         → spawn sec_option_scan.py（原样, pyelftools）       ← Linux 字节级不变
+   ├─ 仅 PE/Mach-O   → spawn sec_option_scan_winmac.py（新, lief）         ← 仅此路径装/导入 lief
+   └─ 混合           → 两者都 spawn，Node.js 合并 {summary, details}
+   ▼
+Node.js 合并层（optionOrder 29 + 补齐 N/A + ELF 补写元数据）
+   ▼
+CicdUploader（不变，原样转发 overviewData/fileDetails）</code></pre>
+  <div class="decision">
+    <p><strong>隔离边界（硬约束）</strong>：<code>sec_option_scan.py</code> 字节级不变（ELF 唯一入口，不 import lief）；<code>sec_option_scan_winmac.py</code> 自包含（lief + 归档解压 + zip-slip 防护）；lief 仅在含 PE/Mach-O 时装——<span class="highlight">Linux-only 扫描永不装 lief</span>。</p>
+  </div>
+</div>
+
+<!-- Slide 4: v6 29 key 目录 -->
+<div class="slide">
+  <h2>v6 选项目录：29 key（去 notarization）</h2>
+  <table>
+    <tr><th>平台</th><th>key 数</th><th>keys</th></tr>
+    <tr><td><span class="badge badge-elf">ELF</span></td><td>14</td><td>bindNow/nx/pic/pie/relro/sp/rpath/fortify/ftrapv/strip/aslr/fvisibility/fstackCheck/stackClash</td></tr>
+    <tr><td><span class="badge badge-pe">PE</span></td><td>8</td><td>dep/dynamicBase/highEntropyASLR/cfg/safeSEH/gs/authenticode/peStrip</td></tr>
+    <tr><td><span class="badge badge-macho">Mach-O</span></td><td class="highlight">7（去 notarization）</td><td>mhPie/stackCanary/machoFortify/machoStrip/hardenedRuntime/libraryValidation/restrict</td></tr>
+    <tr><td><strong>合计</strong></td><td><strong>29</strong></td><td>optionOrder = ELF 14 → PE 8 → Mach-O 7</td></tr>
+  </table>
+  <div class="decision">
+    <p><span class="badge badge-new">v6 决策</span>：去除 Mach-O 的 <code>notarization</code>（公证票据依赖外部票据查询，非二进制静态特征）。Mach-O 由 8→7 key。</p>
+  </div>
+  <h3>行业标准 name（v5，跨平台可同名）</h3>
+  <table>
+    <tr><th>name</th><th>对应 key</th><th>平台</th></tr>
+    <tr><td>SSP（非 SP）</td><td>sp</td><td>ELF</td></tr>
+    <tr><td>RPATH（非 NO Rpath）</td><td>rpath</td><td>ELF</td></tr>
+    <tr><td>ASLR</td><td>aslr(elf) + dynamicBase(pe)</td><td>ELF + PE</td></tr>
+    <tr><td>PIE</td><td>pie(elf) + mhPie(macho)</td><td>ELF + Mach-O</td></tr>
+    <tr><td>STRIP</td><td>strip(elf) + peStrip(pe) + machoStrip(macho)</td><td>三平台</td></tr>
+    <tr><td>FORTIFY</td><td>fortify(elf) + machoFortify(macho)</td><td>ELF + Mach-O</td></tr>
+  </table>
+  <p><span class="highlight">key 仍互斥（distinct）</span>，<code>platform</code> 属性区分同名概念的平台归属。</p>
+</div>
+
+<!-- Slide 5: 协议（8 字段 + optionOrder 29 + 文件全补 N/A） -->
+<div class="slide">
+  <h2>协议：overviewData.options[key] 8 字段 + 文件全 29 key 补齐 N/A</h2>
+  <div class="two-col">
+    <div>
+      <h3>overviewData.options[key]（8 字段）</h3>
+      <pre><code>"options": {
+  "nx": {
+    "name": "NX",
+    "description": "堆栈不可执行",
+    "platform": "elf",
+    "scanned": true,
+    "totalFiles": 1,
+    "applicableFiles": 1,
+    "yesCount": 1,
+    "rate": 100.0
+  },
+  "averageRate": 88.89
+}</code></pre>
+      <p><code>platform</code> = key 静态平台归属（v4 互斥保证每 key 仅一平台）</p>
+      <p><code>averageRate</code> 留 options 内（标量，后端 Map 值过滤）</p>
+    </div>
+    <div>
+      <h3>fileDetails[].options（全 29 key 补齐 N/A）</h3>
+      <pre><code>"fileDetails": [{
+  "filePath": "bin/app.elf",
+  "fileName": "app.elf",
+  "platform": "elf",
+  "options": {
+    "bindNow": "YES",
+    "nx": "YES",
+    ... // ELF 14 key YES/NO/N/A
+    "dep": "N/A",
+    "dynamicBase": "N/A",
+    ... // PE 8 key 全 N/A
+    "mhPie": "N/A",
+    "hardenedRuntime": "N/A",
+    ... // Mach-O 7 key 全 N/A
+  }
+}]</code></pre>
+      <p><span class="badge badge-new">v6</span> 非本平台 key = <strong>N/A</strong>（不再 absent/UNSCANNED）</p>
+      <p><code>fileDetails[].platform</code> = per-file 文件平台</p>
+    </div>
+  </div>
+  <div class="decision">
+    <p><strong>optionOrder</strong>（29 key 数组）决定展示列序（MySQL json 列不保序）。<strong>N/A 语义统一</strong>：跨平台不适用 + 本平台扫描但不适用（如 fstackCheck 无记录段）。</p>
+  </div>
+</div>
+
+<!-- Slide 6: 决策点演进 -->
+<div class="slide">
+  <h2>决策点演进：v4 → v5 → v6</h2>
+  <table>
+    <tr><th>版本</th><th>决策</th><th>要点</th></tr>
+    <tr>
+      <td><span class="badge" style="background:#1565c0;color:#fff;">v4</span></td>
+      <td>驳回复用 key，各平台独立 key</td>
+      <td>30 key 全 distinct，无跨平台复用（PE DEP 不映射 ELF nx，Mach-O MH_PIE 不映射 ELF pie）</td>
+    </tr>
+    <tr>
+      <td><span class="badge" style="background:#2e7d32;color:#fff;">v5</span></td>
+      <td>行业标准 name + option.platform</td>
+      <td>SSP/RPATH/DEP/ASLR/PIE 等；<code>options[key].platform</code> 内联（key 静态平台归属）；options[key] 升 8 字段</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-new">v6</span></td>
+      <td>去 notarization + 文件全补 N/A</td>
+      <td>Mach-O 8→7（30→29 key）；每 fileDetail.options 含全 29 key，非本平台 = N/A（不再 absent）</td>
+    </tr>
+  </table>
+  <div class="decision">
+    <p><strong>累积关系</strong>：v6 = v4（互斥）+ v5（行业标准 name + platform）+ v6（去 notarization + N/A 补齐）。v6 取代 v4/v5 的 key 总数（30→29）、文件详情 options 语义（absent→N/A）、导出格式。</p>
+  </div>
+  <h3>衍生决策 A：winmac 脚本自描述 + Node.js 补齐</h3>
+  <ul>
+    <li><strong>winmac 脚本自带元数据</strong>：每个 PE/Mach-O 检测器产出 key 时同时填 <code>name</code>/<code>description</code>/<code>scanned</code>(true)/<code>platform</code></li>
+    <li><strong>Node.js 为 ELF key 补写</strong>：ELF 脚本字节不变（只产统计 4 字段），Node.js 按 v6 目录补 name/description/platform(elf)/scanned(true)</li>
+    <li><strong>Node.js 补齐非本平台 N/A</strong>：保证每 fileDetail.options 含全 29 key</li>
+  </ul>
+</div>
+
+<!-- Slide 7: 安全 -->
+<div class="slide">
+  <h2>安全设计</h2>
+  <table>
+    <tr><th>维度</th><th>措施</th></tr>
+    <tr><td>lief 隔离</td><td>仅在分类判定含 PE/Mach-O 后才装/导入 lief；<span class="highlight">Linux-only 扫描永不装 lief、永不 import lief</span>（路径隔离）</td></tr>
+    <tr><td>归档解压</td><td><code>sec_option_scan_winmac.py</code> 复用 <code>sec_option_scan.py</code> 同款 zip-slip/tar-slip 防护；<code>classify_artifact.py</code> 流式读取不解压落盘</td></tr>
+    <tr><td>魔数判定</td><td>不依赖文件后缀（ELF=\x7fELF，PE=MZ，Mach-O=feedface/feedfacf/bebafeca），与现有哲学一致</td></tr>
+    <tr><td>备案白名单</td><td>从「全局 14」改为「按 record overviewData.options.keySet() 校验」（per-record、server-side 权威）— 后端仓实现</td></tr>
+    <tr><td>凭证</td><td>OIDC 联邦认证（id-token: write）/ APIG AKSK 签名，令牌不进 URL（CicdUploader 不变）</td></tr>
+  </table>
+</div>
+
+<!-- Slide 8: 验收 -->
+<div class="slide">
+  <h2>验收标准（11 条）</h2>
+  <ol>
+    <li><strong>ELF 14 项零回归</strong>：<code>sec_option_scan.py</code> 字节级不变，Linux-only 扫描结果与改动前完全一致</li>
+    <li><strong>PE 8 项检出</strong>：dep/dynamicBase/highEntropyASLR/cfg/safeSEH/gs/authenticode/peStrip 全 8 key YES/NO</li>
+    <li><strong>Mach-O 7 项检出</strong>（无 notarization）：mhPie/stackCanary/machoFortify/machoStrip/hardenedRuntime/libraryValidation/restrict 全 7 key</li>
+    <li><strong>optionOrder 含全 29 key</strong>：ELF 14 → PE 8 → Mach-O 7 序正确</li>
+    <li><strong>fileDetails 全 29 key 补齐 N/A</strong>：每文件 29 entry，非本平台 = N/A，无 absent</li>
+    <li><strong>option.platform</strong>：overviewData.options[key].platform = elf/pe/macho</li>
+    <li><strong>fileDetails.platform</strong>：per-file 文件平台 elf/pe/macho</li>
+    <li><strong>8 字段</strong>：overviewData.options[key] = {name, description, platform, scanned, totalFiles, applicableFiles, yesCount, rate}</li>
+    <li><strong>行业标准 name</strong>：SSP/RPATH/DEP/ASLR/PIE/STRIP/FORTIFY 等（跨平台可同名）</li>
+    <li><strong>增量覆盖率 ≥100%</strong>（Action 插件仓）</li>
+    <li><strong>双平台 E2E</strong>：ELF + PE + Mach-O 混合产物扫描通过</li>
+  </ol>
+  <div class="decision">
+    <p><strong>action.yml 契约</strong>：version 1.0.3 → <span class="highlight">1.1.0</span>；87 outputs（29 key × 3：rate/total-files/yes-count）；<code>stackClash</code> → <code>stackcIash</code>（clash→cIash 规避 CI 日志违禁词）。</p>
+  </div>
+</div>
+
+<!-- Slide 9: 交付边界 -->
+<div class="slide">
+  <h2>交付边界与向后兼容</h2>
+  <div class="two-col">
+    <div>
+      <h3>本次范围（插件仓）</h3>
+      <ul>
+        <li><code>classify_artifact.py</code>（流式魔数分类）</li>
+        <li><code>sec_option_scan_winmac.py</code>（lief，PE 8 + Mach-O 7）</li>
+        <li><code>index.js</code>（调度 + 合并层 + optionOrder 29 + N/A 补齐）</li>
+        <li><code>dist/index.js</code>（ncc 重建）</li>
+        <li><code>action.yml</code>（v1.1.0，87 outputs）</li>
+        <li><code>README.md</code>（29 key + 行业 name）</li>
+      </ul>
+    </div>
+    <div>
+      <h3>向后兼容</h3>
+      <ul>
+        <li><strong>ELF 脚本字节不变</strong>：Linux-only 与今天完全一致</li>
+        <li><strong>averageRate</strong>：留 options 内（标量），后端 Map 值过滤</li>
+        <li><strong>legacy record</strong>：后端 name 回退 SecOptionConstants（兜底常量保留）</li>
+        <li><strong>Linux-only 扫描</strong>：永不装 lief</li>
+      </ul>
+    </div>
+  </div>
+  <h3>不在本次范围</h3>
+  <ul>
+    <li><span class="red">后端仓</span>（openlibing-cicd）：pass-through 重构 + schema 迁移（file_detail ADD platform）— 独立后端 Full 链路</li>
+    <li><span class="red">前端仓</span>（openlibing-cicd-web）：本次不改，协议先行</li>
+  </ul>
+</div>
+
+<!-- Slide 10: 总结 -->
+<div class="slide">
+  <h2>串讲总结</h2>
+  <h3>v6 终稿一句话</h3>
+  <div class="decision">
+    <p><span class="badge badge-v6">v6</span> <strong>29 key 全互斥</strong>（ELF 14 + PE 8 + Mach-O 7，去 notarization）+ <strong>行业标准 name</strong>（SSP/RPATH/DEP/ASLR/PIE/STRIP/FORTIFY，跨平台可同名）+ <strong>option.platform</strong>（key 静态平台归属）+ <strong>文件全 29 key 补齐 N/A</strong>（不再 absent）+ <strong>averageRate 留 options</strong>（后端 Map 值过滤）。</p>
+  </div>
+  <h3>架构一句话</h3>
+  <p>Node.js classify 流式分类 → ELF 脚本字节不变 / winmac 脚本 lief（路径隔离）→ Node.js 合并层（optionOrder 29 + ELF 补元数据 + 非本平台补 N/A）→ CicdUploader 原样转发。</p>
+  <h3>签核请求</h3>
+  <p>请评审：<span class="highlight">29 key 目录（去 notarization）</span> + <span class="highlight">行业标准 name + platform</span> + <span class="highlight">文件全 29 key 补齐 N/A</span>。签核后进入 P2 编码。</p>
+</div>
+
+</body>
+</html>

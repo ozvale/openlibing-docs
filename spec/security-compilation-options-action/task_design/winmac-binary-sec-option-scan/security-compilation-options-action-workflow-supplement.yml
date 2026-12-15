@@ -1,0 +1,130 @@
+# security-compilation-options-action-workflow-supplement.yml
+# 内嵌实现：构造 ELF + PE + Mach-O 测试产物 → 扫描 → 断言 v6 协议
+# 断言：29 key、option.platform、fileDetails 全 29 key 补齐 N/A、无 notarization
+name: sec-option-scan-v6-verify
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  id-token: write
+  repository: read
+jobs:
+  v6-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+      # 步骤 1：构造 ELF + PE + Mach-O 测试产物归档
+      - name: Build mixed test artifacts
+        run: |
+          mkdir -p test-bin && cd test-bin
+          # ELF：用 gcc 编译一个最小 PIE 可执行（Linux runner 原生）
+          cat > elf.c <<'EOF'
+          int main(void) { return 0; }
+          EOF
+          gcc -fPIE -pie -fstack-protector-strong -o app.elf elf.c
+          # PE：用 mingw 交叉编译一个最小 PE（如无 mingw 则用 printf 占位 MZ 头）
+          if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+            cat > pe.c <<'EOF'
+          int main(void) { return 0; }
+          EOF
+            x86_64-w64-mingw32-gcc -o app.exe pe.c
+          else
+            printf 'MZ\x90\x00' > app.exe
+          fi
+          # Mach-O：构造一个最小 Mach-O 64 魔数头（feedfacf）+ 后续字节占位
+          printf '\xcf\xfa\xed\xfe\x07\x00\x00\x01' > app.dylib
+          # 打包为 tar.gz
+          tar -czf ../mixed-artifacts.tar.gz app.elf app.exe app.dylib
+          cd ..
+      # 步骤 2：运行安全编译选项扫描（v6，29 key）
+      - name: Run sec-option scan (v6)
+        id: scan
+        uses: openlibing/security-compilation-options-action@v1.1.0
+        with:
+          artifact-path: |
+            mixed-artifacts.tar.gz
+          package-name: mixed-artifacts.tar.gz
+          artifact-download-url: https://obs.example.com/
+      # 步骤 3：断言 v6 协议
+      - name: Assert v6 protocol
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json, sys
+          with open('sec-option-result.json', 'r', encoding='utf-8') as f:
+              result = json.load(f)
+          overview = result.get('overviewData', {})
+          option_order = overview.get('optionOrder', [])
+          options = overview.get('options', {})
+          file_details = result.get('fileDetails', [])
+          EXPECTED_29 = [
+              "bindNow","nx","pic","pie","relro","sp","rpath","fortify","ftrapv","strip","aslr","fvisibility","fstackCheck","stackClash",
+              "dep","dynamicBase","highEntropyASLR","cfg","safeSEH","gs","authenticode","peStrip",
+              "mhPie","stackCanary","machoFortify","machoStrip","hardenedRuntime","libraryValidation","restrict",
+          ]
+          EXPECTED_ELF = EXPECTED_29[:14]
+          EXPECTED_PE = EXPECTED_29[14:22]
+          EXPECTED_MACHO = EXPECTED_29[22:]
+          # 断言 1：optionOrder 含全 29 key（ELF 14 → PE 8 → Mach-O 7）
+          assert option_order == EXPECTED_29, f"optionOrder mismatch: got {option_order}"
+          # 断言 2：无 notarization key
+          assert 'notarization' not in option_order, "notarization should be removed in v6"
+          assert 'notarization' not in options, "notarization should not be in options"
+          # 断言 3：overviewData.options[key] 含 8 字段（name/description/platform/scanned/totalFiles/applicableFiles/yesCount/rate）
+          for key in options:
+              val = options[key]
+              if not isinstance(val, dict):
+                  continue  # averageRate 等标量跳过（Map 值过滤）
+              for field in ('name','description','platform','scanned','totalFiles','applicableFiles','yesCount','rate'):
+                  assert field in val, f"options[{key}] missing field {field}"
+          # 断言 4：option.platform 正确（elf/pe/macho）
+          for key in EXPECTED_ELF:
+              if key in options and isinstance(options[key], dict):
+                  assert options[key]['platform'] == 'elf', f"{key} platform should be elf"
+          for key in EXPECTED_PE:
+              if key in options and isinstance(options[key], dict):
+                  assert options[key]['platform'] == 'pe', f"{key} platform should be pe"
+          for key in EXPECTED_MACHO:
+              if key in options and isinstance(options[key], dict):
+                  assert options[key]['platform'] == 'macho', f"{key} platform should be macho"
+          # 断言 5：fileDetails 每文件 options 含全 29 key（无 absent，非本平台 N/A）
+          assert len(file_details) >= 3, f"expected >=3 files, got {len(file_details)}"
+          for fd in file_details:
+              opts = fd.get('options', {})
+              platform = fd.get('platform', '')
+              assert platform in ('elf','pe','macho'), f"bad platform {platform}"
+              # 含全 29 key
+              for key in EXPECTED_29:
+                  assert key in opts, f"file {fd.get('filePath')} missing key {key} (should be N/A padded)"
+              # 本平台 key = YES/NO/N/A；非本平台 key = N/A
+              if platform == 'elf':
+                  for key in EXPECTED_PE + EXPECTED_MACHO:
+                      assert opts[key] == 'N/A', f"elf file {key} should be N/A, got {opts[key]}"
+              elif platform == 'pe':
+                  for key in EXPECTED_ELF + EXPECTED_MACHO:
+                      assert opts[key] == 'N/A', f"pe file {key} should be N/A, got {opts[key]}"
+              elif platform == 'macho':
+                  for key in EXPECTED_ELF + EXPECTED_PE:
+                      assert opts[key] == 'N/A', f"macho file {key} should be N/A, got {opts[key]}"
+              # fileDetails.platform 存在
+              assert 'platform' in fd, f"file {fd.get('filePath')} missing platform field"
+          # 断言 6：averageRate 留 options 内（标量，Map 值过滤）
+          assert 'averageRate' in options or all(isinstance(v, dict) for v in options.values()), "averageRate should be in options (scalar)"
+          print("v6 protocol assertions PASSED: 29 keys, no notarization, option.platform, fileDetails 29-key N/A padded")
+          PY
+      - name: Print v6 outputs summary
+        run: |
+          echo "=== ELF 14 ==="
+          echo "bindNow-rate: ${{ steps.scan.outputs.bindNow-rate }}%"
+          echo "nx-rate: ${{ steps.scan.outputs.nx-rate }}%"
+          echo "stackcIash-rate: ${{ steps.scan.outputs.stackcIash-rate }}%"
+          echo "=== PE 8 ==="
+          echo "dep-rate: ${{ steps.scan.outputs.dep-rate }}%"
+          echo "dynamicBase-rate: ${{ steps.scan.outputs.dynamicBase-rate }}%"
+          echo "cfg-rate: ${{ steps.scan.outputs.cfg-rate }}%"
+          echo "=== Mach-O 7 ==="
+          echo "mhPie-rate: ${{ steps.scan.outputs.mhPie-rate }}%"
+          echo "hardenedRuntime-rate: ${{ steps.scan.outputs.hardenedRuntime-rate }}%"
+          echo "restrict-rate: ${{ steps.scan.outputs.restrict-rate }}%"

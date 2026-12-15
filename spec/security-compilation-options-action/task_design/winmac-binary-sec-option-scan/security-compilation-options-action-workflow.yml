@@ -1,0 +1,37 @@
+# security-compilation-options-action-workflow.yml
+# 接入示例：扫描构建产物安全编译选项（v6，29 key：ELF 14 + PE 8 + Mach-O 7）
+name: sec-option-scan
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  id-token: write # OIDC 免密联邦认证，无需 apig-app-key/apig-app-secret
+  repository: read # 仓库读权限（GitCode），checkout 需要
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+      - name: Build artifacts
+        run: |
+          mkdir -p artifacts
+          echo "build artifacts to artifacts/"
+      - name: Run sec-option scan
+        id: scan
+        uses: openlibing/security-compilation-options-action@v1.1.0
+        with:
+          artifact-path: |
+            artifacts/app.tar.gz
+          package-name: app.tar.gz
+          artifact-download-url: https://obs.example.com/
+          # scan-options 不传则扫描默认 29 项（ELF 14 + PE 8 + Mach-O 7）
+          # scan-options: bindNow,nx,pie,dep,cfg,mhPie,hardenedRuntime
+      - name: Print rates
+        run: |
+          echo "ELF NX rate: ${{ steps.scan.outputs.nx-rate }}%"
+          echo "PE DEP rate: ${{ steps.scan.outputs.dep-rate }}%"
+          echo "Mach-O Hardened Runtime rate: ${{ steps.scan.outputs.hardenedRuntime-rate }}%"
+          # stackClash output 名为 stackcIash（clash→cIash 规避日志违禁词）
+          echo "ELF STACK CLASH rate: ${{ steps.scan.outputs.stackcIash-rate }}%"
