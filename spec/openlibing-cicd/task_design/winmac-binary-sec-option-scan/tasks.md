@@ -35,12 +35,14 @@
 - [ ] 3.5 `extractScanOptionsFromOverviewData`（`:1341`）：迭代源改 `resolveOptionOrder`；输出实际产出 key 逗号分隔；`averageRate` 标量滤掉。
 - [ ] 3.6 `enrichOverviewData`（`:1968`）：迭代源改 `resolveOptionOrder`；**删除对固定 14 注入 `scanned:false` 的逻辑**（v6 插件显式发 scanned）。
 - [ ] 3.7 `computeFilingCoverage`（`:2026`）：迭代源改 `resolveOptionOrder`；跳过 `scanned:false`；`averageRate` 标量滤掉。
-- [ ] 3.8 `validateOptionKeys`（`:1802`）：签名改为接收 `Set<String> validKeys`（per-record），按 validKeys 校验。
-- [ ] 3.9 `validateOptionKeys` 调用点（`saveFiling:1422`/`listFiling`/`listFilers:1832`）：先反查 record overviewData → `resolveValidKeys` → 传入 `validateOptionKeys`。
+- [ ] 3.8 `validateOptionKeys`（`:1802`）：签名改为接收 `Set<String> validKeys`（per-record），按 validKeys 校验；补 key 集上限校验（≤64 key、单 key ≤64 字符 + `[a-zA-Z0-9]` 格式）。
+- [ ] 3.9 `validateOptionKeys` 调用点（`saveFiling:1422`/`listFiling`/`listFilers:1832`）：先反查 record overviewData → `resolveValidKeys`（三级回退：optionOrder → keySet 过滤 Map 值 → ALL_OPTION_KEYS）→ 传入 `validateOptionKeys`。
 - [ ] 3.10 导出 Sheet1 `buildOptionRows`（`:2336`）：迭代源改 `resolveOptionOrder`（29 行）；`SecOptionOptionExcelRow` 加 `platform` 字段（`@ExcelProperty("平台")`）；`optionName`/`description` 优先 pass-through，缺则 legacy 回退。
 - [ ] 3.11 导出 Sheet2 `buildFileResultRows`（`:2380`）：迭代源改 `resolveOptionOrder`（29 列平铺）；`SecOptionFileResultExcelRow` 加 `platform` 列（`@ExcelProperty("平台")`）；选项列改动态写入（POI/XSSF 直接写表头 + Cell，表头取 `options[key].name` + 平台后缀如「PIE (ELF)」）。
 - [ ] 3.12 导出 Sheet2 NO 标红：复用 `resolveFileCellColor`（NO → COLOR_RED）；29 列每格应用颜色样式（POI/XSSF CellStyle setFont 红色或 fillForegroundColor 红色填充）；CellStyle 缓存避免逐格创建。
-- [ ] 3.13 自检：所有 `SecOptionConstants.ALL_OPTION_KEYS` 迭代点已改 `resolveOptionOrder`（grep 确认无残留固定 14 迭代，legacy 兜底常量定义除外）。
+- [ ] 3.13 platform DTO 校验：落库前归一化小写（elf/pe/macho），非枚举值置 null（不拒绝上报）。
+- [ ] 3.14 Liquibase changeSet 加 precondition（`columnExists` 时 `MARK_RAN`），避免 BETA 重复加列。
+- [ ] 3.15 自检：所有 `SecOptionConstants.ALL_OPTION_KEYS` 迭代点已改 `resolveOptionOrder`（grep 确认无残留固定 14 迭代，legacy 兜底常量定义除外）。
 
 ### 4. legacy 兜底
 

@@ -559,19 +559,16 @@ ALTER TABLE sec_option_scan_file_detail
 
 - **DTO 校验**：`platform` 落库前归一化为小写（`elf`/`pe`/`macho`），非枚举值置 null（不拒绝上报，避免阻断扫描流程）。
 - **展示层无注入面**：`platform` 仅用于前端表格列展示和 Excel 导出单元格文本，不参与 SQL 查询条件（filing 查询按 `option_key` 过滤，不按 `platform`），无注入风险。
+- **存储安全**：落库 `varchar(16)` 走 MyBatis 参数化查询（`#{platform}`），无 SQL 注入风险。
 - **导出安全**：`platform` 值通过 POI CellStyle 写入单元格文本，受 `FormulaGuardStyleApplier` 公式注入守卫保护（与 `optionName` 同等保护）。
 
 ### 7.4 averageRate Map 值过滤
 
 `averageRate` 留 `options` 内（标量），后端迭代时通过「Map 值过滤」（`value instanceof Map`）滤掉。防止标量元数据被误当作 option 项渲染或进入白名单。
 
-### 7.4 导出 NO 标红无安全影响
+### 7.5 导出 NO 标红无安全影响
 
 Sheet2 NO 值单元格红色字体/填充为展示层样式（POI/XSSF CellStyle），不影响数据完整性或导出安全性。`FormulaGuardStyleApplier` 公式注入守卫仍生效（v6 不改）。
-
-### 7.5 platform 字段无注入风险
-
-`platform` 取值固定 elf/pe/macho（插件魔数判定），后端 pass-through 透传不解释；落库 `varchar(16)` 足够，无 SQL 注入风险（参数化查询）。
 
 ---
 
