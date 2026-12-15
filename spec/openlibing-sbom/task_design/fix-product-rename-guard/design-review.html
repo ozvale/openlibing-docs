@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Design Review — 【openlibing-sbom】修复空 packageId 查询异常并加固改名门禁等系列异常处理</title>
+<style>
+:root{
+  --primary:#4a6ef5;--primary-light:#eef2ff;--green:#22a06b;--green-light:#e8f7f0;
+  --orange:#d97706;--orange-light:#fef3e2;--red:#dc2626;--red-light:#fee2e2;
+  --text:#1f2937;--text-sub:#6b7280;--border:#e5e7eb;--bg:#f5f6fa;--card:#ffffff;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+.wrap{max-width:1140px;margin:0 auto;padding:24px 20px 80px}
+header{background:linear-gradient(135deg,#4a6ef5,#7c3aed);border-radius:12px;padding:28px 32px;color:#fff;margin-bottom:24px}
+header h1{font-size:20px;font-weight:600}
+header .meta{margin-top:8px;font-size:13px;opacity:.85}
+h2{font-size:16px;font-weight:600;margin:32px 0 12px;padding-left:10px;border-left:4px solid var(--primary)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:20px 24px;margin-bottom:8px}
+.tag{display:inline-block;font-size:12px;padding:2px 10px;border-radius:999px;margin-right:6px}
+.tag.fix{background:var(--green-light);color:var(--green)}
+.tag.guard{background:var(--orange-light);color:var(--orange)}
+.tag.fatal{background:var(--red-light);color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+th,td{border:1px solid var(--border);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:#f9fafb;font-weight:600;white-space:nowrap}
+code{background:#f3f4f6;border-radius:4px;padding:0 5px;font-size:12.5px;font-family:Consolas,monospace}
+pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px 16px;font-size:12.5px;overflow-x:auto;margin:10px 0;line-height:1.55}
+pre .c{color:#7dd3fc}
+pre .k{color:#fbbf24}
+pre .s{color:#86efac}
+pre .r{color:#fca5a5}
+ul.tight{margin-left:18px;font-size:13.5px}
+ul.tight li{margin:4px 0}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:12px 0}
+.flow .node{border:1.5px solid var(--border);background:#fff;border-radius:8px;padding:10px 14px;font-size:13px;flex:1;min-width:150px}
+.flow .node b{display:block;font-size:13px;margin-bottom:3px}
+.flow .node small{color:var(--text-sub);font-size:12px}
+.flow .node.ok{border-color:var(--green);background:var(--green-light)}
+.flow .node.bad{border-color:var(--red);background:var(--red-light)}
+.flow .node.wait{border-color:var(--orange);background:var(--orange-light)}
+.arrow{align-self:center;color:var(--text-sub);font-size:16px}
+.badge{font-size:11px;padding:1px 8px;border-radius:4px;white-space:nowrap}
+.b-low{background:var(--green-light);color:var(--green)}
+.b-mid{background:var(--orange-light);color:var(--orange)}
+.b-high{background:var(--red-light);color:var(--red)}
+.decision{border-left:4px solid var(--primary);background:var(--primary-light);border-radius:0 8px 8px 0;padding:12px 16px;margin:10px 0;font-size:13.5px}
+.note{font-size:12px;color:var(--text-sub);margin-top:8px}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.vs .col{border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.vs .col .hd{padding:6px 12px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--border)}
+.vs .col.before .hd{background:var(--red-light);color:var(--red)}
+.vs .col.after .hd{background:var(--green-light);color:var(--green)}
+.vs .col .bd{padding:10px 12px;font-size:12.5px}
+.status-pill{display:inline-block;border-radius:999px;padding:0 10px;font-size:11.5px;line-height:20px;margin:2px 3px 2px 0}
+.sp-safe{background:var(--green-light);color:var(--green);border:1px solid #b6e3cd}
+.sp-bad{background:var(--red-light);color:var(--red);border:1px solid #fbc4c4}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Design Review：修复空 packageId 查询异常并加固改名门禁等系列异常处理</h1>
+  <div class="meta">openlibing/openlibing-sbom#207 · 变更名 fix-product-rename-guard · 影响仓：openlibing-sbom · 交付 commit 256d7702（检视修复 7d7d50c3） · PR #221 · 2026-12-14</div>
+</header>
+
+<h2>一、需求背景</h2>
+<div class="card">
+  <ul class="tight">
+    <li>生产环境暴露 <b>7 类运行时异常</b>，横跨漏洞查询、制品改名、batch 作业、quartz 锁、VCS 外呼、UVP 评分、SPDX 许可证识别七条链路。</li>
+    <li>共同模式：<b>外部输入异常 / 并发竞争 / 外部服务抖动</b>被放大为"中断主流程的 5xx 异常或任务失败"。</li>
+    <li>本次目标一句话：<span style="color:var(--primary);font-weight:600">把可恢复的异常降级为可观测的空结果或显式业务拒绝</span>——恢复"空参=默认语义"，让并发竞争按竞争处理，让外部抖动只损失该字段而非整个任务。</li>
+    <li>模式：<b>Light</b>（行为加固型系列修复，无接口契约/schema/组件变化）。</li>
+  </ul>
+</div>
+
+<h2>二、问题总览（8 项）</h2>
+<div class="card">
+  <table>
+    <tr><th>#</th><th>链路</th><th>改动前（缺陷）</th><th>改动后（行为）</th><th>级别</th></tr>
+    <tr><td>1</td><td>queryVulnerability</td><td>packageId 空串 <code>UUID.fromString("")</code> 抛 IAE（<b>生产堆栈</b>）；null 再抛 NPE</td><td>空白归一 null，正常返回产品全部漏洞（恢复"不传包=查整个产品"语义）</td><td><span class="badge b-high">生产故障</span></td></tr>
+    <tr><td>2</td><td>addProduct 改名</td><td>在途任务持旧名快照，改名后 step <code>findByName</code> 落空，任务不可恢复</td><td>悲观锁 + 安全状态白名单，非安全状态显式拒绝（可重试）</td><td><span class="badge b-high">数据失配</span></td></tr>
+    <tr><td>3</td><td>batch create*</td><td>SERIALIZABLE 被 PG SSI 误伤，40001 噪音</td><td>READ_COMMITTED 消除误伤；防重由任务占用（tryOccupy CAS）+ 运行中执行检查保证</td><td><span class="badge b-mid">噪音</span></td></tr>
+    <tr><td>4</td><td>quartz acquireLock</td><td>撞键回滚污染外层事务 → <code>UnexpectedRollbackException</code></td><td>单语句原子 upsert，受影响行数 0 = 被持有且未过期</td><td><span class="badge b-mid">误报错</span></td></tr>
+    <tr><td>5</td><td>VCS gitcode/gitee/github</td><td>外呼失败中断主流程（任务失败）</td><td>空/null 兜底 + warn，下游按"字段缺失"降级</td><td><span class="badge b-mid">可用性</span></td></tr>
+    <tr><td>6</td><td>UVP persistVulScores</td><td>单条 severity 解析异常 → 整批评分中断</td><td>逐条 try/catch，跳过该条继续</td><td><span class="badge b-mid">可用性</span></td></tr>
+    <tr><td>7</td><td>SPDX 许可证识别</td><td>生产不出网，TOC 在线拉取 I/O 告警</td><td>classpath 配置 <code>useJARLicenseInfoOnly=true</code> 离线加载</td><td><span class="badge b-low">告警噪音</span></td></tr>
+    <tr><td>8</td><td>SbomController 冗余入口</td><td>6 个无调用方接口（querySbomPackageList / querySbomPackages / exportSbomFile / exportSbom / exportPackageSbom / exportAllPackageSbom）冗余暴露</td><td>入口移除，路径 404；同名能力由 APIG / 内部通道承载不受影响</td><td><span class="badge b-low">冗余清理</span></td></tr>
+  </table>
+  <div class="note">项 1-2 为核心行为变化（含新单测）；项 3-7 为并发/容错/降噪加固；项 8 为无用接口下线（仅 SbomController，不动 ApigController / InternalController）。</div>
+</div>
+
+<h2>三、核心决策点 ①：queryVulnerability 空参归一</h2>
+<div class="card">
+  <div class="decision"><b>决策</b>：空串/空白 packageId 归一为 <code>null</code>，以 <b>null = 不过滤包</b> 的既有查询语义承载"查整个产品"，而不是抛错或返回空页。</div>
+  <div class="vs">
+    <div class="col before"><div class="hd">改动前：两处异常源</div><div class="bd">
+      <code>UUID.fromString("")</code> → IllegalArgumentException(500)<br>
+      <code>UUID.fromString(null)</code> → NPE
+    </div></div>
+    <div class="col after"><div class="hd">改动后：单一归一点 + null 守卫</div><div class="bd">
+      <code>isBlank(packageId) ? null : fromString(...)</code> 传 repository（null 跳过包过滤）<br>
+      包查询：<code>isNull(packageUUID) ? new Package() : findById(...)</code>（空 Package 仅作展示兜底）
+    </div></div>
+  </div>
+  <div class="note">repository 的动态查询对 null 条件本就不过滤——修复即"恢复语义"，无需新分支逻辑。</div>
+</div>
+
+<h2>四、核心决策点 ②：改名门禁（本次最大决策面）</h2>
+<div class="card">
+  <p style="font-size:13.5px;margin-bottom:6px"><b>场景</b>：同社区同 attr（<code>@&gt;</code> 且 <code>&lt;@</code>，限定同 productType）以新名重复上报 → "改名续跑，不重复创建"。在途/待重试/漏洞刷新中的作业持有旧名快照（ExecutionContext productName），改名即失配。</p>
+
+  <b style="font-size:13.5px">门禁流程</b>
+  <div class="flow">
+    <div class="node"><b>addProduct</b><small>同 attr 命中已有产品 → 走改名分支</small></div>
+    <div class="arrow">→</div>
+    <div class="node wait"><b>findAllByProductIdWithLock</b><small>悲观锁（PESSIMISTIC_WRITE）锁定该产品全部 raw_sbom，投影仅取 id + taskStatus（不载 value 大字段）</small></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>状态白名单判定</b><small>taskStatus=null 视为安全</small></div>
+    <div class="arrow">→</div>
+    <div class="node ok"><b>全部安全 → 放行</b><small>走原改名续跑逻辑</small></div>
+    <div class="arrow">/</div>
+    <div class="node bad"><b>任一忙 → 拒绝</b><small>warn + AddProductException（含旧名/新名/raw sbom id/状态/白名单），可重试</small></div>
+  </div>
+
+  <b style="font-size:13.5px">安全状态白名单</b>
+  <div style="margin:8px 0">
+    <span class="status-pill sp-safe">WAIT（尚未启动）</span>
+    <span class="status-pill sp-safe">FINISH（已终态·成功）</span>
+    <span class="status-pill sp-safe">FAILED_FINISH（已终态·熔断）</span>
+    <span class="status-pill sp-safe">null（历史脏数据，无状态可失配）</span>
+    <span class="status-pill sp-bad">RUNNING / FINISH_PARSE（在途）</span>
+    <span class="status-pill sp-bad">FAILED（待重试）</span>
+    <span class="status-pill sp-bad">VUL_REFRESHING（漏洞刷新中）</span>
+  </div>
+
+  <div class="decision"><b>决策 A：为什么用悲观锁而不是只读校验</b>——检查与任务抢占存在竞态窗口："检查时 WAIT、转眼被作业抢占成 RUNNING"。改名校验与任务抢占（自选模式 <code>for update skip locked</code> / 定向模式原子 UPDATE）<b>在同一把行锁上排队</b>，谁先拿锁谁先决定状态，窗口被彻底消除。</div>
+  <div class="decision"><b>决策 B：为什么投影只取 id + taskStatus</b>——raw_sbom.value 是大字段（SBOM 原文），悲观锁行集加载会拖大事务；投影接口 <code>RawSbomStatusRef</code>（非实体）只锁行不载大字段。</div>
+  <div class="decision"><b>决策 C：为什么拒绝用 AddProductException</b>——复用既有业务异常体系（上报方已有处理路径），消息自带全部定位要素；被拒上报可重试，等任务终态后再来即可。</div>
+
+  <div class="note">配套单测 2 个：<b>放行</b>（WAIT + null → 名字更新）/ <b>拒绝</b>（RUNNING → 异常 + 名字保持旧名），SbomServiceImplTest 用例全绿（含检视回应后补的参数化白名单用例）。</div>
+</div>
+
+<h2>五、其余修复点速览（3-8）</h2>
+<div class="card">
+  <table>
+    <tr><th>修复点</th><th>关键手法</th><th>为什么这样改</th></tr>
+    <tr><td>batch 40001</td><td><code>isolationLevelForCreate = READ_COMMITTED</code></td><td>防重主机制 = 任务占用（<code>tryOccupy</code> CAS）+ 运行中执行检查；<code>startTimestamp</code>（identifying 参数）保证补偿重试可行而非防重；<code>sbom_job_inst_un</code> 唯一约束仅兜底同毫秒双触发；READ_COMMITTED 消除 SSI 误伤</td></tr>
+    <tr><td>quartz 撞锁</td><td>acquireLock 单语句原子 upsert（<code>ON CONFLICT ... DO UPDATE ... WHERE</code> 过期接管），按受影响行数 0/1 判定</td><td>单语句消除多步操作的跨事务互等窗口；正常锁竞争（返回 0）与过期接管不产生异常，不再需要 REQUIRES_NEW 与撞键 catch；删除 deleteLock / queryLockByLockName / isExpired 多步支撑方法。<b>边界</b>：SQL 真异常（连接中断 / 超时 / 语句错误）时 PG 仍会把事务置为 aborted，acquireLock 只记 error 并返回 false，不恢复调用方事务，需由调用方按事务边界回滚 / 重试</td></tr>
+    <tr><td>VCS 兜底</td><td>getRepoInfo/License 异常 → 空/null + warn；License 走 API→raw 文件双级回落</td><td>外部抖动只损失该字段（语言/许可证空），不该放大为任务失败</td></tr>
+    <tr><td>UVP 容错</td><td>单条 severity 整段 try/catch，error 带 type/score/scoreValue</td><td>一条坏数据不该拖垮整批评分落库</td></tr>
+    <tr><td>SPDX 离线</td><td>新增 <code>resources/resources/spdx-java-library.properties</code>（库固定 classpath 路径）：<code>useJARLicenseInfoOnly=true</code></td><td>库不读 Spring Environment，配置必须放嵌套 resources 目录；出网拉 TOC 在生产必失败</td></tr>
+    <tr><td>无用接口下线</td><td>移除 SbomController 6 个无调用方入口（querySbomPackageList / querySbomPackages / exportSbomFile / exportSbom / exportPackageSbom / exportAllPackageSbom）+ 清理独占依赖 + 测试同步</td><td>同名能力由 ApigController（APIG 通道）/ InternalController（内部通道）承载，SbomController 侧入口冗余，只增攻击面与维护成本；<b>范围边界：仅 SbomController，不删 doc/api 文档</b></td></tr>
+  </table>
+</div>
+
+<h2>六、验证与影响</h2>
+<div class="card">
+  <ul class="tight">
+    <li>编译 + 测试（两组命令<b>分别执行、互不覆盖</b>）：<code>mvn -B -ntp -pl sbom-web -am test -Dtest=SbomServiceImplTest</code>，10 模块编译通过、<b>SbomServiceImplTest 147 用例全绿 0 失败</b>（含 2 个新增门禁单测与检视回应后补的参数化白名单 / 非法 packageId 用例）；<code>mvn -B -ntp -pl sbom-web -am test -Dtest=UvpServiceImplTest</code>，<b>UvpServiceImplTest 16 用例全绿 0 失败</b>（含 MixedNullAndValidSeverities / WithScoreParsingError / EmptyReferencesAndSeverities）。<code>-Dtest=SbomServiceImplTest</code> 只选择 SbomServiceImplTest，不能证明 UVP 用例，故两组命令分别执行取证。</li>
+    <li>质量门禁：pre-commit 全过（spotless / checkstyle / spotbugs / pmd / gitleaks）。</li>
+    <li>交付链路：commit <code>256d7702</code>（检视修复 <code>7d7d50c3</code>）→ PR <a href="https://gitcode.com/openlibing/openlibing-sbom/merge_requests/221">#221</a>（head <code>fix-product-rename-guard</code> ← fork xsyj）→ 关联 Issue <a href="https://gitcode.com/openlibing/openlibing-sbom/issues/207">#207</a>，标签 <code>ai-assisted</code>。</li>
+    <li>影响面：单仓（sbom-web / batch / clients / dao 四模块）18 文件——异常修复 16 文件 + SbomController.java（6 入口移除）与 SbomControllerTest.java（用例同步）；<b>除 SbomController 6 个无调用方冗余入口下线（404）外，在用接口契约零变化、无 schema、无新组件、无环境侧部署动作</b>；回滚即恢复原行为（含 6 个冗余入口重新可访问）。</li>
+    <li>残留风险：VCS/batch 兜底路径未配新测试（UVP null 元素 / 混合用例与 quartz 抢锁用例已补；CI diff-cover 80% 阈值有红灯可能，红灯则补）；离线 license 列表滞后需靠升级 java-spdx-library 版本更新；6 个下线入口若存在隐藏调用方（评估为无，对外正式通道走 APIG）将收到 404，回滚即恢复。</li>
+  </ul>
+</div>
+
+</div>
+</body>
+</html>
