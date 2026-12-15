@@ -5,7 +5,7 @@
 > 跨仓 Issue：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
 > change-name：`winmac-binary-sec-option-scan`
 > 版本：v6 终稿（累积 v3 架构 + v4 互斥 key + v5 行业 name + option.platform + v6 去 notarization + N/A 补齐 + 导出平台属性/标红）
-> 权威设计：`/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md` §2.8（v6）/ §2.7（v5）/ §2.6（v4）/ §2.2（协议）/ §2.5（DB schema）/ §2.5.5（averageRate 兼容）
+> 本设计文档自包含（§1-8 为完整设计依据），演进决策记录见 proposal.md §5。
 
 ---
 
@@ -279,7 +279,7 @@ for (String key : resolveOptionOrder(flatOverview)) {
 
 - 改为接收 record 的合法 key 集（`optionOrder`/keySet 过滤 Map 值），per-record 校验。
 - **legacy key 集定义统一**：`resolveValidKeys` 取值顺序为 ① `optionOrder`（v6 新 record）→ ② `options.keySet()` 过滤 Map 值（滤掉 `averageRate` 等标量值，取 key 对应 value 为 Map 的项）→ ③ `ALL_OPTION_KEYS`（legacy 14 ELF key 最终回退）。渲染集与备案白名单集共用同一 `resolveValidKeys` 函数，避免口径分叉。
-- **key 集上限校验**：`optionOrder`/`options` 的 Map 值 key 数 ≤ 64，超限拒绝上报（防止恶意 payload 无界放大导出列数）；单个 key 长度 ≤ 64 字符、仅允许 `[a-zA-Z0-9]` 格式。
+- **key 集上限校验（上报入口）**：插件 payload 入库前（`saveScanResult`/`reportScanResult` 入口），校验 `optionOrder`/`options` 的 Map 值 key 数 ≤ 64，超限拒绝上报（HTTP 400，防止恶意 payload 无界放大导出列数）；单个 key 长度 ≤ 64 字符、仅允许 `[a-zA-Z0-9]` 格式。此校验与 §2.5 `validateOptionKeys`（filing 路径 per-record 白名单）互补：前者拦恶意上报，后者拦非法 filing 请求。
 - 调用点（`saveFiling:1422`/`listFiling`/`listFilers:1832`）需先反查 record 的 `overviewData`，解析 `optionOrder`/keySet，传入 `validateOptionKeys`。
 - server-side 权威：白名单来自存储的 `overviewData`（非客户端传入），SQL 安全不降级。
 

@@ -5,7 +5,7 @@
 > 跨仓 Issue：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
 > change-name：`winmac-binary-sec-option-scan`
 > 版本：v6 终稿（累积 v3 架构 + v4 互斥 key + v5 行业 name + option.platform + v6 去 notarization + N/A 补齐 + 导出平台属性/标红）
-> 权威设计：`/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md` §2.8（v6）/ §2.7（v5）/ §2.6（v4）/ §2.2（协议）/ §2.5（DB schema）
+> 本设计文档自包含，详细设计见同目录 `design.md`（7 章）。
 
 ---
 
@@ -103,7 +103,7 @@ v6 在 v5（option.platform + 行业 name）基础上对后端提出 4 点增量
 
 ## 5. 关联
 
-- 权威设计文档：`/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md`（§2.8 v6 / §2.7 v5 / §2.6 v4 / §2.2 协议 / §2.5 DB schema / §2.5.5 averageRate 兼容）
+- 本设计文档自包含，详细设计见同目录 `design.md`（§1-8）。
 - 跨仓 Issue：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
 - 同期插件仓 spec：`openlibing-docs/spec/security-compilation-options-action/task_design/winmac-binary-sec-option-scan/`（插件开发链路）
 - 本仓 design.md / tasks.md / design-review.html：同目录
