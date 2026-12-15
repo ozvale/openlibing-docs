@@ -60,7 +60,7 @@ inputs:
       可选 key：bindNow,nx,pic,pie,relro,rpath,sp,strip,fortify,fvisibility,ftrapv,stackClash,fstackCheck,aslr,
       dep,dynamicBase,highEntropyASLR,cfg,safeSEH,gs,authenticode,peStrip,
       mhPie,stackCanary,machoFortify,machoStrip,hardenedRuntime,libraryValidation,restrict
-      仅扫描的项会出现在 overviewData/fileDetails 的 options 字段中，未扫描项 key 缺失
+      全部 29 key 始终出现在 overviewData/fileDetails 的 options 字段中：本平台 key=YES/NO，非本平台 key=N/A；scanned=false 的项 rate=-1
     required: false
     default: ""
     layout:
@@ -95,6 +95,13 @@ inputs:
         disabled_conditions: []
       validation:
         required_message: ""
+  repository:
+    description: "目标代码仓标识（多仓批量扫描时的数据归因），格式 owner/repo"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "目标代码仓（多仓归因）"
 # outputs：87 = 29 key × 3（rate/total-files/yes-count）
 # ELF 14（platform=elf）
 outputs:

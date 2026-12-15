@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   id-token: write
+  repository: read
 jobs:
   v6-verify:
     runs-on: ubuntu-latest

@@ -7,6 +7,7 @@ on:
   pull_request:
 permissions:
   id-token: write # OIDC 免密联邦认证，无需 apig-app-key/apig-app-secret
+  repository: read # 仓库读权限（GitCode），checkout 需要
 jobs:
   scan:
     runs-on: ubuntu-latest
