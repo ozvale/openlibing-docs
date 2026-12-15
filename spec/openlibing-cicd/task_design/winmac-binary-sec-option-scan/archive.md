@@ -4,11 +4,11 @@
 
 ## 业务 PR
 
-| 仓                                          | PR                                                                                 | 合入时间         | base   |
-| ------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------- | ------ |
-| openlibing-cicd                             | [#729](https://gitcode.com/openlibing/openlibing-cicd/pulls/729)                   | 2026-12-14 15:04 | master |
-| security-compilation-options-action（插件） | [#53](https://gitcode.com/openlibing/security-compilation-options-action/pulls/53) | 2026-12-14 16:15 | master |
-| openlibing-cicd-web（前端）                 | [#217](https://gitcode.com/openlibing/openlibing-cicd-web/pulls/217)               | 2026-12-14 09:27 | master |
+| 仓                                          | PR                                                                                 | merge commit | 合入时间         | base   |
+| ------------------------------------------- | ---------------------------------------------------------------------------------- | ------------ | ---------------- | ------ |
+| openlibing-cicd                             | [#729](https://gitcode.com/openlibing/openlibing-cicd/pulls/729)                   | `3556ed4a`   | 2026-12-14 15:04 | master |
+| security-compilation-options-action（插件） | [#53](https://gitcode.com/openlibing/security-compilation-options-action/pulls/53) | `ea6dd02`    | 2026-12-14 16:15 | master |
+| openlibing-cicd-web（前端）                 | [#217](https://gitcode.com/openlibing/openlibing-cicd-web/pulls/217)               | `3424a81`    | 2026-12-14 09:27 | master |
 
 ## 验证结论
 
@@ -20,10 +20,10 @@
 ## 覆盖度结论
 
 - SPEC 设计点 35 个，已覆盖 31 个
-- 非阻塞性偏差 2 个：validateOptionKeys 从 per-record whitelist 改为接受非空 key ≤64 字符；Sheet2 空值用 `--` 而非 `N/A`
+- 非阻塞性偏差 1 个：Sheet2 空值用 `--` 而非 `N/A`（可接受偏差）
 - 设计外增强 13 个：scanned 字段精度、Map-value filter、optionOrder 保留等
 
 ## 设计偏差
 
-1. `validateOptionKeys`：设计为 per-record whitelist（按 record overviewData 的 optionOrder/keySet 校验），实现接受非空 key ≤64 字符（后续增强）
-2. Sheet2 导出空值：设计为 `N/A`，实现为 `--`（可接受偏差）
+1. Sheet2 导出空值：设计为 `N/A`，实现为 `--`（可接受偏差，视觉一致）
+2. `validateOptionKeys`：设计与实现一致——per-record whitelist（按 record overviewData 的 optionOrder/keySet 校验，§2.5），非偏差

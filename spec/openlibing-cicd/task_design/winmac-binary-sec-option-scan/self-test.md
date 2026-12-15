@@ -18,7 +18,7 @@
 | 5   | platform 字段正确（elf/pe/macho）          | ✅   | ELF→elf, PE→pe, Mach-O→macho        |
 | 6   | scanned 字段精度                           | ✅   | Mach-O-only → PE keys scanned=false |
 | 7   | 导出 Sheet1 平台列 + 跳过 unscanned        | ✅   | 只含 scanned=true 选项              |
-| 8   | 导出 Sheet2 动态列 + 无红色                | ✅   | 动态列，无红色高亮                  |
+| 8   | 导出 Sheet2 动态列 + NO 标红生效           | ✅   | 动态列，NO 值红色高亮               |
 | 9   | 备案查询 UNION 29 keys                     | ✅   | 查询返回正确结果                    |
 | 10  | 单元测试 103 tests                         | ✅   | 0 failures                          |
 | 11  | 增量覆盖率 93.51%                          | ✅   | ≥80% 阈值                           |
