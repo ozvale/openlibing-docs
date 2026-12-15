@@ -65,7 +65,7 @@
     <tr><td><span class="tag tag-v5">v5</span></td><td>行业 name + option 内联 platform（8 字段）</td><td>多透传一个 platform 字段</td></tr>
     <tr><td><span class="tag tag-v6">v6</span></td><td><strong>去 notarization（30→29）+ 文件详情全补 N/A + 导出平台属性/标红</strong></td><td><strong>不补 UNSCANNED + 导出 Sheet1 platform 列 + Sheet2 file platform + 29 列平铺 + NO 标红</strong></td></tr>
   </table>
-  <div class="meta">权威设计：/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md §2.8（v6）/ §2.7（v5）/ §2.6（v4）/ §2.2（协议）/ §2.5（DB）</div>
+  <div class="meta">本设计文档自包含（design.md §1-8），演进决策记录见 design.md §8。</div>
 </div>
 
 <div class="slide" id="s2">
@@ -161,7 +161,7 @@ private Set&lt;String&gt; resolveValidKeys(Map&lt;String,Object&gt; recordOvervi
   <h1>6. 跨仓协同</h1>
   <h2>协议两端同构 + 两仓同批交付</h2>
   <div class="decision">
-    <strong>交付边界（§2.2 / §5）</strong>：本次只改 <strong>插件仓 + 后端仓</strong>，前端仓不改、协议先行。前端后续按 <code>overviewData.options.keySet()</code> 迭代即可一次性消除自身 14 项硬编码。
+    <strong>交付边界</strong>：本次改 <strong>插件仓 + 后端仓 + 前端仓</strong>（三仓 PR 均已合入）。前端按 <code>overviewData</code> 数据驱动渲染，消除原 14 项硬编码。
   </div>
   <h3>协议契约（插件→后端 = 后端→前端，自描述同构）</h3>
   <pre><code>"overviewData": {
@@ -244,8 +244,7 @@ private Set&lt;String&gt; resolveValidKeys(Map&lt;String,Object&gt; recordOvervi
     <strong>缓解</strong>：record 已在 saveFiling 反查（scanRecord），复用；keySet 解析 O(n)；server-side 权威（存储的 overviewData，非客户端传入），SQL 安全不降级。
   </div>
   <div class="meta">
-    <strong>关联</strong>：design.md（7 章，属实一致）/ tasks.md（P2 编码 10 节）/ proposal.md（10 条验收）。<br>
-    <strong>权威设计</strong>：/home/xuezh1679/.opencode/plan/sec-option-windows-macos-analysis.md §2.8（v6）/ §2.7（v5）/ §2.6（v4）/ §2.2（协议）/ §2.5（DB）/ §2.5.5（averageRate）。
+    <strong>关联</strong>：design.md（§1-8，自包含）/ tasks.md（P2 编码 10 节）/ proposal.md（10 条验收）。
   </div>
 </div>
 

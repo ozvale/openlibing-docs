@@ -55,7 +55,7 @@ v6 在 v5（option.platform + 行业 name）基础上对后端提出 4 点增量
 ### 2.2 out of scope
 
 - 插件仓 `security-compilation-options-action` 改动（走插件开发链路，独立 PR）。
-- 前端仓 `openlibing-cicd-web` 改动（本次不改，协议先行；前端后续按 `overviewData.options.keySet()` 迭代）。
+- 前端仓 `openlibing-cicd-web` 改动（三仓均已合入：插件 PR #53 + 后端 PR #729 + 前端 PR #217）。前端按 `overviewData` 数据驱动渲染。
 - ELF 脚本 `sec_option_scan.py` 字节级不变。
 - `sec_option_scan_record` 表 schema 零变化（`overview_data` json 列吸收新字段）。
 - `sec_option_filing` 表 schema 零变化（`option_key` varchar(64) 天然支持任意 key）。

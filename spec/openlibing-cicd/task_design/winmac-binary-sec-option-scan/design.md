@@ -207,7 +207,7 @@ for (String key : order) {
 
 **改造（v6）**：
 
-- **不再补 UNSCANNED**：插件 Node.js 合并层已把每文件 options 补齐为全 29 key（非本平台 key = N/A），后端直接渲染 `rawOptions`（按 `optionOrder` 序，缺则视为 N/A 或 absent，但不补 UNSCANNED）。
+- **不再补 UNSCANNED**：插件 Node.js 合并层已把每文件 options 补齐为全 29 key（非本平台 key = N/A），后端直接渲染 `rawOptions`（按 `optionOrder` 序，缺则视为 N/A，但不补 UNSCANNED）。
 - 透传 `platform`：从 `SecOptionScanFileDetailEntity.platform` 取（DB 列），写入 VO `FileSecOptionItem.platform`。
 - `filedOptions`（已备案项）逻辑不变：仅保留已扫描且非 N/A 的项标记 FILED。
 
@@ -244,7 +244,7 @@ for (String key : resolveOptionOrder(recordOverview)) { // 按 optionOrder 序
 
 **改造**：
 
-- `enrichOverviewData`：迭代源改为 `optionOrder`/Map 值过滤；**删除对固定 14 注入 `scanned:false` 的逻辑**（v3 §2.2 A 方案：插件显式发 `scanned`，后端不推断、不注入——数据驱动最后一点依赖消除）。未扫描项 absent（不在 options 内），不注入。
+- `enrichOverviewData`：迭代源改为 `optionOrder`/Map 值过滤；**删除对固定 14 注入 `scanned:false` 的逻辑**（v3 A 方案：插件显式发 `scanned`，后端不推断、不注入——数据驱动最后一点依赖消除）。v6 插件已为每文件补齐全 29 key（非本平台=N/A），后端不补 UNSCANNED。
 - `computeFilingCoverage`：迭代源改为 `optionOrder`/Map 值过滤；累加 `applicableFiles`（`scanned` 非false 的项）；`averageRate` 标量滤掉。
 
 **关键判定**：
@@ -259,7 +259,7 @@ for (String key : resolveOptionOrder(original)) {
     // rate 字符串化（-1 → N/A）不变
     flat.put(key, optMap);
   }
-  // else：未扫描项 absent，不注入 scanned:false（v6 删除）
+  // else：v6 插件已补齐全 29 key（非本平台=N/A），不注入 scanned:false（v6 删除）
 }
 // computeFilingCoverage（v6：迭代 optionOrder/Map 值）
 for (String key : resolveOptionOrder(flatOverview)) {
@@ -572,14 +572,14 @@ Sheet2 NO 值单元格红色字体/填充为展示层样式（POI/XSSF CellStyle
 
 ---
 
-## 8. 引用
+## 8. 演进决策记录
 
-- §2.8（v6 终稿）：去 notarization + 文件详情 N/A 补齐 + 导出平台属性/标红——本设计权威。
-- §2.7（v5）：option.platform + 行业 name——`overviewData.options[key]` 8 字段定义。
-- §2.6（v4）：29 key 互斥（去 notarization 前 30，v6 去 1）——key 目录基础。
-- §2.2（协议）：pass-through + 自描述同构——核心原则。
-- §2.5（DB schema）：file_detail ADD platform 1 列 + record/filing 零迁移。
-- §2.5.5（averageRate 兼容）：Map 值过滤机制。
+- v6 终稿：去 notarization + 文件详情 N/A 补齐 + 导出平台属性/标红——本设计 §1.2/§2/§4。
+- v5：option.platform + 行业 name——`overviewData.options[key]` 8 字段定义见 §1.2。
+- v4：29 key 互斥（去 notarization 前 30，v6 去 1）——key 目录见 §1.3。
+- v3：pass-through + 自描述同构——核心原则见 §1.1。
+- DB schema：file_detail ADD platform 1 列 + record/filing 零迁移见 §4.2。
+- averageRate 兼容：Map 值过滤机制见 §7.4。
 
 ---
 
