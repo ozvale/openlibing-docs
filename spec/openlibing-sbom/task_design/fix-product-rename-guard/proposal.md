@@ -53,21 +53,22 @@ openlibing-sbom 生产环境暴露多类运行时异常，影响 SBOM 漏洞查�
 
 ## 影响范围
 
-| 文件                                                                                        | 操作 | 说明                                                                                              |
-| ------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------- |
-| `sbom-web/.../service/sbom/impl/SbomServiceImpl.java`                                       | 修改 | queryVulnerability 空 packageId 归一 + 改名门禁                                                   |
-| `dao/.../RawSbomRepository.java`                                                            | 修改 | 新增 `findAllByProductIdWithLock`（悲观锁 + 状态投影）                                            |
-| `dao/.../RawSbomStatusRef.java`                                                             | 新增 | raw_sbom 状态校验投影接口（id + taskStatus）                                                      |
-| `batch/.../batch/job/JobConfiguration.java`                                                 | 修改 | create\* 事务 READ_COMMITTED                                                                      |
-| `clients/.../lock/QuartzLockManagerImpl.java`、`dao/.../QuartzLockRepository.java`          | 修改 | acquireLock 单语句原子 upsert（过期接管内建于 WHERE 子句）；删除 deleteLock / queryLockByLockName |
-| `clients/.../vcs/GitCodeApi.java`、`GiteeApi.java`、`GithubApi.java`、`VcsServiceImpl.java` | 修改 | 仓库信息/许可证获取异常兜底，日志降级                                                             |
-| `sbom-web/.../controller/ApigController.java`                                               | 修改 | 业务异常日志降级（error → warn/info）                                                             |
-| `sbom-web/.../service/vul/impl/UvpServiceImpl.java`                                         | 修改 | persistVulScores 逐条容错                                                                         |
-| `sbom-web/src/main/resources/resources/spdx-java-library.properties`                        | 新增 | SPDX 许可证离线加载开关                                                                           |
-| `sbom-web/src/test/.../SbomServiceImplTest.java`                                            | 修改 | 改名门禁放行/拒绝单测（检视回应后补参数化白名单/非法 packageId 用例）                             |
-| `clients/src/test/.../lock/QuartzLockManagerImplTest.java`                                  | 新增 | quartz 抢锁单测：成功 / 竞争失败 / 仓库异常                                                       |
-| `sbom-web/.../controller/SbomController.java`                                               | 修改 | 移除 6 个无用接口 endpoint                                                                        |
-| `sbom-web/src/test/.../SbomControllerTest.java`                                             | 修改 | 同步移除/调整对应用例                                                                             |
+| 文件                                                                                        | 操作 | 说明                                                                                                       |
+| ------------------------------------------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------- |
+| `sbom-web/.../service/sbom/impl/SbomServiceImpl.java`                                       | 修改 | queryVulnerability 空 packageId 归一 + 改名门禁                                                            |
+| `dao/.../RawSbomRepository.java`                                                            | 修改 | 新增 `findAllByProductIdWithLock`（悲观锁 + 状态投影）                                                     |
+| `dao/.../RawSbomStatusRef.java`                                                             | 新增 | raw_sbom 状态校验投影接口（id + taskStatus）                                                               |
+| `batch/.../batch/job/JobConfiguration.java`                                                 | 修改 | create\* 事务 READ_COMMITTED                                                                               |
+| `clients/.../lock/QuartzLockManagerImpl.java`、`dao/.../QuartzLockRepository.java`          | 修改 | acquireLock 单语句原子 upsert（过期接管内建于 WHERE 子句）；删除 deleteLock / queryLockByLockName          |
+| `clients/.../vcs/GitCodeApi.java`、`GiteeApi.java`、`GithubApi.java`、`VcsServiceImpl.java` | 修改 | 仓库信息/许可证获取异常兜底，日志降级                                                                      |
+| `sbom-web/.../controller/ApigController.java`                                               | 修改 | 业务异常日志降级（error → warn/info）                                                                      |
+| `sbom-web/.../service/vul/impl/UvpServiceImpl.java`                                         | 修改 | persistVulScores 逐条容错                                                                                  |
+| `sbom-web/src/main/resources/resources/spdx-java-library.properties`                        | 新增 | SPDX 许可证离线加载开关                                                                                    |
+| `sbom-web/src/test/.../SbomServiceImplTest.java`                                            | 修改 | 改名门禁放行/拒绝单测（检视回应后补参数化白名单/非法 packageId 用例）                                      |
+| `sbom-web/src/test/.../clients/lock/QuartzLockManagerImplTest.java`                         | 新增 | quartz 抢锁单测：成功 / 竞争失败 / 仓库异常（被测类在 clients 模块，测试按业务仓实际落点放 sbom-web 模块） |
+| `sbom-web/src/test/.../service/vul/impl/UvpServiceImplTest.java`                            | 修改 | UVP 容错单测：空列表 / null 元素混合 / 评分解析异常                                                        |
+| `sbom-web/.../controller/SbomController.java`                                               | 修改 | 移除 6 个无用接口 endpoint                                                                                 |
+| `sbom-web/src/test/.../SbomControllerTest.java`                                             | 修改 | 同步移除/调整对应用例                                                                                      |
 
 ## 跨仓影响
 

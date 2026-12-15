@@ -170,7 +170,8 @@ org.spdx.useJARLicenseInfoOnly=true
 | `sbom-web/src/main/java/org/opensourceway/sbom/service/vul/impl/UvpServiceImpl.java`        | 修改 | persistVulScores 单条 try/catch 容错；NumberFormatException 日志降 warn                                                                                |
 | `sbom-web/src/main/resources/resources/spdx-java-library.properties`                        | 新增 | `org.spdx.useJARLicenseInfoOnly=true`（库固定 classpath 路径）                                                                                         |
 | `sbom-web/src/test/java/org/opensourceway/sbom/service/sbom/impl/SbomServiceImplTest.java`  | 修改 | 新增 2 个改名门禁单测（检视回应后补参数化白名单 / 非法 packageId 用例）                                                                                |
-| `sbom-web/src/test/java/org/opensourceway/sbom/clients/lock/QuartzLockManagerImplTest.java` | 新增 | 抢锁判定 3 用例：抢占成功（行数 1）/ 竞争失败（行数 0）/ 仓库异常                                                                                      |
+| `sbom-web/src/test/java/org/opensourceway/sbom/clients/lock/QuartzLockManagerImplTest.java` | 新增 | 抢锁判定 3 用例：抢占成功（行数 1）/ 竞争失败（行数 0）/ 仓库异常（被测类在 clients 模块，测试按业务仓实际落点放 sbom-web 模块）                       |
+| `sbom-web/src/test/java/org/opensourceway/sbom/service/vul/impl/UvpServiceImplTest.java`    | 修改 | UVP 容错单测：空列表 / `Arrays.asList(null, 合法条目)` 混合 / 评分解析异常                                                                             |
 | `sbom-web/src/main/java/org/opensourceway/sbom/controller/SbomController.java`              | 修改 | 移除 6 个无用接口 endpoint 及其独占依赖引用                                                                                                            |
 | `sbom-web/src/test/java/org/opensourceway/sbom/controller/SbomControllerTest.java`          | 修改 | 同步移除/调整对这 6 个入口的用例                                                                                                                       |
 
