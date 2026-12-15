@@ -5,7 +5,7 @@
 - 业务 Issue: https://gitcode.com/openlibing/openlibing-framework/issues/233
 - 业务 PR: https://gitcode.com/openlibing/openlibing-web/pulls/989 （前 4 个 commit）
 - 业务 PR: https://gitcode.com/openlibing/openlibing-web/pulls/1002 （权限修复 `10fba1f83`）
-- docs PR: <待创建后补齐>
+- docs PR: https://gitcode.com/openlibing/openlibing-docs/pulls/1575
 
 ## 交付历程
 
