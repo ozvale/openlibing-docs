@@ -88,7 +88,8 @@ ON CONFLICT (lock_name) DO UPDATE
 
 - 语义：锁行不存在 → 插入即抢占成功；已存在且**已过期** → 本实例接管（UPDATE 命中）；已存在且未过期 → `WHERE` 不命中，语句返回受影响行数 0；
 - `QuartzLockManagerImpl` 按受影响行数判定：1 = 抢占成功返回 true；0 = 被其他实例持有且未过期（预期竞争）→ `logger.info` + 返回 false；仓库真异常 → `logger.error` 补堆栈 + 返回 false；
-- 单语句在同一事务内完成，**不存在跨事务互等与回滚传播**，不再需要 `REQUIRES_NEW` 与 `DataIntegrityViolationException` 捕获；随之删除 `deleteLock` / `queryLockByLockName` / `isExpired` 等多步支撑方法。
+- 单语句在同一事务内完成，消除"查询 → 过期删 → 插入"多步操作的**跨事务互等窗口**；正常锁竞争（锁未过期，受影响行数 0）与过期接管都不产生异常，因此不再需要 `REQUIRES_NEW` 与撞键 `DataIntegrityViolationException` 捕获；随之删除 `deleteLock` / `queryLockByLockName` / `isExpired` 等多步支撑方法；
+- **保障边界（数据库真异常）**：上述"无回滚传播"只适用于**正常锁竞争与过期接管**两条路径。若 SQL 真异常（连接中断 / 超时 / 语句错误等），PostgreSQL 会把当前事务置为 aborted，`QuartzLockManagerImpl` 的 `catch` 只保证记录堆栈并返回 false，**不恢复调用方事务**；调用方仍需按自身事务边界回滚 / 重试，不能依赖本方法把事务"救活"。
 
 配套单测（`QuartzLockManagerImplTest`）：抢占成功（行数 1）/ 竞争失败（行数 0）/ 仓库异常三条路径。
 
@@ -111,7 +112,7 @@ ON CONFLICT (lock_name) DO UPDATE
 
 **现状缺陷**：任一 severity 的 type/score 解析异常（`findVulScoringSystemByName` 未知类型、`calculateScore` 非法向量）导致整批漏洞评分落库中断。
 
-**修复设计**（`UvpServiceImpl#persistExternalVulRefChunk` 内 persistVulScores 段）：空 severity 条目（type/score 均空的数组元素）**前置跳过**——不进入解析，也避免空元素在 catch 日志拼接中二次 NPE；`severityName` 在托管实体字段赋值前计算，避免解析异常留下半更新实体；其余单条 severity 处理整段包 try/catch Exception，失败 `logger.error`（含 type/score/scoreValue 三元组与异常堆栈）后 continue 下一条；既有 `NumberFormatException` 分支日志 error → warn（解析回退默认值 0 属预期降级）。配套单测（`UvpServiceImplTest`）：空条目跳过 + 混合 severity（合法/非法/空条目共存）落库用例。
+**修复设计**（`UvpServiceImpl#persistExternalVulRefChunk` 内 persistVulScores 段）：`severities` 数组中的 **null 元素**（`ObjectUtils.isEmpty(severity)` 命中 null / 空容器）**前置跳过**——不进入解析，也避免 null 元素在 catch 日志拼接中二次 NPE；**注意前置跳过只覆盖 null 元素**：非 null 但 type/score 字段为空的 `Severity` 对象不会被前置跳过，仍会进入评分解析，由下方单条 try/catch 兜住（属"单条解析失败"分支，不是前置跳过场景）；`severityName` 在托管实体字段赋值前计算，避免解析异常留下半更新实体；其余单条 severity 处理整段包 try/catch Exception，失败 `logger.error`（含 type/score/scoreValue 三元组与异常堆栈）后 continue 下一条；既有 `NumberFormatException` 分支日志 error → warn（解析回退默认值 0 属预期降级）。配套单测（`UvpServiceImplTest`）：`severities` 为空列表前置返回用例 + 混合用例（`Arrays.asList(null, 合法条目)`：null 元素跳过、合法条目正常落库）+ 评分解析异常用例。
 
 ### 7. SPDX 许可证列表离线加载
 
@@ -168,7 +169,7 @@ org.spdx.useJARLicenseInfoOnly=true
 | `sbom-web/src/main/java/org/opensourceway/sbom/controller/ApigController.java`              | 修改 | 业务异常日志降级                                                                                                                                       |
 | `sbom-web/src/main/java/org/opensourceway/sbom/service/vul/impl/UvpServiceImpl.java`        | 修改 | persistVulScores 单条 try/catch 容错；NumberFormatException 日志降 warn                                                                                |
 | `sbom-web/src/main/resources/resources/spdx-java-library.properties`                        | 新增 | `org.spdx.useJARLicenseInfoOnly=true`（库固定 classpath 路径）                                                                                         |
-| `sbom-web/src/test/java/org/opensourceway/sbom/service/sbom/impl/SbomServiceImplTest.java`  | 修改 | 新增 2 个改名门禁单测（检视回应后补参数化白名单 / 混合 severity / 非法 packageId 用例）                                                                |
+| `sbom-web/src/test/java/org/opensourceway/sbom/service/sbom/impl/SbomServiceImplTest.java`  | 修改 | 新增 2 个改名门禁单测（检视回应后补参数化白名单 / 非法 packageId 用例）                                                                                |
 | `sbom-web/src/test/java/org/opensourceway/sbom/clients/lock/QuartzLockManagerImplTest.java` | 新增 | 抢锁判定 3 用例：抢占成功（行数 1）/ 竞争失败（行数 0）/ 仓库异常                                                                                      |
 | `sbom-web/src/main/java/org/opensourceway/sbom/controller/SbomController.java`              | 修改 | 移除 6 个无用接口 endpoint 及其独占依赖引用                                                                                                            |
 | `sbom-web/src/test/java/org/opensourceway/sbom/controller/SbomControllerTest.java`          | 修改 | 同步移除/调整对这 6 个入口的用例                                                                                                                       |
@@ -218,7 +219,7 @@ if (busy.isPresent()) {
 | VCS 兜底空值导致下游数据缺失（语言/许可证空）        | 下游按"缺失字段"降级处理；warn 日志保留可观测性；与"任务失败"相比属可接受降级                                                                                                                                    |
 | UVP 单条容错后评分缺失                               | error 日志含 type/score/scoreValue 三元组可追溯；整批其余评分正常落库                                                                                                                                            |
 | 离线 license 列表滞后（新许可证不在 jar 内置数据中） | 升级 java-spdx-library 依赖版本即更新；与生产无法出网相比属必然取舍                                                                                                                                              |
-| 增量覆盖率：VCS/batch 改动未配套新测试               | 改名门禁（核心行为变化）已补 2 个单测；quartz 抢锁 3 用例与 UVP 空条目/混合 severity 用例已补；其余为异常兜底路径，CI diff-cover 若红灯再补                                                                      |
+| 增量覆盖率：VCS/batch 改动未配套新测试               | 改名门禁（核心行为变化）已补 2 个单测；quartz 抢锁 3 用例与 UVP null 元素/混合用例已补（UvpServiceImplTest 16 用例全绿）；其余为异常兜底路径，CI diff-cover 若红灯再补                                           |
 | 接口下线误伤隐藏调用方（6 个入口被直连访问）         | 评估为无调用方的冗余通道入口；对外正式调用统一走 APIG 通道（接口路径 `/sbom-api/*`，不带 `/openlibing-sbom` 前缀），不受影响；若极端情况出现调用，回滚即恢复                                                     |
 
 ## 跨仓影响
