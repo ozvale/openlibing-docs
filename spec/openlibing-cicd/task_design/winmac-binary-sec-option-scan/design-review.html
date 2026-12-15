@@ -65,7 +65,7 @@
     <tr><td><span class="tag tag-v5">v5</span></td><td>行业 name + option 内联 platform（8 字段）</td><td>多透传一个 platform 字段</td></tr>
     <tr><td><span class="tag tag-v6">v6</span></td><td><strong>去 notarization（30→29）+ 文件详情全补 N/A + 导出平台属性/标红</strong></td><td><strong>不补 UNSCANNED + 导出 Sheet1 platform 列 + Sheet2 file platform + 29 列平铺 + NO 标红</strong></td></tr>
   </table>
-  <div class="meta">本设计文档自包含（design.md §1-8），演进决策记录见 design.md §8。</div>
+  <div class="meta">本设计文档自包含（design.md §1-9），演进决策记录见 design.md §8。</div>
 </div>
 
 <div class="slide" id="s2">
@@ -245,7 +245,7 @@ private Set&lt;String&gt; resolveValidKeys(Map&lt;String,Object&gt; recordOvervi
     <strong>缓解</strong>：record 已在 saveFiling 反查（scanRecord），复用；keySet 解析 O(n)；server-side 权威（存储的 overviewData，非客户端传入），SQL 安全不降级。
   </div>
   <div class="meta">
-    <strong>关联</strong>：design.md（§1-8，自包含）/ tasks.md（P2 编码 10 节）/ proposal.md（10 条验收）。
+    <strong>关联</strong>：design.md（§1-9，自包含）/ tasks.md（P2 编码 10 节）/ proposal.md（10 条验收）。
   </div>
 </div>
 

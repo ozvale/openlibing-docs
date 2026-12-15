@@ -4,7 +4,7 @@
 > FE 需求名称：`安全编译选项插件支持windows和macos的二进制扫描`
 > 跨仓 Issue：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
 > change-name：`winmac-binary-sec-option-scan`
-> 权威设计：同目录 `design.md`（7 章）
+> 权威设计：同目录 `design.md`（§1-9）
 
 ---
 

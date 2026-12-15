@@ -5,7 +5,7 @@
 > 跨仓 Issue：https://gitcode.com/openlibing/security-compilation-options-action/issues/76
 > change-name：`winmac-binary-sec-option-scan`
 > 版本：v6 终稿（累积 v3 架构 + v4 互斥 key + v5 行业 name + option.platform + v6 去 notarization + N/A 补齐 + 导出平台属性/标红）
-> 本设计文档自包含，详细设计见同目录 `design.md`（7 章）。
+> 本设计文档自包含，详细设计见同目录 `design.md`（§1-9）。
 
 ---
 
