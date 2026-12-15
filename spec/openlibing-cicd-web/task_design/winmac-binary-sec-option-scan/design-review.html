@@ -174,8 +174,8 @@
 <div class="slide">
   <h2>7. legacy 兼容（零回归）</h2>
   <ul>
-    <li>legacy overviewData 仅 14 ELF key → scannedOptions 过滤后展示 14 行，PE/Mach-O 列不出现</li>
-    <li>legacy rawOptions 仅 14 ELF key → getCell 对 PE/Mach-O key：optionMetaMap 为 undefined，但 getOptionPlatform 从本地 V6_PLATFORM_MAP 返回 'pe'/'macho' → optPlatform ≠ filePlatform('elf') → 返回 N/A（跨平台不适用）</li>
+    <li>legacy overviewData 仅 14 ELF key → scannedOptions 过滤后概览表格和文件详情矩阵都只展示 14 ELF 列，PE/Mach-O 列不出现</li>
+    <li>legacy rawOptions 仅 14 ELF key → PE/Mach-O key 不在 scannedOptions 中，getCell 不处理（getCell 的跨平台 N/A 推导仅对 v6 record 的全 29 key 场景生效）</li>
     <li>legacy platform 为 null → resolveFilePlatform fallback 从 rawOptions 找首个 YES/NO 选项 → ELF 文件推导 platform=elf</li>
     <li>constants.ts 的 SEC_OPTIONS（ELF 14）保留不变，作为 overviewData 为空时的 fallback</li>
   </ul>

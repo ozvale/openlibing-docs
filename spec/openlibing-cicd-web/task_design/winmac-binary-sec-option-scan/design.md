@@ -115,12 +115,14 @@ interface FileDetail {
 
 ### 2.4 改造点 4：跨平台 N/A 推导（`FileDetailDialog.vue`）
 
-**问题**：矩阵展示全 29 key 列。v6 插件为每文件补齐全 29 key（非本平台=N/A），legacy `rawOptions` 仅含本平台 key。两种情况下非本平台 key 都应显示 N/A 而非 `--`（未扫描）。`getCell` 统一处理：有值直接返回（含 N/A），无值时按 platform 推导 N/A。
+**问题**：矩阵展示全 29 key 列。v6 插件为每文件补齐全 29 key（非本平台=N/A），legacy `rawOptions` 仅含本平台 key。两种情况下非本平台 key 都应显示 N/A 而非 `--`（未扫描）。
 
 **`getCell` 逻辑**：
 
-1. `raw = row.rawOptions[key]` 有值 → 直接返回 `{ raw, effective, filed }`
-2. `raw` 无值：
+1. `raw = row.rawOptions[key]`，`hasRaw = raw !== undefined && raw !== null && raw !== UNSCANNED_VALUE`
+   - `hasRaw` 为 true（值为 YES/NO/N/A）→ 直接返回 `{ raw, effective, filed }`
+   - `hasRaw` 为 false（值为 undefined/null/UNSCANNED）→ 进入步骤 2
+2. `raw` 无有效值时：
    - 取选项 platform（`optionMetaMap[key].platform` 或 `getOptionPlatform(key)`）
    - 取文件 platform（`row._resolvedPlatform`）
    - 两者均有且不同 → 返回 `{ raw: 'N/A' }`（非本平台，不适用）
@@ -182,8 +184,8 @@ fetchData → metricsCodeFileDetail API → fileDetails (含 platform + rawOptio
 
 ### 3.2 legacy 兼容
 
-- legacy record（仅 14 ELF key）：`overviewData` 只含 14 项，`scanned !== false` 过滤后展示 14 项，PE/Mach-O 列不出现
-- legacy `rawOptions` 仅 14 ELF key：`getCell` 对 ELF key 正常返回 YES/NO；对 PE/Mach-O key（不在 rawOptions 中）→ `optionMetaMap[key]` 为 undefined，但 `getOptionPlatform(key)` 从本地 `V6_PLATFORM_MAP` 返回 'pe'/'macho' → `optPlatform` ≠ `filePlatform`（'elf'）→ 返回 `{ raw: 'N/A' }` → 显示 N/A（跨平台不适用）
+- legacy record（仅 14 ELF key）：`overviewData` 只含 14 项，`scannedOptions` 过滤后概览表格和文件详情矩阵都只展示 14 ELF 列，PE/Mach-O 列不出现
+- legacy `rawOptions` 仅 14 ELF key：PE/Mach-O key 不在 `scannedOptions` 中，`getCell` 不处理（`getCell` 的跨平台 N/A 推导仅对 v6 record 的全 29 key 场景生效：scannedOptions 含 PE/Mach-O key 时，rawOptions 中非本平台 key 缺值 → 按 platform 推导 N/A）
 - legacy `platform` 字段为 null：`resolveFilePlatform` fallback 从 rawOptions 推导（ELF 文件首个 YES/NO 选项 → platform=elf）
 
 ## 4. 安全设计

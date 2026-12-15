@@ -56,7 +56,7 @@
 ### 阶段 6：vite.config.ts 清理
 
 - [x] 移除死代码变量
-- [x] 移除无用 `loadEnv` import
+- [x] `loadEnv` 从顶层解构 import 改为单独 import（仍在使用，非移除）
 
 ### 阶段 7：验证
 
