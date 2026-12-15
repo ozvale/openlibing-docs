@@ -151,7 +151,7 @@
     <tr>
       <td>N/A 筛选项</td>
       <td>移除</td>
-      <td>后端 JSON_EXTRACT IN 匹配，NULL 不在 IN 结果里，筛 N/A 返回空列表</td>
+      <td>前端 getCell 合成的 N/A 不在 raw_options 中，后端按 raw_options 过滤会漏掉这部分，筛 N/A 结果不完整</td>
     </tr>
     <tr>
       <td>单选项弹窗默认筛选</td>
@@ -174,7 +174,7 @@
 <div class="slide">
   <h2>7. legacy 兼容（零回归）</h2>
   <ul>
-    <li>legacy overviewData 仅 14 ELF key → scannedOptions 过滤后概览表格和文件详情矩阵都只展示 14 ELF 列，PE/Mach-O 列不出现</li>
+    <li>legacy overviewData 仅 14 ELF key → scannedOptions 过滤后概览表格展示 14 行（选项行）、文件详情矩阵展示 14 列（选项列），PE/Mach-O 行/列不出现</li>
     <li>legacy rawOptions 仅 14 ELF key → PE/Mach-O key 不在 scannedOptions 中，getCell 不处理（getCell 的跨平台 N/A 推导仅对 v6 record 的全 29 key 场景生效）</li>
     <li>legacy platform 为 null → resolveFilePlatform fallback 从 rawOptions 找首个 YES/NO 选项 → ELF 文件推导 platform=elf</li>
     <li>constants.ts 的 SEC_OPTIONS（ELF 14）保留不变，作为 overviewData 为空时的 fallback</li>
