@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安全编译选项 v6 前端设计评审 — openlibing-cicd-web</title>
+<style>
+  body { font-family: -apple-system, "Microsoft YaHei", sans-serif; margin: 0; padding: 40px; background: #f5f7fa; color: #333; }
+  .slide { max-width: 900px; margin: 0 auto 30px; background: #fff; border-radius: 12px; padding: 40px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+  h1 { font-size: 28px; color: #1a73e8; border-bottom: 3px solid #1a73e8; padding-bottom: 10px; }
+  h2 { font-size: 22px; color: #333; margin-top: 0; }
+  h3 { font-size: 18px; color: #555; }
+  table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+  th, td { border: 1px solid #e0e0e0; padding: 8px 12px; text-align: left; font-size: 14px; }
+  th { background: #f0f4ff; font-weight: 600; }
+  .highlight { background: #fff3e0; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+  .green { color: #67c23a; font-weight: 600; }
+  .red { color: #f56c6c; font-weight: 600; }
+  .gray { color: #909399; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; margin-right: 4px; }
+  .badge-elf { background: #e3f2fd; color: #1565c0; }
+  .badge-pe { background: #fff3e0; color: #e65100; }
+  .badge-macho { background: #f3e5f5; color: #7b1fa2; }
+  .flow { background: #f8f9fa; border-left: 4px solid #1a73e8; padding: 15px; margin: 15px 0; font-size: 14px; line-height: 1.8; }
+  .code { background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: "Consolas", monospace; font-size: 13px; overflow-x: auto; }
+  .arrow { color: #1a73e8; font-weight: bold; }
+  ul { line-height: 1.8; }
+  .footer { text-align: center; color: #999; font-size: 12px; margin-top: 30px; }
+</style>
+</head>
+<body>
+
+<div class="slide">
+  <h1>安全编译选项 v6 前端设计评审</h1>
+  <h2>openlibing-cicd-web — 三平台（ELF + PE + Mach-O）安全编译选项展示</h2>
+  <p>关联 Issue: <a href="https://gitcode.com/openlibing/security-compilation-options-action/issues/76">#76</a> |
+  后端设计: spec/openlibing-cicd/task_design/winmac-binary-sec-option-scan/design.md |
+  插件设计: spec/security-compilation-options-action/task_design/winmac-binary-sec-option-scan/design.md</p>
+  <p>PR: <a href="https://gitcode.com/openlibing/openlibing-cicd-web/pulls/217">#217</a>（已合入）</p>
+</div>
+
+<div class="slide">
+  <h2>1. 总体方案：数据驱动渲染</h2>
+  <div class="flow">
+    <span class="highlight">v5（旧）</span>：前端 constants.ts 固定 14 项 ELF → 硬编码列顺序 → 固定 SEC_OPTION_KEYS<br>
+    <span class="arrow">↓</span><br>
+    <span class="highlight">v6（新）</span>：后端 overviewData 数据驱动 → 29 key 动态列 → platform 字段透传 → scanned 过滤
+  </div>
+  <h3>核心原则</h3>
+  <ul>
+    <li><strong>选项列表不前端固定</strong>：列顺序/选项名/描述/平台归属由后端 overviewData 数组决定</li>
+    <li><strong>平台字段透传展示</strong>：概览/文件详情/备案列表三处表格新增平台列</li>
+    <li><strong>scanned 过滤</strong>：scanned=false 的选项不展示（Mach-O-only → 7 项非 29 项）</li>
+    <li><strong>NO 标红 / YES 标绿</strong>：文件详情矩阵直观区分满足/不满足/不适用</li>
+  </ul>
+</div>
+
+<div class="slide">
+  <h2>2. 29 key 目录（三平台）</h2>
+  <table>
+    <tr><th>平台</th><th>key 数</th><th>选项列表</th></tr>
+    <tr>
+      <td><span class="badge badge-elf">ELF</span></td>
+      <td>14</td>
+      <td>BIND_NOW, NX, PIC, PIE, RELRO, SSP, RPATH, FORTIFY, FTRAPV, STRIP, ASLR, FVISIBILITY, STACK CHECK, FSTACK CHECK</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-pe">PE</span></td>
+      <td>8</td>
+      <td>DEP, ASLR, HIGH ENTROPY ASLR, CFG, SAFESEH, GS, AUTHENTICODE, STRIP</td>
+    </tr>
+    <tr>
+      <td><span class="badge badge-macho">Mach-O</span></td>
+      <td>7</td>
+      <td>PIE, STACK CANARY, FORTIFY, STRIP, HARDENED RUNTIME, LIBRARY VALIDATION, RESTRICT</td>
+    </tr>
+  </table>
+  <p>跨平台同名选项用 key 区分（如 ELF <code>pie</code> / Mach-O <code>mhPie</code>），展示时追加平台后缀消歧：<code>PIE (elf)</code> / <code>PIE (macho)</code></p>
+</div>
+
+<div class="slide">
+  <h2>3. 改动范围（6 个文件）</h2>
+  <table>
+    <tr><th>文件</th><th>改动要点</th></tr>
+    <tr><td>PackageDetailView.vue</td><td>平台列；扫描项数/总文件数可点击弹窗；rate 点击传 optionKey（单选项弹窗）；summaryRows 复用 scannedOptions 单一过滤源</td></tr>
+    <tr><td>FileDetailDialog.vue</td><td>平台列；NO 红/YES 绿/N/A 灰高亮；filterOptionKey 单选项弹窗；resolveFilePlatform 推导；getCell 跨平台 N/A 推导；optionValueOptions 移除 N/A</td></tr>
+    <tr><td>PackageDetailPage.vue</td><td>handleOpenMatrix 接收 optionKey 传给 FileDetailDialog.filterOptionKey</td></tr>
+    <tr><td>FilingListView.vue</td><td>平台列；optionMetaMap 动态构建；secOptionOptions 从 overviewData 构建 + 平台后缀消歧</td></tr>
+    <tr><td>constants.ts</td><td>V6_EXTRA_OPTIONS（PE 8 + Mach-O 7）；ALL_OPTIONS_MAP 全 29 key；getOptionPlatform/normalizePlatform/getOptionLabel；删除死导出</td></tr>
+    <tr><td>vite.config.ts</td><td>移除死代码变量和无用 loadEnv import</td></tr>
+  </table>
+</div>
+
+<div class="slide">
+  <h2>4. 数据流设计</h2>
+  <div class="flow">
+    后端 overviewData (29 key, 含 platform/scanned)<br>
+    <span class="arrow">↓</span> PackageDetailView.scannedOptions (过滤 scanned !== false)<br>
+    <span class="arrow">↓</span> summaryRows (单一过滤源，避免口径分叉)<br>
+    <span class="arrow">↓</span> 概览表格 (平台列 + 选项名 + 覆盖率可点击)<br>
+    <span class="arrow">↓</span> 用户点击覆盖率 → emit('open-matrix', optionKey)<br>
+    <span class="arrow">↓</span> PackageDetailPage.handleOpenMatrix → currentOptionKey<br>
+    <span class="arrow">↓</span> FileDetailDialog.filterOptionKey → 只展示该选项列<br>
+    <span class="arrow">↓</span> fetchData → fileDetails (含 platform + rawOptions)<br>
+    <span class="arrow">↓</span> 预计算 _resolvedPlatform → getCell 跨平台 N/A 推导<br>
+    <span class="arrow">↓</span> 矩阵渲染 (平台列 + <span class="green">YES 绿</span> / <span class="red">NO 红</span> / <span class="gray">N/A 灰</span>)
+  </div>
+</div>
+
+<div class="slide">
+  <h2>5. 关键决策点</h2>
+  <table>
+    <tr><th>决策</th><th>选择</th><th>理由</th></tr>
+    <tr>
+      <td>选项列顺序来源</td>
+      <td>后端 overviewData 数组顺序</td>
+      <td>数据驱动，前端不固定；optionOrder 由插件提供、后端透传</td>
+    </tr>
+    <tr>
+      <td>跨平台 N/A vs --</td>
+      <td>N/A（非本平台）/ --（同平台未上报）</td>
+      <td>getCell 比较选项 platform 与文件 platform；不同 → N/A，相同但无值 → --</td>
+    </tr>
+    <tr>
+      <td>N/A 筛选项</td>
+      <td>移除</td>
+      <td>后端 JSON_EXTRACT IN 匹配，NULL 不在 IN 结果里，筛 N/A 返回空列表</td>
+    </tr>
+    <tr>
+      <td>单选项弹窗默认筛选</td>
+      <td>自动补 YES/NO</td>
+      <td>只展示实际参与文件；用 filterObj 键存在性区分「初次打开」与「用户清空」</td>
+    </tr>
+    <tr>
+      <td>平台推导 fallback</td>
+      <td>row.platform → rawOptions 首个 YES/NO 选项 platform</td>
+      <td>legacy record 无 platform 字段时从扫描值推导</td>
+    </tr>
+    <tr>
+      <td>性能：_resolvedPlatform 预计算</td>
+      <td>fetchData 时缓存</td>
+      <td>避免 getCell 每单元格重复推导 29 次，O(29×N) → O(N)</td>
+    </tr>
+  </table>
+</div>
+
+<div class="slide">
+  <h2>6. legacy 兼容（零回归）</h2>
+  <ul>
+    <li>legacy overviewData 仅 14 ELF key → scannedOptions 过滤后展示 14 行，PE/Mach-O 列不出现</li>
+    <li>legacy rawOptions 仅 14 key → getCell 对 PE/Mach-O key：optionMetaMap 为 undefined → getOptionPlatform 返回 undefined → 不满足跨平台条件 → 返回 unscanned（显示 --）</li>
+    <li>legacy platform 为 null → resolveFilePlatform fallback 从 rawOptions 找首个 YES/NO 选项 → ELF 文件推导 platform=elf</li>
+    <li>constants.ts 的 SEC_OPTIONS（ELF 14）保留不变，作为 overviewData 为空时的 fallback</li>
+  </ul>
+</div>
+
+<div class="slide">
+  <h2>7. 验收标准</h2>
+  <table>
+    <tr><th>验证项</th><th>状态</th></tr>
+    <tr><td>概览表格平台列（elf/pe/macho）</td><td>✅</td></tr>
+    <tr><td>扫描项数/总文件数可点击弹窗</td><td>✅</td></tr>
+    <tr><td>覆盖率点击 → 单选项矩阵（只展示该列 + YES/NO 文件）</td><td>✅</td></tr>
+    <tr><td>文件详情矩阵平台列</td><td>✅</td></tr>
+    <tr><td>NO 红 / YES 绿 / N/A 灰 高亮</td><td>✅</td></tr>
+    <tr><td>跨平台选项 N/A（非 --）</td><td>✅</td></tr>
+    <tr><td>scanned=false 不展示（Mach-O-only → 7 项非 29）</td><td>✅</td></tr>
+    <tr><td>备案列表平台列 + 跨平台同名后缀消歧</td><td>✅</td></tr>
+    <tr><td>legacy record 兼容（14 ELF key 零回归）</td><td>✅</td></tr>
+    <tr><td>vue-tsc type-check 通过</td><td>✅</td></tr>
+    <tr><td>pre-commit（Prettier + ESLint）通过</td><td>✅</td></tr>
+  </table>
+</div>
+
+<div class="footer">
+  openLiBing · 安全编译选项 v6 前端设计评审 · 2026-12
+</div>
+
+</body>
+</html>

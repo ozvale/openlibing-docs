@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安全编译选项 v6 前端原型 — 三平台展示</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #333; padding: 20px; }
+  .container { max-width: 1200px; margin: 0 auto; }
+  h1 { font-size: 20px; margin-bottom: 20px; color: #1a73e8; }
+  h2 { font-size: 16px; margin: 20px 0 10px; color: #555; border-left: 4px solid #1a73e8; padding-left: 10px; }
+  .card { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid #ebeef5; padding: 8px 10px; text-align: left; }
+  th { background: #f5f7fa; font-weight: 600; color: #606266; }
+  .platform-elf { background: #e3f2fd; color: #1565c0; padding: 2px 6px; border-radius: 3px; font-size: 11px; }
+  .platform-pe { background: #fff3e0; color: #e65100; padding: 2px 6px; border-radius: 3px; font-size: 11px; }
+  .platform-macho { background: #f3e5f5; color: #7b1fa2; padding: 2px 6px; border-radius: 3px; font-size: 11px; }
+  .yes { color: #67c23a; font-weight: 600; }
+  .no { color: #f56c6c; font-weight: 600; }
+  .na { color: #909399; }
+  .link { color: #1a73e8; cursor: pointer; text-decoration: none; }
+  .link:hover { text-decoration: underline; }
+  .info-row { display: flex; gap: 30px; margin-bottom: 15px; padding: 15px; background: #f5f7fa; border-radius: 6px; }
+  .info-item { display: flex; flex-direction: column; }
+  .info-label { font-size: 12px; color: #909399; margin-bottom: 4px; }
+  .info-value { font-size: 16px; font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-right: 4px; }
+  .dialog-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 999; }
+  .dialog-overlay.show { display: flex; }
+  .dialog { background: #fff; border-radius: 8px; padding: 20px; max-width: 900px; width: 90%; max-height: 80vh; overflow: auto; }
+  .dialog-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+  .dialog-title { font-size: 16px; font-weight: 600; }
+  .dialog-close { cursor: pointer; font-size: 20px; color: #909399; }
+  .note { background: #fffbe6; border: 1px solid #ffe58f; padding: 10px; border-radius: 4px; font-size: 12px; margin: 10px 0; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>安全编译选项 v6 — 三平台（ELF + PE + Mach-O）展示原型</h1>
+
+  <div class="note">
+    本原型模拟 v6 协议下的前端展示效果。数据为模拟数据（ELF 1 + PE 5 + Mach-O 1 = 7 文件，29 key）。
+    实际数据由后端 overviewData / fileDetails 接口返回。
+  </div>
+
+  <!-- 概览视图 -->
+  <div class="card">
+    <h2>① 概览视图（PackageDetailView）— 概览表格</h2>
+    <div class="info-row">
+      <div class="info-item">
+        <span class="info-label">扫描项数</span>
+        <span class="info-value"><a class="link" onclick="openDialog()">29 项</a></span>
+      </div>
+      <div class="info-item">
+        <span class="info-label">总文件数</span>
+        <span class="info-value"><a class="link" onclick="openDialog()">7</a></span>
+      </div>
+      <div class="info-item">
+        <span class="info-label">产物包名</span>
+        <span class="info-value">mutilple.zip</span>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>平台</th>
+          <th>安全编译选项</th>
+          <th>描述</th>
+          <th>满足数</th>
+          <th>实际参与数</th>
+          <th>检测结果（覆盖率）</th>
+          <th>已备案文件数</th>
+          <th>备案后结果（覆盖率）</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- ELF 14 -->
+        <tr><td><span class="platform-elf">elf</span></td><td>BIND_NOW (elf)</td><td>立即绑定</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('bindNow')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>NX (elf)</td><td>堆栈不可执行</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('nx')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>PIC (elf)</td><td>地址无关</td><td>0</td><td>1</td><td><a class="link" onclick="openDialog('pic')">0</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>PIE (elf)</td><td>随机化</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('pie')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>RELRO (elf)</td><td>GOT表部分定向只读</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('relro')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-elf">elf</span></td><td>FORTIFY (elf)</td><td>缓冲区溢出保护</td><td>0</td><td>1</td><td><a class="link" onclick="openDialog('fortify')">0</a></td><td>0</td><td>0</td></tr>
+        <!-- ... 其余 ELF 省略 ... -->
+        <!-- PE 8 -->
+        <tr><td><span class="platform-pe">pe</span></td><td>DEP (pe)</td><td>数据执行保护</td><td>5</td><td>5</td><td><a class="link" onclick="openDialog('dep')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>ASLR (pe)</td><td>地址空间随机化</td><td>4</td><td>5</td><td><a class="link" onclick="openDialog('dynamicBase')">80</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>HIGH ENTROPY ASLR (pe)</td><td>高熵地址空间随机化</td><td>3</td><td>5</td><td><a class="link" onclick="openDialog('highEntropyASLR')">60</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>CFG (pe)</td><td>控制流防护</td><td>2</td><td>5</td><td><a class="link" onclick="openDialog('cfg')">40</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>SAFESEH (pe)</td><td>安全异常处理</td><td>4</td><td>5</td><td><a class="link" onclick="openDialog('safeSEH')">80</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>GS (pe)</td><td>栈 Cookie</td><td>5</td><td>5</td><td><a class="link" onclick="openDialog('gs')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>AUTHENTICODE (pe)</td><td>数字签名</td><td>1</td><td>5</td><td><a class="link" onclick="openDialog('authenticode')">20</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>STRIP (pe)</td><td>调试信息剥离</td><td>3</td><td>5</td><td><a class="link" onclick="openDialog('peStrip')">60</a></td><td>0</td><td>0</td></tr>
+        <!-- Mach-O 7 -->
+        <tr><td><span class="platform-macho">macho</span></td><td>PIE (macho)</td><td>随机化</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('mhPie')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>STACK CANARY (macho)</td><td>栈金丝雀</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('stackCanary')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>FORTIFY (macho)</td><td>缓冲区溢出保护</td><td>0</td><td>1</td><td><a class="link" onclick="openDialog('machoFortify')">0</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>HARDENED RUNTIME (macho)</td><td>硬化运行时</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('hardenedRuntime')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>LIBRARY VALIDATION (macho)</td><td>库验证</td><td>1</td><td>1</td><td><a class="link" onclick="openDialog('libraryValidation')">100</a></td><td>0</td><td>0</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>RESTRICT (macho)</td><td>限制段</td><td>0</td><td>1</td><td><a class="link" onclick="openDialog('restrict')">0</a></td><td>0</td><td>0</td></tr>
+      </tbody>
+    </table>
+    <div class="note">点击「扫描项数」「总文件数」或任意覆盖率 → 弹出文件详情矩阵</div>
+  </div>
+
+  <!-- 文件详情矩阵弹窗 -->
+  <div class="card">
+    <h2>② 文件详情矩阵（FileDetailDialog）— 全 29 key</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>平台</th>
+          <th>文件路径</th>
+          <th>BIND NOW</th>
+          <th>NX</th>
+          <th>PIE</th>
+          <th>...</th>
+          <th>DEP</th>
+          <th>ASLR</th>
+          <th>CFG</th>
+          <th>...</th>
+          <th>PIE (macho)</th>
+          <th>HARD RT</th>
+          <th>LIB VAL</th>
+          <th>...</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="platform-elf">elf</span></td>
+          <td>mutilple/hello</td>
+          <td class="yes">YES</td>
+          <td class="yes">YES</td>
+          <td class="yes">YES</td>
+          <td>...</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td>...</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td>...</td>
+        </tr>
+        <tr>
+          <td><span class="platform-pe">pe</span></td>
+          <td>mutilple/TranslucentTB.exe</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td>...</td>
+          <td class="yes">YES</td>
+          <td class="yes">YES</td>
+          <td class="no">NO</td>
+          <td>...</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td>...</td>
+        </tr>
+        <tr>
+          <td><span class="platform-macho">macho</span></td>
+          <td>mutilple/hello_macho</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td>...</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td class="na">N/A</td>
+          <td>...</td>
+          <td class="yes">YES</td>
+          <td class="yes">YES</td>
+          <td class="yes">YES</td>
+          <td>...</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="note">
+      <span class="yes">YES 绿色</span> · <span class="no">NO 红色</span> · <span class="na">N/A 灰色</span>（非本平台选项自动推导 N/A）
+    </div>
+  </div>
+
+  <!-- 单选项弹窗 -->
+  <div class="card">
+    <h2>③ 单选项弹窗（filterOptionKey）— 只展示该选项列 + YES/NO 文件</h2>
+    <div class="note">用户点击概览表格某选项的覆盖率 → 矩阵只展示该选项列，且只展示实际参与文件（YES/NO）</div>
+    <table>
+      <thead>
+        <tr>
+          <th>平台</th>
+          <th>文件路径</th>
+          <th>CFG (pe)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/TranslucentTB.exe</td><td class="no">NO</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/a.exe</td><td class="yes">YES</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/b.exe</td><td class="yes">YES</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/c.exe</td><td class="no">NO</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/d.exe</td><td class="yes">YES</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 备案列表 -->
+  <div class="card">
+    <h2>④ 备案列表（FilingListView）— 平台列 + 跨平台同名消歧</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>平台</th>
+          <th>扫描项</th>
+          <th>文件路径</th>
+          <th>扫描值</th>
+          <th>备案值</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="platform-elf">elf</span></td><td>PIE (elf)</td><td>mutilple/hello</td><td>YES</td><td>未备案</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>ASLR (pe)</td><td>mutilple/TranslucentTB.exe</td><td>YES</td><td>未备案</td></tr>
+        <tr><td><span class="platform-macho">macho</span></td><td>PIE (macho)</td><td>mutilple/hello_macho</td><td>YES</td><td>未备案</td></tr>
+      </tbody>
+    </table>
+    <div class="note">跨平台同名选项追加平台后缀：ASLR (elf) / ASLR (pe)、PIE (elf) / PIE (macho)</div>
+  </div>
+</div>
+
+<!-- 弹窗 overlay -->
+<div class="dialog-overlay" id="dialogOverlay">
+  <div class="dialog">
+    <div class="dialog-header">
+      <span class="dialog-title">文件扫描结果总览 - mutilple.zip</span>
+      <span class="dialog-close" onclick="closeDialog()">×</span>
+    </div>
+    <p style="font-size: 13px; color: #909399; margin-bottom: 10px;">点击概览表格覆盖率时，此处展示该选项的单列矩阵（只含 YES/NO 文件）</p>
+    <table>
+      <thead><tr><th>平台</th><th>文件路径</th><th>选定选项</th></tr></thead>
+      <tbody>
+        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/TranslucentTB.exe</td><td class="no">NO</td></tr>
+        <tr><td><span class="platform-pe">pe</span></td><td>mutilple/a.exe</td><td class="yes">YES</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+function openDialog(key) {
+  document.getElementById('dialogOverlay').classList.add('show');
+}
+function closeDialog() {
+  document.getElementById('dialogOverlay').classList.remove('show');
+}
+</script>
+</body>
+</html>
