@@ -1,0 +1,6 @@
+| issueID                                                                                                                | issue名称                                                         | 责任人    | 评审结果 | 发布日期   |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------- | -------- | ---------- |
+| [openlibing-framework#222](https://gitcode.com/openlibing/openlibing-framework/issues/222)                             | [CI] nightly 流水线补充 build 环节（24 仓分批落地）               | 林亚鹏    | 通过     | 2026-12-15 |
+| [openlibing-cicd-web#178](https://gitcode.com/openlibing/openlibing-cicd-web/issues/178)                               | 修复 dompurify/minimatch 开源漏洞（4 个 CVE）                     | 陈宁      | 通过     | 2026-12-15 |
+| [security-compilation-options-action#76](https://gitcode.com/openlibing/security-compilation-options-action/issues/76) | 【openLiBing-cicd】安全编译选项插件支持windows和macos的二进制扫描 | xuezh1679 | 通过     | 2026-12-15 |
+| [openlibing-cicd-web#179](https://gitcode.com/openlibing/openlibing-cicd-web/issues/179)                               | feat(ci): add nightly virus scan task                             | 林亚鹏    | 通过     | 2026-12-15 |
