@@ -44,7 +44,7 @@ interface FileDetail {
   filePath: string;
   fileName: string;
   platform: string; // 文件平台（elf/pe/macho，v6 新增）
-  rawOptions: Record<string, string>; // 仅本平台 key 的原始扫描值（YES/NO/UNSCANNED），非本平台 key 不出现
+  rawOptions: Record<string, string>; // 原始扫描值（YES/NO/N/A/UNSCANNED）；v6 插件补齐全 29 key（非本平台=N/A），legacy 仅本平台 key
   options: Record<string, string>; // 已备案项（值为 FILED）
 }
 ```
@@ -58,7 +58,7 @@ interface FileDetail {
 | `PackageDetailPage.vue` | `handleOpenMatrix` 接收 `optionKey` 参数传给 `FileDetailDialog` 的 `filterOptionKey` prop                                                                                                                                                                                                                                                                                         |
 | `FilingListView.vue`    | 备案列表新增平台列；`optionMetaMap` 从 `overviewData` 动态构建（含 name/description/platform）；`secOptionOptions` 从 `overviewData` 动态构建（全 29 key），fallback `SEC_OPTIONS` 14；跨平台同名选项追加平台后缀消歧（如 `ASLR (elf)` / `ASLR (pe)`）                                                                                                                            |
 | `constants.ts`          | 新增 `V6_EXTRA_OPTIONS`（PE 8 + Mach-O 7）；合并为 `ALL_OPTIONS_MAP`（全 29 key）；新增 `getOptionPlatform`、`normalizePlatform`、`getOptionLabel`；移除 `SEC_OPTION_KEYS`（死导出）、`SEC_OPTION_MAP`（被 `ALL_OPTIONS_MAP` 替代）、`V6_OPTION_ORDER`（列顺序由 `overviewData` 决定）                                                                                            |
-| `vite.config.ts`        | 移除死代码变量和无用 `loadEnv` import                                                                                                                                                                                                                                                                                                                                             |
+| `vite.config.ts`        | 移除死代码变量；`loadEnv` 从顶层解构 import 改为单独 import（仍在使用，非移除）                                                                                                                                                                                                                                                                                                   |
 
 ## 2. 实现逻辑设计
 
@@ -115,7 +115,7 @@ interface FileDetail {
 
 ### 2.4 改造点 4：跨平台 N/A 推导（`FileDetailDialog.vue`）
 
-**问题**：PE 文件的 `rawOptions` 不含 ELF key（插件只上报本平台 key），但矩阵展示全 29 key 列，非本平台 key 应显示 N/A 而非 `--`（未扫描）。
+**问题**：矩阵展示全 29 key 列。v6 插件为每文件补齐全 29 key（非本平台=N/A），legacy `rawOptions` 仅含本平台 key。两种情况下非本平台 key 都应显示 N/A 而非 `--`（未扫描）。`getCell` 统一处理：有值直接返回（含 N/A），无值时按 platform 推导 N/A。
 
 **`getCell` 逻辑**：
 

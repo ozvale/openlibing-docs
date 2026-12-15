@@ -114,7 +114,7 @@
     <tr><td>PackageDetailPage.vue</td><td>handleOpenMatrix 接收 optionKey 传给 FileDetailDialog.filterOptionKey</td></tr>
     <tr><td>FilingListView.vue</td><td>平台列；optionMetaMap 动态构建；secOptionOptions 从 overviewData 构建 + 平台后缀消歧</td></tr>
     <tr><td>constants.ts</td><td>V6_EXTRA_OPTIONS（PE 8 + Mach-O 7）；ALL_OPTIONS_MAP 全 29 key；getOptionPlatform/normalizePlatform/getOptionLabel；删除死导出</td></tr>
-    <tr><td>vite.config.ts</td><td>移除死代码变量和无用 loadEnv import</td></tr>
+    <tr><td>vite.config.ts</td><td>移除死代码变量；loadEnv 从顶层解构改为单独 import（仍在使用）</td></tr>
   </table>
 </div>
 
@@ -175,7 +175,7 @@
   <h2>7. legacy 兼容（零回归）</h2>
   <ul>
     <li>legacy overviewData 仅 14 ELF key → scannedOptions 过滤后展示 14 行，PE/Mach-O 列不出现</li>
-    <li>legacy rawOptions 仅 14 key → getCell 对 PE/Mach-O key：optionMetaMap 为 undefined → getOptionPlatform 返回 undefined → 不满足跨平台条件 → 返回 unscanned（显示 --）</li>
+    <li>legacy rawOptions 仅 14 ELF key → getCell 对 PE/Mach-O key：optionMetaMap 为 undefined，但 getOptionPlatform 从本地 V6_PLATFORM_MAP 返回 'pe'/'macho' → optPlatform ≠ filePlatform('elf') → 返回 N/A（跨平台不适用）</li>
     <li>legacy platform 为 null → resolveFilePlatform fallback 从 rawOptions 找首个 YES/NO 选项 → ELF 文件推导 platform=elf</li>
     <li>constants.ts 的 SEC_OPTIONS（ELF 14）保留不变，作为 overviewData 为空时的 fallback</li>
   </ul>
