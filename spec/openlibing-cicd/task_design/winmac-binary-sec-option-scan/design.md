@@ -278,6 +278,8 @@ for (String key : resolveOptionOrder(flatOverview)) {
 **改造**：
 
 - 改为接收 record 的合法 key 集（`optionOrder`/keySet 过滤 Map 值），per-record 校验。
+- **legacy key 集定义统一**：`resolveValidKeys` 取值顺序为 ① `optionOrder`（v6 新 record）→ ② `options.keySet()` 过滤 Map 值（滤掉 `averageRate` 等标量值，取 key 对应 value 为 Map 的项）→ ③ `ALL_OPTION_KEYS`（legacy 14 ELF key 最终回退）。渲染集与备案白名单集共用同一 `resolveValidKeys` 函数，避免口径分叉。
+- **key 集上限校验**：`optionOrder`/`options` 的 Map 值 key 数 ≤ 64，超限拒绝上报（防止恶意 payload 无界放大导出列数）；单个 key 长度 ≤ 64 字符、仅允许 `[a-zA-Z0-9]` 格式。
 - 调用点（`saveFiling:1422`/`listFiling`/`listFilers:1832`）需先反查 record 的 `overviewData`，解析 `optionOrder`/keySet，传入 `validateOptionKeys`。
 - server-side 权威：白名单来自存储的 `overviewData`（非客户端传入），SQL 安全不降级。
 
@@ -452,8 +454,15 @@ ALTER TABLE sec_option_scan_file_detail
   AFTER file_name;
 ```
 
+- **Liquibase precondition**：changeSet 须加 `precondition`（`columnExists` 时 `MARK_RAN`），避免 BETA 已有该列时重复执行报错：
+  ```xml
+  <preConditions onFail="MARK_RAN">
+    <not><columnExists tableName="sec_option_scan_file_detail" columnName="platform"/></not>
+  </preConditions>
+  ```
 - `options`/`raw_options` 两列不变（仍纯 key→value，全 29 key 补齐 N/A）。
 - `platform` 由插件上报、后端 pass-through 落库；legacy record 该列 NULL（前端按空处理）。
+- **platform 入参校验**：DTO 落库前归一化为小写（`elf`/`pe`/`macho`），非法值置 null（不拒绝上报，避免阻断扫描流程）；长度 ≤16 字符。
 - **净 schema 迁移：1 列**（§2.5.3 ②）。
 
 ### 4.3 `sec_option_filing`（备案）—— 零 schema 变化
@@ -544,7 +553,15 @@ ALTER TABLE sec_option_scan_file_detail
 
 `optionOrder`（29 key 序）由插件上报、存储在 `overview_data` json 内；后端迭代时从存储解析（不从客户端请求取），server-side 权威。客户端无法通过修改请求影响列序或白名单。
 
-### 7.3 averageRate Map 值过滤
+### 7.3 platform 字段安全
+
+`platform` 由插件上报、后端 pass-through 落库，属于**客户端可控字段**（非 server-side 权威）。安全措施：
+
+- **DTO 校验**：`platform` 落库前归一化为小写（`elf`/`pe`/`macho`），非枚举值置 null（不拒绝上报，避免阻断扫描流程）。
+- **展示层无注入面**：`platform` 仅用于前端表格列展示和 Excel 导出单元格文本，不参与 SQL 查询条件（filing 查询按 `option_key` 过滤，不按 `platform`），无注入风险。
+- **导出安全**：`platform` 值通过 POI CellStyle 写入单元格文本，受 `FormulaGuardStyleApplier` 公式注入守卫保护（与 `optionName` 同等保护）。
+
+### 7.4 averageRate Map 值过滤
 
 `averageRate` 留 `options` 内（标量），后端迭代时通过「Map 值过滤」（`value instanceof Map`）滤掉。防止标量元数据被误当作 option 项渲染或进入白名单。
 
