@@ -161,7 +161,7 @@ ul.tight li{margin:4px 0}
     <li>编译 + 测试（两组命令<b>分别执行、互不覆盖</b>）：<code>mvn -B -ntp -pl sbom-web -am test -Dtest=SbomServiceImplTest</code>，10 模块编译通过、<b>SbomServiceImplTest 147 用例全绿 0 失败</b>（含 2 个新增门禁单测与检视回应后补的参数化白名单 / 非法 packageId 用例）；<code>mvn -B -ntp -pl sbom-web -am test -Dtest=UvpServiceImplTest</code>，<b>UvpServiceImplTest 16 用例全绿 0 失败</b>（含 MixedNullAndValidSeverities / WithScoreParsingError / EmptyReferencesAndSeverities）。<code>-Dtest=SbomServiceImplTest</code> 只选择 SbomServiceImplTest，不能证明 UVP 用例，故两组命令分别执行取证。</li>
     <li>质量门禁：pre-commit 全过（spotless / checkstyle / spotbugs / pmd / gitleaks）。</li>
     <li>交付链路：commit <code>256d7702</code>（检视修复 <code>7d7d50c3</code>）→ PR <a href="https://gitcode.com/openlibing/openlibing-sbom/merge_requests/221">#221</a>（head <code>fix-product-rename-guard</code> ← fork xsyj）→ 关联 Issue <a href="https://gitcode.com/openlibing/openlibing-sbom/issues/207">#207</a>，标签 <code>ai-assisted</code>。</li>
-    <li>影响面：单仓（sbom-web / batch / clients / dao 四模块）17 文件——异常修复 15 文件 + SbomController.java（6 入口移除）与 SbomControllerTest.java（用例同步）；<b>除 SbomController 6 个无调用方冗余入口下线（404）外，在用接口契约零变化、无 schema、无新组件、无环境侧部署动作</b>；回滚即恢复原行为（含 6 个冗余入口重新可访问）。</li>
+    <li>影响面：单仓（sbom-web / batch / clients / dao 四模块）18 文件——异常修复 16 文件 + SbomController.java（6 入口移除）与 SbomControllerTest.java（用例同步）；<b>除 SbomController 6 个无调用方冗余入口下线（404）外，在用接口契约零变化、无 schema、无新组件、无环境侧部署动作</b>；回滚即恢复原行为（含 6 个冗余入口重新可访问）。</li>
     <li>残留风险：VCS/batch 兜底路径未配新测试（UVP null 元素 / 混合用例与 quartz 抢锁用例已补；CI diff-cover 80% 阈值有红灯可能，红灯则补）；离线 license 列表滞后需靠升级 java-spdx-library 版本更新；6 个下线入口若存在隐藏调用方（评估为无，对外正式通道走 APIG）将收到 404，回滚即恢复。</li>
   </ul>
 </div>
