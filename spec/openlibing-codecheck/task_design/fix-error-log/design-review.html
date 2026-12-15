@@ -76,6 +76,17 @@
       <div class="step"><b>④ 重复打印，去重</b><span>同一根因沿调用链多层 ERROR（链路 A-H）—— 分层分级后自然收敛为一条可归因记录</span></div>
     </div>
     <div class="note"><b>硬约束（需求原文）：</b>修复代码不能改变原业务逻辑 —— 对外接口响应码/响应结构、任务状态机（回滚/重试）、消息消费确认语义全部不变；仅日志级别、日志消息与防御性判空允许调整；<b>涉及行为修正的条目单独标注</b>（§七，共 5 处标「改逻辑：是」，其中 3 处为待排查 Bug 修复项）。</div>
+    <h3>关键设计决策与取舍（摘录，全量见 design.md §13）</h3>
+    <table class="t">
+      <tr><th style="width:56px">#</th><th style="width:280px">决策</th><th>放弃的备选与依据</th></tr>
+      <tr><td>D1</td><td>入参/数据态降 WARN（非删除/DEBUG）</td><td>保留归因线索且不入 error 指标；需求理念 3</td></tr>
+      <tr><td>D2</td><td>401/403 与 5xx 保留 ERROR</td><td>防凭证失效/服务故障被噪音淹没；分级白名单显式排除</td></tr>
+      <tr><td>D3</td><td>序号 8 选 DDL 列加宽而非代码截断</td><td>截断丢失 auto-fix 回溯证据；DDL 为最小变更</td></tr>
+      <tr><td>D4</td><td>rollback 列宽收缩设前置约束</td><td>strict 遇超长行 1406 中断 / 非 strict 静默截断；随实现 PR 定案</td></tr>
+      <tr><td>D5</td><td>原始 APM 导出不脱敏随 spec 归档</td><td>内部私有仓 + 复核需对照原文；敏感性说明见 design.md §14</td></tr>
+      <tr><td>D6</td><td>序号 29 记账修正与日志治理分离</td><td>行为修正单独复核（硬约束不改业务逻辑）</td></tr>
+      <tr><td>D7</td><td>真系统级异常保留 ERROR 白名单</td><td>宁可保留告警不漏报；需求理念 1</td></tr>
+    </table>
   </div>
 
   <!-- ===================== 二、数据画像 ===================== -->
@@ -108,9 +119,11 @@
       <tr><td><span class="pill keep">系统级异常</span></td><td>DB 故障、外部依赖连通故障（DNS/超时/xxl-job admin）、非预期内部异常 —— 反映系统真实健康状态</td><td>保留 ERROR 触发告警</td><td class="num">1,095（0.6%）</td></tr>
       <tr><td><span class="pill bug">代码 Bug</span></td><td>缺判空致 NPE、二次 insert / SQL 构造缺陷、存储容量缺陷等逻辑缺陷</td><td>修复缺陷；级别随根因</td><td class="num">1,470（0.7%）</td></tr>
       <tr><td><span class="pill warn">用户输入/数据问题</span></td><td>请求参数缺失/格式错、无效 uuid、repoUrl 无法解析、SARIF 非法、数据关联缺失（已有校验/兜底分支）</td><td>error → warn</td><td class="num">≈108,795（55.4%）</td></tr>
-      <tr><td><span class="pill http">外部 API 业务响应</span></td><td>CodeArts 4xx 业务响应（如「任务尚未检查」）；401/403 凭证类与 5xx 不在此列</td><td>按状态码分级</td><td class="num">≈67,700（34%）</td></tr>
-      <tr><td><span class="pill root">重复打印</span></td><td>同一根因沿调用链多层打印（下节链路 A-H）</td><td>分层分级后去重</td><td class="num">—</td></tr>
+      <tr><td><span class="pill http">外部 API 业务响应</span></td><td>CodeArts 4xx 业务响应（如「任务尚未检查」）；401/403 凭证类与 5xx 不在此列</td><td>按状态码分级</td><td class="num">67,734（34.5%）</td></tr>
+      <tr><td><span class="pill root">混合定性（按根因解包）</span></td><td><code>ExecutionException</code> 等包装异常解包后按真实根因归类：数据/配置缺失 → 用户输入/数据（WARN），未知异常 → 系统级（ERROR）</td><td>解包后按根因分级</td><td class="num">17,426（8.9%）</td></tr>
+      <tr><td><span class="pill root">重复打印</span></td><td>同一根因沿调用链多层打印（下节链路 A-H；非独立定量维度，同一事件的多层 ERROR 已计入上述各类）</td><td>分层分级后去重</td><td class="num">—</td></tr>
     </table>
+    <div class="note"><b>合计对平：</b>可量化行 1,095 + 1,470 + 108,795 + 67,734 + 17,426 = <b>196,520</b>（100%）；「重复打印」为消除维度而非独立归类。</div>
   </div>
 
   <!-- ===================== 四、重复打印链路 ===================== -->
@@ -230,7 +243,9 @@ StaticAlarmReceiveServiceImpl（#13）buildScanRunEntity error→warn（消息�
   auto-fix 脚本全量输出（PipelineDelegateImpl:127-142 无截断）写入超限 → MysqlDataTruncation → DataIntegrityViolation
   catch 换短消息二次 insert 成功（每事件仅 1 条 ERROR，但脚本输出丢失）<span class="cm">// 24h 版「唯一键冲突二次 insert」假设作废</span>
 修复：仅 DDL —— liquibase changeSet modify-pre-commit-record-log-to-mediumtext（db.changelog.xml:66-77）
-  modifyDataType log TEXT → MEDIUMTEXT(16MB)；preConditions tableExists onFail=MARK_RAN；rollback 回 TEXT
+  modifyDataType log TEXT → MEDIUMTEXT(16MB)；preConditions tableExists onFail=MARK_RAN
+  <span class="hl">rollback 为列宽收缩，存在前置约束：</span>回滚遇 &gt;65535 字节行时 strict 模式报 1406 中断、非 strict 静默截断（复现「脚本输出丢失」）
+  <span class="cm">// 回滚前必须确认无 OCTET_LENGTH(log)&gt;65535 的行，或选择不回退列宽（保留 MEDIUMTEXT）；随 codecheck 实现 PR 定案</span>
 <span class="cm">// 代码零改动，既有数据无损</span></pre>
   </div>
 
@@ -240,7 +255,7 @@ StaticAlarmReceiveServiceImpl（#13）buildScanRunEntity error→warn（消息�
     <div class="note">改逻辑标注共 5 处（#29 记账部分 / #30 / #32 / #33 / #36）；#8 为 DDL 容量变更（明细口径「否」），因涉及表结构变更一并列入本节重点复核。</div>
     <table class="t">
       <tr><th style="width:60px">#</th><th style="width:220px">位置</th><th>修正内容</th><th style="width:280px">复核要点</th></tr>
-      <tr><td><span class="risk-tag">8</span></td><td>db.changelog.xml</td><td>log 列 TEXT→MEDIUMTEXT（仅扩大存储容量）</td><td>存量数据无损；liquibase preConditions / rollback 正确性（已实施）</td></tr>
+      <tr><td><span class="risk-tag">8</span></td><td>db.changelog.xml</td><td>log 列 TEXT→MEDIUMTEXT（仅扩大存储容量）</td><td>前向迁移既有数据无损（仅扩容量）；rollback 为列宽收缩需前置校验（见 §六.7）；liquibase preConditions / rollback 正确性（已实施）</td></tr>
       <tr><td><span class="risk-tag">29</span></td><td>RuleSetScheduleTask:831→:798</td><td>超时 catch 后当前按「成功」写入已处理集合，该仓规则集永不重试同步 —— 超时应按失败计数、不 addToSet</td><td><b>待实施 + 待复核</b>（日志级别不变）；确认重试语义预期</td></tr>
       <tr><td><span class="risk-tag">30</span></td><td>GitCodePlate:79-88</td><td>base/head/user 判空后跳过缺失字段（原 NPE 中断后续赋值；改后解析结果更完整）</td><td>确认字段缺失时预期行为（跳过 vs 中断）</td></tr>
       <tr><td><span class="risk-tag">32/33/36</span></td><td>GlobalExceptionHandler 兜底</td><td>保留 ERROR；按堆栈排查 export 链路 wrapper 构造 / NPE 点 / SQL 构造缺陷并修复</td><td>缺陷修复单独确认，不在日志治理 PR 内强行修复；修复后日志自然消失</td></tr>
@@ -253,7 +268,7 @@ StaticAlarmReceiveServiceImpl（#13）buildScanRunEntity error→warn（消息�
     <table class="t">
       <tr><th style="width:180px">检查项</th><th>结论</th></tr>
       <tr><td>跨仓影响面</td><td>仅 openlibing-codecheck；gateway / framework / common、Nacos、RDS DDL（单列加宽）、DDS、RabbitMQ、xxl-job 均无契约/拓扑变化</td></tr>
-      <tr><td>表结构与索引</td><td><code>pre_commit_record.log</code> TEXT→MEDIUMTEXT：仅容量变化，无索引变更；liquibase changeSet 带 preConditions + rollback</td></tr>
+      <tr><td>表结构与索引</td><td><code>pre_commit_record.log</code> TEXT→MEDIUMTEXT：仅容量变化，无索引变更；liquibase changeSet 带 preConditions + rollback（rollback 为列宽收缩：回滚前须确认无 OCTET_LENGTH(log)&gt;65535 行，否则 strict 模式 1406 中断 / 非 strict 静默截断，见 design.md §6.7）</td></tr>
       <tr><td>接口契约</td><td>无接口增删改；响应码、响应结构、BusinessException code/message 全部不变</td></tr>
       <tr><td>接口授权 / 敏感数据</td><td>无新增接口；日志增强均经 <code>LogSanitizer.sanitize / sanitizeAndMask</code> 处理，不新增明文敏感面</td></tr>
       <tr><td>幂等与防重</td><td>不涉幂等写路径；任务状态回滚 / 重试语义不变（#29 记账修正待复核后另行实施）</td></tr>
@@ -282,7 +297,7 @@ StaticAlarmReceiveServiceImpl（#13）buildScanRunEntity error→warn（消息�
       <tr><td>401/403 误降级掩盖凭证失效</td><td>鉴权故障发现延迟</td><td>分级白名单显式排除 401/403（保留 ERROR）；#1 治本项（getAutoFormatRepoAccessToken 失效 token 兜底链）单独跟进</td></tr>
       <tr><td>WARN 量膨胀（噪音转移）</td><td>warn 日志量上涨</td><td>发布后监控 WARN 总量变化；WARN 均带归因上下文（状态码/uuid/repoType），可按消息聚合观察</td></tr>
       <tr><td>定性误判（把系统异常降级）</td><td>指标漏报</td><td>37 项逐条人工复核留痕；保留项白名单明确；NPE/SQL/Mongo/网络族全部保留 ERROR</td></tr>
-      <tr><td>DDL 变更风险</td><td>表结构变更</td><td>仅单列容量加宽，preConditions MARK_RAN + rollback，既有数据无损</td></tr>
+      <tr><td>DDL 变更风险</td><td>表结构变更</td><td>仅单列容量加宽（前向迁移既有数据无损）；rollback 为列宽收缩需前置校验（见 §六.7）</td></tr>
       <tr><td>复核进行中项结论变化</td><td>方案返工</td><td>开发按当前策略先行、以复核结论为准；行为修正项（#29/#30）单独复核后才实施</td></tr>
       <tr><td>链路 E 双 WARN 残留</td><td>少量重复</td><td>111 条/30 天重复量小；如需彻底去重按复核结论二选一</td></tr>
     </table>
@@ -293,14 +308,14 @@ StaticAlarmReceiveServiceImpl（#13）buildScanRunEntity error→warn（消息�
     <h2>十一、实施状态（分支 fix-error-log-warn，工作区 13 文件 +259/-80，未提交）</h2>
     <table class="t">
       <tr><th style="width:150px">状态</th><th>覆盖项</th><th>说明</th></tr>
-      <tr><td><span class="ok">已实施（待提交）</span></td><td>#1-#10、#11、#13、#14、#16、#17、#24 及由 #7 统一覆盖的 #12/15/18/19/20/23/25/31</td><td>修改点逐条见清单「修改点记录」列（含文件：行与 mvn compile 验证记录）</td></tr>
+      <tr><td><span class="ok">已实施（待提交）</span></td><td>#1-#10、#11、#13、#14、#16、#17、#24、#26、#28（网络族保留 ERROR + host 补充 + 7 处调用方去重，随 #9 同一改动实施）及由 #7 统一覆盖的 #12/15/18/19/20/23/25/31</td><td>修改点逐条见清单「修改点记录」列（含文件：行与 mvn compile 验证记录）</td></tr>
       <tr><td><span class="reviewing">待实施</span></td><td>#22 SuppressionScan 上下文增强、#30 GitCodePlate 判空、#34 Problemshield 降级、#35 GitCodeHelper 文案</td><td>策略已定，随复核进度实施</td></tr>
       <tr><td><span class="reviewing">待复核后实施</span></td><td>#29 超时记账修正</td><td>行为修正，日志级别不变</td></tr>
       <tr><td><span class="reviewing">待排查修复</span></td><td>#32/#33/#36（MybatisPlus / NPE / SQLSyntaxError）</td><td>保留 ERROR，按堆栈排查，修复后自然消失</td></tr>
       <tr><td><span class="reviewing">运维排查</span></td><td>#9 网络族（DNS）、#21 xxl-job admin 连通</td><td>修复后剩余量可在 ≈36.5 条/日基础上再降</td></tr>
       <tr><td><span class="reviewing">独立跟进</span></td><td>#1 治本项（getAutoFormatRepoAccessToken 失效 token 兜底链排查）</td><td>不在本次日志治理范围</td></tr>
     </table>
-    <div class="note"><b>评审材料：</b>落地详设 <code>design.md</code>（v1，2026-12-15，冲突时以本文为准）｜ 策略与复核唯一权威 <code>error日志清理策略清单_2026-12-14.xlsx</code>（总览 / Error明细与修复建议 / 问题链路分析）｜ 原始数据 <code>APM_异常_2026-12-14_1797212290189.csv</code>｜ 需求原文 <code>user-request-desc.md</code></div>
+    <div class="note"><b>评审材料：</b>落地详设 <code>design.md</code>（v1，2026-12-15，冲突时以本文为准）｜ 策略与复核唯一权威 <code>error日志清理策略清单_2026-12-14.xlsx</code>（总览 / Error明细与修复建议 / 问题链路分析）｜ 原始数据 <code>APM_异常_2026-12-14_1797212290189.csv</code>（内部原始导出，未脱敏，仅限内部私有仓归档与人工复核对照，见 design.md §14）｜ 需求原文 <code>user-request-desc.md</code></div>
   </div>
 </div>
 </body>
