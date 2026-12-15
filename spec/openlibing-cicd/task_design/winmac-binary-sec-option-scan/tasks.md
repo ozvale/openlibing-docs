@@ -28,7 +28,7 @@
       <not><columnExists tableName="sec_option_scan_file_detail" columnName="platform"/></not>
     </preConditions>
     <addColumn tableName="sec_option_scan_file_detail">
-      <column name="platform" type="varchar(16)" defaultValue="" afterColumn="file_name"
+      <column name="platform" type="varchar(16)" afterColumn="file_name"
               remarks="文件平台 elf/pe/macho（插件魔数判定）"/>
     </addColumn>
   </changeSet>
@@ -78,8 +78,8 @@
   - [x] 5.1.9 **per-record 白名单（新 record）**：构造新 record（optionOrder 29 key），断言 `validateOptionKeys` 接受 29 key、拒绝 notarization（已去）或任意字符串。
   - [x] 5.1.10 **文件全 29 N/A 补齐**：构造 ELF 文件 rawOptions 仅 14 ELF key（模拟插件未补齐的异常场景），断言后端按 optionOrder 29 渲染、缺失 key 回退 N/A（不补 UNSCANNED）。
   - [x] 5.1.11 **上报入口 key 校验**：构造 payload optionOrder key 数 >64，断言 saveScanResult 返回 HTTP 400；构造合法 key 数 ≤64，断言正常入库。
-  - [x] 5.1.12 **platform 归一化（合法值）**：上报 platform=`ELF`/`PE`/`MACHO`（大写），断言落库为 `elf`/`pe`/`macho`（小写）。
-  - [x] 5.1.13 **platform 归一化（非法值）**：上报 platform=`linux`/`windows`/``（空/非枚举），断言落库为 null（不拒绝上报）。
+  - [ ] 5.1.12 **platform 归一化（合法值）**：上报 platform=`ELF`/`PE`/`MACHO`（大写），断言落库为 `elf`/`pe`/`macho`（小写）。（后续增强，业务 PR #729 未含此用例）
+  - [ ] 5.1.13 **platform 归一化（非法值）**：上报 platform=`linux`/`windows`/``（空/非枚举），断言落库为 null（不拒绝上报）。（后续增强，业务 PR #729 未含此用例）
 - [x] 5.2 跑全量单测：`mvn test -pl openlibing-cicd -Dtest=SecOptionScanServiceImplTest`，全绿。
 - [x] 5.3 增量覆盖率检查：`python .agents/scripts/incremental_coverage.py`（后端仓 80% 阈值），出示实测值。
 
