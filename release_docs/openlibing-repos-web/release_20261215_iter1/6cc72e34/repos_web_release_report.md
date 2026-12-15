@@ -1,0 +1,16 @@
+| issueID                                                                                  | issue名称                                                                                 | 责任人          | 评审结果 | 发布日期   |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------- | -------- | ---------- |
+| [openlibing-coderepo#333](https://gitcode.com/openlibing/openlibing-coderepo/issues/333) | feat(coderepo): 代码仓管理新增 Tag 管理能力                                               | xiezhiqiang     | 通过     | 2026-12-15 |
+| [openlibing-repos-web#9](https://gitcode.com/openlibing/openlibing-repos-web/issues/9)   | fix(repo): 代码仓管理新增 Tag 管理能力——统一平台展示与筛选                                | xiezhiqiang     | 通过     | 2026-12-15 |
+| [openlibing-repos-web#8](https://gitcode.com/openlibing/openlibing-repos-web/issues/8)   | 【缺陷】代码仓运营创建人筛选候选超1000时把截断提示渲染为可勾选选项                        | qq_25027825     | 通过     | 2026-12-15 |
+| [openlibing-repos-web#7](https://gitcode.com/openlibing/openlibing-repos-web/issues/7)   | 【缺陷】代码仓运营切换到分支或Tag使用页签时页头缺少数据更新时间                           | qq_25027825     | 通过     | 2026-12-15 |
+| [openlibing-repos-web#6](https://gitcode.com/openlibing/openlibing-repos-web/issues/6)   | 【缺陷】代码仓运营筛选栏选中代码仓地址或别名时弹层过窄导致确定按钮不可点击                | qq_25027825     | 通过     | 2026-12-15 |
+| [openlibing-web#425](https://gitcode.com/openlibing/openlibing-web/issues/425)           | [缺陷]:仓库管理开源类型提示问题                                                           | weixin_45521051 | 通过     | 2026-12-15 |
+| [openlibing-coderepo#344](https://gitcode.com/openlibing/openlibing-coderepo/issues/344) | 【openLiBing-coderepo】同步分支功能独立接口                                               | Yang-Pan        | 通过     | 2026-12-15 |
+| [openlibing-repos-web#5](https://gitcode.com/openlibing/openlibing-repos-web/issues/5)   | feat(ci): add nightly virus scan task                                                     | LinYP300        | 通过     | 2026-12-15 |
+| [openlibing-coderepo#332](https://gitcode.com/openlibing/openlibing-coderepo/issues/332) | 【openLiBing-coderepo】新增代码仓运营模块                                                 | qq_25027825     | 通过     | 2026-12-15 |
+| [openlibing-coderepo#348](https://gitcode.com/openlibing/openlibing-coderepo/issues/348) | 【缺陷】 仅仓库级角色成员删除自身仓库角色时提示同步数据，不可操作，与真实原因无权限不一致 | Yang-Pan        | 通过     | 2026-12-15 |
+| [openlibing-coderepo#331](https://gitcode.com/openlibing/openlibing-coderepo/issues/331) | [需求]: 【openLiBing-coderepo】分支管理列表支持导出分支数据                               | weixin_45521051 | 通过     | 2026-12-15 |
+| [openlibing-coderepo#337](https://gitcode.com/openlibing/openlibing-coderepo/issues/337) | 【openLiBing-coderepo】代码仓管理列表支持异步导出                                         | weixin_45521051 | 通过     | 2026-12-15 |
+| [openlibing-repos-web#4](https://gitcode.com/openlibing/openlibing-repos-web/issues/4)   | 【缺陷】代码度量页查看文件重复块后返回分支管理页，切换其它度量指标时重复块内容仍残留      | weixin_45521051 | 通过     | 2026-12-15 |
+| [openlibing-web#433](https://gitcode.com/openlibing/openlibing-web/issues/433)           | 【需求】【openLiBing】代码仓管理前端服务迁移                                              | weixin_45521051 | 通过     | 2026-12-15 |
