@@ -26,7 +26,7 @@
 - [x] T7 RuleSetScheduleTask 解包分级（#4）：submitBatch catch 解包 ExecutionException.getCause()，IAE/ISE（数据配置缺失）→ WARN，其余保留 ERROR 并打印真实根因
 - [x] T8 PipelineDelegateImpl PR auto-fix 链路（#1/#14/#17）：getLoginEmailByToken 非 2xx 与 NPE 族 error → warn（补 repoType/httpStatus）；prCodeAutoFix catch 拆分 IllegalArgumentException → WARN；降级返回与记录落库逻辑不变
 - [x] T9 GlobalExceptionHandler 客户端异常统一 handler（#7 及 #12/15/18/19/20/23/25/31）：10 类客户端异常 → WARN 不打全栈；原兜底抽为 resolveDataResult + unwrapCause（响应码/结构逐行等价）
-- [x] T10 DDL 加宽（#8，链路 C 根因）：liquibase changeSet `modify-pre-commit-record-log-to-mediumtext`，pre_commit_record.log TEXT → MEDIUMTEXT(16MB)，preConditions MARK_RAN + rollback；代码零改动
+- [x] T10 DDL 加宽（#8，链路 C 根因）：liquibase changeSet `modify-pre-commit-record-log-to-mediumtext`，pre_commit_record.log TEXT → MEDIUMTEXT(16MB)，preConditions MARK_RAN；代码零改动；前向迁移存量数据无损（仅扩容量），rollback 为列宽收缩需前置校验（见 design.md §6.7）
 - [x] T11 消费者与告警链路（#11/#13/#16）：CodeCheckEventConsumer [ALERT] catch 按根因 4xx → WARN（findRootBusinessException，不引新依赖）；SarifParseServiceImpl 同一失败 URL 双条合并为一条；StaticAlarmReceiveServiceImpl repoUrl 解析失败降 WARN
 - [x] T12 其他组件降级与增强（#9/10/24/26/28）：CheckboardRepoAccessHelper 5 处预期分支降 WARN 补 uuid/summaryId；SecurityHelper 空入参降 WARN；RestCodeCheckUtil 网络异常族保留 ERROR 补请求 URL + 同链路去重（等 7 处调用方）
 - [x] T13 修改点记录回写：T4-T12 逐条写入清单「修改点记录」列（2026-12-14 修复#1-#10/#11/#13/#14/(16)/(17)/(24) 及序号7 统一覆盖记录，含文件：行与验证方式）

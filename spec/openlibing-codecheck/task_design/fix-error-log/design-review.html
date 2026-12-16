@@ -246,7 +246,7 @@ StaticAlarmReceiveServiceImpl（#13）buildScanRunEntity error→warn（消息�
   modifyDataType log TEXT → MEDIUMTEXT(16MB)；preConditions tableExists onFail=MARK_RAN
   <span class="hl">rollback 为列宽收缩，存在前置约束：</span>回滚遇 &gt;65535 字节行时 strict 模式报 1406 中断、非 strict 静默截断（复现「脚本输出丢失」）
   <span class="cm">// 回滚前必须确认无 OCTET_LENGTH(log)&gt;65535 的行，或选择不回退列宽（保留 MEDIUMTEXT）；随 codecheck 实现 PR 定案</span>
-<span class="cm">// 代码零改动，既有数据无损</span></pre>
+<span class="cm">// 代码零改动；前向迁移既有数据无损（仅扩容量）</span></pre>
   </div>
 
   <!-- ===================== 七、行为修正与重点复核 ===================== -->

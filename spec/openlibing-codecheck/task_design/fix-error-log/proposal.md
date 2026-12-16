@@ -37,7 +37,7 @@ codeCheck 服务即将对接指标看板，看板有指标「服务日志报错�
 
 ### 5. 修复代码缺陷（#8/30/32/33/36，1,470 条）
 
-- **#8 pre_commit_record.log 列容量（1,462 条，链路 C 根因）**：生产堆栈人工确认 auto-fix 脚本全量输出超出 TEXT(65535 字节) 上限触发 MysqlDataTruncation；修复为 liquibase changeSet 将 log 列加宽为 MEDIUMTEXT(16MB)（preConditions MARK_RAN + rollback），代码零改动、既有数据无损；
+- **#8 pre_commit_record.log 列容量（1,462 条，链路 C 根因）**：生产堆栈人工确认 auto-fix 脚本全量输出超出 TEXT(65535 字节) 上限触发 MysqlDataTruncation；修复为 liquibase changeSet 将 log 列加宽为 MEDIUMTEXT(16MB)（preConditions MARK_RAN），代码零改动、前向迁移既有数据无损（仅扩容量）；rollback 为列宽收缩需前置校验（见 design.md §6.7）；
 - **#30 GitCodePlate 判空**（待实施）：prDetail 的 base/head/user 判空跳过缺失字段（行为修正，复核后实施）；
 - **#32/#33/#36**（MybatisPlusException/NPE/SQLSyntaxErrorException，待排查）：保留 ERROR，按堆栈排查修复后自然消失。
 
