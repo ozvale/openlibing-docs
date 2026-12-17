@@ -60,7 +60,25 @@
 </section>
 
 <section>
-  <h2>二、总体方案</h2>
+  <h2>二、总体流程与方案</h2>
+
+  <h3>总体流程与执行时序（单 job 处理链路）</h3>
+  <pre>① 输入解析与校验：读取 repository / ref / path；path 归一化（'./'、'.' 视同未提供）
+  ↓
+② 扫描根：scanRoot = path 解析并校验存在 + realpath 位于 workspace 内；缺省为 workspace
+  ↓
+③ git 根与 remote：findGitRoot(scanRoot)（检查 .git，向下最多 3 层）→ git remote get-url origin
+  ↓
+④ 多仓判定门控：repository 非空 或 remote 的 owner/repo ≠ 平台仓 → multiRepo
+  ↓
+⑤ 身份四态：按 host + 完整 owner/repo 判定 gitRootRelation = target / platform / other / none
+  ↓
+⑥ ref / branch 判定：isSafeRef → 40 位 sha 跳过；有工作副本本地分支校验，无工作副本按声明值上报并告警
+  ↓
+⑦ 归因派生：repoUrl / commitId / obsRepoName / obsOwner（target 取扫描根 HEAD，其余取平台触发 sha）
+  ↓
+⑧ 上报链路：组装并上传 SARIF 到 OBS（多仓在 runId 后追加 owner 段）→ 回调平台（payload 契约不变）</pre>
+
   <h3>推断优先、显式覆盖</h3>
   <ul>
     <li><code>repository</code> 非空 → 覆盖回调 <code>repoUrl</code> 与 OBS 路径中的仓名；</li>
