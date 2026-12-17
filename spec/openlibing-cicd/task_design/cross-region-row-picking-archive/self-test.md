@@ -1,6 +1,6 @@
 # cross-region-row-picking — 需求开发自验证
 
-> 说明：本次为缺陷修复，未走需求管理平台，无 FE 需求名称；以下用例覆盖 `design.md` 的功能点与边界。
+> 说明：本次为缺陷修复，未走需求管理平台，无 FE 需求名称；以下用例覆盖 `design.md` 的主要功能点与边界，未覆盖项见第五节。
 
 ## 一、验证环境
 
@@ -60,4 +60,6 @@ $ pre-commit run --files <7 个变更文件>
 ## 五、未覆盖项与说明
 
 - 慢 SQL 索引、并发双插唯一约束依赖 DBA 与数据侧改造，不在本次改动范围；
-- 跨租户凭据选行属数据形态问题，本次以 WARN 留痕 + 确定性择优缓解，根治需数据去重。
+- 跨租户凭据选行属数据形态问题，本次以 WARN 留痕 + 确定性择优缓解，根治需数据去重；
+- `head/base` 为空时返回可读失败、平台返回非 JSON 响应体时的兜底两支暂无对应用例（现有 `#testHandleGiteeHooks_EmptyMqsResponse_ReturnsFailure` 只覆盖空响应）；实现已包含这两支防御，覆盖留证待补；
+- 平台返回非 2xx 的用例 `#testUpdatePrLinkUrl_PlatformRejected_ReturnsFailure` 当前仅构造 4xx（404），未单独覆盖 5xx；判定逻辑按 `response.isOk()`（非 2xx）实现，与 design.md 口径一致，5xx 分支待补测。
