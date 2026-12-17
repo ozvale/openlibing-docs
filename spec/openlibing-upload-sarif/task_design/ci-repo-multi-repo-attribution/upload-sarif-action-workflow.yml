@@ -1,6 +1,7 @@
 # 统一 CI 仓多仓批量上传 SARIF —— GitCode 形态（静态 matrix.include 人工维护）
 # 适用：upload-sarif-action v1.0.3+（本次新增 repository / ref / path 输入）
 # 模式：产物模式——各目标仓自己的流水线产出 SARIF 并上传 OBS，本流水线只做「下载 → 上传 → 回调」
+# 产物模式无目标仓工作副本：commitId 取平台触发 sha（可能是 CI 仓提交，不代表目标仓）；ref 按声明值上报并告警；需要精确 commitId 请改用源码模式。
 # 配置：加/删 matrix 条目即改扫描范围；字段名与 checkout 参数同名
 # 注意：GitCode 的 job/step name 禁止 ${{ }} 表达式；workflow 仅默认分支注册后生效
 name: multi-repo-sarif-upload
@@ -22,11 +23,11 @@ jobs:
       matrix:
         include: # 扫描范围在此维护：repository 存完整 .git URL（GitCode 形态）
           - repository: https://gitcode.com/openlibing/repo-a.git
-            ref: master # 只接受分支名（tag / commitId 会跳过上报）
+            ref: master # 目标仓真实分支名；产物模式按声明值上报并告警（40 位 commitId 会跳过上报）
             sarif-url: https://obs.cn-north-4.myhuaweicloud.com/openlibing-artifacts/repo-a/spotbugs.sarif
             sarif-file: spotbugs.sarif
           - repository: https://gitcode.com/openlibing/repo-b.git
-            ref: release_security_202611
+            ref: release_security_202611 # 目标仓真实分支名
             sarif-url: https://obs.cn-north-4.myhuaweicloud.com/openlibing-artifacts/repo-b/codearts.sarif
             sarif-file: codearts.sarif
     steps:
@@ -35,9 +36,10 @@ jobs:
         id: download
         run: |
           mkdir -p reports
-          curl -fSL --retry 3 --connect-timeout 10 \
+          curl -fSL --retry 3 --connect-timeout 10 --max-time 300 \
             -o "reports/${{ matrix.sarif-file }}" \
             "${{ matrix.sarif-url }}"
+          test -s "reports/${{ matrix.sarif-file }}"
 
       - name: upload-sarif
         # v1.0.3 发布后生效；产物链接需鉴权时在下载步骤自行带预签名/时序链接，插件不接触下载凭证
@@ -45,6 +47,7 @@ jobs:
         with:
           sarif_file: reports/${{ matrix.sarif-file }}
           repository: ${{ matrix.repository }} # 归因到目标仓（不传则回落平台上下文 = CI 仓）
-          ref: ${{ matrix.ref }} # 分支/tag/commitId；多仓模式建议必填
+          ref: ${{ matrix.ref }} # 目标仓真实分支名；产物模式按声明值上报并告警（建议必填）
           # path 缺省：SARIF uri 已按目标仓相对路径产出，无需额外扫描根
+          # 注意：产物模式未 checkout 目标仓，commitId 取平台触发 sha（非目标仓提交）；需要目标仓 commitId 请改用源码模式
           # 列含私有目标仓时，checkout 步骤需显式 token: ${{ secrets.GC_TOKEN }}；产物模式无需 checkout

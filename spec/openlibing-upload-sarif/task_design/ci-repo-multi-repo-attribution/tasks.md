@@ -1,6 +1,8 @@
 # tasks：统一 CI 仓多仓批量上传 SARIF（ci-repo-multi-repo-attribution）
 
 > 分支：`feat-multi-repo-attribution`（基于 `upstream/main` 切出）｜目标版本：v1.0.3｜模式：Standard
+>
+> 说明：本文件为计划快照，最终实现与验证证据见同目录 `archive.md` / `self-test.md`。
 
 ## 0. 前置
 
@@ -12,7 +14,7 @@
 ## 1. 契约（action.yml）
 
 - [ ] 1.1 新增 `repository`（可选，默认空，两种形态说明 + 缺省推断语义）
-- [ ] 1.2 新增 `ref`（可选，默认空，分支 / tag / commitId 三形态 + 归因规则）
+- [ ] 1.2 新增 `ref`（可选，默认空；有工作副本时只接受本地可见分支名，tag / 未知 ref 跳过上报并告警；无工作副本时按声明值上报并告警；40 位 commitId 一律跳过）
 - [ ] 1.3 新增 `path`（可选，默认空，缺省 `workspace`；`'./'` 归一化为未提供）
 - [ ] 1.4 `version` 1.0.2 → 1.0.3（与 `package.json` 同步）
 
@@ -29,13 +31,13 @@
 
 - [ ] 3.1 单测 `test/repository.test.js`：两形态 / 残缺 URL 拒绝 / 凭证剥离（多 `@`、scp、query）/ 协议白名单 / host 提取 / 仓名净化
 - [x] 3.2 单测 `test/ref-name.test.js`：`isSafeRef` 全分支、`isLocalBranchName` 本地/远程/无 gitRoot/remote 失败、`runGit`
-- [ ] 3.3 接线回归 `test/platform-context.test.js` 扩充：三输入缺省 payload 与 v1.0.2 逐字段一致；仅 path 显式不触发多仓
+- [ ] 3.3 接线回归 `test/attribution.test.js` / `test/run-attribution.test.js`：三输入缺省且扫描根 remote 与平台仓一致时 payload 与 v1.0.2 逐字段一致；仅 path 显式不触发多仓；remote 与平台仓不同时判多仓并按扫描根 git 推断
 - [ ] 3.4 覆盖率：`npm test`（c8）增量行覆盖率 100%（出示实测值）
 - [ ] 3.5 `npm test` 全量通过 + `node dist/index.js` 模拟 CI 跑通两形态
 
 ## 4. E2E（P3/P4）
 
-- [ ] 4.1 GitCode `security-scan-test`：`multi-repo-sarif-upload.yml`（静态 include，2 仓产物模式，`repository` + `ref`）→ 逐 job 核对回调 `repoUrl` / `branch` / `commitId` 与 OBS `{repoName}` 段
+- [ ] 4.1 GitCode `security-scan-test`：`sarif-full-scenario.yml`（静态 include / 全量场景 T1–T20，含产物模式与失败语义）→ 逐 job 核对回调 `repoUrl` / `branch` / `commitId` 与 OBS `{repoName}` 段
 - [ ] 4.2 GitHub `openlibing-metrics-test`：`repos.json` + setup + `fromJSON` 动态矩阵同口径核对
 - [ ] 4.3 单仓回归：既有单仓工作流跑一次，payload 与 v1.0.2 一致
 
