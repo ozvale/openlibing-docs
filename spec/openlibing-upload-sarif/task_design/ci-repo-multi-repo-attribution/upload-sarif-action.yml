@@ -1,0 +1,88 @@
+# action.yml 契约视图（多仓归因自 v1.0.3 引入，当前主仓版本 v1.1.0；完整文件以仓内 action.yml 为准）
+name: "openlibing-upload-sarif"
+version: 1.1.0
+author: "test-devops"
+description: "统一 SARIF 上传插件：将任意工具产出的 SARIF、CodeArts 代码检查报告(Markdown/原生 SARIF)或 CodeArts Check API 拉取的问题明细转换为 SARIF 并上传到 OBS 生成构建产物 JSON（OIDC 认证，SDK 自包含换证，无需 huaweicloud-oidc-auth 插件）"
+
+inputs:
+  # ↓↓↓ 本次新增：统一 CI 仓多仓归因（全部可选；缺省且判为单仓 = v1.0.2 行为）
+  repository:
+    description: "目标仓标识（与 checkout 参数同名，两种形态）：完整 .git URL（如 https://gitcode.com/owner/repo.git，GitCode 形态）或 owner/name 短写（GitHub checkout 同口径）。非空时作为回调 repoUrl 与 OBS 路径仓名：完整 URL 剥内嵌凭证与尾部斜杠；短写按扫描根 git remote 的 host 拼完整 URL（推断不出按平台上下文兜底）。非上述两种形态即报错。缺省时沿用平台上下文（单仓既有行为）"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "目标仓（多仓模式）"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+  ref:
+    description: "目标仓引用（与 checkout 参数同名），只接受分支名。有目标仓工作副本时，本地 refs/heads/<ref> 或 refs/remotes/<remote>/<ref> 可见即原样作为回调 branch 上报；tag / 未知 ref 不推断所属分支，跳过本次上报（不上传 OBS、不回调，result=skipped）并告警；无工作副本（产物模式 / 无 .git）时按声明值上报并告警（tag 与分支名不可区分，由调用方保证），40 位 commitId 仍一律跳过。ref 须为合法 git 引用名，非法值不进入 git 参数（告警并忽略 ref，branch 回落平台分支继续上报）。缺省时单仓沿用平台上下文，多仓模式取扫描根本地分支（detached HEAD 回落平台分支并告警）"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "目标仓引用（多仓模式）"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+  path:
+    description: "扫描根目录，相对 workspace 的路径（与 checkout 参数同名）。缺省为 workspace（现行为；'./' 与 '.' 视同未提供，GitCode 注入 default 不影响推断语义）。用于 git 归因推断、SARIF uri 归一化根与 source_path 兜底根；目录不存在或解析到工作区外即报错"
+    required: false
+    default: ""
+    layout:
+      type: "input"
+      label: "扫描根目录（多仓模式）"
+      extend_prop:
+        visible_conditions: []
+        disabled_conditions: []
+      validation:
+        required_message: ""
+
+  # 以下为既有输入，本次不改（列名便于核对契约完整性）
+  report_file:
+    {
+      description: "代码检查结果路径（.md / .sarif，支持通配符、目录、逗号分隔多值）",
+      required: false,
+      default: "",
+    }
+  sarif_file:
+    {
+      description: "SARIF 文件/目录路径，逗号分隔支持多值",
+      required: false,
+      default: "",
+    }
+  codecheck_task_url:
+    {
+      description: "codecheck_gitcode_v2 步骤输出的任务 URL",
+      required: false,
+      default: "",
+    }
+  project_id: { description: "CodeArts 项目 ID", required: false, default: "" }
+  task_id: { description: "CodeArts 检查任务 ID", required: false, default: "" }
+  task_name:
+    { description: "CodeArts 检查任务名称", required: false, default: "" }
+  region: { description: "区域", required: false, default: "" }
+  category: { description: "品类标记", required: false, default: "" }
+  source_path:
+    {
+      description: "源码根目录（用于补齐 SARIF region.snippet）",
+      required: false,
+      default: "",
+    }
+  env_type:
+    { description: "环境类型（beta / prod）", required: false, default: "prod" }
+  obs_ssl_ca_file:
+    { description: "OBS 自定义 CA 证书路径", required: false, default: "" }
+
+outputs:
+  result:
+    description: "上传结果（success / failed）"
+
+runs:
+  using: "node16"
+  main: "dist/index.js"

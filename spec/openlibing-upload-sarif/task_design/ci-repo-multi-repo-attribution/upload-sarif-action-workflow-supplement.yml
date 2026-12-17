@@ -1,0 +1,65 @@
+# 统一 CI 仓多仓批量上传 SARIF —— GitHub 形态（repos.json + setup job + fromJSON 动态矩阵）
+# 适用：upload-sarif-action v1.1.0+
+# 配置：改 scan-config/repos.json 一个文件即改扫描范围，workflow 长期不动
+# 注意：GitHub 侧 repository 用 owner/name 短写（actions/checkout 口径）；SARIF 由各仓流水线产出并上传 OBS
+# 产物模式无目标仓工作副本：commitId 取平台触发 sha（可能是 CI 仓提交，不代表目标仓）；ref 按声明值上报并告警；需要精确 commitId 请改用源码模式。
+name: multi-repo-sarif-upload
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 2 * * *" # GitHub 5 段：每天 02:30
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.parse.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2，固定 commit SHA
+      - name: parse-repos
+        id: parse
+        run: |
+          MATRIX=$(node -e "const cfg=require('./scan-config/repos.json'); const repo=/^(?!\.)(?!.*\.\.)[\w.-]+\/[\w.-]+$/, ref=/^(?!-)(?!.*\.\.)(?!\/)(?!.*\/$)(?!\.{1,2}$)[\w.\/-]+$/, url=/^https:\/\/[\w.:@\/-]+$/, file=/^[\w.-]+$/; if(!Array.isArray(cfg.repos)||!cfg.repos.length) throw new Error('repos.json is empty'); if(cfg.repos.length>256) throw new Error('repos.json exceeds GitHub matrix limit (256)'); cfg.repos.forEach(r=>{if(!r||!repo.test(r.repository||'')) throw new Error('invalid repository: '+JSON.stringify(r)); if(!ref.test(r.ref||'')) throw new Error('invalid ref: '+JSON.stringify(r)); if(!url.test(r['sarif-url']||'')) throw new Error('invalid sarif-url: '+JSON.stringify(r)); if(!file.test(r['sarif-file']||'')) throw new Error('invalid sarif-file: '+JSON.stringify(r))}); process.stdout.write(JSON.stringify({include:cfg.repos.map(r=>({repo_name:r.repository.split('/').pop(), repository:r.repository, ref:r.ref, 'sarif-url':r['sarif-url'], 'sarif-file':r['sarif-file']}))}))")
+          # 上述正则只做矩阵配置预检（拒绝前导 -、.. 段等明显非法值），不替代插件侧 isSafeRef / repository 形态校验
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
+  sarif-upload:
+    needs: setup
+    runs-on: ubuntu-latest
+    name: sarif-${{ matrix.repo_name }} # GitHub 支持 name 表达式，只展示仓名
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    steps:
+      - name: download-sarif
+        id: download
+        run: |
+          mkdir -p reports
+          curl -fSL --retry 3 --connect-timeout 10 --max-time 300 \
+            -o "reports/${{ matrix.sarif-file }}" \
+            "${{ matrix.sarif-url }}"
+          test -s "reports/${{ matrix.sarif-file }}"
+
+      - name: upload-sarif
+        uses: openlibing/upload-sarif-action@v1.1.0
+        with:
+          sarif_file: reports/${{ matrix.sarif-file }}
+          repository: ${{ matrix.repository }} # owner/name 短写，插件按短写形态拼完整 URL 归因
+          ref: ${{ matrix.ref }} # 目标仓真实分支名；产物模式按声明值上报并告警
+          # path 缺省：SARIF uri 已按目标仓相对路径产出
+
+      - name: result-summary
+        run: echo "=== sarif upload repo=${{ matrix.repository }} done ==="
+# 配套 scan-config/repos.json（四个字段都必填）：
+# {
+#   "repos": [
+#     { "repository": "openlibing/repo-a", "ref": "master",
+#       "sarif-url": "https://obs.cn-north-4.myhuaweicloud.com/openlibing-artifacts/repo-a/spotbugs.sarif",
+#       "sarif-file": "spotbugs.sarif" }
+#   ]
+# }
