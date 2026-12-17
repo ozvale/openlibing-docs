@@ -29,3 +29,14 @@
 - 业务仓 `openlibing-ops`：新增 1 个 Controller + 1 个 Req + 1 个实体 + 1 个 Mapper + 1 个 Mapper XML + 1 个 Service + 单测，不改现有文件行为。
 - 数据表：`openlibing_quality.pq_basic_metric`（已存在，无 schema 变更）。
   - > 2026-12-10 增量：`V20261203__quality_basic.sql` 为该表追加 `update_by`/`update_time` 两列（均 `DEFAULT NULL`）；同步逻辑已适配——实体与 `batchInsertOrUpdate` 写入两字段，冲突更新时刷新最后更新人与更新时间。
+
+## 2026-12-17 增量：工程安全运营看板指标同步
+
+需求扩展：`pq_basic_metric` 由人工录入 12 个安全指标定义（`project_id='basic'`：LICENSE/COPYRIGHT/BRANCH_PROTECTION/CODE_REVIEW/BINARY_ARTIFACTS/WEBHOOKS/TOKEN_PERM/DANGEROUS_WF/CI_TESTS/PACKAGING/SECURITY_POLICY/VULNS，评估项覆盖安全合规/代码合入/安全测试/完整性保护/漏洞管理，目标值多为 10 分、分支保护 8 分，点灯算法"小于目标值红灯"），同步接口需一并回填其项目维度实际值与点灯状态。
+
+- 取数规则：① 经 `/common/detail`（category=security-community-summary，includeMetrics=true，startDate 动态入参缺省昨天）分页取全部社区 ID；② 逐社区经 `/common/detail`（category=security-project-list，communityId/startDate 动态入参）分页取项目数据，按 `metrics[].metricCode` 匹配安全指标定义。
+- 值与状态回填：`actual_value` 直接取接口 `score`（NA/暂缓/未扫描为空不回填）；`status` 直接映射接口 `light`（1 绿灯/2 黄灯/3 红灯/其他含 null 灰灯），**不重算**。
+- 重构：`sync()` 拆分为编排 + `fetchEfficiencyRows()`（工程效率，原 `/ops-overview/main` 逻辑）+ `fetchSecurityRows()`（安全看板），定义字段复制抽为 `copyDefinitionFields()`。
+- 人工恢复状态（recalculateStatus）支持安全指标：`>= 目标值 → 绿灯`、`< 目标值 → 红灯`、实际值缺失/无法解析 → 灰灯、目标值缺失 → 不点灯。
+- 落库单批上限 `BATCH_SIZE` 500 → 2000。
+- 影响范围增补：新增 `infrastructure/client/ops/CommonDetailFeignClient` 与安全同步单测；`ProductQualityBasicMetricSyncLogTest` 构造器补 mock；无 schema 变更。

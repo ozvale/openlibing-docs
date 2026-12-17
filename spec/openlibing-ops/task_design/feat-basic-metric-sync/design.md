@@ -61,13 +61,28 @@
 
 - `basic` 行 `target_value` 格式不受控 → 解析失败时该指标 status 置 null，不阻断整体同步。
 - 项目量大时单批插入行数多 → 按项目分批 insert（每批 ≤ 500 行）。
+- > 2026-12-17 增量：单批行数上限调整为 2000（2026-12-17 增量记录，见下）；安全看板接口失败（result 为空/非成功/data 为 null）抛业务异常并由 `finishFailed` 落失败日志，与效率通道一致。
 
 ## 跨仓影响
 
-无。
+无（安全看板取数经本项目 `/common/detail` feign 自调用，不涉及外部仓）。
 
 ## 增量记录
 
 > 2026-12-10 增量：`V20261203__quality_basic.sql` 追加 `pq_basic_metric` 两列：`update_by VARCHAR(64) DEFAULT NULL`、`update_time VARCHAR(20) DEFAULT NULL`（记录同步或人工维护该指标行的最后更新人与更新时间）。同步适配：`PqBasicMetric` 实体新增 `updateBy`/`updateTime` 字段，`buildRow` 写入 `system` 与当前时间，`batchInsertOrUpdate` 插入列包含两字段，且 `ON DUPLICATE KEY UPDATE` 追加 `update_by = values(update_by)`、`update_time = values(update_time)`，每次同步刷新最后更新人与更新时间。
 >
 > 请求日期行为补充说明：项目实际 HTTP 栈为 Spring Boot 4.1.3 + Jackson 3（`tools.jackson`，内置 java.time 支持）。JSON 中 `startDate`/`endDate` 传空字符串或纯空白字符串时，按 Jackson 3 默认空字符串 coercion 为 `null` 处理，等同缺省，服务端兜底取昨天；非 ISO-8601 格式（如 `12/01/2026`）会反序列化失败返回 400。
+>
+> 2026-12-17 增量：新增**工程安全运营看板** 12 个安全指标（LICENSE/COPYRIGHT/BRANCH_PROTECTION/CODE_REVIEW/BINARY_ARTIFACTS/WEBHOOKS/TOKEN_PERM/DANGEROUS_WF/CI_TESTS/PACKAGING/SECURITY_POLICY/VULNS，`project_id='basic'` 人工录入）的同步能力，并重构拆分方法。
+>
+> **取数通道**：新增 `infrastructure/client/ops/CommonDetailFeignClient`（`@FeignClient(name="openlibing-ops", contextId="commonDetailSelfClient")`，与效率通道同模式），两个方法均 `POST /common/detail`：① `querySecurityCommunitySummary`（category=security-community-summary）分页取全部社区 ID（includeMetrics=true）；② `querySecurityProjectList`（category=security-project-list，communityId 动态入参）逐社区分页取项目清单。startDate 动态入参、缺省昨天（仅设 startDate，与效率通道 endDate 逻辑独立）。分页大小固定 100（DetailReq pageSize 上限）。
+>
+> **Service 拆分**：`sync()` 只做编排——按指标编码集合 `EFFICIENCY_METRIC_CODES`（16 个）把 basic 定义拆为 `efficiencyDefs`/`securityDefs` 两类，分别调 `fetchEfficiencyRows()`（原 queryMain 翻页循环）与 `fetchSecurityRows()`（内部再拆 `fetchSecurityCommunityIds()`、`fetchSecurityProjectRows()`）；定义字段复制抽为 `copyDefinitionFields()` 供 `buildRow`/`buildSecurityRow` 复用。
+>
+> **安全指标行规则（buildSecurityRow）**：按项目行 `metrics[].metricCode` 匹配 securityDefs（未知编码记 warn 跳过）；`actual_value` 直接取 `score`（NA/暂缓/未扫描得分为空则不回填，去尾零）；`status` 直接映射 `light` 值（1 绿灯/2 黄灯/3 红灯/其他含 null 灰灯，**不重算**）；项目维度 `project_id=String.valueOf(projectId)`。
+>
+> **落库批次**：`BATCH_SIZE` 500 → 2000（单批 2000 行 × 18 列 ≈ 3.6 万占位符，低于 MySQL 65535 上限；报文约 1~2MB 低于默认 max_allowed_packet；落库往返减少 75%）。
+>
+> **recalculateStatus 安全指标规则**：人工恢复状态时不再返回 null——`>= 目标值 → 绿灯`、`< 目标值 → 红灯`（分支保护目标值 8 同样适用）；实际值缺失或无法解析 → 灰灯；目标值缺失 → 不点灯。新增 `SECURITY_METRIC_CODES` 集合承载 12 个编码。
+>
+> **涉及文件增补**：新增 `infrastructure/client/ops/CommonDetailFeignClient.java`、`src/test/java/.../ProductQualityBasicMetricSecuritySyncTest.java`（light 映射、安全行构建、效率+安全混合同步编排、安全指标重算规则 4 类用例）；`ProductQualityBasicMetricSyncLogTest` 构造器补 `CommonDetailFeignClient` mock。

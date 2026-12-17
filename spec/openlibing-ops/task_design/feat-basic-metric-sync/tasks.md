@@ -1,6 +1,6 @@
 # feat-basic-metric-sync — 实现任务
 
-## 进度: 6/6 complete
+## 进度: 9/9 complete
 
 - [x] Task 1: 新增 `BasicMetricSyncReq` 请求对象（默认昨天）
 - [x] Task 2: 新增 `PqBasicMetric` 实体 + `PqBasicMetricMapper` 接口 + XML（batchInsertOrUpdate）
@@ -8,3 +8,6 @@
 - [x] Task 4: 新增 `ProductQualityBasicMetricSyncController`（POST /sync）
 - [x] Task 5: 新增点灯规则与格式化单元测试
 - [x] Task 6: 构建验证 + spotless/checkstyle/spotbugs/pmd + 提交推送
+- [x] Task 7: 新增 `CommonDetailFeignClient` + 安全看板 12 个指标同步（社区汇总→项目清单→按 metricCode 匹配回填 score/light）
+- [x] Task 8: 重构拆分 `sync()`（fetchEfficiencyRows/fetchSecurityRows/copyDefinitionFields），BATCH_SIZE 500→2000
+- [x] Task 9: recalculateStatus 支持安全指标"小于目标值红灯"重算 + 安全同步单测（45 个用例通过，spotless/checkstyle/pmd 通过）
