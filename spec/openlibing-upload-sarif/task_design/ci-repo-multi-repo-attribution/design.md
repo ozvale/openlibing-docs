@@ -85,12 +85,17 @@ repoUrl   = repository ? resolveGitUrl(repository, remoteUrl||平台值, IS_GITH
                        : inferredTargetUrl || buildCallbackRepoUrl()   # 单仓仍为现行为
 skipReport = ref 为 40 位 sha
              || (isSafeRef(ref) 且 relation ∈ {target, platform} 且 ref 非 isLocalBranchName(gitRoot, ref))
-             # isSafeRef 失败：告警并忽略 ref，branch 回落平台分支（等同未传 ref），不置 skipReport
+             # isSafeRef 失败：告警并忽略 ref，branch 保持平台分支（不走 target 的扫描根分支推断），不置 skipReport
              # 有目标仓工作副本时校验分支名；无工作副本（other/none）无法校验，按声明值上报
-branch    = ref 非空 ?
-              (skipReport ? 平台值（仅日志展示） : ref)              # 分支名 / 声明值上报
-            : relation == 'target' ? 扫描根当前分支（abbrev-ref；detached → 平台分支 + 告警）
-                                   : resolveBranch()                 # platform/other/none：平台值
+branch    = 平台分支（初值）
+if ref 非空:
+  isSafeRef 失败               → 告警；branch 保持平台分支（不置 skipReport）
+  40 位 sha                    → skipReport=true；branch 保持平台分支（仅日志展示）
+  relation ∈ {other, none}     → branch = ref（按声明值上报并告警）
+  isLocalBranchName 未命中     → skipReport=true；branch 保持平台分支
+  否则                         → branch = ref
+else if relation == 'target'   → branch = 扫描根当前分支（abbrev-ref；detached → 平台分支 + 告警）
+else                           → branch = 平台分支（platform / other / none）
 commitId  = relation == 'target' ? (git rev-parse HEAD @ gitRoot) || 平台 sha
                                  : 平台 sha
 obsRepoName = repository ? 从 repository 解析 owner/repo 末段（净化后）

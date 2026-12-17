@@ -127,9 +127,16 @@ repoUrl   = repository ? resolveGitUrl(repository, remoteUrl||平台值, IS_GITH
                        : inferredTargetUrl || buildCallbackRepoUrl()
 skipReport = ref 为 40 位 sha
              || (isSafeRef(ref) 且 relation ∈ {target, platform} 且 ref 非 isLocalBranchName(gitRoot, ref))
-             # isSafeRef 失败：告警并忽略 ref，branch 回落平台分支（等同未传 ref），不置 skipReport
-branch    = ref 非空且 isSafeRef(ref) ? (skipReport ? 平台值（仅日志展示）: ref)
-            : relation == 'target' ? 扫描根当前分支（detached → 平台分支 + 告警）: resolveBranch()
+             # isSafeRef 失败：告警并忽略 ref，branch 保持平台分支（不走 target 的扫描根分支推断），不置 skipReport
+branch    = 平台分支（初值）
+if ref 非空:
+  isSafeRef 失败               → 告警；branch 保持平台分支（不置 skipReport）
+  40 位 sha                    → skipReport=true；branch 保持平台分支（仅日志展示）
+  relation ∈ {other, none}     → branch = ref（按声明值上报并告警）
+  isLocalBranchName 未命中     → skipReport=true；branch 保持平台分支
+  否则                         → branch = ref
+else if relation == 'target'   → branch = 扫描根当前分支（abbrev-ref；detached → 平台分支 + 告警）
+else                           → branch = 平台分支（platform / other / none）
 commitId  = relation == 'target' ? (git rev-parse HEAD @ gitRoot) || 平台 sha : 平台 sha
 obsRepoName = repository ? 从 repository 解析 owner/repo 末段（净化后）
               : inferredTargetUrl ? 从 inferredTargetUrl 解析末段（净化后）: resolveRepoBaseName()
