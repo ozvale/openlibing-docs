@@ -72,7 +72,7 @@
   <h3>多仓判定门控（是否启用扫描根 git 推断）</h3>
   <div class="note">
     <code>repository</code> 显式提供 <b>或</b> 扫描根 <code>git remote get-url origin</code> 可解析为完整 URL 且其 <code>owner/repo</code> 路径
-    （忽略 <code>.git</code> 后缀、大小写与主机差异）≠ 平台 <code>*_REPOSITORY</code>。<br>
+    （忽略 <code>.git</code> 后缀、scheme、大小写与主机差异）≠ 平台 <code>*_REPOSITORY</code>。<br>
     仅 <code>path</code> 显式<b>不算</b>多仓信号；三输入全缺省时若扫描根 remote 与平台仓路径一致（或 remote 不可解析），判为单仓。
   </div>
   <ul>

@@ -19,7 +19,7 @@
   - `path` 非空 → 覆盖扫描根（用于 git 推断、SARIF uri 归一化根、`source_path` 兜底根）；
   - 三者全缺省且判为单仓 → 保持 v1.0.2 行为（平台上下文）；remote 可解析且与平台仓不同时按多仓推断（见门控）。
 - **多仓判定门控**（决定「是否启用扫描根 git 推断」，避免单仓行为漂移）：
-  `repository` 显式提供 **或** 扫描根 `git remote get-url origin` 可解析为完整 URL 且其 `owner/repo` 路径（忽略 `.git` 后缀、大小写与主机差异）≠ 平台 `*_REPOSITORY`。
+  `repository` 显式提供 **或** 扫描根 `git remote get-url origin` 可解析为完整 URL 且其 `owner/repo` 路径（忽略 `.git` 后缀、scheme、大小写与主机差异）≠ 平台 `*_REPOSITORY`。
   仅 `path` 显式**不算**多仓信号（单仓 monorepo 传 path 时仍走平台值）；三输入全缺省时若扫描根 remote 与平台仓路径一致（或 remote 不可解析），判为单仓，与 v1.0.2 一致。
 - **用户统一 CI 仓侧**：GitCode = workflow 静态 `matrix.include` 人工维护；GitHub = `scan-config/repos.json` + setup job + `fromJSON` 动态矩阵；每仓一个 job，`fail-fast: false`。两种形态均支持「源码模式」（checkout 目标仓后现场扫描）与「产物模式」（下载已构建的 SARIF）。
 
@@ -210,7 +210,7 @@ isLocalBranchName(gitRoot, ref):
    - `repository.js`：完整 URL / 短写两形态、残缺 URL 拒绝、凭证剥离（多 `@`、scp、query/fragment）、协议白名单、host 提取、仓名派生与净化（`../`、超长、非法字符）。
    - `refName.js`：`isSafeRef` 全分支；`isLocalBranchName` 覆盖本地命中 / 远程命中 / 无 gitRoot / remote 列表失败；`runGit` 真实调用。
    - `attribution.js`：`ref` 为 tag（仅 target/platform）/ 40 位 sha（所有身份）→ `skipReport=true` 并告警；other/none 按声明值上报并告警；本地 / 远程分支名 → 原样上报；`target` 且 detached HEAD → 回落平台分支并告警。
-   - `index.js` 接线：三输入缺省回归（扫描根 remote 与平台仓一致时 payload 与 v1.0.2 一致；remote 指向其他仓时按多仓推断）、`repository`/`ref`/`path` 覆盖、多仓判定门控（仅 path 不算）、OBS 仓名随 `repository` 变化。
+   - `index.js` 接线：三输入缺省回归（扫描根 remote 与平台仓一致时 payload 与 v1.0.2 一致；remote 指向其他仓时按多仓推断）、`repository`/`ref`/`path` 覆盖、多仓判定门控（仅 path 不算）、OBS 仓名随 `repository` 变化；门控的归一化比对由 `isRepoUrlOf` 覆盖（`.git` 后缀 / https / `git@` scp / ssh 形态，见 `test/repository.test.js`）。
 2. **本地模拟**：`npm run build` 后 `node dist/index.js` + `INPUT_REPOSITORY`/`INPUT_REF`/`INPUT_PATH` 环境变量跑通；`node -c dist/index.js` 验语法。
 3. **E2E**：GitCode `security-scan-test` 2 仓矩阵（产物模式，`repository` + `sarif-url`）+ GitHub `openlibing-metrics-test` 动态矩阵；逐 job 核对回调 payload 与 OBS 路径。
 4. **覆盖率**：Action 插件仓增量行覆盖率 ≥100%（c8 报告）。
@@ -219,7 +219,7 @@ isLocalBranchName(gitRoot, ref):
 
 | 风险                                 | 影响                                                                                                                               | 对策                                                                                                                                                                 |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 单仓 PR 事件被误判多仓               | commitId 被改为扫描根 HEAD、branch 走扫描根当前分支（detached 时回落平台分支），与 v1.0.2 不一致                                   | 多仓判定门控：仅 `repository` 显式或扫描根 remote 的 owner/repo 与平台仓不同（忽略 `.git` 后缀、大小写与主机差异）；remote 不可解析或一致时按单仓                    |
+| 单仓 PR 事件被误判多仓               | commitId 被改为扫描根 HEAD、branch 走扫描根当前分支（detached 时回落平台分支），与 v1.0.2 不一致                                   | 多仓判定门控：仅 `repository` 显式或扫描根 remote 的 owner/repo 与平台仓不同（忽略 `.git` 后缀、scheme、大小写与主机差异）；remote 不可解析或一致时按单仓            |
 | **产物模式下 CI 仓自身被 checkout**  | 工作区 `.git` 属于 CI 仓，若直接取 HEAD/本地分支会把 CI 仓的分支与提交当成目标仓的（静默错值）                                     | `gitRootRelation` 四态（host + 完整 owner/repo 比较）：`other` / `none` 不使用扫描根 HEAD/本地分支，`branch` 按 `ref` 声明值上报并打 WARN，`commitId` 取平台触发 sha |
 | 产物模式无目标仓工作副本             | `commitId` 取平台触发 sha（可能是 CI 仓提交），不代表目标仓；`ref` 无法本地校验                                                    | 模板注释与 README 明确：需要精确 `commitId` 请用源码模式 checkout 目标仓；显式 `ref` 分支名只修正 `branch`、不改变 `commitId`；日志标明来源                          |
 | 浅克隆无分支历史                     | 有工作副本时本地看不到分支 → 跳过上报                                                                                              | 输出 WARN 提示改填分支名；不补历史、不发起网络                                                                                                                       |
