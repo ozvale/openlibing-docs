@@ -12,14 +12,14 @@
 
 ## 问题与复核结论
 
-| 编号 | 问题 | 复核结论 |
-| --- | --- | --- |
-| 1 | `base/auth_filter.py` 的 `requests.post` 无 timeout，token 服务挂起会占满 sync worker | 属实；45 个路由中 42 个走该校验，`ENABLE_AUTH` 默认 True |
-| 2 | `gunicorn_config.py` worker 固定下限 96 | 属实；现网 alpha/beta 各 96 个 sync worker |
-| 3 | 全仓未设置 `MAX_CONTENT_LENGTH`，请求体全量缓冲 | 属实；40+ handler 使用 `request.get_data()` |
-| 4 | transport 17 处异步端点裸起 daemon 线程，无并发上限 | 属实；16 处在 transport.py，1 处在 docker_manager.py |
-| 5 | `tools/ssh.py` 的 paramiko `connect` 无 timeout（扫描漏报） | 属实；3 次重试 × 30s 间隔可累积到 gunicorn timeout |
-| 6 | davinci 设备正则存在 `(X+)+` 嵌套量词 | 结构属实，但输入来自本机 `ls /dev/davinci*`，不可由 API 用户控制 |
+| 编号 | 问题                                                                                  | 复核结论                                                         |
+| ---- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 1    | `base/auth_filter.py` 的 `requests.post` 无 timeout，token 服务挂起会占满 sync worker | 属实；45 个路由中 42 个走该校验，`ENABLE_AUTH` 默认 True         |
+| 2    | `gunicorn_config.py` worker 固定下限 96                                               | 属实；现网 alpha/beta 各 96 个 sync worker                       |
+| 3    | 全仓未设置 `MAX_CONTENT_LENGTH`，请求体全量缓冲                                       | 属实；40+ handler 使用 `request.get_data()`                      |
+| 4    | transport 17 处异步端点裸起 daemon 线程，无并发上限                                   | 属实；16 处在 transport.py，1 处在 docker_manager.py             |
+| 5    | `tools/ssh.py` 的 paramiko `connect` 无 timeout（扫描漏报）                           | 属实；3 次重试 × 30s 间隔可累积到 gunicorn timeout               |
+| 6    | davinci 设备正则存在 `(X+)+` 嵌套量词                                                 | 结构属实，但输入来自本机 `ls /dev/davinci*`，不可由 API 用户控制 |
 
 ## 目标
 
