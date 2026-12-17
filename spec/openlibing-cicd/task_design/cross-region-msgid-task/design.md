@@ -17,7 +17,7 @@
 | ------------------------------------- | --------------------------------------------------------------- |
 | H-0005 回调可伪造成成功               | 回调强制 `msgId` 绑定 + 状态迁移白名单；旧版无 `msgId` 分支下线 |
 | M-0006 触发可打断他人流水线、放大 MQS | 去掉"打断在途任务"；`merge` 不再豁免幂等与限流                  |
-| 慢 SQL（两张表无二级索引、全表扫描）  | 新表三条索引精确对应三条访问路径；旧表不再被新链路读写          |
+| 慢 SQL（两张表无二级索引、全表扫描）  | 新表两条索引精确对应两条访问路径；旧表不再被新链路读写          |
 
 ### 1.2 关键决策
 
@@ -40,7 +40,7 @@
 | #   | 事项                                    | 确认结论                                              | 对设计的约束                                                                                                         |
 | --- | --------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | 1   | 黄区回调失败是否重试                    | **会重试若干次**                                      | 回调对"重复到达/非法迁移"必须返回成功 + 当前记录，否则黄区重试不终止；重试同时天然覆盖"消息已发、记录未插"的亚秒窗口 |
-| 2   | 黄区对 merge 事件是否回调               | **不回调**                                            | merge 触发不能依赖回调，必须在插入时直接落终态，否则会挂到超时                                                       |
+| 2   | 黄区对 merge 事件是否回调               | **不回调**                                            | merge 触发不能依赖回调，必须在插入时直接落终态，否则会长期停在非终态、只能等保留期清理回收                           |
 | 3   | `code-cooperate-url` 对新流程是否还在用 | **不再使用**；`mr_url` 由 `updatePipelineStatus` 回写 | 新表 `mr_url` 只从回调 `mrLink` 取；`code-cooperate-url` 及其写旧表的逻辑本次不动                                    |
 | 4   | 网关能否只授权黄区调回调                | **可以**                                              | 残余风险（插件持 `msgId` 自证）关闭，应用层无需额外来源校验                                                          |
 
@@ -78,7 +78,7 @@
 
 merge 记录同样要写 `start_time`：DDL 中该列 `NOT NULL`，只写 `end_time` 会插入失败。
 
-merge 事件仍照常下发 MQS（黄区侧行为不因本次改造改变），但蓝区记录在插入时就落 `cancel` 终态：因为黄区对 merge 不回调，等回调只会让记录挂在 `start` 直到超时，这与旧链路"merge 记录无人收尾"的问题同源。记录写 `cancel` 而不是 `success`，避免 PR 门禁把"已合入"误读成"构建通过"。
+merge 事件仍照常下发 MQS（黄区侧行为不因本次改造改变），但蓝区记录在插入时就落 `cancel` 终态：因为黄区对 merge 不回调，等回调只会让记录长期停在 `start`，直到被保留期清理回收；这与旧链路"merge 记录无人收尾"的问题同源。记录写 `cancel` 而不是 `success`，避免 PR 门禁把"已合入"误读成"构建通过"。
 
 与现状的差异：不再 `upsertTriggerPrInfo`（新表自带 org/repo/分支）、不再 `interruptNonTerminalPipeline`、不再往 `yellow_region_pipeline` 插行、`merge` 不再跳过④⑤，且 merge 记录不再等待回调。
 
@@ -161,7 +161,7 @@ merge 事件仍照常下发 MQS（黄区侧行为不因本次改造改变），�
 | --------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `CrossRegionPrSyncTaskEntity`     | `business/entity/cross_region/` | 新表实体，`@TableName("cross_region_pr_sync_task")` + `@Accessors(chain = true)`；`id` 用 `@TableId(type = IdType.AUTO)` |
 | `CrossRegionPrSyncTaskMapper`     | `business/mapper/`              | `@Mapper extends BaseMapper<CrossRegionPrSyncTaskEntity>`                                                                |
-| `CrossRegionPrSyncTaskMapper.xml` | `resources/mapper/`             | 5 条语句（见 3.3）                                                                                                       |
+| `CrossRegionPrSyncTaskMapper.xml` | `resources/mapper/`             | 6 条语句（见 3.3）                                                                                                       |
 
 ### 3.2 修改类
 
@@ -188,24 +188,45 @@ int insertTask(@Param("entity") CrossRegionPrSyncTaskEntity entity);
 int updateStatusIfAllowed(@Param("entity") CrossRegionPrSyncTaskEntity entity,
                           @Param("allowedStatuses") List<String> allowedStatuses);
 
-int deleteFinishedTasks(@Param("before") LocalDateTime before, @Param("limit") int limit);
+int updateCallbackMetadata(@Param("id") Integer id,
+                           @Param("mrUrl") String mrUrl,
+                           @Param("extension") String extension,
+                           @Param("oldMrUrl") String oldMrUrl,
+                           @Param("oldExtension") String oldExtension);
+
+int deleteExpiredTasks(@Param("before") LocalDateTime before, @Param("limit") int limit);
 ```
 
-`updateStatusIfAllowed` 的 SQL 形态：
+`updateStatusIfAllowed` 的 SQL 形态（`mr_url` / `extension` / `fail_reason` / `end_time` 未回传时不写，保留库内原值）：
 
 ```xml
 <update id="updateStatusIfAllowed">
   update cross_region_pr_sync_task
-  set status       = #{entity.status},
-      build_status = #{entity.buildStatus},
-      mr_status    = #{entity.mrStatus},
-      mr_url       = #{entity.mrUrl},
-      fail_reason  = #{entity.failReason},
-      extension    = #{entity.extension},
-      end_time     = #{entity.endTime}
+  <set>
+    status = #{entity.status},
+    build_status = #{entity.buildStatus},
+    mr_status = #{entity.mrStatus},
+    <if test="entity.mrUrl != null">mr_url = #{entity.mrUrl},</if>
+    <if test="entity.extension != null">extension = #{entity.extension},</if>
+    <if test="entity.failReason != null">fail_reason = #{entity.failReason},</if>
+    <if test="entity.endTime != null">end_time = #{entity.endTime},</if>
+  </set>
   where id = #{entity.id}
     and status in
-    <foreach collection="allowedStatuses" item="s" open="(" separator="," close=")">#{s}</foreach>
+    <foreach collection="allowedStatuses" item="allowedStatus" open="(" separator="," close=")">#{allowedStatus}</foreach>
+</update>
+```
+
+`updateCallbackMetadata` 只写回调附带的元数据（`mr_url` / `extension`），并以旧值做 CAS（`<=>` 处理 NULL），并发落空时由调用方重查重试：
+
+```xml
+<update id="updateCallbackMetadata">
+  update cross_region_pr_sync_task
+  set mr_url    = #{mrUrl},
+      extension = #{extension}
+  where id = #{id}
+    and mr_url &lt;=&gt; #{oldMrUrl}
+    and extension &lt;=&gt; #{oldExtension}
 </update>
 ```
 
@@ -259,9 +280,11 @@ CREATE TABLE cross_region_pr_sync_task (
   start_time    DATETIME     NOT NULL,
   end_time      DATETIME     NULL,
   UNIQUE KEY uk_msg_id (msg_id),
-  KEY idx_pr (platform, org_name, repo_name, pr_number, id),
+  KEY idx_pr (platform, org_name, repo_name, pr_number, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='跨区PR同步任务表';
 ```
+
+> 上述 DDL 为字段与索引示意，实际建表/索引以 §4.3 changeset 为准。
 
 ### 4.2 索引与访问路径
 
@@ -270,7 +293,7 @@ CREATE TABLE cross_region_pr_sync_task (
 | `uk_msg_id` | 回调定位、轮询按 `msgId` | 唯一键，等值查找                                                                                           |
 | `idx_pr`    | 兼容轮询、幂等判断       | 前缀 `(platform, org_name, repo_name, pr_number)` 等值，尾部带 `id` 保证 `ORDER BY id DESC LIMIT 1` 走索引 |
 
-三个索引各自对应一条真实查询路径，没有冗余索引。
+两个索引各自对应一条真实查询路径，没有冗余索引。
 
 ### 4.3 Liquibase changeset
 
@@ -413,7 +436,7 @@ CREATE TABLE cross_region_pr_sync_task (
 1. 后端先上线：此时插件仍不传 `msgId`，走 `idx_pr` 兼容路径，行为与现在一致。
 2. 黄区无需改动（已按 `msgId` 回写）。
 3. 下一轮 action 插件改为轮询带 `msgId`，插件侧可灰度。
-4. 无回退路径：上线后 `pipeline-status` 只认新表；旧链路（webhook + 标签事件）自有其状态推进，不受影响。
+4. 无回退路径：上线后 `pipeline-status` 只认新表；旧链路（webhook + 标签事件）自有其状态推进，不受影响。回滚到旧代码后，新表中的记录不会被旧链路读取或推进，需人工清理或明确接受丢弃（无数据迁移）。
 
 ## 7. 安全设计
 
@@ -482,5 +505,5 @@ CREATE TABLE cross_region_pr_sync_task (
 | 容量上限与超限行为                               | 符合                   | `extension` ≤ 4096 字符；清理任务单批 1000 行；均明确拒绝/分批行为                                                                       |
 | 内部/机机接口应用层验签、来源白名单              | 部分符合（已记录风险） | 决策 1 明确由 APIG 承担，应用层不加验签；残余风险与网关授权项记录在 §1.3 待定项 4                                                        |
 | Feign 内部路径前缀核对                           | 不适用                 | 本次未新增或修改 Feign 接口                                                                                                              |
-| 状态字段自愈路径                                 | 不适用（已明确取舍）   | 不引入应用层超时兜底：pipeline 侧已有超时配置；非终态记录保留为历史，由保留期清理只在转终态后删除                                        |
+| 状态字段自愈路径                                 | 不适用（已明确取舍）   | 不引入应用层超时兜底：pipeline 侧已有超时配置；非终态记录与其他记录一样按 `start_time` 由保留期清理无状态回收                            |
 | 对外契约变更向后兼容                             | 符合                   | 触发接口请求/响应不变；回调**收紧**（旧格式拒绝）需与黄区确认上线顺序；查询接口仅新增可选字段。发布顺序见 §6.4                           |

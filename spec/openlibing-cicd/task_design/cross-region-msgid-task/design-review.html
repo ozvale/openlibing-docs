@@ -94,8 +94,9 @@
 
   <h3>2.4 保留期清理（新增 xxl-job）</h3>
   <ul>
-    <li>每天删除超过 <code>retention-days</code>（默认 30）的<strong>终态</strong>记录，单批 1000 行；非终态一律保留，避免把在途任务删掉导致回调无处落库。</li>
-    <li>不引入应用层超时兜底：pipeline 侧已有超时配置，非终态记录保留为历史。</li>
+    <li>按 <code>start_time</code> <strong>无状态</strong>删除超过 <code>retention-days</code>（默认 30）的记录，不区分终态/非终态；批循环（<code>cleanup.batch-size</code> 默认 1000、<code>cleanup.max-batches</code> 默认 20，均可配），末批未装满即判定已清空，触顶打 WARN。</li>
+    <li>执行摘要（<code>deleted / batches / batchSize / retentionDays / cutoff / capped</code>）写入 xxl-job 调度日志。</li>
+    <li>不引入应用层超时兜底：pipeline 侧已有超时配置，超期未回调的记录由保留期清理统一回收。</li>
     <li>清理只作用于新表；旧表滞留记录随旧链路删除。</li>
   </ul>
 </section>
@@ -104,8 +105,8 @@
   <h2>三、状态机与数据模型</h2>
   <table>
     <tr><th style="width:22%">当前状态</th><th>允许转到</th><th style="width:34%">触发者</th></tr>
-    <tr><td><code>start</code></td><td><code>running</code> / <code>success</code> / <code>failure</code> / <code>cancel</code></td><td>黄区回调、超时收尾</td></tr>
-    <tr><td><code>running</code></td><td><code>success</code> / <code>failure</code> / <code>cancel</code></td><td>黄区回调、超时收尾</td></tr>
+    <tr><td><code>start</code></td><td><code>running</code> / <code>success</code> / <code>failure</code> / <code>cancel</code></td><td>黄区回调</td></tr>
+    <tr><td><code>running</code></td><td><code>success</code> / <code>failure</code> / <code>cancel</code></td><td>黄区回调</td></tr>
     <tr><td>终态</td><td>无</td><td>—</td></tr>
     <tr><td>创建即 <code>cancel</code></td><td>无</td><td><code>trigger_event=merge</code></td></tr>
   </table>
@@ -128,9 +129,9 @@
     <tr><td>任务标识</td><td>MQS <code>msgId</code></td><td>自建 UUID/雪花需黄区同步改造，而黄区已按 <code>msgId</code> 回写</td></tr>
     <tr><td>打断在途任务</td><td>去掉</td><td>按 <code>msgId</code> 定位后各次运行本就互不可见，保留只留越权口子</td></tr>
     <tr><td>旧版回调分支</td><td>删除</td><td>字段存在性分叉本身就是绕过点（H-0005 的入口）</td></tr>
-    <tr><td>幂等实现</td><td>查表比对 <code>(event, commitId)</code> + 非终态 + 10 分钟窗口</td><td>纯 Redis 键在 Redis 故障时丢幂等；幂等属"可降级"语义，落库判断更可靠</td></tr>
+    <tr><td>幂等实现</td><td>查表比对 <code>(event, commitId)</code> + 最新记录非终态 + 10 分钟窗口；merge 创建即终态，不命中幂等复用，重复触发由 60 秒限流拦截</td><td>纯 Redis 键在 Redis 故障时丢幂等；幂等属"可降级"语义，落库判断更可靠</td></tr>
     <tr><td>限流键</td><td>含 <code>event</code> 与 <code>commitId</code></td><td>沿用 <code>org:repo:pr</code> 会把"60 秒内来了新 commit"误杀</td></tr>
-    <tr><td>merge 记录</td><td>创建即 <code>cancel</code></td><td>写 <code>success</code> 会让门禁把"已合入"误读成"构建通过"；写 <code>start</code> 会挂到超时</td></tr>
+    <tr><td>merge 记录</td><td>创建即 <code>cancel</code></td><td>写 <code>success</code> 会让门禁把"已合入"误读成"构建通过"；写 <code>start</code> 会长期停在非终态，只能等保留期清理回收</td></tr>
   </table>
 </section>
 
@@ -141,7 +142,7 @@
     <tr><td>回调协议收紧（旧格式不再支持）</td><td>上线前向黄区确认旧版 <code>pipeline_status</code> 已无发送方</td></tr>
     <tr><td>旧链路回调缺失</td><td>旧链路不依赖本接口：webhook 入口 + 标签事件（<code>saveData</code>/<code>saveGitCodeData</code>）自行推进旧表状态</td></tr>
     <tr><td>"消息已发、记录未插"亚秒窗口</td><td>黄区重试天然覆盖；插入失败重试一次；仍失败的 ERROR 日志触发人工补偿</td></tr>
-    <tr><td>回滚</td><td>旧表与旧链路完全保留，回滚只需切回旧代码，无数据迁移</td></tr>
+    <tr><td>回滚</td><td>旧表与旧链路完全保留，回滚只需切回旧代码，无数据迁移；新表在途记录回滚后不会被旧代码读取或推进，需人工清理或明确接受丢弃</td></tr>
   </table>
 </section>
 
@@ -149,7 +150,7 @@
   <h2>六、验收要点</h2>
   <ul>
     <li>回调不带 <code>msgId</code> 或 <code>msgId</code> 不匹配 → 拒绝且记录不变。</li>
-    <li><code>merge</code> 与其它事件一样受幂等与限流约束；merge 记录创建即 <code>cancel</code> 终态，不被误读为通过，也不等待回调。</li>
+    <li><code>merge</code> 与其它事件一样经过幂等判断与限流：merge 记录创建即 <code>cancel</code> 终态，不会命中幂等复用，同 PR 在 60 秒限流窗口内重复触发不新增记录；不被误读为通过，也不等待回调。</li>
     <li>状态字段缺失（<code>buildProjectStatus</code> / <code>mrStatus</code>）→ 拒绝；取值无法映射 → fail-soft，且 <code>mrLink</code> / <code>extension</code> 不丢。</li>
     <li>同一 PR 带新 <code>commitId</code> 的 <code>update</code> 不被吞掉。</li>
     <li>旧插件不传 <code>msgId</code> 仍能轮询到最新状态。</li>

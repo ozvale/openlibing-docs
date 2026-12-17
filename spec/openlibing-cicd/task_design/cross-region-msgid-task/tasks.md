@@ -6,12 +6,12 @@
 
 - [x] A1：在 `db.changelog.xml` 追加 changeset `20261207-create-cross-region-pr-sync-task`（`preConditions not tableExists` + `rollback dropTable`），建新表与两个索引
 - [x] A2：新增 `CrossRegionPrSyncTaskEntity`（`@TableName` + `@Accessors(chain=true)` + `@TableId(AUTO)`）
-- [x] A3：新增 `CrossRegionPrSyncTaskMapper` 接口与 `CrossRegionPrSyncTaskMapper.xml`（`selectByMsgId` / `selectLatestByPr` / `insertTask` / `updateStatusIfAllowed` / `deleteFinishedTasks`）
+- [x] A3：新增 `CrossRegionPrSyncTaskMapper` 接口与 `CrossRegionPrSyncTaskMapper.xml`（`selectByMsgId` / `selectLatestByPr` / `insertTask` / `updateStatusIfAllowed` / `updateCallbackMetadata` / `deleteExpiredTasks`）
 
 ### B. 触发链路 `POST /cross-region/pr-sync/trigger`
 
 - [x] B1：重写 `prSyncTrigger` 执行顺序为「校验 → 幂等 → 限流 → 发 MQS → 插入 → 返回 msgId」
-- [x] B2：幂等改为按 `idx_pr` 查最新一条并比对 `(trigger_event, commit_id)` + 非终态 + 窗口，命中直接返回旧 `msgId`
+- [x] B2：幂等改为按 `idx_pr` 查最新一条并比对 `(trigger_event, commit_id)` + 非终态 + 窗口，命中直接返回旧 `msgId`（merge 记录创建即终态，不会命中幂等复用）
 - [x] B3：限流键改为含 `platform/org/repo/pr/event/commitId`，`merge` 不再豁免；MQS 失败释放占位
 - [x] B4：`trigger_event=merge` 插入即落 `cancel` 终态（`start_time`/`end_time` 均写，`fail_reason='merge 事件不产生门禁结论'`）
 - [x] B5：插入失败重试一次，仍失败返回失败并打 ERROR 告警日志
@@ -23,15 +23,15 @@
 - [x] C1：改为 `Gson → YellowPipelineCallbackDTO`，`msgId` 为空直接拒绝并审计
 - [x] C2：按 `msg_id` 查新表命中后走「目标状态计算 → 白名单 CAS → 字段落库」，返回内存对象
 - [x] C3：CAS 影响 0 行（重复回调/非法迁移）返回成功 + 当前记录，写 WARN 审计
-- [x] C4：新表未命中时，payload 具备 `blueZoneAddress` 与 `mrStatus` 与 `prId` 才回退 `handlePrSyncCallback`（旧表路径），否则拒绝
+- [x] C4：新表未命中时直接拒绝（不查旧表、不回退）
 - [x] C5：删除 `handleWebhookCallback`、`isYellowServiceCallback`
-- [x] C6：`CrossRegionServiceImplTest` 更新回调用例（缺 msgId 拒绝/重复回调收敛/非法迁移/回退路径）
+- [x] C6：`CrossRegionServiceImplTest` 更新回调用例（缺 msgId 拒绝/新表未命中拒绝/重复回调收敛/非法迁移/元数据 CAS）
 
 ### D. 查询链路 `POST /cross-region/pipelineInfo`
 
 - [x] D1：`ExternalPipelineInfoReqDTO` 增加可选 `msgId`
 - [x] D2：改 `getPipelineStatus` 为「有 msgId 按唯一键查 / 无 msgId 按 `idx_pr` 取最新」，`platform` 小写归一化
-- [x] D3：VO 映射改为 `pipelineStatus←mr_status`（空值兜底 `WAIT_START`）、`targetMrUrl←mr_url`，时间格式化与 `duration` 计算对齐现状
+- [x] D3：VO 映射改为 `pipelineStatus←mr_status`（非终态空值兜底 `WAIT_START`；终态仅当 `mapStatus(mr_status)` 与最终 `status` 同向时透传，否则返回 `null`）、`targetMrUrl←mr_url`，时间格式化与 `duration` 计算对齐现状
 - [x] D4：更新查询相关单测（带/不带 msgId、查不到返回 null、platform 归一化）
 
 ### E. 保留期清理
@@ -44,7 +44,7 @@
 ### F. 质量闸门
 
 - [x] F1：删除 `queryLatestRunningPipeline`（Mapper 接口 + XML 语句）
-- [x] F2：增量行覆盖率实测 ≥80%（`incremental_coverage.py --ignore-absent`：95.89% = 210/219）
+- [x] F2：增量行覆盖率实测 ≥80%（`incremental_coverage.py --ignore-absent`：94.93% = 318/335）
 - [x] F3：`pre-commit` 全部通过（mvn 四个钩子等价执行：spotless / checkstyle / pmd / spotbugs 全绿）
 - [x] F4：本地预检视 3 轮收敛（末轮仅 1 处续期语义 + 2 处文档同步，已修）
 - [x] F5：SPEC 设计点覆盖度比对通过（design.md / design-review.html / tasks.md）

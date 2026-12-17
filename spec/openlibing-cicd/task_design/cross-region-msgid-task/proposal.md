@@ -24,7 +24,7 @@
 ### 本次做什么
 
 1. **新建任务表** `cross_region_pr_sync_task`：以 `msg_id` 为唯一键，辅以 `idx_pr`（兼容轮询与幂等），覆盖回调定位与「按 PR 取最新」两条访问路径。
-2. **改造触发接口** `POST /cross-region/pr-sync/trigger`：先发 MQS 拿到 `msgId`，再插入完整记录，返回 `msgId`；`merge` 事件不再豁免幂等与限流。
+2. **改造触发接口** `POST /cross-region/pr-sync/trigger`：先发 MQS 拿到 `msgId`，再插入完整记录，返回 `msgId`；`merge` 事件不再豁免限流（记录创建即终态，不会命中幂等复用，重复触发由 60 秒限流窗口拦截）。
 3. **改造回调接口** `PUT /cross-region/pipeline-status`：`msgId` 必填并据此定位记录；状态迁移走白名单条件更新；下线旧版回调分支与字段存在性分叉。
 4. **改造查询接口** `POST /cross-region/pipelineInfo`：传 `msgId` 时按唯一键查；不传时按 `(platform, org, repo, pr_number)` 取最新一条，兼容旧版插件。
 5. **状态字段校验**：`buildProjectStatus` / `mrStatus` 缺失直接拒绝让黄区重试；取值无法映射时 fail-soft（不推进状态机，但保留 `mrLink` / `extension`）。
@@ -43,7 +43,7 @@
 
 - [ ] 回调不带 `msgId`，或 `msgId` 与记录不匹配时，返回失败且记录不变。
 - [ ] 非法状态迁移（终态再改写、跨状态跳跃）受影响行数为 0，并记告警日志。
-- [ ] `triggerEvent=merge` 与其它事件一样受幂等与限流约束，窗口内重复触发不新增记录。
+- [ ] `triggerEvent=merge` 与其它事件一样经过幂等判断与限流；merge 记录创建即终态、不会命中幂等复用，同 PR 在 60 秒限流窗口内重复触发不新增记录。
 - [ ] 同一 PR 带新 `commit_id` 的 `update` 事件不被"重复触发"逻辑吞掉。
 - [ ] 查询接口不传 `msgId` 时仍能按 PR 取到最新一条，旧版插件无需同步升级即可继续工作。
 - [ ] 新方案全链路不再写 `yellow_region_pipeline` 与 `gitee_pr_info`。
@@ -55,15 +55,15 @@
 
 ## 影响范围
 
-| 项       | 内容                                                                                           |
-| -------- | ---------------------------------------------------------------------------------------------- |
-| 业务仓   | `openlibing-cicd`（本轮唯一改动仓）                                                            |
-| 接口     | `/cross-region/pr-sync/trigger`、`/cross-region/pipeline-status`、`/cross-region/pipelineInfo` |
-| 数据     | 新增 `cross_region_pr_sync_task`；旧表只读不改                                                 |
-| 定时任务 | 新增一条保留期清理 job（挂在现有 `XxlJobHandler`）                                             |
-| 配置     | 新增幂等窗口、限流窗口、保留期与清理批参数（默认值在代码 `@Value`，Nacos 可覆盖）              |
-| 下游     | 黄区回调协议不变（仍按 `msgId` 回写）；action 插件本轮无需改动                                 |
-| 回滚     | 旧表与旧链路保留，回滚只需切回旧代码路径，无数据迁移                                           |
+| 项       | 内容                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 业务仓   | `openlibing-cicd`（本轮唯一改动仓）                                                                                      |
+| 接口     | `/cross-region/pr-sync/trigger`、`/cross-region/pipeline-status`、`/cross-region/pipelineInfo`                           |
+| 数据     | 新增 `cross_region_pr_sync_task`；旧表只读不改                                                                           |
+| 定时任务 | 新增一条保留期清理 job（挂在现有 `XxlJobHandler`）                                                                       |
+| 配置     | 新增幂等窗口、限流窗口、保留期与清理批参数（默认值在代码 `@Value`，Nacos 可覆盖）                                        |
+| 下游     | 黄区回调协议不变（仍按 `msgId` 回写）；action 插件本轮无需改动                                                           |
+| 回滚     | 旧表与旧链路保留，回滚只需切回旧代码路径，无数据迁移；新表在途记录回滚后不会被旧代码读取或推进，需人工清理或明确接受丢弃 |
 
 ## 关联
 

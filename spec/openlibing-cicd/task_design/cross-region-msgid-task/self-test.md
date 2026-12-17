@@ -8,14 +8,14 @@
 
 ## 1. 环境说明
 
-| 组件          | 配置                                 | 备注                                                         |
-| ------------- | ------------------------------------ | ------------------------------------------------------------ |
-| 应用          | `https://127.0.0.1:8077`（自签证书） | Spring profile `local`，IDEA 启动                            |
-| 数据库        | BETA `10.0.0.91:3306/openlibing`     | 密码由 `security.part1` + `keys/` 三段密钥 + `rootSalt` 解密 |
-| Redis         | `10.0.0.91:6379`（库 1）             | 限流与 webhook 重放防护依赖                                  |
-| MQS           | **本地 stub** `127.0.0.1:18080`      | 真实 `apigw-cn-south.huawei.com` 本机无内网 DNS              |
-| xxl-job admin | 未连接（指向死地址）                 | 通过 executor 内嵌端口 `10000` 直接触发                      |
-| Nacos         | config / discovery 均关闭            | 配置全部来自 `repos/application/*.properties`                |
+| 组件          | 配置                                       | 备注                                              |
+| ------------- | ------------------------------------------ | ------------------------------------------------- |
+| 应用          | `https://127.0.0.1:8077`（自签证书）       | Spring profile `local`，IDEA 启动                 |
+| 数据库        | BETA MySQL `<DB_HOST>:<DB_PORT>/<DB_NAME>` | 测试账号口令由本地环境注入，不写入文档            |
+| Redis         | BETA Redis `<REDIS_HOST>:<REDIS_PORT>`     | 限流与 webhook 重放防护依赖                       |
+| MQS           | **本地 stub** `127.0.0.1:18080`            | 真实 MQS 网关本机无内网 DNS                       |
+| xxl-job admin | 未连接（指向死地址）                       | 通过 executor 内嵌端口 `<EXECUTOR_PORT>` 直接触发 |
+| Nacos         | config / discovery 均关闭                  | 配置全部来自 `repos/application/*.properties`     |
 
 ## 2. 测试流程总览
 
@@ -332,9 +332,9 @@
 - 触发方式（admin 不可用时的替代路径）：
 
 ```
-POST http://127.0.0.1:10000/trigger
-Headers: XXL-JOB-ACCESS-TOKEN: <accessToken 明文>
-         XXL-JOB-APPNAME: openlibing-cicd-executor
+POST http://<executor-host>:<executor-port>/trigger
+Headers: XXL-JOB-ACCESS-TOKEN: <token>
+         XXL-JOB-APPNAME: <executor-app-name>
 Body:    TriggerParam{"jobId":1001,"executorHandler":"cleanPrSyncTaskHandler","glueType":"BEAN",...}
 ```
 
@@ -387,7 +387,7 @@ xxl-job job execute end(finish) ---- Result: handleCode=200, handleMsg = null
 | 项                                     | 结果                                        |
 | -------------------------------------- | ------------------------------------------- |
 | 全量单元测试                           | 2302 个通过，0 失败（1 个既存 `@Disabled`） |
-| 增量行覆盖率                           | 94.88%（315/332）                           |
+| 增量行覆盖率                           | 94.93%（318/335）                           |
 | spotless / checkstyle / pmd / spotbugs | 全部 PASS                                   |
 | 本地预检视                             | 4 轮收敛，末轮零新增阻塞/重要意见           |
 
@@ -395,7 +395,7 @@ xxl-job job execute end(finish) ---- Result: handleCode=200, handleMsg = null
 
 | 项               | 说明                                                                                  |
 | ---------------- | ------------------------------------------------------------------------------------- |
-| 真实 MQS         | 本机无内网 DNS（`apigw-cn-south.huawei.com` 不可解析），使用本地 stub，黄区未真实参与 |
+| 真实 MQS         | 本机无内网 DNS，使用本地 stub，黄区未真实参与                                         |
 | 黄区真实构建     | 未跑通端到端，黄区回调为手工模拟                                                      |
 | 插件侧行为       | `pr-sync-action` 尚未识别 `cancel` 终态、轮询未携带 `msgId`（下一轮改造）             |
 | APIG 授权        | `/cross-region/pipeline-status` 是否仅授权黄区身份，需环境侧确认（H-0005 的真实防线） |
@@ -423,7 +423,7 @@ POST https://127.0.0.1:8077/cross-region/pipelineInfo
 body: {"platform":"gitcode","owner":"openlibing-test","repo":"test0831","prNumber":520,"msgId":"<msgId>"}
 
 # 5. 触发清理任务
-POST http://127.0.0.1:10000/trigger
+POST http://<executor-host>:<executor-port>/trigger
 Headers: XXL-JOB-ACCESS-TOKEN / XXL-JOB-APPNAME
 body: {"jobId":1001,"executorHandler":"cleanPrSyncTaskHandler","glueType":"BEAN",...}
 ```
