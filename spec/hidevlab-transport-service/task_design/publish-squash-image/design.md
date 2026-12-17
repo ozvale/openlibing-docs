@@ -22,8 +22,8 @@
 
 ## 涉及文件
 
-| 文件 | 操作 | 说明 |
-|------|------|------|
+| 文件                        | 操作 | 说明                                                                                                                                                                                                                                                                                                                            |
+| --------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `service/docker_manager.py` | 修改 | `_prepare_and_push_image` 加入 squash 步骤与失败回收；`async_docker_image_publish` 拆分为 `_group_publish_operations` / `_push_groups_to_harbor` / `_distribute_image_to_machines` / `_distribute_group_from_harbor` + 主编排；新增 `_check_disk_for_squash` / `_get_image_rootfs_layer_count`；`_squash_image` 加 tmp_dir 参数 |
 
 ## 拆分后的函数结构
@@ -46,4 +46,3 @@ async_docker_image_publish          # 主编排：参数解析 → 分组 → �
 ## 跨仓影响
 
 无。
-

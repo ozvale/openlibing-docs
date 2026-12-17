@@ -12,4 +12,3 @@
 
 - [x] 检视加固：RootFS 层数 ==1 判已压缩、磁盘预检 2.2×、created 列表失败回收、tag/push exit code 判定、pip 兜底
 - [x] 线上修复：docker-squash `--tmp-dir` 必须为不存在的唯一子目录且工具侧不清理，改为传 `<docker根目录>/docker-squash-tmp-<task_id>` 并由调用侧前后清理（suzhou-delta 报 Preparing temporary directory failed）
-
