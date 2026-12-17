@@ -95,7 +95,7 @@ merge 事件仍照常下发 MQS（黄区侧行为不因本次改造改变），�
    ├ 命中 → ④
    └ 未命中 → 直接拒绝（只认新表）
 ④ 计算目标状态：computeCompositeStatus(buildProjectStatus, mrStatus)
-   ├ 两侧状态缺失 → 拒绝（buildProjectStatus / mrStatus is required）
+   ├ 任一状态字段缺失 → 拒绝（buildProjectStatus / mrStatus is required）
    └ 返回 null（两侧都在但取值无法映射）→ 不推进状态，补写 mrLink / extension 元数据后返回成功（记录保持原状态）
 ⑤ 迁移白名单条件更新（目标状态无合法前驱 → 同样只补元数据并返回成功）：
    UPDATE ... WHERE id=? AND status IN (<当前状态允许转出的前驱集合>)
