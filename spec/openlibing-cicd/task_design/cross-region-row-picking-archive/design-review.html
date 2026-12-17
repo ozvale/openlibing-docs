@@ -95,8 +95,8 @@
 
   <h3>4）平台响应与主键防御</h3>
   <p>
-    <code>getPullByNumber</code> 改 try-with-resources 并先判 <code>isOk()</code>；新增 <code>parsePullId</code>；<code>head/base</code> 判空；
-    <code>sendMqsMessage</code> 把空/非 JSON 响应兜成 <code>sendStatus=PARSE_FAILED</code> 的非空 DTO。
+    <code>getPullByNumber</code> 改 try-with-resources 并先判 <code>isOk()</code>；新增 <code>parsePullId</code>；<code>head/base</code> 为空时按空分支写入（<code>sourceBranch</code> / <code>targetBranch</code> 置 null，仍正常 insert/update）；
+    <code>sendMqsMessage</code> 把空响应（空串 / null）兜成 <code>sendStatus=PARSE_FAILED</code> 的非空 DTO；非 JSON 响应体当前未兜底（解析异常向上抛出，待后续补齐）。
   </p>
 </section>
 
@@ -129,7 +129,7 @@
     </tr>
     <tr>
       <td>平台响应与主键防御</td>
-      <td>非 2xx 返回 null 并记 WARN；非法主键 / 空 <code>head/base</code> / 非 JSON 响应不再触发 NFE 或 NPE。</td>
+      <td>非 2xx 返回 null 并记 WARN；非法主键返回可读失败；<code>head/base</code> 为空按空分支写入（不返回失败）；非 JSON 响应体未在 <code>sendMqsMessage</code> 内兜底，解析异常向上抛出，需后续补齐。</td>
     </tr>
   </table>
   <div class="warn">
@@ -144,7 +144,7 @@
     <li>全部行不可用时回退项目公共账号 / 全局账号；WARN 不含明文且带 <code>projectId</code>；</li>
     <li><code>autoTrigger</code> 与凭据共用候选集，多行不再静默不触发；</li>
     <li>同坐标多行 <code>updatePrLinkUrl</code> / <code>getRepo</code> 取首行；门户用户多行不一致保守拒绝；</li>
-    <li>平台 4xx 返回可读失败、非法主键返回可读失败、空响应兜底为非空 DTO、正常响应插入新行；</li>
+    <li>平台 4xx 返回可读失败、非法主键返回可读失败、空响应兜底为非空 DTO、正常响应插入新行；<code>head/base</code> 为空按空分支写入；非 JSON 响应体兜底未实现，列入遗留；</li>
     <li>完整用例、执行留证与未覆盖项见 <code>self-test.md</code>；验证结论见 <code>archive.md</code>。</li>
   </ul>
 </section>

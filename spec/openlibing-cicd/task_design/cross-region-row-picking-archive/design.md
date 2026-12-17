@@ -33,7 +33,7 @@
 
 **4）平台响应与主键防御**
 
-`getPullByNumber` 改 try-with-resources 并先判 `isOk()`；新增 `parsePullId`；`head/base` 判空；`sendMqsMessage` 把空/非 JSON 响应兜成 `sendStatus=PARSE_FAILED` 的非空 DTO。
+`getPullByNumber` 改 try-with-resources 并先判 `isOk()`；新增 `parsePullId`；`head/base` 为空时按空分支写入（`sourceBranch` / `targetBranch` 置 null，仍正常 insert/update）；`sendMqsMessage` 仅在响应为空（空串 / null）时兜成 `sendStatus=PARSE_FAILED` 的非空 DTO；非 JSON 响应体当前未在 `sendMqsMessage` 内捕获，JSON 解析异常继续向上抛出（待业务侧补兜底）。
 
 ## 2. 实现逻辑设计
 

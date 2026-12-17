@@ -24,10 +24,10 @@
 
 ## 交付历程
 
-| commit      | 说明                                                                                                                                                                                                                                                                                                 |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `72be98c7b` | 主体：凭据取用改确定性择优（过滤 deleted / not_exist，status→update_at→projectId 排序，token_status 仅排除 invalid）；autoTrigger 共用候选集；4 处 `selectOne` 改 `selectList`；`getPullByNumber` 状态码判定 + `parsePullId` + `head/base` 判空；`sendMqsMessage` 空响应兜底；补测试到增量覆盖率达标 |
-| `49cde834a` | 按评审意见补齐分歧告警：`activeRows` 对 autoTrigger / accessToken 各做一致性检测并 WARN（只带 projectId + token 指纹），javadoc 同步，新增断言告警不含明文的用例                                                                                                                                     |
+| commit      | 说明                                                                                                                                                                                                                                                                                                                                         |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `72be98c7b` | 主体：凭据取用改确定性择优（过滤 deleted / not_exist，status→update_at→projectId 排序，token_status 仅排除 invalid）；autoTrigger 共用候选集；4 处 `selectOne` 改 `selectList`；`getPullByNumber` 状态码判定 + `parsePullId` + `head/base` 为空按空分支写入；`sendMqsMessage` 空响应兜底（非 JSON 未兜底，见遗留 6）；补测试到增量覆盖率达标 |
+| `49cde834a` | 按评审意见补齐分歧告警：`activeRows` 对 autoTrigger / accessToken 各做一致性检测并 WARN（只带 projectId + token 指纹），javadoc 同步，新增断言告警不含明文的用例                                                                                                                                                                             |
 
 改动体量：7 文件，约 +732 / −189 行（含测试）。
 
@@ -55,3 +55,4 @@
 3. 同类 `selectOne` 未改齐：`PrServiceImpl#getDisallowSelfMerge`、`CrossRegionServiceImpl#updateMrLinkIfNeeded`；
 4. 日志等级整改（原 33 处）待单独提交；
 5. 慢 SQL 索引（`gitee_pr_info(org_name,repo_name,number)`、`yellow_region_pipeline(pr_id,start_time,id)`）待 DBA 评审。
+6. 非 JSON 响应体未在 `sendMqsMessage` 内兜底：仅空串 / null 响应返回 `sendStatus=PARSE_FAILED` 非空 DTO，空白 / HTML 等非 JSON 文本会触发 fastjson2 `JSONException` 并向上传播，需业务侧另立修复（`head/base` 为空按空分支写入已实现，暂无对应用例）。

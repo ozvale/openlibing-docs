@@ -61,5 +61,5 @@ $ pre-commit run --files <7 个变更文件>
 
 - 慢 SQL 索引、并发双插唯一约束依赖 DBA 与数据侧改造，不在本次改动范围；
 - 跨租户凭据选行属数据形态问题，本次以 WARN 留痕 + 确定性择优缓解，根治需数据去重；
-- `head/base` 为空时返回可读失败、平台返回非 JSON 响应体时的兜底两支暂无对应用例（现有 `#testHandleGiteeHooks_EmptyMqsResponse_ReturnsFailure` 只覆盖空响应）；实现已包含这两支防御，覆盖留证待补；
+- `head/base` 为空时按空分支写入（`sourceBranch` / `targetBranch` 置 null，仍正常 insert/update）暂无对应用例；平台返回非 JSON 响应体当前未被兜底（`sendMqsMessage` 只在空串 / null 响应时返回 `PARSE_FAILED` DTO，fastjson2 对空白 / HTML 等非 JSON 文本会抛 `JSONException` 向上传播），属于未补齐的防御与未覆盖项，需业务侧另立修复；
 - 平台返回非 2xx 的用例 `#testUpdatePrLinkUrl_PlatformRejected_ReturnsFailure` 当前仅构造 4xx（404），未单独覆盖 5xx；判定逻辑按 `response.isOk()`（非 2xx）实现，与 design.md 口径一致，5xx 分支待补测。
