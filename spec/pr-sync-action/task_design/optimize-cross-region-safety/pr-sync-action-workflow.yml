@@ -24,7 +24,8 @@ jobs:
     steps:
       - name: PR 同步状态
         id: sync
-        uses: openlibing/pr-sync-action@v1.0.3
+        # 当前可用 tag 为 v1.0.2（本次改造已合入 master，版本号仍 1.0.2）；发布 1.0.3 后再升级引用
+        uses: openlibing/pr-sync-action@v1.0.2
         with:
           label_enabled: "true"
           # 轮询参数保持默认即可：merge 事件的 cancel 终态在首轮返回，
@@ -36,8 +37,12 @@ jobs:
         run: |
           echo "status=${{ steps.sync.outputs.sync_status }}"
           echo "mr=${{ steps.sync.outputs.target_mr_url }}"
-          # cancel 的两条来源，本次改造后的口径：
-          #   1) merge 事件（pipelineStatus 无 ABORT）—— 归一为 SUCCESS：结果页「成功」、
-          #      打 success_label、步骤成功（语义是"已合入、无需同步"，不代表构建通过）
-          #   2) 黄区流水线被手动中止（pipelineStatus=ABORT）—— 结果页「已取消」、
+          # cancel 的三类来源与本次改造后的口径：
+          #   1) merge 事件：仅当「事件=merge + 记录可归属本次运行（有 msgId 且未降级）+ 非明确 ABORT」
+          #      同时满足才归一为 SUCCESS：结果页「成功」、打 success_label、步骤成功
+          #      （语义是"已合入、无需同步"，不代表构建通过）
+          #   2) build 侧中止且 pipelineStatus 为空：与 merge 同形，不能靠 pipelineStatus 判别，
+          #      保持 CANCEL：结果页「已取消」、打 failure_label、步骤失败（可用 ignore_failure=true 放行）
+          #   3) MR 侧手动中止（pipelineStatus=ABORT）：保持 CANCEL，结果页「已取消」、
           #      打 failure_label、步骤失败（可用 ignore_failure=true 放行）
+          # 其余无法归因的 cancel（如纯轮询 / 降级读到上一轮任务）同样保持 CANCEL 并判失败

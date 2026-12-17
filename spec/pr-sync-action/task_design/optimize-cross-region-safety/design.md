@@ -17,7 +17,7 @@
                                    ├─ 非空 → 注入 queryFn（后端按唯一键精查）
                                    └─ 空   → 不写请求体（旧行为）
                                    ↓
-                   Poller.run(queryFn)  ── 终态时额外回传 finalPipelineStatus
+                   Poller.run(queryFn)  ── 终态额外回传 finalPipelineStatus（展示 + 排除明确 ABORT）
                                    ↓
         analyzeStatus(status, pipelineStatus, failReason)
             ├─ isFinal=false → 继续轮询（写 RUNNING 标签）
@@ -34,9 +34,9 @@
 1. **`status-analyzer.ts`**
    - `FINAL_STATUSES` 收敛为纯大写（`SUCCESS/FAILURE/TIMEOUT/CANCEL`），`isStatusFinal` 统一 `toUpperCase()`；
    - cancel 展示文案改由常量 `CANCEL_ABORT_TEXT` / `CANCEL_NEUTRAL_TEXT` 承担（**不再往 `STATUS_DISPLAY` 加 cancel 键**——R1 判定为死代码）；
-   - `analyzeStatus` 对 cancel 细分文案：`pipelineStatus === "ABORT"` → 「…（流水线被手动中止）」；否则 → 「…（未产生同步结论）」；两者都会拼上后端 `failReason`（若有）；`severity = warning`。
+   - `analyzeStatus` 对 cancel 细分文案：`isAbortCancel` 按 `(pipelineStatus ?? "").trim().toUpperCase() === "ABORT"` 判定 → 「…（流水线被手动中止）」；否则 → 「…（未产生同步结论）」；两者都会拼上后端 `failReason`（若有）；`severity = warning`。
 2. **`poller.ts`**
-   - `PollerResult` 增 `finalPipelineStatus?: string`（终态那一条的 `pipelineStatus`）：**仅用于展示文案**，并作为归一第三条件排除「明确 ABORT」；不能反推 cancel 来源；
+   - `PollerResult` 增 `finalPipelineStatus?: string`（终态那一条的 `pipelineStatus`，空串归一为 `undefined`）：用于展示文案，并作为归一第三条件排除「明确 ABORT」；不能反推 cancel 来源；
    - 循环逻辑不变。
 3. **`services/pr-sync-service.ts`**
    - 触发成功后保存 `trigger.msgId`，`queryFn` 带上（空则不传），并打印是否携带；
@@ -66,8 +66,8 @@
 ## 5. 匹配语义
 
 1. **查询定位优先级**：`msgId` 非空 → 后端按唯一键精查；`msgId` 空 → 后端按 `idx_pr` 取最新（存量兼容）。插件只负责"有就传"。
-2. **状态匹配大小写不敏感**：APIG 可能返回小写；终态字典只存大写，输入侧统一 `toUpperCase()` 后判定，展示表仅保留大写键，输出前同样 `toUpperCase()`。
-3. **cancel 两种来源的判别（R1 修正）**：**不能用 `pipelineStatus` 反推**——后端 `computeCompositeStatus`（`CrossRegionServiceImpl` L2560-2571）在 build 侧或 MR 侧任一映射为 CANCEL 时都返回 cancel，而 `resolvePipelineStatus` 只在 `mapStatus(mrStatus) == status` 时才回传该字段，因此 **build 侧 ABORT 时 `pipelineStatus` 同样为 null**，与 merge 记录完全同形。唯一可靠判据是**插件本地已知的触发事件**：`ctx.prEventType === "MERGED"` 才归一为 SUCCESS，其余一律 fail-closed 保持 CANCEL。`pipelineStatus` 只用于展示文案（`ABORT` → 手动中止；其余 → 中性文案「未产生同步结论」，不臆断来源）。
+2. **状态匹配大小写不敏感**：APIG 可能返回小写；终态字典只存大写，输入侧统一 `toUpperCase()` 后判定，展示表仅保留大写键，输出前同样 `toUpperCase()`。`pipelineStatus` 与 `status` 一样先 `trim().toUpperCase()` 再判定（如 `abort`、带空白也视为 `ABORT`）。
+3. **cancel 两种来源的判别（R1 修正）**：**不能用 `pipelineStatus` 反推**——后端 `computeCompositeStatus`（`CrossRegionServiceImpl` L2560-2571）在 build 侧或 MR 侧任一映射为 CANCEL 时都返回 cancel，而 `resolvePipelineStatus` 只在 `mapStatus(mrStatus) == status` 时才回传该字段，因此 **build 侧 ABORT 时 `pipelineStatus` 同样为 null**，与 merge 记录完全同形。唯一可靠判据是**插件本地已知的触发事件**：`ctx.prEventType === "MERGED"` 才归一为 SUCCESS，其余一律 fail-closed 保持 CANCEL。`pipelineStatus` 经 `trim().toUpperCase()` 归一后只用于展示文案（`ABORT` → 手动中止；其余 → 中性文案「未产生同步结论」，不臆断来源），并作为三重门控中「明确 ABORT」的判定输入。
 4. **归一方向不可逆**：merge 归一为 `SUCCESS` 时**清空 `failReason`**（输出契约：成功/跳过时为空），原始值只写进 info 日志；因此下游不能靠 `PR_SYNC_REASON` 区分 merge 场景。
 5. **msgId 生命周期**：只在单次 job 内使用，不落盘。
 
@@ -100,7 +100,7 @@
 
 - **选择**：触发事件非 merge 的 `cancel`（含 build 侧 / MR 侧被中止）→ 终态 `CANCEL`，标签 failure 槽，步骤失败（`ignore_failure` 可放行）。
 - **理由**：同步未完成，门禁不应视为通过；与 merge 场景按事件天然区分开。
-- **取舍**：需要 `poller` 透出终态 `pipelineStatus`（仅用于展示文案区分「手动中止」），比纯字典改动略大；判别职责已移到事件（见 D2）。
+- **取舍**：需要 `poller` 透出终态 `pipelineStatus`（用于展示文案区分「手动中止」，并作为归一第三条件排除「明确 ABORT」），比纯字典改动略大；判别职责已移到事件（见 D2）。
 
 ### D4 msgId 有则传、无则不带，未命中先降级
 

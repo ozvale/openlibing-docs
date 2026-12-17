@@ -1,9 +1,11 @@
 # tasks — cancel 终态、merge 归一成功与 msgId 精查
 
+> 说明：本清单为 Phase 1 计划快照，实际执行与验证证据见同目录 `archive.md`。
+
 ## 阶段 1 文档包评审（P1 闸门，未签核不得进入编码）
 
 - [x] 产出 7 份评审材料（proposal / design / design-review.html / tasks / 契约 yml / 接入示例 yml / 内嵌实现 yml）
-- [x] 落盘 `openlibing-docs/spec/pr-sync-action/task_design/optimize-cross-region-safety/`（本地暂不提交）
+- [x] 落盘 `openlibing-docs/spec/pr-sync-action/task_design/optimize-cross-region-safety/`（随 docs 仓 PR 提交）
 - [x] 按用户口径修订：merge 场景归一为 SUCCESS（原方案为打 SC-FAIL，已废弃）
 - [ ] 向用户展示修订后的状态表与 D2 风险
 - [ ] 取得用户明确签核（"通过 / 同意 / 按此实现"）
@@ -14,8 +16,8 @@
 - [ ] `git fetch upstream` 并基于 `upstream/master` 建分支（分支名待用户确认，禁含 `/`）
 - [ ] `src/status-analyzer.ts`：`FINAL_STATUSES` 收敛为纯大写（含 `CANCEL`），`isStatusFinal` 统一 `toUpperCase()` 判定
 - [ ] `src/status-analyzer.ts`：`FINAL_STATUS_DISPLAY` 增 `CANCEL: 已取消`；cancel 展示文案由 `CANCEL_ABORT_TEXT` / `CANCEL_NEUTRAL_TEXT` 承担（**不往 `STATUS_DISPLAY` 加 cancel 键**，R1 判为死代码）
-- [ ] `src/status-analyzer.ts`：`analyzeStatus` 按 `pipelineStatus === "ABORT"` 细分文案，`severity=warning`
-- [ ] `src/poller.ts`：`PollerResult` 增 `finalPipelineStatus`，终态时回传
+- [ ] `src/status-analyzer.ts`：`analyzeStatus` 按 `(pipelineStatus ?? "").trim().toUpperCase() === "ABORT"` 细分文案，`severity=warning`
+- [ ] `src/poller.ts`：`PollerResult` 增 `finalPipelineStatus`，终态时回传（空串归一为 `undefined`）
 - [ ] `src/apig-client.ts`：`getPipelineInfo` 入参增可选 `msgId`，非空才写入请求体
 - [ ] `src/services/pr-sync-service.ts`：保存 `trigger.msgId` 并注入 `queryFn`，打印是否携带
 - [ ] `src/services/pr-sync-service.ts`：终态归一（事件=merge + 记录可归属本次运行 + 非明确 ABORT → SUCCESS）并输出归一日志

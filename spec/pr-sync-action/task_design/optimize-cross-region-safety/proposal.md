@@ -75,15 +75,15 @@ FE 需求：优化黄蓝协同安全问题
 1. **merge 事件**：触发后首轮（约 2s 延时 + 一次查询）即结束，不出现 3600s 超时；结果页显示「成功」；PR 不残留 SC-RUNNING，落 SC-SUCC；步骤成功退出。
 2. **ABORT 场景**：立即结束，结果页「已取消」，`PR_SYNC_STATUS=CANCEL`，PR 落 SC-FAIL，步骤失败（`ignore_failure=true` 时成功）。
 3. **同 PR 并发**：两个 job 各自携带自己的 `msgId`；mock 双任务场景下互不串读。
-4. **纯轮询模式**（`trigger_enabled=false` 或 payload 缺 PR 全局 id）：请求体不含 `msgId`，行为与 1.0.2 完全一致。
+4. **纯轮询模式**（`trigger_enabled=false` 或 payload 缺 PR 全局 id）：**请求体**不含 `msgId`，与 1.0.2 完全一致；但 cancel 终态由原来的 `TIMEOUT` 变为 `CANCEL`（新取值，消费方需识别）。
 5. **回归**：`SUCCESS` / `FAILURE` / `TIMEOUT` / `NO_RECORD` / `SKIPPED` 的结果文案、标签、退出状态均不变。
 6. **工程质量**：`src/` 与 `dist/` 一致（`dist` 由 build 生成，不手改）；`npm test` 全绿；`-action` 仓增量覆盖率 100%。
 
 ## 6. 影响范围
 
-| 维度     | 内容                                                                                                                                                                                 |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 代码     | `src/status-analyzer.ts`、`src/poller.ts`（终态管道状态透出）、`src/services/pr-sync-service.ts`（msgId 透传 + merge 归一）、`src/labels/shared.ts`、`src/main.ts`（ABORT 退出判定） |
-| 契约     | outputs / 环境变量新增 `CANCEL` 取值；merge 场景由 `TIMEOUT` 变为 `SUCCESS`                                                                                                          |
-| 文档     | `action.yml`（outputs 描述）、`README.md`（4.2 状态表、4.4 失败语义）、`test/local/mock-apig-server.ts`                                                                              |
-| 不受影响 | workflow 触发配置、OIDC 认证链路、标签输入契约、轮询参数默认值                                                                                                                       |
+| 维度     | 内容                                                                                                                                                                                      |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 代码     | `src/status-analyzer.ts`、`src/poller.ts`（终态管道状态透出）、`src/services/pr-sync-service.ts`（msgId 透传 + merge 归一）、`src/labels/shared.ts`、`src/main.ts`（CANCEL 判失败与文案） |
+| 契约     | outputs / 环境变量新增 `CANCEL` 取值；merge 场景由 `TIMEOUT` 变为 `SUCCESS`                                                                                                               |
+| 文档     | `action.yml`（outputs 描述）、`README.md`（4.2 状态表、4.4 失败语义）、`test/local/mock-apig-server.ts`                                                                                   |
+| 不受影响 | workflow 触发配置、OIDC 认证链路、标签输入契约、轮询参数默认值                                                                                                                            |

@@ -31,7 +31,7 @@ inputs:
   ignore_failure:
     required: false
     default: "false"
-    semantics: "true 时 FAILURE / TIMEOUT / CANCEL(ABORT) 不阻断流水线"
+    semantics: "true 时 FAILURE / TIMEOUT / 未归一的 CANCEL（非 merge / 不可归因 / 明确 ABORT）不阻断流水线"
   label_enabled:
     required: false
     default: "false"
@@ -47,7 +47,7 @@ inputs:
   failure_label:
     required: false
     default: "SC-FAIL"
-    semantics: "FAILURE / TIMEOUT / CANCEL(ABORT) 状态标签文案 [本次明确]"
+    semantics: "FAILURE / TIMEOUT / 全部未归一的 CANCEL 状态标签文案 [本次明确]"
   git_token:
     required: false
     default: "${{ secrets.ATOMGIT_TOKEN || atomgit.token }}"
@@ -58,7 +58,7 @@ outputs:
     channel: "steps.<id>.outputs.sync_status + 环境变量 PR_SYNC_STATUS"
     writes_atomgit_output: false
     values: "SUCCESS | FAILURE | TIMEOUT | CANCEL | SKIPPED | NO_RECORD"
-    changed: "新增 CANCEL（仅 ABORT 场景）；merge 场景由原来的 TIMEOUT 变为 SUCCESS [本次]"
+    changed: "新增 CANCEL（全部未归一的 cancel：非 merge / 不可归因 / 明确 ABORT）；可归属的 merge 场景由原来的 TIMEOUT 变为 SUCCESS [本次]"
   fail_reason:
     channel: "steps.<id>.outputs.fail_reason + 环境变量 PR_SYNC_REASON"
     writes_atomgit_output: false
@@ -82,11 +82,11 @@ runs:
 state_semantics:
   "success": "同步流水线成功"
   "failure": "同步流水线失败"
-  "cancel + pipelineStatus≠ABORT": "merge 事件，PR 已合入 → 归一为 SUCCESS，打 success_label，步骤成功 [本次]"
-  "cancel + pipelineStatus=ABORT": "黄区手动中止 → 保持 CANCEL，打 failure_label，步骤失败 [本次]"
+  "cancel + 事件=merge 且记录可归属本次运行 且 pipelineStatus≠ABORT": "merge 事件，PR 已合入 → 归一为 SUCCESS，打 success_label，步骤成功 [本次]"
+  "其余 cancel（非 merge 事件 / 不可归因或已降级 / pipelineStatus=ABORT）": "未产生同步结论 → 保持 CANCEL，打 failure_label，步骤失败 [本次]"
   "timeout": "本地轮询超时"
 
 exit_semantics:
   "步骤成功": "SUCCESS（含 merge 归一）、NO_RECORD、SKIPPED"
-  "步骤失败": "FAILURE、TIMEOUT、CANCEL(ABORT)；ignore_failure=true 时降级为成功"
+  "步骤失败": "FAILURE、TIMEOUT、其余未归一的 CANCEL（含非 merge / 不可归因 / 明确 ABORT）；ignore_failure=true 时降级为成功"
   "注意事项": "merge 场景的 SUCCESS 表示『已合入、无需同步』，不代表目标仓构建通过；门禁如需区分请结合事件类型或 failReason 判定"
