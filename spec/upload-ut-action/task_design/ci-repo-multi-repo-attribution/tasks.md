@@ -9,7 +9,7 @@
 ## 2. 归因模块
 
 - [x] `src/utils/repository.js`：`repoIdentityOf` / `sameRepoIdentity`（host + 完整 owner/repo）、`ownerRepoFromInput`、`isRepoUrlOf`、OBS 仓名派生
-- [x] `src/utils/attribution.js`：`resolveScanRoot` / `findGitRoot`（向上回溯 + 向下 3 层 + 同层按 remote 身份排序）/ `resolveAttribution`（门控、四态、三字段、obsOwner）
+- [x] `src/utils/attribution.js`：`resolveScanRoot` / `findGitRoot`（向上回溯 + 向下 3 层 + 同层按 remote 身份排序）/ `resolveAttribution`（门控、四态、三字段、obsOwner：显式自指平台仓为空，否则取目标仓 owner）
 - [x] `src/utils/refKind.js`：`isSafeRef` / `isCommitSha` / `parseRefInventory` / `classifyRef` / `planRefAttribution`（零网络）
 - [x] `src/utils/gitRun.js`：`execGit` / `runGit` / `runGitNetwork` / `readRefInventory`
 - [x] 删除 `src/utils/branchResolver.js`（586 行分支归因 + `fetch --unshallow` / `ls-remote` 网络依赖），按 v1.0.7 口径改为跳过上报
@@ -27,7 +27,7 @@
 
 ## 5. 安全与可观测
 
-- [x] `scrub` / `logSafe` / `scrubError` 统一脱敏（仓库 URL、remote、git 报错）
+- [x] `extractCleanGitUrl` / `describeRepoRef` / `scrub` / `logSafe` 统一脱敏（仓库 URL、remote、错误回显）
 - [x] `[repo]` / `[commit]` / `[branch]` / `[obs]` 日志行标注归因来源
 
 ## 6. 测试
@@ -51,5 +51,5 @@
 - [x] 本地预检视三轮收敛（末轮零新增实质问题）
 - [x] PR #27 检视意见闭环（口径对齐、日志脱敏、findGitRoot、report_path、跳过仍扫描、去重用例）
 - [x] 合入 `main`（`a126039`）并打附注 tag `v1.0.3`
-- [x] 测试仓 `openlibing-test/security-scan-test` 建 4 条 E2E（16 场景），引用固定为 `@v1.0.3`
+- [x] 测试仓 `openlibing-test/security-scan-test` 建 2 条 E2E（10 场景：`e2e-ut-single` U01–U08、`e2e-ut-multi` U09–U10），引用固定为 `@v1.0.3`
 - [ ] E2E 执行结果回填 `self-test.md`

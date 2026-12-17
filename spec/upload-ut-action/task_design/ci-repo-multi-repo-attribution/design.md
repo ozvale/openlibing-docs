@@ -28,7 +28,11 @@
 
 ### 2.3 多仓判定
 
-满足其一即 `multiRepo=true`：显式 `repository`；或扫描根 remote 身份 ≠ 平台仓身份。
+`multiRepo` 按以下规则判定：
+
+1. 显式 `repository` 解析后与平台仓身份相同（host + 完整 `owner/repo` 严格比较，即 `targetIsPlatform=true`）→ `multiRepo=false`（显式自指仍按单仓，`obsOwner` 为空，OBS 键不追加 owner 段）；
+2. 否则，显式 `repository` 非空，或扫描根 remote 身份可解析且 ≠ 平台仓身份 → `multiRepo=true`；
+3. 其余情况（三输入缺省且扫描根身份等于平台仓，或无法解析 remote）→ `multiRepo=false`。
 
 ### 2.4 三字段派生
 
@@ -37,6 +41,8 @@
 | `gitUrl`     | 显式 `repository` → 用它；否则 `target/platform` 且 remote 可读 → 扫描根 remote；再否则平台 `gitUrl`   |
 | `branchName` | 见 §3                                                                                                  |
 | `commitId`   | `target` → 目标仓 HEAD；否则 `ref` 为 40 位 sha → 该 sha；否则平台触发 sha（日志 `[commit]` 标注来源） |
+
+**`obsOwner` 派生**：目标仓是平台仓自身（`targetIsPlatform=true`）→ 空串；否则取目标仓 owner（显式 `repository` 解析出的 owner，或未显式且扫描根为目标仓时的 remote owner），经 `sanitizeRepoName` 净化后作为多仓 OBS 键的 owner 段。
 
 ## 3. ref 口径（与 code-metrics-action v1.0.7 对齐）
 
@@ -75,10 +81,11 @@
 
 ## 6. 日志与安全
 
-- `scrub`：URL 内嵌凭证（`user:pass@`）与 query 一律剥离后再打印；
-- `scrubError`：git 报错文本先 `extractCleanGitUrl` 再清洗控制字符并截断 300 字符；
-- `logSafe`：所有用户可控字符串（gitUrl / branchName / ref）在日志前过一遍清洗；
-- ref / 分支名含控制字符时，上报值同样清洗（防日志行伪造）。
+- `extractCleanGitUrl`（`src/utils/repository.js`）：剥离仓库 URL 内嵌凭证（userinfo）与 query/fragment，保留标准 `git@`；
+- `scrub`（`src/utils/attribution.js`）：去除控制字符并折叠空白，用于 `ref` / `path` / `skipUploadReason` 等日志及错误回显；
+- `describeRepoRef`（`src/utils/attribution.js`）：`scrub(extractCleanGitUrl(value))`，所有回显 `repository` / remote 地址的日志统一走它（`[repo]`、`[WARN]` 等）；
+- `logSafe`（`src/index.js`）：与 `scrub` 同口径，用于主流程的 `gitUrl` / `branchName` / `skipUploadReason` / 扫描根等日志；
+- `isSafeRef` 拒绝含控制字符/空白/格式字符的 `ref`，日志输出前再由 `scrub` 清洗；`gitRun.execGit` 设置 `GIT_TERMINAL_PROMPT=0`、`GCM_INTERACTIVE=never` 禁用交互式凭据提示，v1.0.3 只调用本地只读 git 命令（`remote get-url` / `rev-parse` / `for-each-ref`），不发起网络 git 调用。
 
 ## 7. 兼容性与已知差异
 
@@ -95,7 +102,7 @@
 - 增量行覆盖率：1115/1115 = 100%（Action 插件仓门槛 100%）；
 - pre-commit：全部 Passed；`dist/index.js` 已重建（ncc）；
 - 本地预检视：7 子代理 × 16 维度三轮收敛（R1 12 条 → R2 5 条 → R3 零新增实质问题）；
-- E2E：`openlibing-test/security-scan-test` 已建 `e2e-ut-single` / `e2e-ut-multi`（16 场景见 `self-test.md`）。
+- E2E：`openlibing-test/security-scan-test` 已建 `e2e-ut-single` / `e2e-ut-multi` 两条流水线共 10 个场景（清单见 `self-test.md`），执行结果待回填。
 
 ## 9. 影响范围与回滚
 

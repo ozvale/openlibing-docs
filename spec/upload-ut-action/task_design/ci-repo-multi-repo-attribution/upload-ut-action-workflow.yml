@@ -56,5 +56,4 @@ jobs:
           repository: ${{ matrix.repository }}
           # ref 只接受分支名；tag / commitId 会跳过上报
           ref: ${{ matrix.ref }}
-          # path 用于扫描根（目标仓检出到子目录时填写）
-          # path: repos/${{ matrix.name }}
+          # path 用于扫描根（目标仓检出到子目录时填写），须与 checkout 步骤的 path 传同一个值

@@ -96,6 +96,7 @@
       <li>仓库身份 = 主机 + 完整 <code>owner/repo</code>，跨主机同名仓不互相借用 HEAD；</li>
       <li><code>commitId</code>：目标仓 HEAD → ref 的 40 位 sha → 平台 sha；</li>
       <li><code>branchName</code>：ref 分支名归一后上报；无 ref 沿用平台分支。</li>
+      <li>显式 <code>repository</code> 解析为平台仓自身（host + 完整 <code>owner/repo</code> 相同）→ 仍按单仓，<code>obsOwner</code> 为空（不追加 owner 段）。</li>
     </ul>
 
     <h2>4. 关键决策：ref 只接受分支名</h2>
@@ -140,8 +141,8 @@
     <h2>8. 验证</h2>
     <p>
       单测 <span class="ok">163 tests / 0 fail</span>；增量行覆盖率
-      <span class="ok">1115/1115 = 100%</span>；pre-commit 全 Passed；本地预检视三轮收敛；E2E 16 场景见
-      <code>self-test.md</code>。
+      <span class="ok">1115/1115 = 100%</span>；pre-commit 全 Passed；本地预检视三轮收敛；已建 2 条 E2E
+      流水线共 10 个场景（执行结果待回填），清单见 <code>self-test.md</code>。
     </p>
   </body>
 </html>
