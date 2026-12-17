@@ -1,6 +1,6 @@
 # tasks：统一 CI 仓多仓批量上传 SARIF（ci-repo-multi-repo-attribution）
 
-> 分支：`feat-multi-repo-attribution`（基于 `upstream/main` 切出）｜目标版本：v1.0.3｜模式：Standard
+> 分支：`feat-multi-repo-attribution`（基于 `upstream/main` 切出）｜实现版本：v1.0.3（tag `v1.0.3` 指向 `894e6af`）｜当前主仓 1.1.0（tag `v1.1.0` 指向 `2aa4da9`，README 多仓模式口径 v1.1.0+）｜模式：Standard
 >
 > 说明：本文件为计划快照，最终实现与验证证据见同目录 `archive.md` / `self-test.md`。
 
@@ -16,7 +16,7 @@
 - [ ] 1.1 新增 `repository`（可选，默认空，两种形态说明 + 缺省推断语义）
 - [ ] 1.2 新增 `ref`（可选，默认空；有工作副本时只接受本地可见分支名，tag / 未知 ref 跳过上报并告警；无工作副本时按声明值上报并告警；40 位 commitId 一律跳过）
 - [ ] 1.3 新增 `path`（可选，默认空，缺省 `workspace`；`'./'` 归一化为未提供）
-- [ ] 1.4 `version` 1.0.2 → 1.0.3（与 `package.json` 同步）
+- [ ] 1.4 `version` 1.0.2 → 1.0.3（多仓归因实现；后续升至 1.1.0，与 `package.json` 同步）
 
 ## 2. 代码
 
@@ -44,7 +44,7 @@
 ## 5. 发布与归档（P5）
 
 - [ ] 5.1 PR（5 步闸门证据 + `Refs #<issue>` + `ai-assisted`）
-- [ ] 5.2 版本发布：`v1.0.3` tag（单独授权）+ docs 仓版本引用同步
+- [ ] 5.2 版本发布：`v1.0.3` tag 已发布（指向 `894e6af`）；当前主仓已升至 1.1.0（tag `v1.1.0` 指向 `2aa4da9`，多仓模式 README 口径 v1.1.0+）；docs 仓版本引用同步
 - [ ] 5.3 交付归档：`archive.md` + `self-test.md` 回填 + `ai_memory.md` 经验沉淀（docs PR）
 
 ## 6. 风险检查点

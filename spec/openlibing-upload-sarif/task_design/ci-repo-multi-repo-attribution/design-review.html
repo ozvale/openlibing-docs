@@ -29,7 +29,7 @@
 </head>
 <body>
 <header>
-  <h1>upload-sarif-action 多仓归因与 ref 口径（v1.0.3）</h1>
+  <h1>upload-sarif-action 多仓归因与 ref 口径（v1.0.3 引入，当前主仓 v1.1.0）</h1>
   <p>统一 CI 仓多仓批量上传 SARIF ｜ FE 需求：openlibing插件支持CI仓配置运行 ｜ 模式：Standard ｜ 依据：design.md</p>
 </header>
 <main>
@@ -73,7 +73,7 @@
   ↓
 ⑤ 身份四态：按 host + 完整 owner/repo 判定 gitRootRelation = target / platform / other / none
   ↓
-⑥ ref / branch 判定：isSafeRef → 40 位 sha 跳过；有工作副本本地分支校验，无工作副本按声明值上报并告警
+⑥ ref / branch 判定：isSafeRef 失败 → 告警忽略 ref、回落平台分支继续上报；40 位 sha 跳过；有工作副本本地分支校验，无工作副本按声明值上报并告警
   ↓
 ⑦ 归因派生：repoUrl / commitId / obsRepoName / obsOwner（target 取扫描根 HEAD，其余取平台触发 sha）
   ↓
@@ -82,7 +82,7 @@
   <h3>推断优先、显式覆盖</h3>
   <ul>
     <li><code>repository</code> 非空 → 覆盖回调 <code>repoUrl</code> 与 OBS 路径中的仓名；</li>
-    <li><code>ref</code> 非空 → 覆盖回调 <code>branch</code>（有工作副本时只接受本地可见分支名；tag / 未知 ref 跳过上报 <code>result=skipped</code>；40 位 commitId 一律跳过；无工作副本时按声明值上报并告警）；</li>
+    <li><code>ref</code> 非空 → 覆盖回调 <code>branch</code>（有工作副本时只接受本地可见分支名；tag / 未知 ref 跳过上报 <code>result=skipped</code>；40 位 commitId 一律跳过；无工作副本时按声明值上报并告警；<code>isSafeRef</code> 失败则告警忽略 ref，回落平台分支继续上报）；</li>
     <li><code>path</code> 非空 → 覆盖扫描根（git 推断、SARIF uri 归一化根、<code>source_path</code> 兜底根）；</li>
     <li>三者全缺省且判为单仓 → 保持 v1.0.2 行为（平台上下文）。</li>
   </ul>
@@ -105,14 +105,14 @@
   <table>
     <tr><th style="width:14%">输入</th><th style="width:8%">默认</th><th>语义</th></tr>
     <tr><td><code>repository</code></td><td>空</td><td>目标仓标识：完整 <code>.git</code> URL 或 <code>owner/name</code> 短写。完整 URL 剥内嵌凭证与尾部斜杠；短写按扫描根 remote host 拼完整 URL（推断不出按平台上下文兜底）。非上述两形态即入口 fail-fast。</td></tr>
-    <tr><td><code>ref</code></td><td>空</td><td>目标仓引用，<b>只接受分支名</b>。有工作副本时本地 <code>refs/heads/&lt;ref&gt;</code> / <code>refs/remotes/&lt;remote&gt;/&lt;ref&gt;</code> 可见即原样上报；tag / 未知 ref 跳过上报并告警；无工作副本（产物模式 / 无 <code>.git</code>）时按声明值上报并告警（tag 与分支名不可区分，由调用方保证）；40 位 commitId 一律跳过。非法 git 引用名不进入 git 参数。</td></tr>
+    <tr><td><code>ref</code></td><td>空</td><td>目标仓引用，<b>只接受分支名</b>。有工作副本时本地 <code>refs/heads/&lt;ref&gt;</code> / <code>refs/remotes/&lt;remote&gt;/&lt;ref&gt;</code> 可见即原样上报；tag / 未知 ref 跳过上报并告警；无工作副本（产物模式 / 无 <code>.git</code>）时按声明值上报并告警（tag 与分支名不可区分，由调用方保证）；40 位 commitId 一律跳过。非法 git 引用名不进入 git 参数（告警并忽略 ref，<code>branch</code> 回落平台分支继续上报）。</td></tr>
     <tr><td><code>path</code></td><td>空</td><td>相对 workspace 的扫描根；缺省为 workspace，<code>'./'</code> 与 <code>'.'</code> 归一化为未提供。目录不存在或 realpath 后越出工作区即报错。</td></tr>
   </table>
 
   <h3>派生规则（<code>src/index.js</code> 接线）</h3>
   <pre>workspaceRoot = WORKSPACE || GITHUB_WORKSPACE || cwd
 scanRoot      = path 归一化后非空 ? resolve(workspaceRoot, path)（校验存在 + 工作区内）: workspaceRoot
-gitRoot       = findGitDir(scanRoot) ? dirname(...) : ''
+gitRoot       = findGitRoot(scanRoot)   # 先看 scanRoot/.git，再向下最多 3 层；不做向上回溯
 platformIdentity = { host: 平台 repoUrl host, owner/repo: *_REPOSITORY }
 scanRootIdentity = remote 为完整 URL ? { host, owner/repo } : null
 targetIdentity   = repository 非空 ? { host（短写按扫描根/平台 host 补全）, owner/repo } : null
@@ -126,8 +126,9 @@ gitRootRelation = none | target | platform | other
 repoUrl   = repository ? resolveGitUrl(repository, remoteUrl||平台值, IS_GITHUB)
                        : inferredTargetUrl || buildCallbackRepoUrl()
 skipReport = ref 为 40 位 sha
-             || (relation ∈ {target, platform} 且 ref 非 isLocalBranchName(gitRoot, ref))
-branch    = ref 非空 ? (skipReport ? 平台值（仅日志展示）: ref)
+             || (isSafeRef(ref) 且 relation ∈ {target, platform} 且 ref 非 isLocalBranchName(gitRoot, ref))
+             # isSafeRef 失败：告警并忽略 ref，branch 回落平台分支（等同未传 ref），不置 skipReport
+branch    = ref 非空且 isSafeRef(ref) ? (skipReport ? 平台值（仅日志展示）: ref)
             : relation == 'target' ? 扫描根当前分支（detached → 平台分支 + 告警）: resolveBranch()
 commitId  = relation == 'target' ? (git rev-parse HEAD @ gitRoot) || 平台 sha : 平台 sha
 obsRepoName = repository ? 从 repository 解析 owner/repo 末段（净化后）
@@ -162,7 +163,8 @@ obsOwner  = multiRepo ? 目标仓 owner（净化后）: ''</pre>
     <li>对齐 <code>code-metrics-action</code> v1.0.7：同一提交可属于多个分支，选哪个都是猜、浅克隆候选不全，最坏需要 <code>fetch --unshallow</code>；猜错会把结果挂到错误分支。</li>
     <li>有工作副本（<code>target</code> / <code>platform</code>）：本地 <code>rev-parse --verify</code> 校验 <code>refs/heads/&lt;ref&gt;</code> 或任一 <code>refs/remotes/&lt;remote&gt;/&lt;ref&gt;</code>；命中即分支，tag / 未知 ref 跳过上报并告警。</li>
     <li>无工作副本（<code>other</code> / <code>none</code>）：无法本地校验，<code>ref</code> 按声明值上报并告警（tag 与分支名不可区分，由调用方保证）；40 位 commitId 在所有身份下都跳过上报。</li>
-    <li>只读本地 git 引用，<b>不发起任何网络 git 操作</b>；<code>isSafeRef</code> 非法值不进入 git 参数。</li>
+    <li><code>isSafeRef</code> 失败（非法引用名，如 <code>bad-ref~1</code>）：与 tag / 未知 ref 的跳过不同——告警并忽略该 ref，<code>branch</code> 回落平台分支继续上报（<code>skipReport=false</code>），非法值不进入 git 参数。</li>
+    <li>只读本地 git 引用，<b>不发起任何网络 git 操作</b>。</li>
   </ul>
 </section>
 
@@ -191,7 +193,7 @@ obsOwner  = multiRepo ? 目标仓 owner（净化后）: ''</pre>
     <tr><th style="width:22%">维度</th><th>说明</th></tr>
     <tr><td>接口 / 契约</td><td><code>action.yml</code> 新增 3 个可选输入（默认空）；<code>outputs.result</code> 不变；回调接口与 payload 契约不变，后端无需改动</td></tr>
     <tr><td>数据模型</td><td>不涉及；回调 payload 字段集不变，仅扩展 <code>repoUrl</code> / <code>branch</code> / <code>commitId</code> 取值来源与 OBS <code>{repoName}</code> 取值</td></tr>
-    <tr><td>版本</td><td>1.0.2 → 1.0.3</td></tr>
+    <tr><td>版本</td><td>1.0.2 → 1.0.3（多仓归因实现）；当前主仓 1.1.0（tag <code>v1.1.0</code> 指向 <code>2aa4da9</code>），多仓模式对外口径 <code>v1.1.0+</code></td></tr>
     <tr><td>失败语义</td><td>归因失败 warning + 回落，不中断上传；输入形态非法 / path 越界 fail-fast；<code>ref</code> 非分支跳过上报（<code>result=skipped</code>，流水线不失败）</td></tr>
   </table>
   <h3>输入兼容矩阵</h3>
@@ -217,7 +219,7 @@ obsOwner  = multiRepo ? 目标仓 owner（净化后）: ''</pre>
     <tr><td>GitHub E2E 依赖外部测试仓</td><td>沿用既有 <code>openlibing-metrics-test</code> 动态矩阵，run id 留档</td></tr>
   </table>
 
-  <h3>性能（v1.0.3 最终实现，零网络）</h3>
+  <h3>性能（最终零网络实现：v1.0.3 引入，v1.1.0 同代码）</h3>
   <table>
     <tr><th>场景</th><th>新增调用</th><th>量级</th></tr>
     <tr><td>单仓（三输入缺省，工作区有 <code>.git</code>）</td><td>1 次 <code>git remote get-url origin</code>（门控判定必需）；无 <code>.git</code> 时为 0，另做纯 fs 的扫描根查找</td><td>通常 &lt; 20 ms</td></tr>
@@ -227,7 +229,7 @@ obsOwner  = multiRepo ? 目标仓 owner（净化后）: ''</pre>
   </table>
   <div class="note">
     早先设计曾包含 <code>branchResolver.js</code> 的 <code>ls-remote</code> / <code>fetch --unshallow</code> 网络探测（最坏约 300s）；
-    该实现已按 v1.0.7 口径删除，上表为最终 v1.0.3 零网络实现的口径。
+    该实现已按 v1.0.7 口径删除，上表为最终零网络实现的口径（v1.0.3 引入多仓归因，v1.1.0 同代码）。
   </div>
 </section>
 

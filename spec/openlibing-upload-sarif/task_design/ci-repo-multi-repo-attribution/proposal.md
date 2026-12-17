@@ -2,7 +2,7 @@
 
 - FE 需求：openlibing插件支持CI仓配置运行
 - 目标仓：`openlibing/upload-sarif-action`（插件开发类型，基线 v1.0.2）
-- 关联业务 Issue：待建（upload-sarif-action 仓，`ai-assisted`）
+- 关联业务 Issue：https://gitcode.com/openlibing/upload-sarif-action/issues/40
 - 变更目录：`spec/openlibing-upload-sarif/task_design/ci-repo-multi-repo-attribution/`
 - 需求日期：2026-12-09
 
@@ -21,7 +21,7 @@
 | 3   | `src/index.js:477/484` `commitId = GITHUB_SHA / ATOMGIT_SHA`                                                             | 恒为 CI 仓提交，与被扫代码无关                           |
 | 4   | `src/index.js:1032-1036` OBS 路径 `{toolPrefix}/{repoBaseName}/{yyyyMMdd.HH}/{runId}/{file}`，`repoBaseName` 取平台仓名  | 多个目标仓的 SARIF 落进 CI 仓目录，互相覆盖/无法按仓追溯 |
 
-`resolveRepoRoot(workspace)`（`src/index.js:822`，基于 `findGitDir` 向上找 `.git`）已存在，说明仓库内已有 git 元数据读取能力，加「从扫描根推断归属」的改造成本较低。
+既有 `resolveRepoRoot(workspace)`（`src/index.js:822`，基于 `find -maxdepth 3 -name .git` 向下查找）已存在，说明仓库内已有 git 元数据读取能力；新增 `findGitRoot` 同为起点 `.git` + 向下最多 3 层（不向上回溯），加「从扫描根推断归属」的改造成本较低。
 
 ## 三、需求定位
 
@@ -36,7 +36,7 @@
 3. **推断即正确**：多仓标准形态（目标仓 checkout 落工作区根、插件输入全缺省）下，`repoUrl` / `branch` / `commitId` 从扫描根 git 元数据推断，无需显式传参。
 4. **`ref` 只接受分支名**：有目标仓工作副本时，本地可见分支名（`refs/heads/*` 或 `refs/remotes/<remote>/*`）原样上报；tag / 未知 ref 不推断所属分支，跳过上报（不上传 OBS、不回调，`result=skipped`）并告警；无工作副本（产物模式）时按声明值上报并告警（tag 与分支名不可区分，由调用方保证）；40 位 commitId 一律跳过。与 `code-metrics-action` v1.0.7 一致。
 5. **失败可解释**：`commitId` 取扫描根 HEAD（仅 `target`），其余取平台触发 sha（产物模式下可能是 CI 仓提交）；日志标明来源；`ref` 非分支时明确告警并跳过上报（流水线不失败），归因过程**不发起网络 git 操作**。
-6. **输入安全**：非法 `repository` / `ref` / `path` 在入口 fail-fast 或拒绝进入 git 参数；`repository` 派生出的仓名进入 OBS key 前必须净化，不允许 `../` 等路径段。
+6. **输入安全**：非法 `repository` / `path` 在入口 fail-fast；非法 `ref` 拒绝进入 git 参数并告警忽略、回落平台分支继续上报；`repository` 派生出的仓名进入 OBS key 前必须净化，不允许 `../` 等路径段。
 7. **测试**：新增单测 + 缺省回归；增量行覆盖率 100%（Action 插件仓门槛）；E2E 用 2 仓矩阵验证逐仓归因与 OBS 路径。
 8. **文档**：README 新增「统一 CI 仓多仓模式」章节（含 GitCode 静态 include 与 GitHub `repos.json` 动态两种形态），输入表同步。
 

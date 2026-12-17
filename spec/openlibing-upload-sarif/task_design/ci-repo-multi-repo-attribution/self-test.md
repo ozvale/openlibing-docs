@@ -1,8 +1,8 @@
 # self-test：统一 CI 仓多仓批量上传 SARIF（ci-repo-multi-repo-attribution）
 
-- 被测版本：`upload-sarif-action` **v1.0.3**，已合入 main `894e6af`（`!40`）
+- 被测版本：`upload-sarif-action` **v1.0.3**，已合入 main `894e6af`（`!40`）；`v1.0.3` tag 已发布（附注 tag 指向 `894e6af`）；当前主仓版本 `1.1.0`（tag `v1.1.0` 指向 `2aa4da9`），多仓模式 README 口径为 `v1.1.0+`
 - 测试仓：`openlibing-test/security-scan-test`（main `dda2f03`，新增全量场景 workflow `sarif-full-scenario.yml`）
-- 被测插件引用：`openlibing/upload-sarif-action@main`（v1.0.3 tag 尚未创建，用默认分支固定到 `894e6af`）
+- 被测插件引用：`openlibing/upload-sarif-action@main`（测试时 `v1.0.3` tag 尚未发布，`@main` 固定到 `894e6af`；现 `v1.0.3` tag 已发布并指向同一提交）
 - 测试时间：2026-12-11（两轮：10:42 / 10:48）
 - 运行入口：测试仓「流水线 → sarif-full-scenario → 运行」（`workflow_dispatch`）
 
@@ -21,27 +21,27 @@
 
 E2E 由测试仓 `sarif-full-scenario` 覆盖，每个场景末尾断言 `steps.upload.outputs.result` 等于期望值。
 
-| ID  | 场景                                      | 期望                        | 结论                                               |
-| --- | ----------------------------------------- | --------------------------- | -------------------------------------------------- |
-| T1  | 三输入全缺省（单仓 platform）             | success                     | ✅                                                 |
-| T2  | 仅 `path=./`                              | success                     | ✅                                                 |
-| T3  | 子目录扫描根 `path=subdir`                | success                     | ✅                                                 |
-| T4  | 源码模式：完整 URL + `ref=main`（target） | success                     | ✅                                                 |
-| T5  | 源码模式：`owner/name` 短写 + `ref=main`  | success                     | ✅（`[repo]` 中 repoUrl 已拼为完整 URL，见第四节） |
-| T7  | `ref` 为 tag（有工作副本）                | skipped                     | ✅                                                 |
-| T8  | `ref` 为 40 位 commitId（有工作副本）     | skipped                     | ✅                                                 |
-| T9  | `ref` 含非法字符 `bad-ref~1`              | success（回落平台分支）     | ✅                                                 |
-| T10 | detached HEAD + 缺省 `ref`                | success（回落平台分支）     | ✅                                                 |
-| T11 | 产物模式（other）+ 声明分支名             | success（按声明值上报）     | ✅                                                 |
-| T12 | 产物模式 + 缺省 `ref`                     | success（取平台分支并告警） | ✅                                                 |
-| T13 | 产物模式 + 40 位 commitId                 | skipped                     | ✅                                                 |
-| T14 | 无 `.git`（none）+ 声明分支名             | success（按声明值上报）     | ✅                                                 |
-| T15 | 无 `.git` + 40 位 commitId                | skipped                     | ✅                                                 |
-| T16 | `repository: not-a-repo`                  | failed（退出码 1）          | ✅                                                 |
-| T17 | `path: ../outside`                        | failed（退出码 1）          | ✅                                                 |
-| T18 | `sarif_file` 目录模式（2 个文件）         | success                     | ✅                                                 |
-| T19 | `report_file`（CodeArts Markdown）        | success                     | ✅                                                 |
-| T20 | 任务 URL 解析失败 + `sarif_file`          | success（不回显原始地址）   | ✅                                                 |
+| ID  | 场景                                      | 期望                        | 结论                                                                                                                                      |
+| --- | ----------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| T1  | 三输入全缺省（单仓 platform）             | success                     | ✅                                                                                                                                        |
+| T2  | 仅 `path=./`                              | success                     | ✅                                                                                                                                        |
+| T3  | 子目录扫描根 `path=subdir`                | success                     | ✅                                                                                                                                        |
+| T4  | 源码模式：完整 URL + `ref=main`（target） | success                     | ✅                                                                                                                                        |
+| T5  | 源码模式：`owner/name` 短写 + `ref=main`  | success                     | ✅（E2E 只断言 `result=success`；短写拼 host 由单测 `test/repository.test.js` 的 `resolveGitUrl` 用例覆盖，E2E 未直接核验回调 `repoUrl`） |
+| T7  | `ref` 为 tag（有工作副本）                | skipped                     | ✅                                                                                                                                        |
+| T8  | `ref` 为 40 位 commitId（有工作副本）     | skipped                     | ✅                                                                                                                                        |
+| T9  | `ref` 含非法字符 `bad-ref~1`              | success（回落平台分支）     | ✅                                                                                                                                        |
+| T10 | detached HEAD + 缺省 `ref`                | success（回落平台分支）     | ✅                                                                                                                                        |
+| T11 | 产物模式（other）+ 声明分支名             | success（按声明值上报）     | ✅                                                                                                                                        |
+| T12 | 产物模式 + 缺省 `ref`                     | success（取平台分支并告警） | ✅                                                                                                                                        |
+| T13 | 产物模式 + 40 位 commitId                 | skipped                     | ✅                                                                                                                                        |
+| T14 | 无 `.git`（none）+ 声明分支名             | success（按声明值上报）     | ✅                                                                                                                                        |
+| T15 | 无 `.git` + 40 位 commitId                | skipped                     | ✅                                                                                                                                        |
+| T16 | `repository: not-a-repo`                  | failed（退出码 1）          | ✅                                                                                                                                        |
+| T17 | `path: ../outside`                        | failed（退出码 1）          | ✅                                                                                                                                        |
+| T18 | `sarif_file` 目录模式（2 个文件）         | success                     | ✅                                                                                                                                        |
+| T19 | `report_file`（CodeArts Markdown）        | success                     | ✅                                                                                                                                        |
+| T20 | 任务 URL 解析失败 + `sarif_file`          | success（不回显原始地址）   | ✅                                                                                                                                        |
 
 > T6「同名仓不同 owner」由既有 `e2e-sarif-multi.yml`（S06 同名仓隔离）覆盖，本 workflow 不重复。
 
@@ -74,13 +74,13 @@ T17（预期失败）：
 [OUTPUT] result=failed
 ```
 
-T5（短写拼 URL，**断言只到 result=success，repoUrl 需人工核对**；参考日志形态如下，本次未逐条留证）：
+T5（短写拼 host，**E2E 只断言 result=success，未直接核验回调 repoUrl**）：
 
 ```text
-[repo] repository=https://gitcode.com/openlibing-test/security-scan-test.git ref=main path=./ 模式=多仓（扫描根身份：target）
+[repo] repository=openlibing-test/security-scan-test ref=main path=./ 模式=多仓（扫描根身份：target）
 ```
 
-> 若需闭环该项，请在 T5 job 日志中确认 `[repo] repository=` 为完整 URL（含 `https://gitcode.com/`），再视为已覆盖。
+> `[repo]` 打印的是**原始输入**（经 `describeRepoRef` 脱敏；短写仍为短写），不是拼好的完整 URL。短写按扫描根 host 拼完整 URL 已由单测 `test/repository.test.js` 的 `resolveGitUrl owner/name 短写按扫描根 host 拼完整 URL` 覆盖；回调 payload 的 `repoUrl` 未在 E2E 中直接核验，不能据 `[repo]` 日志判定该项闭环。
 
 T11（产物模式，注意 `other`）：
 
@@ -101,5 +101,5 @@ T11（产物模式，注意 `other`）：
 ## 六、遗留
 
 - GitHub 侧 E2E（动态矩阵）未执行，需 GitHub 凭据；口径与 GitCode 一致，风险低。
-- `v1.0.3` tag 尚未创建：当前账号在 `openlibing/upload-sarif-action` 无建 tag 权限（API 返回 403，fork 上可建），需维护者在主仓创建 `v1.0.3`（附注 tag，指向 `894e6af`）。
+- 版本状态：`v1.0.3` tag 已发布（附注 tag 指向 `894e6af`）；业务仓后续将版本号升至 `1.1.0`（`v1.1.0` tag 指向 `2aa4da9`），多仓模式 README 对外口径为 `v1.1.0+`；`v1.0.3` 与 `v1.1.0` 的多仓归因实现代码相同。
 - 测试仓临时分支 `e2e-sarif-full-scenario` 与本次 workflow 内容重复，可清理。

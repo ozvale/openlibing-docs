@@ -1,5 +1,5 @@
 # 统一 CI 仓多仓批量上传 SARIF —— GitHub 形态（repos.json + setup job + fromJSON 动态矩阵）
-# 适用：upload-sarif-action v1.0.3+
+# 适用：upload-sarif-action v1.1.0+
 # 配置：改 scan-config/repos.json 一个文件即改扫描范围，workflow 长期不动
 # 注意：GitHub 侧 repository 用 owner/name 短写（actions/checkout 口径）；SARIF 由各仓流水线产出并上传 OBS
 # 产物模式无目标仓工作副本：commitId 取平台触发 sha（可能是 CI 仓提交，不代表目标仓）；ref 按声明值上报并告警；需要精确 commitId 请改用源码模式。
@@ -46,7 +46,7 @@ jobs:
           test -s "reports/${{ matrix.sarif-file }}"
 
       - name: upload-sarif
-        uses: openlibing/upload-sarif-action@v1.0.3
+        uses: openlibing/upload-sarif-action@v1.1.0
         with:
           sarif_file: reports/${{ matrix.sarif-file }}
           repository: ${{ matrix.repository }} # owner/name 短写，插件按短写形态拼完整 URL 归因
