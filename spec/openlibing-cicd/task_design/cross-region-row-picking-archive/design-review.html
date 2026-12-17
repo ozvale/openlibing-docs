@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cross-region-row-picking — 设计串讲</title>
+<style>
+  :root { --ink:#1a1a1a; --muted:#6b7280; --line:#e5e7eb; --accent:#0b6bcb; --warn:#b45309; --bg:#fafaf9; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:0 0 56px; font:16px/1.7 "Microsoft YaHei","PingFang SC",system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#111827; color:#fff; padding:36px 40px 28px; }
+  header h1 { margin:0 0 8px; font-size:28px; letter-spacing:.3px; }
+  header p { margin:0; color:#d1d5db; font-size:14.5px; }
+  main { max-width:1000px; margin:0 auto; padding:0 28px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:24px 28px; margin:24px 0; }
+  h2 { font-size:20px; margin:0 0 14px; padding-bottom:8px; border-bottom:2px solid var(--ink); }
+  h3 { font-size:16px; margin:20px 0 8px; color:var(--accent); }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14.5px; }
+  th,td { border:1px solid var(--line); padding:8px 11px; text-align:left; vertical-align:top; }
+  th { background:#f3f4f6; font-weight:600; }
+  code { background:#f3f4f6; padding:1px 5px; border-radius:4px; font-size:13.5px; font-family:Consolas,Monaco,monospace; }
+  ul { margin:8px 0; padding-left:22px; }
+  li { margin:5px 0; }
+  .note { border-left:4px solid var(--accent); background:#f0f7ff; padding:10px 14px; margin:14px 0; font-size:14.5px; }
+  .warn { border-left:4px solid var(--warn); background:#fff7ed; padding:10px 14px; margin:14px 0; font-size:14.5px; }
+  footer { text-align:center; color:var(--muted); font-size:13px; margin-top:28px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>cross-region-row-picking — 设计串讲</h1>
+  <p>黄蓝协同同坐标多行选行与凭据择优修复 ｜ 目标仓 openlibing-cicd ｜ 关联 Issue #573 ｜ 业务 PR #726</p>
+</header>
+<main>
+
+<section>
+  <h2>一、问题与目标</h2>
+  <p>
+    黄蓝协同链路（<code>CrossRegionServiceImpl</code>）在多处对同坐标（<code>org/repo/PR</code> 或
+    <code>org/repo</code>）的 <code>repo_info</code> / <code>gitee_pr_info</code> 记录做单行假设，导致三类问题：
+  </p>
+  <table>
+    <tr><th style="width:28%">现状</th><th>影响</th></tr>
+    <tr>
+      <td><code>getRepoAccessToken</code> / <code>isAutoTriggerEnabled</code> 以「多行取值必须一致」为前提</td>
+      <td>token 不一致时整体 fail-closed 到全局公共账号（有权限的仓 401/403）；autoTrigger 分歧时静默不触发 compile 评论</td>
+    </tr>
+    <tr>
+      <td><code>PrController</code> 两处内部用户判定、<code>PrServiceImpl#getRepo</code>、<code>CrossRegionServiceImpl#updatePrLinkUrl</code> 仍用 <code>selectOne</code></td>
+      <td>同坐标多行时抛 <code>TooManyResultsException</code>，请求 500</td>
+    </tr>
+    <tr>
+      <td><code>getPullByNumber</code> 未判 HTTP 状态码</td>
+      <td>平台 4xx/5xx 错误体被当作 JSON 解析成空 DTO，随后 <code>Integer.parseInt(getId())</code> 抛 <code>NumberFormatException</code></td>
+    </tr>
+  </table>
+  <div class="note">
+    本次只做缺陷修复：不改接口路径 / 入参 / 出参，不改数据模型；行为变化仅限同坐标多行的选行口径、凭据分歧处置与非法响应防御。
+  </div>
+</section>
+
+<section>
+  <h2>二、总体方案</h2>
+  <table>
+    <tr><th style="width:18%">步骤</th><th style="width:34%">入口</th><th>行为</th></tr>
+    <tr><td>反查</td><td><code>queryRepoRows(url)</code></td><td><code>resolveByUrl</code> 兼容快慢路径，空 url 返回空列表</td></tr>
+    <tr><td>过滤排序</td><td><code>activeRows(rows)</code></td><td>过滤 <code>is_deleted=1</code> / <code>status=not_exist</code>；按 4 键排序；顺带打分歧 WARN</td></tr>
+    <tr><td>取凭据</td><td><code>resolveRepoAccessToken(rawRows, url)</code></td><td>首个可用 token → 项目账号 → 全局账号</td></tr>
+    <tr><td>取门控</td><td><code>isAutoTriggerEnabled(candidates)</code></td><td>首个非空 <code>autoTrigger == "1"</code></td></tr>
+    <tr><td>多行查询</td><td><code>PrController</code> / <code>PrServiceImpl#getRepo</code> / <code>updatePrLinkUrl</code></td><td><code>orderByAsc</code> + 取首行</td></tr>
+    <tr><td>平台拉取</td><td><code>getPullByNumber</code></td><td>非 2xx 记 WARN 并返回 null；<code>parsePullId</code> 兜底非法主键</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>三、核心方案</h2>
+
+  <h3>1）确定性择优替代 fail-closed</h3>
+  <ul>
+    <li>先过滤不可用行：<code>is_deleted=1</code>、<code>status=not_exist</code>；</li>
+    <li>排序：<code>status=normal</code> 优先 → <code>update_at</code> 降序（null 排最后）→ <code>projectId</code> → <code>repoId</code>，结果不随 DB 行序漂移；</li>
+    <li>凭据取该顺序上第一个可用 token 行（<code>token_status</code> 仅排除 <code>invalid</code>，<code>unsupported</code> 的 Gitee 令牌照常使用）；</li>
+    <li>无可用行时回退：项目公共账号 → 全局公共账号；<code>autoTrigger</code> 与 <code>accessToken</code> 各做一次一致性检测，不一致时 WARN 只输出 <code>projectId</code> 与 token 的 SHA-256 前 8 位指纹。</li>
+  </ul>
+
+  <h3>2）autoTrigger 与凭据共用候选集</h3>
+  <p>
+    两者共享同一候选集与排序，但各自跳过不满足条件的行（凭据跳过无效 token 行、门控跳过未配置行），因此同一坐标下可能落在不同行——各取最优，不构成选行口径冲突。
+  </p>
+
+  <h3>3）同坐标多行查询确定性取首行</h3>
+  <p>
+    4 处 <code>selectOne</code> 改为 <code>selectList</code> + 确定性排序取首行；门户用户多行且 <code>internal_user</code> 不一致时按「非内部用户」保守拒绝。
+  </p>
+
+  <h3>4）平台响应与主键防御</h3>
+  <p>
+    <code>getPullByNumber</code> 改 try-with-resources 并先判 <code>isOk()</code>；新增 <code>parsePullId</code>；<code>head/base</code> 为空时按空分支写入（<code>sourceBranch</code> / <code>targetBranch</code> 置 null，仍正常 insert/update）；
+    <code>sendMqsMessage</code> 把空响应（空串 / null）兜成 <code>sendStatus=PARSE_FAILED</code> 的非空 DTO；非 JSON 响应体当前未兜底（解析异常向上抛出，待后续补齐）。
+  </p>
+</section>
+
+<section>
+  <h2>四、影响面与兼容性</h2>
+  <table>
+    <tr><th style="width:22%">维度</th><th>说明</th></tr>
+    <tr><td>类设计</td><td><code>CrossRegionServiceImpl</code> 新增 <code>queryRepoRows</code> / <code>activeRows</code> / <code>isActiveRepoRow</code> / <code>hasUsableToken</code> / <code>resolveRepoAccessToken</code> / <code>hasValueConflict</code> / <code>tokenFingerprint</code>；<code>isAutoTriggerEnabled</code> 改为接收候选集；<code>RepoInfoEntity</code> 补只读字段；<code>PrController</code> 抽 <code>queryInternalUser</code>；<code>PrServiceImpl#getRepo</code> 改 <code>selectList</code> + URL 形态防御</td></tr>
+    <tr><td>数据模型</td><td>无 DDL 变更；依赖 <code>repo_info</code> 既有列 <code>update_at</code> / <code>status</code> / <code>token_status</code> / <code>is_deleted</code></td></tr>
+    <tr><td>接口</td><td>无接口路径 / 入参 / 出参变更</td></tr>
+    <tr><td>性能</td><td>凭据一次事件只解析一次；坐标反查下沉到真正需要的分支；排序只作用于 ≤2 行的候选集</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>五、关键决策与风险</h2>
+  <table>
+    <tr><th style="width:26%">决策</th><th>取舍与风险</th></tr>
+    <tr>
+      <td>凭据分歧由 #541 fail-closed 改为确定性择优</td>
+      <td>收益：有权限仓不再整体降级到全局公共账号，减少 401/403。<br>代价：放弃原 fail-closed 控制；择优键与租户归属无关，同坐标多行仍可能命中他项目凭据，「用错账号」概率可能上升；以 WARN + <code>projectId</code> + token 指纹留痕，根治需数据去重 + 唯一约束，或候选集按 tenant 过滤（见 <code>archive.md</code> 遗留项 1）。</td>
+    </tr>
+    <tr>
+      <td>共享候选集但各自筛选</td>
+      <td><code>autoTrigger</code> 与凭据可落在不同行：各取各自最优，不强行一致。</td>
+    </tr>
+    <tr>
+      <td>多行查询确定性取首行</td>
+      <td>避免 <code>selectOne</code> 抛 500；门户用户 <code>internal_user</code> 不一致时按非内部用户保守拒绝。</td>
+    </tr>
+    <tr>
+      <td>平台响应与主键防御</td>
+      <td>非 2xx 返回 null 并记 WARN；非法主键返回可读失败；<code>head/base</code> 为空按空分支写入（不返回失败）；非 JSON 响应体未在 <code>sendMqsMessage</code> 内兜底，解析异常向上抛出，需后续补齐。</td>
+    </tr>
+  </table>
+  <div class="warn">
+    已知遗留：跨租户凭据选行需数据侧去重；<code>updatePrLinkUrl</code> 的「查不到→insert」并发 / 重投可能重复插入；同类 <code>selectOne</code> 未改齐；日志等级整改与慢 SQL 索引另行排期。
+  </div>
+</section>
+
+<section>
+  <h2>六、验证要点</h2>
+  <ul>
+    <li>多行 token 不一致时按排序确定性择优；<code>token_status=invalid</code> / <code>is_deleted=1</code> / <code>status=not_exist</code> 行跳过；<code>unsupported</code> 令牌可用；<code>update_at</code> 最新优先；</li>
+    <li>全部行不可用时回退项目公共账号 / 全局账号；WARN 不含明文且带 <code>projectId</code>；</li>
+    <li><code>autoTrigger</code> 与凭据共用候选集，多行不再静默不触发；</li>
+    <li>同坐标多行 <code>updatePrLinkUrl</code> / <code>getRepo</code> 取首行；门户用户多行不一致保守拒绝；</li>
+    <li>平台 4xx 返回可读失败、非法主键返回可读失败、空响应兜底为非空 DTO、正常响应插入新行；<code>head/base</code> 为空按空分支写入；非 JSON 响应体兜底未实现，列入遗留；</li>
+    <li>完整用例、执行留证与未覆盖项见 <code>self-test.md</code>；验证结论见 <code>archive.md</code>。</li>
+  </ul>
+</section>
+
+<footer>内容提炼自 design.md（未引入额外方案）；完整细节与遗留项以 design.md / archive.md 为准。</footer>
+</main>
+</body>
+</html>
