@@ -24,7 +24,7 @@
 ### 本次做什么
 
 1. **新建任务表** `cross_region_pr_sync_task`：以 `msg_id` 为唯一键，辅以 `idx_pr`（兼容轮询与幂等），覆盖回调定位与「按 PR 取最新」两条访问路径。
-2. **改造触发接口** `POST /cross-region/pr-sync/trigger`：先发 MQS 拿到 `msgId`，再插入完整记录，返回 `msgId`；`merge` 事件不再豁免限流（记录创建即终态，不会命中幂等复用，重复触发由 60 秒限流窗口拦截）。
+2. **改造触发接口** `POST /cross-region/pr-sync/trigger`：先发 MQS 拿到 `msgId`，再插入完整记录，返回 `msgId`；`merge` 事件不再豁免限流（记录创建即终态，不会命中前置幂等判断；同 PR 在 60 秒内重复触发被限流时，满足同 event / commitId 且在幂等窗口内可复用原 `msgId` 返回成功，否则返回限流错误）。
 3. **改造回调接口** `PUT /cross-region/pipeline-status`：`msgId` 必填并据此定位记录；状态迁移走白名单条件更新；下线旧版回调分支与字段存在性分叉。
 4. **改造查询接口** `POST /cross-region/pipelineInfo`：传 `msgId` 时按唯一键查；不传时按 `(platform, org, repo, pr_number)` 取最新一条，兼容旧版插件。
 5. **状态字段校验**：`buildProjectStatus` / `mrStatus` 缺失直接拒绝让黄区重试；取值无法映射时 fail-soft（不推进状态机，但保留 `mrLink` / `extension`）。
@@ -43,7 +43,7 @@
 
 - [ ] 回调不带 `msgId`，或 `msgId` 与记录不匹配时，返回失败且记录不变。
 - [ ] 非法状态迁移（终态再改写、跨状态跳跃）受影响行数为 0，并记告警日志。
-- [ ] `triggerEvent=merge` 与其它事件一样经过幂等判断与限流；merge 记录创建即终态、不会命中幂等复用，同 PR 在 60 秒限流窗口内重复触发不新增记录。
+- [ ] `triggerEvent=merge` 与其它事件一样经过幂等判断与限流；merge 记录创建即终态、不会命中前置幂等判断；同 PR 在 60 秒限流窗口内重复触发若满足优雅收敛条件（同 event / commitId 且在幂等窗口内）复用原 `msgId`、不新增记录，否则返回限流错误。
 - [ ] 同一 PR 带新 `commit_id` 的 `update` 事件不被"重复触发"逻辑吞掉。
 - [ ] 查询接口不传 `msgId` 时仍能按 PR 取到最新一条，旧版插件无需同步升级即可继续工作。
 - [ ] 新方案全链路不再写 `yellow_region_pipeline` 与 `gitee_pr_info`。

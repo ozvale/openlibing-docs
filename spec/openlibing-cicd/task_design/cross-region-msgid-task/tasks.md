@@ -4,15 +4,15 @@
 
 ### A. 数据层
 
-- [x] A1：在 `db.changelog.xml` 追加 changeset `20261207-create-cross-region-pr-sync-task`（`preConditions not tableExists` + `rollback dropTable`），建新表与两个索引
+- [x] A1：在 `db.changelog.xml` 追加 4 个 changeset：`20261207-create-cross-region-pr-sync-task` 建新表（`not tableExists` + `rollback dropTable`）；`20261210-add-uk-cross-region-pr-sync-task` 加唯一键 `uk_msg_id`；`20261210-add-idx-cross-region-pr-sync-task` 建 `idx_pr`；`20261210-alter-cross-region-pr-sync-task-engine` 补引擎与字符集；唯一键/索引/引擎拆分为独立 changeset，避免建表已存在被 `MARK_RAN` 时漏补
 - [x] A2：新增 `CrossRegionPrSyncTaskEntity`（`@TableName` + `@Accessors(chain=true)` + `@TableId(AUTO)`）
 - [x] A3：新增 `CrossRegionPrSyncTaskMapper` 接口与 `CrossRegionPrSyncTaskMapper.xml`（`selectByMsgId` / `selectLatestByPr` / `insertTask` / `updateStatusIfAllowed` / `updateCallbackMetadata` / `deleteExpiredTasks`）
 
 ### B. 触发链路 `POST /cross-region/pr-sync/trigger`
 
 - [x] B1：重写 `prSyncTrigger` 执行顺序为「校验 → 幂等 → 限流 → 发 MQS → 插入 → 返回 msgId」
-- [x] B2：幂等改为按 `idx_pr` 查最新一条并比对 `(trigger_event, commit_id)` + 非终态 + 窗口，命中直接返回旧 `msgId`（merge 记录创建即终态，不会命中幂等复用）
-- [x] B3：限流键改为含 `platform/org/repo/pr/event/commitId`，`merge` 不再豁免；MQS 失败释放占位
+- [x] B2：幂等改为按 `idx_pr` 查最新一条并比对 `(trigger_event, commit_id)` + 非终态 + 窗口，命中直接返回旧 `msgId`（merge 记录创建即终态，不会命中前置幂等判断；双方 `commitId` 均为空时不判重，重复下发由限流兜底）
+- [x] B3：限流键改为含 `platform/org/repo/pr/event/commitId`，`merge` 不再豁免；被限流时先尝试优雅收敛（最新任务同 event / commitId、在幂等窗口内，且 commitId 非空或最新非终态或本次事件为 merge）→ 复用其 `msgId` 返回 `SEND_OK`，否则返回 too frequently；MQS 失败释放占位
 - [x] B4：`trigger_event=merge` 插入即落 `cancel` 终态（`start_time`/`end_time` 均写，`fail_reason='merge 事件不产生门禁结论'`）
 - [x] B5：插入失败重试一次，仍失败返回失败并打 ERROR 告警日志
 - [x] B6：删除 `interruptNonTerminalPipeline`、`upsertTriggerPrInfo` 及其调用
@@ -70,7 +70,7 @@
 
 ### I. 第 3 轮检视修复
 
-- [x] I1：允许 `running → running` 自转移，使后续 running 回调持续续期超时窗口（后随 J 项一并移除）
+- [x] I1：允许 `running → running` 自转移，使后续 running 回调可继续更新 build/mr 状态；超时续期已随 J 项移除，自转移保留
 - [x] I2：Controller 与 docs（design / design-review）同步回退条件新增的 `prId` 判空
 
 ### J. 需求变更：去掉超时收尾

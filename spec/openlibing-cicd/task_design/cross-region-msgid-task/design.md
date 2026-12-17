@@ -21,19 +21,20 @@
 
 ### 1.2 关键决策
 
-| #   | 决策                | 结论与理由                                                                                                        | 被否方案                                                                                                                     |
-| --- | ------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 鉴权落点            | 由 APIG 网关负责，应用层不新增验签                                                                                | 在 `CrossRegionServiceImpl` 加 HMAC：网关已是唯一入口，双份验签会让 APIG 报文的任何调整都要求应用同步发版                    |
-| 2   | 任务标识            | `msgId`（MQS 响应返回）                                                                                           | 自建 UUID 或雪花：黄区已经按 `msgId` 回写，自建 ID 需要黄区改造                                                              |
-| 3   | 触发顺序            | 先发 MQS，再插记录                                                                                                | 先插记录再补 `msg_id`：`msg_id` 需要 NOT NULL + 唯一键，先插必然出现空值窗口                                                 |
-| 4   | 打断在途任务        | 去掉                                                                                                              | 保留并在同一 `msgId` 内打断：按 `msgId` 定位后各次运行本来就互不可见，保留只会给越权改写留口子                               |
-| 5   | 旧版回调分支        | 删除                                                                                                              | 保留并补 `msgId` 校验：字段存在性分叉本身就是绕过点，两条路径维护成本翻倍                                                    |
-| 6   | 幂等实现            | 查新表（`idx_pr`）取该 PR 最新一条，比对 `(trigger_event, commit_id)` + 非终态 + 在窗口内，命中直接返回旧 `msgId` | 纯 Redis 键：Redis 故障会丢幂等，而幂等去重属于"可降级"语义，落库判断更可靠                                                  |
-| 6.1 | merge 与幂等的关系  | merge 记录建库即终态，因此**永远不会命中幂等复用**，同 PR 的重复 merge 只由限流窗口拦截                           | 为 merge 单独复用窗口内的 cancel 记录：与旧行为不一致，且 merge 是标记类事件、重复下发无副作用                               |
-| 7   | 限流键              | `platform:org:repo:pr:event:commitId`，60 秒固定窗口                                                              | 沿用 `org:repo:pr`：会把"同一 PR 的新 commit 在 60 秒内到达"误杀，与决策 9 冲突                                              |
-| 8   | 切换期兼容          | **不做回退**：新表查不到 `msgId` 即拒绝。旧链路的状态推进靠 PR 标签事件，不经过本接口                             | 回退旧表：旧记录 `msg_id` 恒为 NULL，回退等于保留一条无绑定校验的伪造通道                                                    |
-| 9   | 新 commit 的 update | 视为新任务正常下发                                                                                                | 按 PR 做窗口去重：会造成 10 分钟内新提交被吞                                                                                 |
-| 10  | 代码归置            | 全部改动留在 `CrossRegionServiceImpl` + 新增 Mapper，不拆新 Service                                               | 拆 `CrossRegionPrSyncTaskService`：现有 `DataResult`/事务边界都在 `CrossRegionServiceImpl`，拆类要先抽公共上下文，属额外重构 |
+| #   | 决策                | 结论与理由                                                                                                                                                                                                                                                                                                                                  | 被否方案                                                                                                                     |
+| --- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 鉴权落点            | 由 APIG 网关负责，应用层不新增验签                                                                                                                                                                                                                                                                                                          | 在 `CrossRegionServiceImpl` 加 HMAC：网关已是唯一入口，双份验签会让 APIG 报文的任何调整都要求应用同步发版                    |
+| 2   | 任务标识            | `msgId`（MQS 响应返回）                                                                                                                                                                                                                                                                                                                     | 自建 UUID 或雪花：黄区已经按 `msgId` 回写，自建 ID 需要黄区改造                                                              |
+| 3   | 触发顺序            | 先发 MQS，再插记录                                                                                                                                                                                                                                                                                                                          | 先插记录再补 `msg_id`：`msg_id` 需要 NOT NULL + 唯一键，先插必然出现空值窗口                                                 |
+| 4   | 打断在途任务        | 去掉                                                                                                                                                                                                                                                                                                                                        | 保留并在同一 `msgId` 内打断：按 `msgId` 定位后各次运行本来就互不可见，保留只会给越权改写留口子                               |
+| 5   | 旧版回调分支        | 删除                                                                                                                                                                                                                                                                                                                                        | 保留并补 `msgId` 校验：字段存在性分叉本身就是绕过点，两条路径维护成本翻倍                                                    |
+| 6   | 幂等实现            | 查新表（`idx_pr`）取该 PR 最新一条，比对 `(trigger_event, commit_id)` + 非终态 + 在窗口内，命中直接返回旧 `msgId`；本次与最新记录的 `commitId` 均为空时不判重（无法证明同一提交，重复下发由限流兜底）                                                                                                                                       | 纯 Redis 键：Redis 故障会丢幂等，而幂等去重属于"可降级"语义，落库判断更可靠                                                  |
+| 6.1 | merge 与幂等的关系  | merge 记录建库即终态，不会命中**前置幂等判断**；同 PR 在 60 秒内重复 merge 被限流时，走限流分支的优雅收敛：最新任务同 event / commitId 且在幂等窗口内（`commitId` 双空时仅最新非终态或本次 `trigger_event=merge` 允许复用）→ 复用原 `msgId` 返回 `SEND_OK`，不新增记录；不满足才返回限流错误。幂等窗口外再次 merge 会新建记录（标记类事件） | 为 merge 单独复用窗口内的 cancel 记录：与旧行为不一致，且 merge 是标记类事件、重复下发无副作用                               |
+| 7   | 限流键              | `platform:org:repo:pr:event:commitId`，60 秒固定窗口                                                                                                                                                                                                                                                                                        | 沿用 `org:repo:pr`：会把"同一 PR 的新 commit 在 60 秒内到达"误杀，与决策 9 冲突                                              |
+| 8   | 切换期兼容          | **不做回退**：新表查不到 `msgId` 即拒绝。旧链路的状态推进靠 PR 标签事件，不经过本接口                                                                                                                                                                                                                                                       | 回退旧表：旧记录 `msg_id` 恒为 NULL，回退等于保留一条无绑定校验的伪造通道                                                    |
+| 9   | 新 commit 的 update | 视为新任务正常下发                                                                                                                                                                                                                                                                                                                          | 按 PR 做窗口去重：会造成 10 分钟内新提交被吞                                                                                 |
+| 10  | 代码归置            | 全部改动留在 `CrossRegionServiceImpl` + 新增 Mapper，不拆新 Service                                                                                                                                                                                                                                                                         | 拆 `CrossRegionPrSyncTaskService`：现有 `DataResult`/事务边界都在 `CrossRegionServiceImpl`，拆类要先抽公共上下文，属额外重构 |
+| 11  | 看板与耗时统计      | 保留旧看板（读旧表），不展示 v2 链路（`/cross-region/pr-sync/trigger`）产生的记录；后续如需覆盖新链路需另立需求让看板切读新表                                                                                                                                                                                                               | 本次改看板会扩大范围；旧表/新表双读或迁移需单独设计                                                                          |
 
 ### 1.3 已确认的外部约束
 
@@ -63,9 +64,12 @@
 ② platform 归一化（空→gitcode；仅 gitcode/gitee/github）
 ③ triggerEvent 归一化（空→comment；白名单 open/reopen/update/merge/comment）
 ④ 幂等判断：查新表按 idx_pr 取该 PR 最新一条
-   └ 命中（同 event + 同 commit + 非终态 + 在 idempotent 窗口内）→ 直接返回其 msgId，SEND_OK
+   ├ 命中（同 event + 同 commit + 非终态 + 在 idempotent 窗口内；双方 commitId 均为空时不判重）→ 直接返回其 msgId，SEND_OK
+   └ 未命中 → ⑤
 ⑤ 限流：Redis SET NX EX，键含 platform/org/repo/pr/event/commitId，窗口 60s，merge 同样适用
-   └ 拒绝 → 返回 "trigger too frequently ..."
+   ├ 放行 → ⑥
+   └ 被限流 → 优雅收敛：最新任务存在、event 与 commitId 均与本次相同、在 idempotent 窗口内，且（commitId 非空，或最新任务非终态，或本次 triggerEvent=merge）→ 复用最新任务 msgId，返回 SEND_OK（不新增记录）
+        └ 不满足则返回 "trigger too frequently ..."
 ⑥ 发 MQS（复用 sendPrSyncMessage + sendMqsMessage），取响应 msgId
    └ 失败 → 不产生任何记录，返回失败
 ⑦ 插入新表（按事件分两条路径）
@@ -91,8 +95,9 @@ merge 事件仍照常下发 MQS（黄区侧行为不因本次改造改变），�
    ├ 命中 → ④
    └ 未命中 → 直接拒绝（只认新表）
 ④ 计算目标状态：computeCompositeStatus(buildProjectStatus, mrStatus)
-   └ 返回 null（状态未知）→ 拒绝，记录保持
-⑤ 迁移白名单条件更新：
+   ├ 两侧状态缺失 → 拒绝（buildProjectStatus / mrStatus is required）
+   └ 返回 null（两侧都在但取值无法映射）→ 不推进状态，补写 mrLink / extension 元数据后返回成功（记录保持原状态）
+⑤ 迁移白名单条件更新（目标状态无合法前驱 → 同样只补元数据并返回成功）：
    UPDATE ... WHERE id=? AND status IN (<当前状态允许转出的前驱集合>)
    影响行数 0 → 非法迁移或重复回调，记告警日志，**返回成功 + 当前记录**
 ⑥ 更新 build_status / mr_status / mr_url / extension；终态时写 end_time，failure 时写 fail_reason
@@ -114,7 +119,7 @@ merge 事件仍照常下发 MQS（黄区侧行为不因本次改造改变），�
 | 当前                                 | 允许转到                                     | 触发者                                |
 | ------------------------------------ | -------------------------------------------- | ------------------------------------- |
 | `start`                              | `running` / `success` / `failure` / `cancel` | 黄区回调                              |
-| `running`                            | `success` / `failure` / `cancel`             | 黄区回调                              |
+| `running`                            | `running` / `success` / `failure` / `cancel` | 黄区回调                              |
 | 终态（`success`/`failure`/`cancel`） | 无                                           | —                                     |
 | （记录创建即为 `cancel`）            | 无                                           | `trigger_event=merge`，蓝区直接落终态 |
 
@@ -122,8 +127,10 @@ merge 事件仍照常下发 MQS（黄区侧行为不因本次改造改变），�
 
 | 目标状态                         | 允许前驱           |
 | -------------------------------- | ------------------ |
-| `running`                        | `start`            |
+| `running`                        | `start`、`running` |
 | `success` / `failure` / `cancel` | `start`、`running` |
+
+`running → running` 自转移保留（后续 `running` 回调可继续更新 build/mr 状态）；`expire_time` 续期相关逻辑已随超时收尾方案移除。
 
 ### 2.3 查询 `POST /cross-region/pipelineInfo`
 
@@ -171,7 +178,7 @@ merge 事件仍照常下发 MQS（黄区侧行为不因本次改造改变），�
 | `ExternalPipelineInfoReqDTO` | 新增 `msgId`（可选，无 `@NotNull`）                                                                                                 |
 | `CrossRegionServiceImpl`     | 重写 `prSyncTrigger`、`updatePipelineStatus`、`getPipelineStatus`；新增私有方法（见 3.4）；删除旧分支方法（见 3.5）；新增配置项字段 |
 | `XxlJobHandler`              | 新增 `@XxlJob("cleanPrSyncTaskHandler")` 一个方法                                                                                   |
-| `db.changelog.xml`           | 追加 1 个 changeset                                                                                                                 |
+| `db.changelog.xml`           | 追加 4 个 changeset（建表 / 唯一键 / 索引 / 引擎字符集，见 §4.3）                                                                   |
 
 ### 3.3 Mapper 方法约定
 
@@ -297,25 +304,16 @@ CREATE TABLE cross_region_pr_sync_task (
 
 ### 4.3 Liquibase changeset
 
-追加到 `src/main/resources/db/changelog/db.changelog.xml` 末尾：
+实际实现拆成 4 个 changeset，按顺序追加到 `src/main/resources/db/changelog/db.changelog.xml`：
 
-```xml
-<changeSet id="20261207-create-cross-region-pr-sync-task" author="cuishiying">
-    <preConditions onFail="MARK_RAN">
-        <not><tableExists tableName="cross_region_pr_sync_task"/></not>
-    </preConditions>
-    <createTable tableName="cross_region_pr_sync_task" remarks="跨区PR同步任务表"> ... </createTable>
-    <addUniqueConstraint tableName="cross_region_pr_sync_task"
-                         columnNames="msg_id" constraintName="uk_msg_id"/>
-    <createIndex tableName="cross_region_pr_sync_task" indexName="idx_pr">
-        <column name="platform"/><column name="org_name"/>
-        <column name="repo_name"/><column name="pr_number"/><column name="id"/>
-    </createIndex>
-    <rollback>
-        <dropTable tableName="cross_region_pr_sync_task" cascadeConstraints="true"/>
-    </rollback>
-</changeSet>
-```
+| #   | changeset id                                      | 内容                                                                                                 | 前置条件 / 回滚                                                                       |
+| --- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| 1   | `20261207-create-cross-region-pr-sync-task`       | `createTable` 新建 `cross_region_pr_sync_task`（20 列，主键 `pk_cross_region_pr_sync_task`）         | `onFail="MARK_RAN"`：`not(tableExists)`；rollback `dropTable cascadeConstraints=true` |
+| 2   | `20261210-add-uk-cross-region-pr-sync-task`       | `addUniqueConstraint`：`msg_id` → `uk_msg_id`                                                        | `tableExists` + `not(indexExists uk_msg_id)`；rollback `dropIndex uk_msg_id`          |
+| 3   | `20261210-add-idx-cross-region-pr-sync-task`      | `createIndex` `idx_pr (platform, org_name, repo_name, pr_number, id)`                                | `tableExists` + `not(indexExists idx_pr)`；rollback `dropIndex idx_pr`                |
+| 4   | `20261210-alter-cross-region-pr-sync-task-engine` | MySQL `ALTER TABLE ... CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci, ENGINE = InnoDB` | `tableExists`；rollback `<empty/>`                                                    |
+
+拆分原因：建表 changeset 带 `not(tableExists)` 前置，表已存在（重放、灰度、手工建表或半失败）时整段会被 `MARK_RAN`；若把唯一键、索引、引擎追加在同一 changeset，将永远不会补建。实际 DDL 以本表 4 个 changeset 为准（§4.1 的完整 `CREATE TABLE` 仅为字段与索引示意）。
 
 约束：**不改任何已执行 changeset**（history 表 `LIQUIBASE_DATABASE_CHANGELOG` 有 checksum 校验，改动会导致启动失败）。
 

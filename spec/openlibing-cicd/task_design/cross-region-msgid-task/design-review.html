@@ -68,6 +68,8 @@
   </div>
   <ul>
     <li>顺序关键：<strong>先发 MQS 再插记录</strong> —— <code>msg_id</code> 是 NOT NULL 唯一键，先插必然出现空值窗口。</li>
+    <li>③ 幂等：同一 PR 最新任务非终态、同 event 同 commitId 且在 10 分钟窗口内 → 复用旧 <code>msgId</code>；双方 <code>commitId</code> 均为空时不判重。</li>
+    <li>④ 限流（Redis 60s）：被限流时先尝试优雅收敛——最新任务存在、同 event / commitId、在幂等窗口内，且（commitId 非空，或最新任务非终态，或 <code>triggerEvent=merge</code>）→ 返回其 <code>msgId</code> + <code>SEND_OK</code>（不新增记录）；否则返回 too frequently。</li>
     <li><code>merge</code> 不再豁免③④；且因黄区对 merge 不回调，记录插入时<strong>直接落 <code>cancel</code> 终态</strong>。</li>
     <li>MQS 失败 → 不产生任何记录；插入失败 → 重试一次，仍失败则返回失败并打 ERROR 告警。</li>
   </ul>
@@ -83,6 +85,7 @@
   </div>
   <ul>
     <li>未命中新表 → <strong>直接拒绝</strong>（只认新表；旧链路的状态推进靠 PR 标签事件，不经过本接口）。</li>
+    <li>状态字段缺失 → 拒绝；两侧都在但取值无法映射 / 目标状态无合法前驱 → 不推进状态，只补写 <code>mrLink</code> / <code>extension</code> 元数据并返回成功。</li>
     <li>重复回调 / 非法迁移（CAS 影响 0 行）→ <strong>返回成功 + 当前记录</strong>，让黄区重试立即收敛。</li>
   </ul>
 
@@ -106,7 +109,7 @@
   <table>
     <tr><th style="width:22%">当前状态</th><th>允许转到</th><th style="width:34%">触发者</th></tr>
     <tr><td><code>start</code></td><td><code>running</code> / <code>success</code> / <code>failure</code> / <code>cancel</code></td><td>黄区回调</td></tr>
-    <tr><td><code>running</code></td><td><code>success</code> / <code>failure</code> / <code>cancel</code></td><td>黄区回调</td></tr>
+    <tr><td><code>running</code></td><td><code>running</code> / <code>success</code> / <code>failure</code> / <code>cancel</code></td><td>黄区回调</td></tr>
     <tr><td>终态</td><td>无</td><td>—</td></tr>
     <tr><td>创建即 <code>cancel</code></td><td>无</td><td><code>trigger_event=merge</code></td></tr>
   </table>
@@ -129,7 +132,7 @@
     <tr><td>任务标识</td><td>MQS <code>msgId</code></td><td>自建 UUID/雪花需黄区同步改造，而黄区已按 <code>msgId</code> 回写</td></tr>
     <tr><td>打断在途任务</td><td>去掉</td><td>按 <code>msgId</code> 定位后各次运行本就互不可见，保留只留越权口子</td></tr>
     <tr><td>旧版回调分支</td><td>删除</td><td>字段存在性分叉本身就是绕过点（H-0005 的入口）</td></tr>
-    <tr><td>幂等实现</td><td>查表比对 <code>(event, commitId)</code> + 最新记录非终态 + 10 分钟窗口；merge 创建即终态，不命中幂等复用，重复触发由 60 秒限流拦截</td><td>纯 Redis 键在 Redis 故障时丢幂等；幂等属"可降级"语义，落库判断更可靠</td></tr>
+    <tr><td>幂等实现</td><td>查表比对 <code>(event, commitId)</code> + 最新记录非终态 + 10 分钟窗口（双方 commitId 均为空时不判重）；merge 创建即终态，不命中前置幂等判断；同 PR 60 秒内重复触发被限流时，满足同 event / commitId 且在幂等窗口内可按限流分支优雅收敛复用原 msgId，否则返回 too frequently</td><td>纯 Redis 键在 Redis 故障时丢幂等；幂等属"可降级"语义，落库判断更可靠</td></tr>
     <tr><td>限流键</td><td>含 <code>event</code> 与 <code>commitId</code></td><td>沿用 <code>org:repo:pr</code> 会把"60 秒内来了新 commit"误杀</td></tr>
     <tr><td>merge 记录</td><td>创建即 <code>cancel</code></td><td>写 <code>success</code> 会让门禁把"已合入"误读成"构建通过"；写 <code>start</code> 会长期停在非终态，只能等保留期清理回收</td></tr>
   </table>
@@ -150,7 +153,7 @@
   <h2>六、验收要点</h2>
   <ul>
     <li>回调不带 <code>msgId</code> 或 <code>msgId</code> 不匹配 → 拒绝且记录不变。</li>
-    <li><code>merge</code> 与其它事件一样经过幂等判断与限流：merge 记录创建即 <code>cancel</code> 终态，不会命中幂等复用，同 PR 在 60 秒限流窗口内重复触发不新增记录；不被误读为通过，也不等待回调。</li>
+    <li><code>merge</code> 与其它事件一样经过幂等判断与限流：merge 记录创建即 <code>cancel</code> 终态，不命中前置幂等判断；同 PR 在 60 秒限流窗口内重复触发若满足优雅收敛条件（同 event / commitId 且在幂等窗口内）会复用原 msgId、不新增记录，否则返回限流错误；不被误读为通过，也不等待回调。</li>
     <li>状态字段缺失（<code>buildProjectStatus</code> / <code>mrStatus</code>）→ 拒绝；取值无法映射 → fail-soft，且 <code>mrLink</code> / <code>extension</code> 不丢。</li>
     <li>同一 PR 带新 <code>commitId</code> 的 <code>update</code> 不被吞掉。</li>
     <li>旧插件不传 <code>msgId</code> 仍能轮询到最新状态。</li>
