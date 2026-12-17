@@ -40,3 +40,11 @@
 - 人工恢复状态（recalculateStatus）支持安全指标：`>= 目标值 → 绿灯`、`< 目标值 → 红灯`、实际值缺失/无法解析 → 灰灯、目标值缺失 → 不点灯。
 - 落库单批上限 `BATCH_SIZE` 500 → 2000。
 - 影响范围增补：新增 `infrastructure/client/ops/CommonDetailFeignClient` 与安全同步单测；`ProductQualityBasicMetricSyncLogTest` 构造器补 mock；无 schema 变更。
+
+## 2026-12-17 检视修复增量
+
+代码评审两条意见落地，无新增需求，上文取数规则中 `includeMetrics=true` 与指标分流描述以此为准：
+
+- 指标定义分流由"非效率即安全"反向兜底改为 `EFFICIENCY_METRIC_CODES` / `SECURITY_METRIC_CODES` 双集合显式判定；两集合之外的编码（录入拼错、新增编码未登记）记 warn 日志并跳过，避免被静默归入安全桶后产生 0 行数据且无日志的漏同步。
+- 远程取数移出事务：`sync()` 去除 `@Transactional`，取数完成后由 `writeRows()` 经 `TransactionTemplate` 开启短事务分批落库，避免事务持有时长随社区规模线性增长空闲占用数据库连接；社区汇总查询 `includeMetrics` 关闭，仅返回社区 ID。
+- 验收：相关测试 47 用例通过，spotless/checkstyle/spotbugs/pmd 全部通过；无 schema 变更、无接口契约变化。
