@@ -43,7 +43,7 @@ jobs:
         run: |
           cat > ./cancel-selfcheck.ts <<'EOF'
           import assert from "node:assert/strict";
-          import { analyzeStatus, isStatusFinal, displayFinalStatus } from "./src/status-analyzer";
+          import { analyzeStatus, isStatusFinal, displayFinalStatus, shouldNormalizeCancelToSuccess } from "./src/status-analyzer";
           import { Poller } from "./src/poller";
           import { resolveStatusLabel, DEFAULT_LABELS } from "./src/labels/shared";
           import type { SyncPipelineStatus } from "./src/types";
@@ -72,10 +72,16 @@ jobs:
             assert.equal(neutralCancel.severity, "warning");
             assert.match(neutralCancel.displayText, /已取消/);
             assert.match(neutralCancel.displayText, /未产生同步结论/);
+            assert.doesNotMatch(neutralCancel.displayText, /手动中止/);
 
             const aborted = analyzeStatus("cancel", "ABORT", null);
             assert.match(aborted.displayText, /已取消/);
             assert.match(aborted.displayText, /手动中止/);
+
+            // 2.1) merge 归一用触发事件 + 非 ABORT 判定（记录归因由服务层单测覆盖），不由空 pipelineStatus 反推
+            assert.equal(shouldNormalizeCancelToSuccess("cancel", "", "merge"), true);
+            assert.equal(shouldNormalizeCancelToSuccess("cancel", "ABORT", "merge"), false);
+            assert.equal(shouldNormalizeCancelToSuccess("cancel", "", "comment"), false);
 
             // 3) 结果页展示名
             assert.equal(displayFinalStatus("CANCEL"), "已取消");
