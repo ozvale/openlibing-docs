@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>openlibing-sbom 灰度架构接入 — 设计评审串讲</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --card: #ffffff;
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --line: #d1d5db;
+    --blue: #2563eb;
+    --blue-bg: #eff6ff;
+    --green: #16a34a;
+    --green-bg: #f0fdf4;
+    --orange: #ea580c;
+    --orange-bg: #fff7ed;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+    --purple: #7c3aed;
+    --purple-bg: #f5f3ff;
+    --gray-bg: #f3f4f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 32px 24px 64px;
+    line-height: 1.55;
+  }
+  .page { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 6px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+  .meta { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 24px; }
+  .badge {
+    display: inline-block; border-radius: 10px; padding: 1px 9px;
+    background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue);
+  }
+  h2 {
+    font-size: 17px; margin: 34px 0 8px; padding-left: 10px;
+    border-left: 4px solid var(--blue);
+  }
+  h3 { font-size: 14px; margin: 18px 0 8px; color: var(--ink); }
+  .desc { color: var(--muted); font-size: 13px; margin-bottom: 12px; padding-left: 12px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 18px 20px; margin-bottom: 12px;
+    overflow-x: auto;
+  }
+  .flow { display: flex; align-items: stretch; flex-wrap: wrap; gap: 0; }
+  .node {
+    border: 1.5px solid var(--blue); background: var(--blue-bg);
+    border-radius: 8px; padding: 9px 13px; font-size: 12.5px;
+    min-width: 120px; text-align: center; align-self: center;
+  }
+  .node b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .node small { color: var(--muted); font-size: 11.5px; display: block; }
+  .node.ok { border-color: var(--green); background: var(--green-bg); }
+  .node.warn { border-color: var(--orange); background: var(--orange-bg); }
+  .node.bad { border-color: var(--red); background: var(--red-bg); }
+  .node.gray { border-color: #9ca3af; background: var(--gray-bg); }
+  .arr {
+    align-self: center; color: var(--muted); font-size: 15px;
+    padding: 0 8px; white-space: nowrap; text-align: center;
+  }
+  .arr span { display: block; font-size: 10.5px; color: var(--blue); }
+  .branch-label {
+    font-size: 11.5px; font-weight: 600; color: var(--muted);
+    margin: 12px 0 4px;
+  }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .note b { color: var(--ink); }
+  code {
+    background: var(--gray-bg); border-radius: 4px; padding: 0 5px;
+    font-family: Consolas, "Courier New", monospace; font-size: 11.5px; color: var(--ink);
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--gray-bg); font-weight: 600; white-space: nowrap; }
+  ul { margin: 6px 0 0 18px; }
+  li { margin-bottom: 4px; font-size: 12.5px; }
+  .pill {
+    display: inline-block; font-size: 11px; border-radius: 10px;
+    padding: 1px 8px; margin-left: 6px; background: var(--blue-bg);
+    color: var(--blue); border: 1px solid var(--blue);
+  }
+  .pill.gray { background: var(--gray-bg); color: var(--muted); border-color: #9ca3af; }
+  .pill.green { background: var(--green-bg); color: var(--green); border-color: var(--green); }
+  .pill.orange { background: var(--orange-bg); color: var(--orange); border-color: var(--orange); }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 820px) { .split { grid-template-columns: 1fr; } }
+  .kv { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 12.5px; background: #fafafa; }
+  .kv b { display: block; margin-bottom: 6px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>【openlibing】灰度环境搭建和切换：openlibing-sbom 灰度架构接入</h1>
+  <div class="sub">设计评审串讲材料 · 依据 <a href="./design.md">design.md</a></div>
+  <div class="meta">
+    <span class="badge">Full 模式</span>
+    <span class="badge">后端开发</span>
+    <span>关联 Issue：#214</span>
+    <span>分支：feat-gray-release-architecture</span>
+    <span>日期：2026-12-18</span>
+  </div>
+
+  <!-- ================= 1. 总体流程设计 ================= -->
+  <h2>1. 总体流程设计</h2>
+
+  <h3>1.1 启动与 Nacos 注册流程</h3>
+  <div class="card">
+    <div class="flow">
+      <div class="node"><b>部署环境</b><small>APP_VERSION（稳定可缺省）</small></div>
+      <div class="arr">→<span>传入</span></div>
+      <div class="node"><b>start-openlibing-sbom.sh</b><small>-DAPP_VERSION="${APP_VERSION:-stable}"</small></div>
+      <div class="arr">→<span>JVM 系统属性</span></div>
+      <div class="node"><b>application.properties</b><small>metadata.version=${APP_VERSION:stable}</small></div>
+      <div class="arr">→<span>注册</span></div>
+      <div class="node ok"><b>Nacos 实例 metadata</b><small>version = stable / 灰度值</small></div>
+    </div>
+    <div class="note">
+      <b>说明：</b>所有实例注册到同一服务名 <code>openlibing-sbom</code>，版本仅作为实例 metadata；
+      <code>Dockerfile</code> 不新增 ENV，<code>APP_VERSION</code> 由启动脚本带双引号注入，避免空白值分词或通配符展开。
+      未设置或空值时默认 <code>stable</code>，现有稳定部署行为不变。
+    </div>
+  </div>
+
+  <h3>1.2 Feign 版本亲和负载均衡流程</h3>
+  <div class="card">
+    <div class="flow">
+      <div class="node"><b>Feign 调用</b><small>4 个客户端 + SDK 内置客户端</small></div>
+      <div class="arr">→<span>服务名</span></div>
+      <div class="node"><b>VersionLoadBalancer.choose</b><small>读取实例列表，按 metadata.version 选择</small></div>
+      <div class="arr">→<span>过滤</span></div>
+      <div class="node"><b>同 localVersion 匹配</b><small>未配置 metadata 视为 stable</small></div>
+    </div>
+    <div class="branch-label">匹配分支（自上而下判定）：</div>
+    <div class="flow">
+      <div class="node ok"><b>① 有同版本实例</b><small>Round-Robin 选中</small></div>
+      <div class="arr">→ 否则</div>
+      <div class="node"><b>② 回退 stable</b><small>按 metadata.version=stable 过滤</small></div>
+      <div class="arr">→ 否则</div>
+      <div class="node warn"><b>③ 灰度调用方（localVersion 非 stable）</b><small>降级全量 Round-Robin + WARN 日志</small></div>
+    </div>
+    <div class="branch-label">例外与失败路径：</div>
+    <div class="flow">
+      <div class="node gray"><b>实例列表为空</b><small>返回 EmptyResponse</small></div>
+      <div class="arr">｜</div>
+      <div class="node bad"><b>稳定调用方且 ①② 均无匹配</b><small>返回 EmptyResponse（fail-fast）</small></div>
+    </div>
+    <div class="note">
+      <b>说明：</b>LB 通过 <code>VersionLoadBalancerRegistration</code> 的
+      <code>@LoadBalancerClients(defaultConfiguration = VersionLoadBalancerConfig.class)</code> 全局注册；
+      <code>VersionLoadBalancerConfig</code> 不标 <code>@Configuration</code>，仅在服务级 LB 子上下文加载。
+      现有 4 个 Feign 客户端（<code>CoderepoClient</code>、<code>FrameworkClient</code>、<code>ScaClient</code>、<code>VulViewClient</code>）保持服务名调用不改名、不加 <code>url</code>；非 Feign 调用不纳入灰度路由。
+    </div>
+  </div>
+
+  <h3>1.3 灰度实例调度隔离流程</h3>
+  <div class="card">
+    <div class="flow">
+      <div class="node"><b>Spring 条件求值</b><small>@ConditionalOnStableVersion</small></div>
+      <div class="arr">→</div>
+      <div class="node"><b>OnStableVersionCondition</b><small>读取 APP_VERSION（缺省 stable）</small></div>
+      <div class="arr">→<span>判定</span></div>
+      <div class="node ok"><b>稳定：null / 空串 / 空白 / stable</b><small>Bean 正常创建</small></div>
+      <div class="arr">｜</div>
+      <div class="node gray"><b>灰度：其他任意值</b><small>配置类跳过</small></div>
+    </div>
+    <div class="split" style="margin-top:12px;">
+      <div class="kv">
+        <b>稳定实例 <span class="pill green">全量装配</span></b>
+        <ul>
+          <li><code>ScheduleBatchJobConfig</code>：5 组 <code>JobDetail</code> / <code>Trigger</code>（readSbom、restartFailedRead、fetchMajunCve、sbomDashboardReport、reconcileStuckTask）</li>
+          <li><code>XxlJobConfig</code>：<code>xxlJobExecutor</code> 注册到 xxl-job admin，3 个 handler 可被调度</li>
+          <li><code>BatchJobGracefulStopper</code>、<code>GracefulShutdownEndpoint</code>、<code>GracefulShutdownListener</code>、<code>SbomRefreshStartupRecovery</code> 保持启用</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>灰度实例 <span class="pill gray">禁后台调度</span></b>
+        <ul>
+          <li><code>ScheduleBatchJobConfig</code> 跳过：10 个 Job/Trigger Bean 不注册</li>
+          <li><code>XxlJobConfig</code> 跳过：不创建 <code>XxlJobSpringExecutor</code>，handler 不注册 admin</li>
+          <li>优雅停机与本机租约维护组件保持启用；启动恢复组件按现状保留</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <h3>1.4 Nacos 配置导入与 MQ vhost 隔离</h3>
+  <div class="card">
+    <div class="split">
+      <div class="kv">
+        <b>配置导入覆盖（仅 beta / gama / prod）</b>
+        <ul>
+          <li>原导入列表：<code>optional:nacos:application,framework,sbom,xxl-job</code></li>
+          <li>改为：<code>${NACOS_CONFIG_IMPORT:optional:nacos:application,optional:nacos:framework,optional:nacos:sbom,optional:nacos:xxl-job}</code></li>
+          <li>未设置环境变量时默认值与顺序完全一致；设置后整体覆盖导入来源</li>
+          <li>基础 <code>application.properties</code> 的 classpath 导入不变</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>MQ 灰度隔离（配置驱动）</b>
+        <ul>
+          <li><code>SbomMqConfig</code> 通过 <code>@Value("${spring.rabbitmq.vhost:}")</code> 读取并校验非空，设置到 <code>CachingConnectionFactory#setVirtualHost</code></li>
+          <li>灰度环境在 Nacos 中配置独立 <code>spring.rabbitmq.vhost</code>，稳定环境沿用原 vhost</li>
+          <li><code>SbomMqModeSwitcher</code>、<code>TriggerMessageListener</code>、<code>RetryMessageListener</code> 代码不变</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 2. 决策点 ================= -->
+  <h2>2. 关键决策点</h2>
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>决策点</th>
+          <th>结论</th>
+          <th>依据 / 取舍</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>版本条件与 LB 组件落点</td>
+          <td>放在 <code>utils</code> 模块</td>
+          <td>供 <code>batch</code>、<code>quartz</code>、<code>sbom-web</code> 复用，避免各模块重复实现版本判断与路由逻辑</td>
+        </tr>
+        <tr>
+          <td>LB 配置注册拆分</td>
+          <td><code>VersionLoadBalancerRegistration</code>（<code>@Configuration</code> + <code>@LoadBalancerClients</code>）与 <code>VersionLoadBalancerConfig</code>（无 <code>@Configuration</code>）分离</td>
+          <td>避免父上下文组件扫描创建 <code>serviceId=null</code> 的空转 LB；每个服务 LB 子上下文加载配置 Bean，内置 <code>LoadBalancerClientConfiguration</code> 因 <code>@ConditionalOnMissingBean</code> 退避</td>
+        </tr>
+        <tr>
+          <td>稳定调用方无匹配</td>
+          <td>返回 <code>EmptyResponse</code>（fail-fast）</td>
+          <td>防止稳定流量被轮询路由到灰度实例，保障稳定链路隔离</td>
+        </tr>
+        <tr>
+          <td>灰度调用方无匹配</td>
+          <td>降级全量实例 Round-Robin 并输出 WARN</td>
+          <td>兼容跨仓 metadata 尚未统一的场景，保证灰度调用方可用性</td>
+        </tr>
+        <tr>
+          <td>实例未配置 metadata.version</td>
+          <td>视为 <code>stable</code></td>
+          <td>与 <code>APP_VERSION</code> 缺省 <code>stable</code> 一致，兼容存量未改造实例</td>
+        </tr>
+        <tr>
+          <td>空串 / 空白 <code>APP_VERSION</code></td>
+          <td>统一视为 <code>stable</code></td>
+          <td>避免 K8s 空值或 <code>-e APP_VERSION=</code> 导致「调度全禁且无日志」的静默失败，并与 LB 过滤口径对齐</td>
+        </tr>
+        <tr>
+          <td>Quartz 禁用方式</td>
+          <td>配置类 <code>ScheduleBatchJobConfig</code> 加 <code>@ConditionalOnStableVersion</code></td>
+          <td>灰度实例跳过整个配置类，5 组 JobDetail / Trigger 均不注册</td>
+        </tr>
+        <tr>
+          <td>XXL-Job 禁用方式</td>
+          <td>配置类 <code>XxlJobConfig</code> 加 <code>@ConditionalOnStableVersion</code></td>
+          <td>灰度实例不创建 <code>XxlJobSpringExecutor</code>，handler 不注册到 admin、不被调度</td>
+        </tr>
+        <tr>
+          <td>优雅停机组件</td>
+          <td><code>BatchJobGracefulStopper</code> 等保持启用、不加条件</td>
+          <td>仅在 <code>preStop</code> 或上下文关闭时停止本机监听器并处理本机租约，不主动触发业务任务；禁用会破坏 <code>GracefulShutdownEndpoint</code> / <code>GracefulShutdownListener</code> 装配</td>
+        </tr>
+        <tr>
+          <td>启动恢复组件</td>
+          <td><code>SbomRefreshStartupRecovery</code> 不单独处理</td>
+          <td>保持既有启动恢复行为，不扩大改动面</td>
+        </tr>
+        <tr>
+          <td>Feign 客户端与非 Feign 调用</td>
+          <td>4 个现有 Feign 客户端与 SDK 内置客户端无需改名或新增 <code>url</code>；WebClient / OBS / Git 等不纳入</td>
+          <td>现有客户端已按服务名调用且无 <code>url</code>，天然经过 LoadBalancer；非 Feign 调用不在灰度路由范围</td>
+        </tr>
+        <tr>
+          <td><code>NACOS_CONFIG_IMPORT</code> 覆盖范围</td>
+          <td>仅改 beta / gama / prod 的 <code>spring.config.import</code></td>
+          <td>默认值保持各环境原导入列表；基础 <code>application.properties</code> 的 classpath 导入不动</td>
+        </tr>
+        <tr>
+          <td><code>APP_VERSION</code> 注入点</td>
+          <td>由 <code>start-openlibing-sbom.sh</code> 传入带引号 JVM 参数</td>
+          <td><code>Dockerfile</code> 不新增 ENV，避免镜像层行为变化</td>
+        </tr>
+        <tr>
+          <td>MQ 灰度隔离方式</td>
+          <td>Nacos 配置独立 <code>spring.rabbitmq.vhost</code>，不额外禁用监听器</td>
+          <td><code>SbomMqConfig</code> 已按该配置项设置连接工厂 vhost；监听器继续由 MQ 链路可用性驱动</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================= 3. 影响范围 / 交付 / 回滚 ================= -->
+  <h2>3. 影响范围、部署交付与回滚</h2>
+  <div class="card">
+    <div class="split">
+      <div class="kv">
+        <b>影响仓结论</b>
+        <ul>
+          <li><b>openlibing-sbom</b>：需代码改动（<code>utils</code> / <code>quartz</code> / <code>sbom-web</code> 配置与启动脚本、单测）</li>
+          <li><b>openlibing-docs</b>：仅本需求 SPEC 归档</li>
+          <li><b>openlibing-common</b>：依赖但无需改动（现有 BOM 已提供 LB / Nacos / Feign / 内部鉴权组件）</li>
+          <li><b>openlibing-gateway / openlibing-framework</b>：依赖但无需改动（无接口、路由、鉴权、菜单、共享表、操作日志变化）</li>
+          <li><b>openlibing-web</b> 及其他业务仓、<code>docs</code> 仓：不涉及</li>
+        </ul>
+      </div>
+      <div class="kv">
+        <b>部署交付项</b>
+        <ul>
+          <li>环境变量 <code>APP_VERSION</code>：灰度实例设置为非 <code>stable</code> 值，稳定实例可不设</li>
+          <li>环境变量 <code>NACOS_CONFIG_IMPORT</code>：按需设置以切换 Nacos 导入来源</li>
+          <li>Nacos 配置 <code>spring.rabbitmq.vhost</code>：灰度环境设为独立 vhost，非空</li>
+          <li>RabbitMQ：提前创建灰度 vhost，并为 <code>sbom.rabbitmq.username</code> 对应账号授权</li>
+          <li>容器部署：仅灰度工作负载注入差异环境变量；稳定工作负载保持默认</li>
+        </ul>
+      </div>
+    </div>
+    <div class="note">
+      <b>回滚：</b>移除灰度环境变量 <code>APP_VERSION</code> 或设为 <code>stable</code>、恢复原 Nacos 配置导入与 <code>spring.rabbitmq.vhost</code>，重启实例即可恢复原有行为；无数据库表结构与存量数据迁移。
+    </div>
+  </div>
+
+  <!-- ================= 4. 验证策略 ================= -->
+  <h2>4. 验证策略</h2>
+  <div class="card">
+    <table>
+      <thead>
+        <tr><th>测试类 / 手段</th><th>覆盖场景</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>OnStableVersionConditionTest</code></td>
+          <td>未设置 / <code>stable</code> / 空串 / 空白 → 匹配；<code>canary-v1</code>、<code>beta-20261026</code> → 不匹配；<code>context</code> 或 <code>Environment</code> 为 <code>null</code> 时兼容放行；隔离宿主环境属性源</td>
+        </tr>
+        <tr>
+          <td><code>ConditionalOnStableVersionTest</code></td>
+          <td><code>ApplicationContextRunner</code> 验证标注注解的 Bean 在稳定场景存在、灰度场景不存在</td>
+        </tr>
+        <tr>
+          <td><code>VersionLoadBalancerTest</code></td>
+          <td>同版本亲和；无同版本回退 <code>stable</code>；未配置 / 空 metadata 视为 <code>stable</code>；灰度调用方无匹配降级全量 Round-Robin；稳定调用方无匹配返回 <code>EmptyResponse</code>；空实例列表返回 <code>EmptyResponse</code>；<code>APP_VERSION</code> 空串按稳定调用方处理</td>
+        </tr>
+        <tr>
+          <td><code>ScheduleBatchJobConfigTest</code></td>
+          <td>未设置 / <code>stable</code> 存在 5 个 <code>JobDetail</code> 与 5 个 <code>Trigger</code>；<code>canary-v1</code> 均不存在</td>
+        </tr>
+        <tr>
+          <td><code>XxlJobConfigTest</code></td>
+          <td>未设置 / <code>stable</code> 创建 <code>XxlJobSpringExecutor</code>；<code>canary-v1</code> 不创建（mock <code>SecurityUtil</code> 与执行器构造，避免网络注册副作用）</td>
+        </tr>
+        <tr>
+          <td>配置与脚本校验</td>
+          <td><code>bash -n start-openlibing-sbom.sh</code>；三环境 <code>spring.config.import</code> 默认值对比；<code>SbomMqConfig</code> 继续读取 <code>spring.rabbitmq.vhost</code></td>
+        </tr>
+        <tr>
+          <td>质量闸门</td>
+          <td><code>pre-commit run --files</code> 全 Passed；增量行覆盖率 ≥80%；本地预检视多轮收敛至末轮零新增意见；全部 SPEC 文档覆盖度比对；Phase 3.5 本地多服务联调按《需求开发自验证》执行</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================= 5. UI 交互 ================= -->
+  <h2>5. UI 交互设计</h2>
+  <div class="card">
+    <div class="note">
+      <b>不适用。</b>本次为纯后端改造：无前端页面、无 HTTP 接口/字段/路径变化，不涉及 <code>prototype.html</code>；
+      <code>design.md</code> 第 6 节 API 接口设计亦为「不适用」。对外可感知变化仅为环境配置与实例路由行为。
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
