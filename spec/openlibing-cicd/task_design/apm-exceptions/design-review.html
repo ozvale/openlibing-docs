@@ -44,6 +44,7 @@
       ol, .grid, .sequence { grid-template-columns: minmax(0, 1fr); }
       li + li::before { content: "↓"; left: 20px; top: -26px; }
       .head { padding-block: 25px; }
+      h1 { font-size: clamp(1.35rem, 6.1vw, 1.85rem); text-wrap: balance; }
       .sequence { gap: 4px; }
     }
     @media print {
@@ -65,7 +66,7 @@
     <div class="wrap head">
       <div class="brand"><span>openLiBing　/　设计评审</span><span>6 类异常 · 7 个已合入 PR</span></div>
       <h1>CI/CD 六类外部调用异常治理</h1>
-      <p>保留外部调用监控。通过缩小连接调整范围、移除多余查询、识别真实拒绝和限制补投，降低异常对流水线的影响。</p>
+      <p>保留 APM 采集，减少多余请求和重复投递。用业务结果验证异常治理效果。</p>
     </div>
   </header>
   <main class="wrap">
@@ -87,7 +88,7 @@
           <div class="id">A1 · Broken pipe</div>
           <h3>限制三处 GET 的空闲连接复用</h3>
           <p>Webhook 列表、PR 标签列表和邀请列表使用专用连接池，空闲连接数上限为零。接受邀请的 POST 保持原行为。</p>
-          <p class="test"><b>验收</b>同时核对写入异常频次、握手开销与三处业务结果。请求途中仍可能断开。</p>
+          <p class="test"><b>验收</b>核对断连和握手开销。标签查询 403 会返回空列表，需与成功空结果对照，检查是否继续写入。</p>
         </article>
         <article id="a2">
           <div class="id">A2 · unexpected end of stream</div>
@@ -105,7 +106,7 @@
           <div class="id">A4 · HTTP 403</div>
           <h3>先判断写请求的 HTTP 状态</h3>
           <p>评论、标签和 MQS 写入分别处理拒绝响应。专用写客户端禁用自动重试和重定向，使用一次性请求体。</p>
-          <p class="test"><b>验收</b>403 与空 JSON 对象不能产生成功结果。标签删除遇到 403 或 429 不按目标已不存在处理。</p>
+          <p class="test"><b>验收</b>直接添加标签收到 403 应返回失败。删除标签遇到 403 或 429 不按目标已不存在处理。</p>
         </article>
         <article id="a5">
           <div class="id">A5 · timeout</div>

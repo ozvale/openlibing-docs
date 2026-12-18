@@ -31,6 +31,8 @@ APM 的外部调用异常、上游 HTTP 状态和业务最终结果分别回答�
 
 通用请求工具和消息客户端分别从已有 OkHttp 客户端派生专用 GET 客户端，独立连接池设置 `maxIdleConnections = 0`。连接空闲后不留在池中等待下次使用。原有超时、重定向及客户端重试策略随派生客户端保留。该策略只覆盖表中查询，不为业务增加重试，也不改变全局连接池。
 
+**标签查询的验收边界**　Webhook 列表收到 500 时抛出异常。标签列表收到 500 时抛出业务异常，收到 403 时则记录告警并返回空列表。`PipelineServiceImpl` 用返回集合计算待添加标签。当期望标签非空时，403 和 `200 + []` 都可能进入添加路径。仅凭空列表或日志中的跳过提示无法确认没有继续写入。这是原有行为，连接池调整没有消除该风险，Issue 581 的失败语义需单独复验。
+
 ### A2　响应头未读完时发生 unexpected end of stream
 
 10 份历史样本中，6 份来自构建记录查询，3 份来自 Webhook 列表，1 份来自 PR 标签列表。后两条路径复用 A1 的调整。若同一异常栈同时含 `Broken pipe` 和附带的 `EOFException`，保留主异常和附带异常的关系，不据此推算两次业务失败。
@@ -65,12 +67,13 @@ PR 评论、标签删除和 MQS 发送的历史栈中，底层 `HttpURLConnectio
 
 迁移的写路径使用共享 `OutboundWriteClient`，返回状态码和响应体。连接、写入和读取沿用该客户端的默认 10 秒超时。关闭自动重定向、连接失败自动重试，并将请求体标记为一次性写入，防止客户端在 `503` 携带 `Retry-After: 0` 时自动重放。该限制只约束此客户端的一次调用，业务消息的补投策略见 A5。
 
-| 场景                                           | 响应处理                                                                                      |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `PrCommentServiceImpl` 的表单及 JSON 评论      | 先判断 HTTP 状态，非 2xx 走失败处理，不能把空 JSON 对象当作成功证明                           |
-| `CrossRegionServiceImpl.sendMqsMessage`        | 保留认证头和调用方指定的内容类型，非 2xx 返回 `SEND_FAILED`，成功响应再按 MQS 协议解析        |
-| `PipelineServiceImpl` 的标签删除               | 2xx 返回成功，404 表示目标已不存在。即使正文含 `Labels not found`，403 仍为失败，429 仍为限流 |
-| `PipelineStatusThirdPartyApiClient` 的标签删除 | 保留消息客户端路径，同样排除 403 和 429 被正文误判为已删除的情况                              |
+| 场景                                           | 响应处理                                                                                                                                                   |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PrCommentServiceImpl` 的表单及 JSON 评论      | 先判断 HTTP 状态，非 2xx 走失败处理，不能把空 JSON 对象当作成功证明                                                                                        |
+| `CrossRegionServiceImpl.sendMqsMessage`        | 保留认证头和调用方指定的内容类型，非 2xx 返回 `SEND_FAILED`，成功响应再按 MQS 协议解析                                                                     |
+| `PipelineServiceImpl.addRpLabel` 直接添加标签  | `OutboundWriteClient.postJson` 收到 2xx 时返回成功，非 2xx 返回 `false`。消息同步添加标签走 `PipelineStatusThirdPartyApiClient.addPrLabel`，沿用消息客户端 |
+| `PipelineServiceImpl` 的标签删除               | 2xx 返回成功，404 表示目标已不存在。即使正文含 `Labels not found`，403 仍为失败，429 仍为限流                                                              |
+| `PipelineStatusThirdPartyApiClient` 的标签删除 | 保留消息客户端路径，同样排除 403 和 429 被正文误判为已删除的情况                                                                                           |
 
 HTTP 状态与传输异常分别处理。收到真实的 403 时仍需检查调用身份、仓库权限及服务端策略。验收时同时检查上游状态和业务结果，不能只看 `Server returned HTTP response code: 403 for URL` 是否消失。
 
@@ -78,7 +81,7 @@ HTTP 状态与传输异常分别处理。收到真实的 403 时仍需检查调�
 
 `PrServiceImpl.setBaseBranchInfo` 在校验仓库、账号和分支名后，按平台构造请求。GitCode 将分支名作为一个路径段传递，例如 `release/v1` 对应 `branches/release%2Fv1`。编码只作用于分支参数，Gitee 保留原来的路径处理。
 
-补查前先清空派生字段 `baseProtected` 和 `basePermission`。分支保护和协作者权限并发查询，各自只使用本轮成功响应中存在的 `protected` 或 `permission` 字段。GitCode 使用关闭自动重试和重定向的 OkHttp 客户端。404、其他非成功响应、解析失败或字段缺失时，相关值保持未知，另一项成功的结果仍然保留。
+补查前先清空派生字段 `baseProtected` 和 `basePermission`。分支保护和协作者权限并发查询，各自只使用本轮成功响应中存在的 `protected` 或 `permission` 字段。GitCode 客户端关闭连接失败自动重试和重定向。若首次收到 503 且响应头含 `Retry-After: 0`，OkHttp 仍可能重发一次 GET。以最终响应为准，404、其他非成功响应、解析失败或字段缺失时，相关值保持未知，另一项成功的结果仍然保留。
 
 例如，分支返回 404、协作者查询成功时，保留协作者信息，不能推断分支未受保护。反过来，权限查询失败也不能沿用预填权限。真实不存在或不可见的分支仍可能返回 404。
 
