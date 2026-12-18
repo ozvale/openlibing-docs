@@ -34,7 +34,7 @@
 
 需求扩展：`pq_basic_metric` 由人工录入 12 个安全指标定义（`project_id='basic'`：LICENSE/COPYRIGHT/BRANCH_PROTECTION/CODE_REVIEW/BINARY_ARTIFACTS/WEBHOOKS/TOKEN_PERM/DANGEROUS_WF/CI_TESTS/PACKAGING/SECURITY_POLICY/VULNS，评估项覆盖安全合规/代码合入/安全测试/完整性保护/漏洞管理，目标值多为 10 分、分支保护 8 分，点灯算法"小于目标值红灯"），同步接口需一并回填其项目维度实际值与点灯状态。
 
-- 取数规则：① 经 `/common/detail`（category=security-community-summary，includeMetrics=true，startDate 动态入参缺省昨天）分页取全部社区 ID；② 逐社区经 `/common/detail`（category=security-project-list，communityId/startDate 动态入参）分页取项目数据，按 `metrics[].metricCode` 匹配安全指标定义。
+- 取数规则：① 经 `/common/detail`（category=security-community-summary，includeMetrics=true，startDate 动态入参缺省当天，与效率看板缺省昨天的逻辑不同）分页取全部社区 ID；② 逐社区经 `/common/detail`（category=security-project-list，communityId/startDate 动态入参）分页取项目数据，按 `metrics[].metricCode` 匹配安全指标定义。
 - 值与状态回填：`actual_value` 直接取接口 `score`（NA/暂缓/未扫描为空不回填）；`status` 直接映射接口 `light`（1 绿灯/2 黄灯/3 红灯/其他含 null 灰灯），**不重算**。
 - 重构：`sync()` 拆分为编排 + `fetchEfficiencyRows()`（工程效率，原 `/ops-overview/main` 逻辑）+ `fetchSecurityRows()`（安全看板），定义字段复制抽为 `copyDefinitionFields()`。
 - 人工恢复状态（recalculateStatus）支持安全指标：`>= 目标值 → 绿灯`、`< 目标值 → 红灯`、实际值缺失/无法解析 → 灰灯、目标值缺失 → 不点灯。
@@ -48,3 +48,7 @@
 - 指标定义分流由"非效率即安全"反向兜底改为 `EFFICIENCY_METRIC_CODES` / `SECURITY_METRIC_CODES` 双集合显式判定；两集合之外的编码（录入拼错、新增编码未登记）记 warn 日志并跳过，避免被静默归入安全桶后产生 0 行数据且无日志的漏同步。
 - 远程取数移出事务：`sync()` 去除 `@Transactional`，取数完成后由 `writeRows()` 经 `TransactionTemplate` 开启短事务分批落库，避免事务持有时长随社区规模线性增长空闲占用数据库连接；社区汇总查询 `includeMetrics` 关闭，仅返回社区 ID。
 - 验收：相关测试 47 用例通过，spotless/checkstyle/spotbugs/pmd 全部通过；无 schema 变更、无接口契约变化。
+
+## 2026-12-18 增量：安全看板 startDate 缺省值调整
+
+工程安全运营看板取数（`fetchSecurityRows` 及其内部社区汇总/项目清单查询）的 `startDate` 缺省值由"前一天"调整为"当天"：入参为空（含空字符串 coercion 为 null）时，安全通道取 `LocalDate.now()`，工程效率看板仍保持缺省取昨天的逻辑不变。入参显式传入 `startDate` 时两条通道均使用入参值。

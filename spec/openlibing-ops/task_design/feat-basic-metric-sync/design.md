@@ -76,7 +76,7 @@
 >
 > 2026-12-17 增量：新增**工程安全运营看板** 12 个安全指标（LICENSE/COPYRIGHT/BRANCH_PROTECTION/CODE_REVIEW/BINARY_ARTIFACTS/WEBHOOKS/TOKEN_PERM/DANGEROUS_WF/CI_TESTS/PACKAGING/SECURITY_POLICY/VULNS，`project_id='basic'` 人工录入）的同步能力，并重构拆分方法。
 >
-> **取数通道**：新增 `infrastructure/client/ops/CommonDetailFeignClient`（`@FeignClient(name="openlibing-ops", contextId="commonDetailSelfClient")`，与效率通道同模式），两个方法均 `POST /common/detail`：① `querySecurityCommunitySummary`（category=security-community-summary）分页取全部社区 ID（includeMetrics=true）；② `querySecurityProjectList`（category=security-project-list，communityId 动态入参）逐社区分页取项目清单。startDate 动态入参、缺省昨天（仅设 startDate，与效率通道 endDate 逻辑独立）。分页大小固定 100（DetailReq pageSize 上限）。
+> **取数通道**：新增 `infrastructure/client/ops/CommonDetailFeignClient`（`@FeignClient(name="openlibing-ops", contextId="commonDetailSelfClient")`，与效率通道同模式），两个方法均 `POST /common/detail`：① `querySecurityCommunitySummary`（category=security-community-summary）分页取全部社区 ID（includeMetrics=true）；② `querySecurityProjectList`（category=security-project-list，communityId 动态入参）逐社区分页取项目清单。startDate 动态入参、缺省当天（2026-12-18 调整，与效率通道缺省昨天的逻辑不同；仅设 startDate，与效率通道 endDate 逻辑独立）。分页大小固定 100（DetailReq pageSize 上限）。
 >
 > **Service 拆分**：`sync()` 只做编排——按指标编码集合 `EFFICIENCY_METRIC_CODES`（16 个）把 basic 定义拆为 `efficiencyDefs`/`securityDefs` 两类，分别调 `fetchEfficiencyRows()`（原 queryMain 翻页循环）与 `fetchSecurityRows()`（内部再拆 `fetchSecurityCommunityIds()`、`fetchSecurityProjectRows()`）；定义字段复制抽为 `copyDefinitionFields()` 供 `buildRow`/`buildSecurityRow` 复用。
 >
@@ -97,3 +97,5 @@
 > **社区汇总查询减负**：`fetchSecurityCommunityIds` 的 `includeMetrics` true → false，仅需 communityId 不再拉取未使用的指标单元格，减少无效载荷。
 >
 > **测试增补**：`ProductQualityBasicMetricSyncLogTest` 构造器补 `TransactionTemplate`（测试内以 mock `PlatformTransactionManager` 构建），新增 2 用例——① 未知编码定义被跳过且不触发安全看板取数（写入行仅含效率指标）；② LICENSE 定义正确分流到安全看板，且断言社区汇总请求 includeMetrics 非 true；`ProductQualityBasicMetricSecuritySyncTest` 构造器同步补 `TransactionTemplate`。验证：相关 4 个测试类 47 用例通过，spotless/checkstyle/spotbugs/pmd 全部通过。
+>
+> 2026-12-18 增量：**安全看板 startDate 缺省值调整为当天**。`sync()` 中安全通道不再复用效率通道的 `startDate`（缺省昨天），改为独立计算 `securityStartDate = req.getStartDate() != null ? req.getStartDate() : LocalDate.now()` 并传入 `fetchSecurityRows()`（内部社区汇总/项目清单查询沿用该值）；入参显式传入时两条通道均使用入参值。效率通道（`fetchEfficiencyRows`）缺省取昨天的逻辑保持不变。`fetchSecurityRows` Javadoc 中 startDate 参数说明同步更新为"缺省取当天"。
