@@ -36,7 +36,7 @@ Feign 调用版本亲和（三级降级，照样例 master）：
 | #   | 改动点                                   | 文件                                                  | 类型           | 样例仓依据                               |
 | --- | ---------------------------------------- | ----------------------------------------------------- | -------------- | ---------------------------------------- |
 | 1   | 注册 metadata.version                    | `src/main/resources/application.yaml`                 | 配置           | application.yaml `discovery.metadata`    |
-| 2   | VersionLoadBalancer 三类                 | `common/config/loadbalancer/`（新建包，5 个文件）     | 新增代码       | `common.config.loadbalancer` 三类        |
+| 2   | VersionLoadBalancer 三类                 | `common/config/loadbalancer/`（新建包，3 个文件）     | 新增代码       | `common.config.loadbalancer` 三类        |
 | 3   | ConditionalOnStableVersion 注解 + 条件类 | `common/config/`（2 个文件）                          | 新增代码       | `common.config` 两类                     |
 | 4   | 定时任务灰度短路                         | `XxlJobConfig` / `XxlJobHandler` / `ScheduleTaskImpl` | 修改（挂注解） | 全部 job 配置类挂注解                    |
 | 5   | start.sh 透传                            | `start.sh`                                            | 修改           | `-DAPP_VERSION="${APP_VERSION:-stable}"` |
@@ -118,7 +118,7 @@ spring:
     import: ${NACOS_CONFIG_IMPORT:optional:nacos:application,optional:nacos:framework,optional:nacos:cicd,optional:nacos:xxl-job}
 ```
 
-默认值 = 现有写死的 4 条（生产行为不变）。灰度负载通过 CCE 环境变量设置全量 5 条（`cicd-gray` 追加在**末尾**，properties 后者覆盖前者，覆盖注册 IP）。Nacos `cicd-gray` 配置已就绪：`spring.cloud.nacos.discovery.ip = openlibing-cicd-gray.default.svc.cluster.local`。
+默认值 = 现有写死的 4 条（生产行为不变）。**回退边界**：Spring `${VAR:default}` 仅在变量未设置时回退默认值，变量为空串或列表不完整时会整体替换 import 列表——生产流水线不得设置 `NACOS_CONFIG_IMPORT`（若必须设置，须校验其非空且包含全部生产 dataId：`application`/`framework`/`cicd`/`xxl-job`），仅灰度负载在完整 4 条基础上追加 `cicd-gray`。灰度负载通过 CCE 环境变量设置全量 5 条（`cicd-gray` 追加在**末尾**，properties 后者覆盖前者，覆盖注册 IP）。Nacos `cicd-gray` 配置已就绪：`spring.cloud.nacos.discovery.ip = openlibing-cicd-gray.default.svc.cluster.local`。
 
 ### 2.7 仓外平台操作清单（不在本 PR 范围）
 

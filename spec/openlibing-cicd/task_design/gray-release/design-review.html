@@ -111,7 +111,7 @@ cicd 实例（localVersion = APP_VERSION）调用 framework / coderepo / codeche
 CCE 负载（version 标签 + 环境变量 APP_VERSION=gray）
   │ 容器环境变量
   ▼
-start.sh：java ... -DAPP_VERSION="${APP_VERSION:-stable}"   ← ⑥⑦
+start.sh：java ... -DAPP_VERSION="${APP_VERSION:-stable}"   ← ⑤
   │ JVM 系统属性
   ▼
 Spring Environment（getProperty 兼容 -D 与 env 两种来源）
@@ -128,7 +128,7 @@ Spring Environment（getProperty 兼容 -D 与 env 两种来源）
     <tr><th>风险</th><th>缓解</th></tr>
     <tr><td>生产实例行为变化</td><td><b>AC1 强约束</b>：APP_VERSION 未设 = stable，行为与现状逐项一致（定时任务、注册、路由）；默认值与现有写死配置完全相同</td></tr>
     <tr><td>灰度负载用旧镜像先起</td><td><b>时序约束</b>：代码合入 → 镜像发布 → 建 CCE 灰度负载（旧代码不识别 APP_VERSION，会双跑定时任务）</td></tr>
-    <tr><td>CodeArts 发布覆盖 CCE 变量</td><td>流水线同步配置 NACOS_CONFIG_IMPORT / APP_VERSION 环境变量（Issue 明确提醒）</td></tr>
+    <tr><td>CodeArts 发布覆盖 CCE 变量</td><td>按环境同步 <code>APP_VERSION</code>；灰度环节才配置 <code>NACOS_CONFIG_IMPORT</code>（全部生产 4 条 + <code>cicd-gray</code>），生产发布不得设置或须校验为完整 4 条（Issue 明确提醒；Spring <code>${VAR:default}</code> 对空串不回退默认值）</td></tr>
     <tr><td>回滚</td><td>灰度实例缩容 0 即摘除灰度流量；代码回滚不影响生产（stable 路径不变）；Nacos cicd-gray 无消费者即休眠</td></tr>
   </table>
   <p class="muted">验收口径（6 条 AC）与测试设计（4 个测试类，与样例仓测试同构）见 design.md §3.4 / proposal.md。</p>

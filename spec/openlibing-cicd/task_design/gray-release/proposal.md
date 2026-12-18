@@ -31,7 +31,7 @@ openLiBing 平台正在建设灰度发布能力：网关侧负责流量染色入
 - [ ] AC3：LB 三级降级：同版本 → 回退 stable →（稳定调用方 fail-fast 返回空响应；灰度调用方降级全量 Round-Robin 并打 WARN）
 - [ ] AC4：新增代码（LB 三类、条件类）配套单测，改动行增量覆盖率 ≥80%
 - [ ] AC5：`APP_VERSION` 经 start.sh `-D` 系统属性与容器环境变量两种方式均可被 Spring Environment 读到
-- [ ] AC6：`NACOS_CONFIG_IMPORT` 默认值与现有写死列表完全一致（不改变生产行为），灰度负载可追加 `cicd-gray`
+- [ ] AC6：`NACOS_CONFIG_IMPORT` 默认值与现有写死列表完全一致（不改变生产行为），灰度负载可追加 `cicd-gray`；生产流水线不得设置 `NACOS_CONFIG_IMPORT`（或必须人为校验其非空且包含全部生产 dataId：`application`/`framework`/`cicd`/`xxl-job`），避免空串/部分列表整体替换生产 import 列表（Spring `${VAR:default}` 对空串不回退默认值）
 
 ## 影响范围
 
