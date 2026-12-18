@@ -1,0 +1,96 @@
+# 【openlibing-sbom】镜像成分分析 — 工具选型对比分析与结论
+
+关联 Issue: https://gitcode.com/openlibing/openlibing-sbom/issues/212
+
+对应设计: 同目录 `design.md` §1.3 D1（工具选型）、§2.4 P0-1；本文档 = D1 决策的**实证复核**：两个候选工具（trivy 定制版 / syft 官方版）对同一组镜像实际扫描结果对比。
+
+> 实测过程数据（含全部 SPDX 产物、日志、脚本）归档于桌面 `sbom-image-analysis-p0\` 文件夹，`P0-实测结论.md` 为过程记录。
+
+## 1. 对比对象与测试样本
+
+| 工具          | 版本                                                     | 来源                                           |
+| ------------- | -------------------------------------------------------- | ---------------------------------------------- |
+| trivy（定制） | v1.1.1 release tag（`--version` 显示 dev，未注入版本号） | trivy-sbom-tools gitcode release（现链路同源） |
+| syft          | v1.58.0（2026-12-16 构建）                               | anchore/syft github release                    |
+
+| 测试镜像                                                  | 生态覆盖                                             | 来源                                      | 结果          |
+| --------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------- | ------------- |
+| alpine:3.19                                               | OS 包（apk）                                         | public.ecr.aws（docker library 官方镜像） | ✅ 双工具完成 |
+| debian:bookworm-slim                                      | OS 包（dpkg/apt）                                    | public.ecr.aws                            | ✅ 双工具完成 |
+| python:3.12-slim                                          | OS 包 + Python 语言包（pip）                         | public.ecr.aws                            | ✅ 双工具完成 |
+| CANN 9.3.0-beta.2-310p（ubuntu22.04+py3.12，13.06GB tar） | OS 包 + Python 语言包 + 内嵌 Go 模块 + CANN 自研组件 | 昇腾 AscendHub（swr.cn-south-1）          | ✅ 双工具完成 |
+
+无 Docker 环境的镜像获取方式：自研 `pull-image-save.ps1`（registry 匿名 token + manifest + blob SHA256 校验 + docker-save 格式组装），已验证产出的 tar 可被两个工具正确解析。
+
+## 2. 扫描结果对比（实测数据）
+
+### 2.1 包检出能力
+
+| 镜像                 | trivy 真实包数                         | syft 真实包数                                 | 差异                                                                                                                                                                                   |
+| -------------------- | -------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| alpine:3.19          | 16                                     | 16                                            | **完全一致**（同名同版本）                                                                                                                                                             |
+| debian:bookworm-slim | 88                                     | 92                                            | syft 多 4 个：`bash/gzip/systemd/util-linux`（dpkg 库中已 deinstall/无文件残留条目）                                                                                                   |
+| python:3.12-slim     | 88                                     | 95                                            | syft 多 7 个：同类 dpkg 残留条目 + `Simple Launcher@1.1.0.14`（binary 分类器检出，疑似噪声）                                                                                           |
+| CANN 13.06GB         | **316**（deb=197, pypi=87, golang=32） | 311（deb=197, pypi=68, golang=32, generic=8） | 共同检出 274；trivy **多检出 19 个 PyPI 发行版**；包名规范化差异（trivy 保留 python 原名下划线，syft 转 hyphen；go 模块 trivy 取 module 版本，syft 取伪版本）；syft 另含 dpkg 残留条目 |
+
+- **共同检出部分两工具完全一致**（同名同版本），pip 语言包均正确识别；CANN 大镜像上内嵌 Go 模块两工具均检出 32 个（能力对齐）。
+- **CANN 实测 trivy 检出更全**：PyPI 87 vs 68（CANN 自研 python 组件 + 三方库），性能 23.2s vs 47.2s（13GB tar，trivy 快 2 倍）。
+- trivy 对 dpkg 数据库做残留条目过滤（deinstall/config-files 状态）；syft 全量上报。**看板口径建议**：镜像成分列表关心"实际安装"的组件，trivy 的过滤口径更贴合业务；syft 全量口径含少量残留/噪声。
+- syft 输出 8.8MB vs trivy 691KB（syft SPDX 含更重的文件级明细），上报体积与解析耗时随之上浮。
+
+### 2.2 SPDX 2.3 输出质量
+
+| 校验项         | trivy v1.1.1                                                     | syft v1.58.0                                                 | 对后端链路的影响                                                                                                            |
+| -------------- | ---------------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| spdxVersion    | SPDX-2.3                                                         | SPDX-2.3（另支持 2.2/3.0）                                   | 一致；`SpdxReader` 现状兼容（与 `trivy fs` 源码扫描同源）                                                                   |
+| purl           | 真实包全覆盖                                                     | 全覆盖（含根包）                                             | PURL 列数据等价                                                                                                             |
+| license 字段   | `licenseConcluded` 与 `licenseDeclared` **双字段都填**（~85/85） | 只填 `licenseDeclared`（74~83），`licenseConcluded` 几乎为空 | 后端 `SpdxReader.java:246-247` 两字段都落库，**数据不丢**；但若看板/导出取 `licenseConcluded`，syft 数据将大面积显示为空 ⚠️ |
+| creator 工具名 | `Tool: trivy-dev`（版本号未注入）                                | `Tool: syft-1.58.0`                                          | 「三方工具名称」导出列来源；trivy 建议定制构建注入版本号（非阻塞）                                                          |
+| 根包语义       | tar 文件名作根包 + 发行版包                                      | tar 路径+digest 作根包                                       | 均不参与业务列                                                                                                              |
+
+### 2.3 离线与运行特性（Windows 本机实测）
+
+| 维度                    | trivy                                                                  | syft                                                           |
+| ----------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------- |
+| docker-archive 离线解析 | ✅ `--input <tar>`                                                     | ✅ 直接传 tar                                                  |
+| 额外数据依赖            | `--format spdx-json` 自动禁用安全扫描，**免漏洞库**（空缓存+断网实证） | 无                                                             |
+| 阴性对照                | `--scanners vuln` 离线必然失败（禁止在插件中使用）                     | —                                                              |
+| registry 引用扫描       | ✅ 出网可用（`trivy image <ref>`）                                     | ✅ 支持（`registry:` 源）                                      |
+| 二进制获取              | gitcode release 直链（公司网络 <1 分钟）                               | github release（本机 11~97 KB/s，约 3.5~45 分钟，需 VPN/代理） |
+| Windows 二进制大小      | 172MB                                                                  | ~30MB（zip）                                                   |
+
+## 3. 工程集成维度（结合 design §1.1 现状）
+
+| 维度             | trivy                                                                                                | syft                                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 下载链路         | **零改动**（复用 `TRIVY_RELEASE_BASE` + `pickTrivyAsset`，`sbom-action/src/index.js:21-25、94-113`） | 需新建工具发布仓 + 插件双工具下载/解压/调用链                                 |
+| 输出与上报       | 仅新增 `trivy image` 子命令调用，SPDX JSON → `spdx_2.2_json_sbom` 上报契约**零改**                   | 需验证 syft SPDX 输出与 `SpdxReader` 的字段兼容性（license 字段口径已见差异） |
+| 存量影响         | `scan-mode` 缺省 = source，存量 workflow 零影响                                                      | 同左（若选 syft 则 source 模式仍依赖 trivy，双工具并存）                      |
+| license 数据口径 | 双字段齐全，无兼容风险                                                                               | 需后端确认展示字段口径（declared vs concluded）                               |
+
+## 4. 选型结论
+
+**维持 design D1：选 trivy。** 实证复核结论：
+
+1. **检出能力 trivy 更优**：alpine/debian/python 上共同部分完全一致；CANN 真实业务镜像上 trivy 检出 316 vs 311（PyPI 多 19 个、耗时快 2 倍），syft 多出的条目为 dpkg 残留与疑似噪声，对看板业务口径反而是负担。
+2. **license 质量trivy更稳**：双字段齐全，与后端任何取数口径兼容；syft 需后端适配或接受 concluded 列为空。
+3. **离线能力实证达标**：`trivy image --input <tar> --format spdx-json --offline-scan` 空缓存断网可用，无需漏洞库，**P0-1 通过，无需升级 trivy-sbom-tools v1.1.2**。
+4. **集成成本压倒性**：trivy 复用现有定制二进制与全链路，插件改动仅 `trivy image` 命令组装；syft 路线需新建发布仓 + 双工具并存 + 字段口径适配。
+5. **网络可达性**：trivy 定制包托管在公司可达的 gitcode，syft 依赖 github（生产 runner 若同本机网络条件则是运维负担）。
+
+**插件实现基线**（P0 实测得出）：
+
+```text
+trivy image --input <tar> --format spdx-json -o <out> --offline-scan
+```
+
+- 禁止叠加 `--scanners vuln`（离线必然失败，实证）。
+- `--skip-db-update --skip-java-db-update` 可选叠加（稳健但非必需）。
+- CANN 大镜像（4.4GB 单层）为后续压力验证项（§5）。
+
+## 5. 遗留项
+
+- [ ] trivy 定制构建注入版本号（`--version` 现为 dev，影响「三方工具名称」列的可读性；trivy-sbom-tools 构建项，非本次阻塞）
+- [ ] Linux 离线 runner 复测（生产平台对齐；本档结论基于 Windows 本机初筛 + design §2.4 的 runner 等价性论证）
+- [ ] 后端看板/导出的 license 展示字段口径确认（declared vs concluded），如取 concluded 需在文档中注明 trivy 数据才完整
+- [ ] （可选）syft 的 binary 分类器对 `Simple Launcher` 检出的复核（如确认误报，可作为 syft 噪声的证据补充）
