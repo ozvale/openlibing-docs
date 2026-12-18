@@ -47,13 +47,13 @@ Feign 调用版本亲和（三级降级，照样例 master）：
 
 ### 1.3 关键决策点
 
-| 决策                      | 结论                                                              | 依据                                                                                                                                                                                                                             |
-| ------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1：LB 类结构             | 三类拆分 + 全局 defaultConfiguration（不逐服务指定 name）         | 样例 master 实际实现；issue 591 文本为早期方案已滞后。全局默认对新增被调服务自动生效，无需维护 name 清单；三类拆分避免父上下文重复实例化（Spring Cloud LoadBalancer 官方要求 configuration 类不标 @Configuration、不进组件扫描） |
-| D2：定时任务粒度          | 全覆盖短路（XxlJobHandler 17 个 handler 全部含异步下载/二分任务） | 样例口径：所有调度相关类全部挂注解（含回调 worker）；粒度区分需拆类，放大改动且偏离样例。代价：灰度实例上手动触发的异步下载/二分会失败，由发布流程保证灰度验证用例不依赖后台任务                                                 |
-| D3：releaseTrack 日志增强 | 跳过                                                              | 样例仓 git 全历史 + 设计 spec 分支均零命中，从未实现；灰度实例 pod 名含 `-gray`，LTS 按主机名可区分链路                                                                                                                          |
-| D4：FeignClient           | 不改                                                              | cicd 的 5 个 FeignClient 已全部为 `https://<服务名>` + `contextId` + 内部鉴权 configuration 形式                                                                                                                                 |
-| D5：被调服务未改造兼容    | 自动回退 stable                                                   | framework/coderepo/codecheck 尚未灰度改造（无 version metadata）→ 视为 stable，cicd 灰度实例回退调它们的 stable 实例，不阻塞                                                                                                     |
+| 决策                      | 结论                                                             | 依据                                                                                                                                                                                                                                                                                                                        |
+| ------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1：LB 类结构             | 三类拆分 + 全局 defaultConfiguration（不逐服务指定 name）        | 样例 master 实际实现；issue 591 文本为早期方案已滞后。全局默认对新增被调服务自动生效，无需维护 name 清单；三类拆分避免父上下文重复实例化（Spring Cloud LoadBalancer 官方要求 configuration 类不标 @Configuration、不进组件扫描）                                                                                            |
+| D2：定时任务粒度          | 全覆盖短路（XxlJobHandler 14 个 handler，含异步下载/二分等任务） | 样例口径：所有调度相关类全部挂注解（含回调 worker）；粒度区分需拆类，放大改动且偏离样例。代价：灰度实例上手动触发的异步下载/二分会失败，由发布流程保证灰度验证用例不依赖后台任务                                                                                                                                            |
+| D3：releaseTrack 日志增强 | 跳过                                                             | 样例仓 git 全历史 + 设计 spec 分支均零命中，从未实现；灰度实例 pod 名含 `-gray`，LTS 按主机名可区分链路                                                                                                                                                                                                                     |
+| D4：FeignClient           | 不改                                                             | cicd 的 5 个 FeignClient 均已是 `https://<服务名>` 形式（coderepo 1 个、framework 3 个、codecheck 1 个），无需改为服务名发现；其中 4 个带 `contextId`（`CodeCheckClient` 无），仅 `FrameworkLogClient` 带 `configuration = OperationLogFeignConfig.class`（操作日志超时/重试配置，非内部鉴权），其余 4 个无 `configuration` |
+| D5：被调服务未改造兼容    | 自动回退 stable                                                  | framework/coderepo/codecheck 尚未灰度改造（无 version metadata）→ 视为 stable，cicd 灰度实例回退调它们的 stable 实例，不阻塞                                                                                                                                                                                                |
 
 ## 2. 实现逻辑设计
 
@@ -102,7 +102,7 @@ cloud:
 | 类                                       | 现有注解                                          | 追加                          | 效果                                                |
 | ---------------------------------------- | ------------------------------------------------- | ----------------------------- | --------------------------------------------------- |
 | `common/config/XxlJobConfig`             | `@Configuration`                                  | `@ConditionalOnStableVersion` | 灰度实例不创建 XxlJobSpringExecutor，不注册到 admin |
-| `common/job/XxlJobHandler`               | `@Component` 等                                   | `@ConditionalOnStableVersion` | 灰度实例 17 个 `@XxlJob` handler 不注册             |
+| `common/job/XxlJobHandler`               | `@Component` 等                                   | `@ConditionalOnStableVersion` | 灰度实例 14 个 `@XxlJob` handler 不注册             |
 | `business/service/impl/ScheduleTaskImpl` | `@EnableScheduling @Configuration @ComponentScan` | `@ConditionalOnStableVersion` | 灰度实例整个类不加载，`@Scheduled` 不调度           |
 
 ### 2.5 start.sh / Dockerfile
@@ -198,7 +198,7 @@ OnStableVersionCondition implements Condition
 
 ## 7. 安全设计
 
-- **鉴权**：不涉及。无新接口；Feign 内部调用鉴权（`InternalAuthFeignConfiguration`，`X-Internal-Token`）保持不变，VersionLoadBalancer 只改实例选择，不改请求头
+- **鉴权**：不涉及。无新接口；cicd 本仓无 `InternalAuthFeignConfiguration` 类，Feign 内部鉴权由公共 SDK `openlibing-common` 的 `InternalAuthRequestInterceptor`（`com.openlibing.common.interceptor`，`@Component` 经 cicd `@ComponentScan(basePackages = {"com.openlibing.cicd", "com.openlibing.common"})` 加载）对内部目标注入 `X-Internal-Token`，服务端由 `InternalAuthFilter` 校验；VersionLoadBalancer 只改实例选择，不改请求头与鉴权链路
 - **敏感信息**：不涉及。版本标识（stable/gray）非敏感数据，仅出现在 Nacos metadata、日志、环境变量中
 - **硬编码**：无新增硬编码凭证或地址；`APP_VERSION` 默认值 `stable` 为行为常量非敏感配置；灰度负载地址仅存在于仓外 Nacos `cicd-gray` 配置中
 - **审计日志**：不涉及。灰度路由属基础设施行为，非用户操作，不接入操作日志（`X-Operation-Log` 机制不适用）；LB 降级时打 WARN 应用日志用于排障
@@ -215,7 +215,7 @@ OnStableVersionCondition implements Condition
 | 14 敏感数据全链路                                       | 不适用 | 无敏感数据（第 7 章）                                                                                                                               |
 | 15 外部回调与幂等                                       | 不适用 | 无新增回调                                                                                                                                          |
 | 16 资源上限与容量                                       | 符合   | 性能影响常数级（第 5 章）；无新容量契约                                                                                                             |
-| 17 内部/机机接口鉴权                                    | 符合   | Feign 内部鉴权链路（InternalAuthFeignConfiguration）不动，仅改实例选择                                                                              |
+| 17 内部/机机接口鉴权                                    | 符合   | Feign 内部鉴权链路（公共 SDK `InternalAuthRequestInterceptor` / `InternalAuthFilter`）不动，仅改实例选择                                            |
 | 18 状态字段自愈                                         | 不适用 | 无状态字段                                                                                                                                          |
 | 19 对外契约向后兼容                                     | 符合   | metadata 新增注册项对消费方（网关/其他服务）为增量信息；生产实例（APP_VERSION 未设）全行为不变，是本次最强约束（AC1）                               |
 | 20 写操作操作日志                                       | 不适用 | 无写操作接口                                                                                                                                        |
