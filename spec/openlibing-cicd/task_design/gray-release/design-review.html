@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>openlibing-cicd 灰度改造 — 设计串讲</title>
+<style>
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; margin: 0; background: #f5f6f8; color: #24292f; }
+  .slide { max-width: 960px; margin: 24px auto; background: #fff; border-radius: 10px; padding: 36px 48px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  h1 { font-size: 28px; border-bottom: 3px solid #1f6feb; padding-bottom: 12px; }
+  h2 { font-size: 21px; color: #1f6feb; margin-top: 8px; }
+  h3 { font-size: 16px; margin: 18px 0 6px; }
+  code { background: #eff1f3; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+  pre { background: #0d1117; color: #e6edf3; padding: 14px 18px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 13.5px; }
+  th, td { border: 1px solid #d0d7de; padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: #f0f3f6; }
+  .tag { display: inline-block; padding: 1px 10px; border-radius: 10px; font-size: 12px; margin-right: 6px; }
+  .tag-stable { background: #dafbe1; color: #116329; }
+  .tag-gray { background: #fff2d8; color: #7d4e00; }
+  .warn { background: #fff8c5; border-left: 4px solid #d4a72c; padding: 10px 14px; border-radius: 4px; font-size: 13.5px; }
+  .ok { background: #dafbe1; border-left: 4px solid #2da44e; padding: 10px 14px; border-radius: 4px; font-size: 13.5px; }
+  .muted { color: #57606a; font-size: 12.5px; }
+  .arrow { color: #8250df; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div class="slide">
+  <h1>openlibing-cicd 灰度改造 — 设计串讲</h1>
+  <p class="muted">Issue <a href="https://gitcode.com/openlibing/openlibing-cicd/issues/591">#591 灰度环境搭建和切换</a> ｜ 样例仓：openlibing-vulnerability（已生产打通）｜ FE 需求名称：灰度环境搭建和切换</p>
+  <h2>一句话方案</h2>
+  <p>网关负责流量染色（仓外），cicd 自己做三件事：<b>上报版本标识</b>（Nacos metadata）、<b>按版本路由 Feign 调用</b>（VersionLoadBalancer）、<b>灰度实例不跑定时任务</b>（@ConditionalOnStableVersion），外加部署链路透传 <code>APP_VERSION</code>。</p>
+</div>
+
+<div class="slide">
+  <h2>总体流程：stable / gray 双实例并行</h2>
+<pre>
+                    ┌────────────────────────────────────────────┐
+                    │  CCE（default 命名空间）                      │
+                    │  ┌──────────────────┐  ┌──────────────────┐  │
+  生产发布 ────────▶│  │ openlibing-cicd  │  │ openlibing-cicd-  │  │◀─── 灰度发布（人工审核）
+                    │  │ （stable 负载）   │  │ gray（gray 负载）  │  │     灰度部署 → 灰度验证
+                    │  └────────┬─────────┘  └────────┬─────────┘  │
+                    └───────────┼───────────────────┼────────────┘
+                                │ Nacos 注册          │ Nacos 注册（IP 覆盖为
+                                │ metadata.version=  │ cicd-gray 配置的负载域名，
+                                │ stable             │ metadata.version=gray）
+                                ▼                    ▼
+                    ┌────────────────────────────────────────────┐
+                    │ Nacos 服务列表（同一服务，两个实例）          │
+                    │  · openlibing-cicd.default.svc...:8077      │
+                    │  · openlibing-cicd-gray.default.svc...:8077 │
+                    └────────────────────────────────────────────┘
+</pre>
+  <p>入口流量（网关染色）与 Feign 调用（本设计）都按 <code>metadata.version</code> 区分实例。</p>
+</div>
+
+<div class="slide">
+  <h2>改动全景（7 个点，全部仓内）</h2>
+  <table>
+    <tr><th>#</th><th>改动</th><th>位置</th><th>类型</th></tr>
+    <tr><td>1</td><td>注册 <code>metadata.version=${APP_VERSION:stable}</code></td><td>application.yaml</td><td>配置</td></tr>
+    <tr><td>2</td><td>VersionLoadBalancer 三类（LB + Config + Registration）</td><td>common/config/loadbalancer（新包）</td><td>新增代码</td></tr>
+    <tr><td>3</td><td>@ConditionalOnStableVersion + Condition 类</td><td>common/config</td><td>新增代码</td></tr>
+    <tr><td>4</td><td>三类定时任务挂注解（XxlJobConfig / XxlJobHandler / ScheduleTaskImpl）</td><td>3 个既有类</td><td>修改</td></tr>
+    <tr><td>5</td><td><code>-DAPP_VERSION</code> 透传</td><td>start.sh</td><td>修改</td></tr>
+    <tr><td>6</td><td><code>ENV APP_VERSION=stable</code> 默认值</td><td>Dockerfile</td><td>修改</td></tr>
+    <tr><td>7</td><td>Nacos import 列表环境变量化（NACOS_CONFIG_IMPORT）</td><td>application-prod.yaml</td><td>修改</td></tr>
+  </table>
+  <p class="muted">FeignClient 无需改动：cicd 的 5 个 FeignClient 已全部是 <code>https://&lt;服务名&gt;</code> 形式（决策 D4）。</p>
+</div>
+
+<div class="slide">
+  <h2>核心机制 ①：Feign 调用按版本亲和（三级降级）</h2>
+<pre>
+cicd 实例（localVersion = APP_VERSION）调用 framework / coderepo / codecheck：
+  ① 过滤 metadata.version == localVersion  ──命中──▶ Round-Robin 返回
+  ② 无匹配 ─▶ 回退 metadata.version == stable（未配置 version 的实例视为 stable）
+  ③ 仍无 ─▶ <span class="arrow">稳定调用方（stable）</span>：返回空响应（fail-fast，稳定流量绝不误入灰度实例）
+            <span class="arrow">灰度调用方（gray）</span>：降级全量 Round-Robin + WARN（跨仓契约未就绪时不阻塞业务）
+</pre>
+  <div class="ok"><b>兼容性关键</b>：framework / coderepo / codecheck 目前尚未灰度改造（实例无 version metadata）→ 全部视为 stable → cicd 灰度实例自动回退调用它们的 stable 实例（决策 D5），cicd 先行接入无阻塞。</div>
+</div>
+
+<div class="slide">
+  <h2>核心机制 ②：灰度实例不跑定时任务（全覆盖短路）</h2>
+  <table>
+    <tr><th>类</th><th>现有注解</th><th>追加</th><th>灰度实例效果</th></tr>
+    <tr><td>XxlJobConfig</td><td>@Configuration</td><td rowspan="3">@ConditionalOnStableVersion</td><td>xxl executor 不注册到 admin</td></tr>
+    <tr><td>XxlJobHandler（14 个 @XxlJob）</td><td>@Component</td><td>全部 handler 不注册（含异步下载、二分任务）</td></tr>
+    <tr><td>ScheduleTaskImpl（@EnableScheduling + @Scheduled）</td><td>@Configuration</td><td>Spring 调度整体不启用</td></tr>
+  </table>
+  <div class="warn"><b>代价（已接受，决策 D2）</b>：灰度实例上手动触发的异步下载 / 二分任务会失败——与样例仓口径一致（样例连回调 worker 也短路）；由发布流程保证灰度验证用例不依赖后台任务。粒度区分需拆 XxlJobHandler 类，改动放大且偏离样例，不采用。</div>
+</div>
+
+<div class="slide">
+  <h2>关键决策点（与 Issue 文本的三处差异，均已核实）</h2>
+  <table>
+    <tr><th>决策</th><th>结论</th><th>依据</th></tr>
+    <tr><td>D1 LB 类结构</td><td>三类拆分 + 全局 defaultConfiguration</td><td>样例 master 实际实现；Issue 中单类逐服务版本为早期方案。全局默认对新增被调服务自动生效</td></tr>
+    <tr><td>D2 定时任务粒度</td><td>全覆盖短路</td><td>样例全部 job 类（含回调 worker）都挂注解；拆类改放大不采纳</td></tr>
+    <tr><td>D3 releaseTrack 日志</td><td><b>跳过</b></td><td>样例仓 git 全历史 + spec 分支零命中，从未实现；灰度 pod 名含 -gray，LTS 按主机名可区分</td></tr>
+    <tr><td>D4 FeignClient</td><td>不改</td><td>5 个客户端已是服务名形式</td></tr>
+    <tr><td>D5 被调服务兼容</td><td>自动回退 stable</td><td>无 version 的实例视为 stable（三级降级第 ② 级）</td></tr>
+  </table>
+</div>
+
+<div class="slide">
+  <h2>配置链路：APP_VERSION 从部署到代码</h2>
+<pre>
+CCE 负载（version 标签 + 环境变量 APP_VERSION=gray）
+  │ 容器环境变量
+  ▼
+start.sh：java ... -DAPP_VERSION="${APP_VERSION:-stable}"   ← ⑤
+  │ JVM 系统属性
+  ▼
+Spring Environment（getProperty 兼容 -D 与 env 两种来源）
+  ├─▶ Nacos 注册 metadata.version（application.yaml 占位符）①
+  ├─▶ VersionLoadBalancer 构造期缓存 localVersion（②）
+  └─▶ OnStableVersionCondition 判定（③④）
+</pre>
+  <p><b>Nacos 配置引入（⑦ application-prod.yaml）</b>：<code>${NACOS_CONFIG_IMPORT:...4 条默认...}</code>；灰度负载追加 <code>cicd-gray</code>（已在 Nacos 配好：覆盖注册 IP 为灰度负载域名），<b>顺序必须在末尾</b>（properties 后者覆盖前者）。</p>
+</div>
+
+<div class="slide">
+  <h2>风险与回滚</h2>
+  <table>
+    <tr><th>风险</th><th>缓解</th></tr>
+    <tr><td>生产实例行为变化</td><td><b>AC1 强约束</b>：APP_VERSION 未设 = stable，行为与现状逐项一致（定时任务、注册、路由）；默认值与现有写死配置完全相同</td></tr>
+    <tr><td>灰度负载用旧镜像先起</td><td><b>时序约束</b>：代码合入 → 镜像发布 → 建 CCE 灰度负载（旧代码不识别 APP_VERSION，会双跑定时任务）</td></tr>
+    <tr><td>CodeArts 发布覆盖 CCE 变量</td><td>按环境同步 <code>APP_VERSION</code>；灰度环节才配置 <code>NACOS_CONFIG_IMPORT</code>（全部生产 4 条 + <code>cicd-gray</code>），生产发布不得设置或须校验为完整 4 条（Issue 明确提醒；Spring <code>${VAR:default}</code> 对空串不回退默认值）</td></tr>
+    <tr><td>回滚</td><td>灰度实例缩容 0 即摘除灰度流量；代码回滚不影响生产（stable 路径不变）；Nacos cicd-gray 无消费者即休眠</td></tr>
+  </table>
+  <p class="muted">验收口径（6 条 AC）与测试设计（4 个测试类，与样例仓测试同构）见 design.md §3.4 / proposal.md。</p>
+</div>
+
+</body>
+</html>
