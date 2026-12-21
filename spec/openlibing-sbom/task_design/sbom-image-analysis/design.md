@@ -12,14 +12,14 @@
 
 ### 1.2 方案概述
 
-在 sbom-action 内新增 `scan-mode` 输入（`source` 默认 / `image`），image 模式调用 `trivy image` 子命令，**仅支持本地产物输入**（2026-12-21 领导评审对齐）：**`image-tar`（docker-save tar）**与 **`image-dir`（OCI image layout 目录）**；不提供 registry 引用模式——扫描步骤零网络、零凭据，镜像获取职责完全由构建侧/上游承担。SPDX 输出、上报契约、输出参数零变化。平台侧导出功能在既有数据链路上扩展报告列（SbomCreator / license / version / purl 均已落库）。
+在 sbom-action 内新增 `scan-mode` 输入（`source` 默认 / `image`），image 模式调用 `trivy image` 子命令，**仅支持本地产物输入**（2026-12-21 领导评审对齐）：单一 **`image-path`** 输入自动探测两种形态——**docker-save tar 文件**与 **OCI image layout 目录**（file/dir 判定 + OCI 标记校验）；不提供 registry 引用模式——扫描步骤零网络、零凭据，镜像获取职责完全由构建侧/上游承担。SPDX 输出、上报契约、输出参数零变化。平台侧导出功能在既有数据链路上扩展报告列（SbomCreator / license / version / purl 均已落库）。
 
 ### 1.3 架构决策与取舍
 
 1. **D1 工具选型：维持 trivy（定制版 v1.1.1），否决 syft**。三轮实证（R1 首轮 + R2 二次执行 2026-12-18 + R3 arm64 MindIE 双镜像 2026-12-21）结论一致：包检出能力 trivy 更优（CANN 镜像 PyPI 多检 19 个：87 vs 68；**R3 在 mindie-motor 上实证 Rust/cargo 生态检出代差——trivy 9517 个 vs syft 0，真实包 10261 vs 747**）、license 双字段齐全（syft concluded 大面积为空）、离线可用（空缓存 + 断网实证）、集成成本压倒性（复用 `TRIVY_RELEASE_BASE` 下载链路与上报契约，零改造）、gitcode 分发通道公司网络可达（syft 依赖 github，实测 11~97 KB/s）。详见 §2.1。被否备选 = syft v1.58.0：需新建发布仓 + 双工具并存 + license 字段口径适配 + 输出体积 12~27 倍，代价不成比例。
-2. **D2 镜像获取（2026-12-21 领导评审对齐）：仅支持本地产物（docker-save tar / OCI layout 目录），否决 registry 引用直拉**。扫描步骤零网络、零凭据，彻底规避 registry 网络波动/限流/认证三类风险；镜像获取职责前移到构建侧与上游流水线。本地产物形态实测矩阵（P0 二进制实测，2026-12-21，alpine 样本）：docker-save tar = trivy/syft 双支持（R1~R3 全部数据基于此）；**OCI layout 目录 = trivy `--input` 原生支持**（Windows 绝对路径有盘符冒号 bug，相对路径/Linux 正常）/ syft `oci-dir` 支持（包数与 docker-archive 完全一致：alpine 16=16）；OCI archive tar = trivy 不支持（其 OCI 路径仅接受目录）、syft 支持——故 OCI layout 目录按目录形态直传，不做 tar 化。被否备选：① `image-ref` registry 直拉（原 D2 主方案，评审拍板否决：网络风险规避优先）；② 要求 runner 必须有 docker daemon（把插件能力绑死在 runner 运行时）；③ 插件自研 registry API 拉取组 tar（P0 调研的 `pull-image-save.ps1` 仅为无 docker 环境取证手段，产品化属重复造轮子）；④ OCI archive tar 输入（trivy 实测不支持）。
+2. **D2 镜像获取（2026-12-21 领导评审对齐）：仅支持本地产物（docker-save tar / OCI layout 目录），否决 registry 引用直拉**。扫描步骤零网络、零凭据，彻底规避 registry 网络波动/限流/认证三类风险；镜像获取职责前移到构建侧与上游流水线。本地产物形态实测矩阵（P0 二进制实测，2026-12-21，alpine 样本）：docker-save tar = trivy/syft 双支持（R1~R3 全部数据基于此）；**OCI layout 目录 = trivy `--input` 原生支持**（Windows 绝对路径有盘符冒号 bug，相对路径/Linux 正常）/ syft `oci-dir` 支持（包数与 docker-archive 完全一致：alpine 16=16）；OCI archive tar = trivy 不支持（其 OCI 路径仅接受目录）、syft 支持——故 OCI layout 目录按目录形态直传，不做 tar 化。插件输入收敛为**单一 `image-path`**（`statSync().isDirectory()` 自动探测：file→tar / dir→OCI layout，业界先例 anchore scan-action `path` 与 syft 裸路径）。被否备选：① `image-ref` registry 直拉（原 D2 主方案，评审拍板否决：网络风险规避优先）；② 要求 runner 必须有 docker daemon（把插件能力绑死在 runner 运行时）；③ 插件自研 registry API 拉取组 tar（P0 调研的 `pull-image-save.ps1` 仅为无 docker 环境取证手段，产品化属重复造轮子）；④ OCI archive tar 输入（trivy 实测不支持）。
 3. **D3 插件改造：单插件 `scan-mode` 开关，否决新建独立 sbom-image-action 插件仓**。下载/解压/校验、OIDC 认证、addAndPublishProduct 上报、输出面板四条链路完全复用，双插件仓意味着四链路双份维护；`scan-mode` 缺省 `source` 保证存量 workflow 零影响。
-4. **D4 镜像模式零凭据：`image-tar`/`image-dir` 均为本地产物解析，不接触 registry，无需任何认证配置**（无 `TRIVY_USERNAME`/`TRIVY_PASSWORD` 透传需求，插件不新增 secret 输入）；source 模式本就无认证需求。镜像侧的全部网络与凭据复杂度留在构建/获取环节（由构建侧 workflow 自行解决），扫描插件保持纯离线语义（P0-1 空缓存断网实证）。
+4. **D4 镜像模式零凭据：`image-path` 两种形态（tar 文件 / OCI layout 目录）均为本地产物解析，不接触 registry，无需任何认证配置**（无 `TRIVY_USERNAME`/`TRIVY_PASSWORD` 透传需求，插件不新增 secret 输入）；source 模式本就无认证需求。镜像侧的全部网络与凭据复杂度留在构建/获取环节（由构建侧 workflow 自行解决），扫描插件保持纯离线语义（P0-1 空缓存断网实证）。
 5. **D5 上报契约零变化：SPDX 2.3 JSON 仍以 `spdx_2.2_json_sbom` contentType 上报**。trivy `--format spdx-json` 输出 SPDX-2.3（R2 实证），与 source 模式（现状一直在跑）同源，后端 `SpdxReader` 解析链路零改动；镜像成分与源码成分在平台侧同构落库，页面展示与导出自然归一。若平台后续需要严格 SPDX-2.2 语义再议专用 contentType，本轮不引入。
 
 ## 2. 实现设计
@@ -102,7 +102,7 @@ trivy image --input <tar> --format spdx-json -o <out> --offline-scan
 | OCI image layout 目录（buildx `--output type=oci,dest=<dir>`、skopeo `oci:`） | ✅ `--input <dir>`（**Windows 绝对路径有盘符冒号 bug**：`C:\dir` 被按 `:` 分割；相对路径/Linux 正常） | ✅ `oci-dir:`     | syft 包数与 docker-archive 完全一致（alpine 16=16），解析同构实证 |
 | OCI archive tar（layout 目录 tar 化）                                         | ❌（其 OCI 路径仅接受目录：拼 `<input>/index.json` 做 filesystem stat）                               | ✅ `oci-archive:` | trivy 不支持 → 不做 tar 化输入，OCI layout 按目录形态直传         |
 
-插件取数约定：`image-tar` 传 docker-save tar；`image-dir` 传 OCI layout 目录，插件内部以**相对路径**传给 trivy（`execFileSync` cwd 设为目录父级，规避 Windows 冒号 bug；生产 runner 为 linux-amd，路径无盘符天然不受影响）。
+插件取数约定：单一 `image-path`，`statSync().isDirectory()` 自动探测——file → docker-save tar（绝对路径直传，R1~R3 同款）；dir → 校验 `index.json`/`oci-layout` 标记后以**相对路径**传 trivy（`execFileSync` cwd 设为目录父级，规避 Windows 冒号 bug；生产 runner 为 linux-amd，路径无盘符天然不受影响）。
 
 **通道 B 产物来源的现网约束（buildkit-dev 插件分析，2026-12-21）**：
 
@@ -114,7 +114,7 @@ trivy image --input <tar> --format spdx-json -o <out> --offline-scan
 | `output_mode=obs/both`         | buildx `type=docker` 在 runner 客户端落盘单架构 docker-loadable tar（无需 daemon）→ 上传 OBS → **`rm -f` 删除本地 tar**（build-and-push.sh:755）；obs 模式强制 OBS endpoint/bucket/AK/SK（:486-489） |
 | tar 落盘路径                   | `$RUNNER_TEMP/gitcode-build-<pid>/artifacts/`，路径不写 step outputs，下游不可寻址                                                                                                                   |
 
-结论（评审对齐后）：image-ref 通道取消，buildkit-dev 构建镜像的本地产物来源两条，均不需要修改该插件：① **`output_mode=obs` + 下游 workflow 从 OBS 下载 tar**（obs 产物即 docker-loadable tar，可直接作 `image-tar` 输入；代价 = 10GB 级 OBS 一跳 + OBS 凭据，由构建侧 workflow 编排）；② **workflow 内自备 docker `build + docker save`**（runner 需有 docker，绕开构建插件）。若产物以 OCI 形态产出（buildx `--output type=oci,dest=<dir>` 自备构建时），走 `image-dir` 输入。
+结论（评审对齐后）：image-ref 通道取消，buildkit-dev 构建镜像的本地产物来源两条，均不需要修改该插件：① **`output_mode=obs` + 下游 workflow 从 OBS 下载 tar**（obs 产物即 docker-loadable tar，可直接作 `image-path` 文件形态输入；代价 = 10GB 级 OBS 一跳 + OBS 凭据，由构建侧 workflow 编排）；② **workflow 内自备 docker `build + docker save`**（runner 需有 docker，绕开构建插件）。若产物以 OCI 形态产出（buildx `--output type=oci,dest=<dir>` 自备构建时），走 `image-path` 目录形态。
 
 ### 2.3 sbom-action 插件改造设计
 
@@ -122,20 +122,20 @@ trivy image --input <tar> --format spdx-json -o <out> --offline-scan
 
 ```text
 run()
- ├─ inputs 解析：+scan-mode、+image-tar、+image-dir
+ ├─ inputs 解析：+scan-mode、+image-path
  ├─ 校验分支：
  │   ├─ scan-mode=source（缺省）：现状逻辑，target-dir 必填 → trivy fs
  │   └─ scan-mode=image：
- │       ├─ image-tar / image-dir 恰填其一（都填或都不填 → 报错退出）
- │       ├─ image-tar：path.resolve + existsSync 校验
- │       ├─ image-dir：目录存在性校验（index.json / oci-layout 标记文件须存在）
+ │       ├─ image-path 必填（缺失 → 报错退出）；path.resolve 后 statSync 判定：
+ │       ├─ file → tar 形态（R1~R3 同款，绝对路径直传）
+ │       ├─ dir → OCI layout 形态（index.json / oci-layout 标记须存在，否则报错给指引）
  │       └─ target-dir 不再要求；analyze-all-python / analyze-dirs 非空 → core.warning 忽略（fs 专属参数）
  ├─ downloadTrivy（复用，零改动）
  ├─ buildScanArgs 分支：
  │   ├─ source: ['fs','--format','spdx-json','-o',out,'--offline-scan',(...fs 参数),target]
- │   ├─ image-tar: ['image','--format','spdx-json','-o',out,'--offline-scan','--input',tarAbs]
- │   └─ image-dir: 同上，--input 传 OCI layout 目录；execFileSync cwd 设为 <dir> 父目录、
- │       传相对名（规避 trivy Windows 绝对路径盘符冒号 bug；Linux runner 天然不受影响）
+ │   └─ image: ['image','--format','spdx-json','-o',out,'--offline-scan','--input',pathArg]
+ │       （pathArg：tar=绝对路径；dir=相对名 + execFileSync cwd 设为目录父级，
+ │         规避 trivy Windows 绝对路径盘符冒号 bug；Linux runner 天然不受影响）
  ├─ execFileSync(trivyBin, args)
  └─ 上报与输出（addAndPublishProduct / STEP_OUTPUT / ATOMGIT_OUTPUT / Step Summary：零改动）
 ```
@@ -153,7 +153,7 @@ run()
 | P0-1 | trivy 定制版离线镜像扫描（`trivy image --input <tar> --format spdx-json --offline-scan` 空缓存断网可用；v1.1.1 无需升级） | ✅ 完成（R1 Test A/B/C + R2 空缓存复验）                                                                               |
 | P0-2 | Linux 离线 runner 复测（生产平台对齐；R1/R2 基于 Windows 本机初筛 + runner 等价性论证）                                   | ⏳ 实现阶段执行                                                                                                        |
 | P0-3 | 大镜像端到端联调（下载 → 扫描 → 上报 → 页面展示）                                                                         | ⏳ 实现阶段执行（本机实证：CANN 13.8s / 673KB；**mindie-motor 25.85GB 118.6s / 19.6MB**——上报体积需平台确认网关上限）  |
-| P0-4 | OCI layout 目录 e2e（buildx `--output type=oci` → `image-dir` 扫描上报；Linux runner 含相对路径实测）                     | ⏳ 实现阶段执行（Windows 本机已实证：trivy `--input` 支持目录形态，相对路径规避盘符冒号 bug；syft `oci-dir` 对照一致） |
+| P0-4 | OCI layout 目录 e2e（buildx `--output type=oci` → `image-path` 目录形态扫描上报；Linux runner 含相对路径实测）            | ⏳ 实现阶段执行（Windows 本机已实证：trivy `--input` 支持目录形态，相对路径规避盘符冒号 bug；syft `oci-dir` 对照一致） |
 
 ### 2.5 执行脚本清单（需求「列出具体执行脚本」，实证流水线已归档可复现）
 
@@ -172,26 +172,25 @@ PowerShell 5 两个工程坑（脚本已规避，复用时注意）：① UTF-8 
 
 ### 3.1 新增输入（action.yml）
 
-| 输入        | 必填                            | 默认     | 说明                                                                                                                                                |
-| ----------- | ------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scan-mode` | 否                              | `source` | 扫描模式：`source`（源码/制品目录，`trivy fs`，现状）/ `image`（容器镜像，`trivy image`）                                                           |
-| `image-tar` | image 模式与 `image-dir` 二选一 | —        | docker-save tar 路径（docker save / buildx `--output type=docker` 产物），零网络依赖                                                                |
-| `image-dir` | image 模式与 `image-tar` 二选一 | —        | OCI image layout 目录路径（buildx `--output type=oci,dest=<dir>`、skopeo `oci:` 产物），零网络依赖；插件以相对路径传 trivy（规避 Windows 冒号 bug） |
+| 输入         | 必填           | 默认     | 说明                                                                                                                                                                                                                                                      |
+| ------------ | -------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scan-mode`  | 否             | `source` | 扫描模式：`source`（源码/制品目录，`trivy fs`，现状）/ `image`（容器镜像，`trivy image`）                                                                                                                                                                 |
+| `image-path` | image 模式必填 | —        | 本地镜像产物路径，**形态自动探测**：文件 = docker-save tar（docker save / buildx `--output type=docker`，或 OBS 下载产物）；目录 = OCI image layout（buildx `--output type=oci,dest=<dir>` / skopeo `oci:`，校验 index.json/oci-layout 标记）；零网络依赖 |
 
 约束与兼容：
 
-- `scan-mode=image` 时 `image-tar`/`image-dir` **恰填一个**（都不填或都填 → 报错退出并给指引）。
+- `scan-mode=image` 时 `image-path` **必填**；形态由插件自动探测（file/dir），无需用户声明。
 - `scan-mode=image` 时 `target-dir` 不再必填；`scan-mode=source`（缺省）时校验逻辑与现状完全一致。
 - `analyze-all-python`/`analyze-dirs` 为 fs 专属参数，image 模式下告警忽略（不中断）。
 - 存量 workflow 无需任何改动（不填 `scan-mode` 即现状 source 模式）。
 
 ### 3.2 凭据：镜像模式零凭据
 
-`image-tar`/`image-dir` 均为本地产物解析，不接触 registry——**无任何环境变量透传需求**（原设计的 `TRIVY_USERNAME`/`TRIVY_PASSWORD`/`TRIVY_INSECURE` 随 image-ref 通道一并取消）。镜像侧全部网络与凭据复杂度由构建/获取环节承担。
+`image-path` 两种形态（tar 文件 / OCI layout 目录）均为本地产物解析，不接触 registry——**无任何环境变量透传需求**（原设计的 `TRIVY_USERNAME`/`TRIVY_PASSWORD`/`TRIVY_INSECURE` 随 image-ref 通道一并取消）。镜像侧全部网络与凭据复杂度由构建/获取环节承担。
 
 ### 3.3 使用示例
 
-**image-tar 模式（同 job 构建 + docker save）**：
+**image-path 文件形态（同 job 构建 + docker save）**：
 
 ```yaml
 - name: build & save
@@ -203,13 +202,13 @@ PowerShell 5 两个工程坑（脚本已规避，复用时注意）：① UTF-8 
   uses: openlibing/sbom-action@v1.2.0
   with:
     scan-mode: image
-    image-tar: myapp.tar
+    image-path: myapp.tar
     name: myapp_1.0
     product-name: openLiBing
     version: 1.0
 ```
 
-**image-dir 模式（OCI layout 目录，buildx 直接产 OCI）**：
+**image-path 目录形态（OCI layout，buildx 直接产 OCI）**：
 
 ```yaml
 - name: build oci-layout
@@ -219,7 +218,7 @@ PowerShell 5 两个工程坑（脚本已规避，复用时注意）：① UTF-8 
   uses: openlibing/sbom-action@v1.2.0
   with:
     scan-mode: image
-    image-dir: ./image-oci
+    image-path: ./image-oci
     name: myapp_1.0
     product-name: openLiBing
     version: 1.0
@@ -227,14 +226,14 @@ PowerShell 5 两个工程坑（脚本已规避，复用时注意）：① UTF-8 
 
 ## 4. 涉及文件（sbom-action）
 
-| 文件             | 操作 | 说明                                                                                                                                                                                                                                                                          |
-| ---------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/index.js`   | 修改 | 新增 `scan-mode`/`image-tar`/`image-dir` 输入解析与互斥校验；`buildScanArgs` 按 mode 分支（image-tar/image-dir/source 三形态）；tar/目录存在性校验（dir 校验 index.json/oci-layout 标记）；image-dir 相对路径传递（cwd=父目录，规避 Windows 冒号 bug）；fs 专属参数 WARN 忽略 |
-| `action.yml`     | 修改 | 新增 3 个输入声明（layout/validation），`version: 1.1.0 → 1.2.0`                                                                                                                                                                                                              |
-| `test/*.test.js` | 修改 | `buildScanArgs` 三形态用例、互斥校验用例、dir 标记校验用例、source 模式回归用例                                                                                                                                                                                               |
-| `README.md`      | 修改 | 镜像扫描章节（§3 全部内容）+ 两示例 workflow + 环境变量认证说明                                                                                                                                                                                                               |
-| `dist/index.js`  | 重建 | `npm run build`（ncc），禁止手编                                                                                                                                                                                                                                              |
-| `package.json`   | 修改 | `version: 1.1.0 → 1.2.0`                                                                                                                                                                                                                                                      |
+| 文件             | 操作 | 说明                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/index.js`   | 修改 | 新增 `scan-mode`/`image-path` 输入解析；形态自动探测（`statSync().isDirectory()`：file→tar / dir→OCI layout，dir 校验 index.json/oci-layout 标记）；`buildScanArgs` 按 mode 分支（source/image 两形态，image 统一 `--input <pathArg>`）；dir 形态相对路径传递（cwd=父目录，规避 Windows 冒号 bug）；fs 专属参数 WARN 忽略 |
+| `action.yml`     | 修改 | 新增 3 个输入声明（layout/validation），`version: 1.1.0 → 1.2.0`                                                                                                                                                                                                                                                          |
+| `test/*.test.js` | 修改 | `buildScanArgs` 三形态用例、互斥校验用例、dir 标记校验用例、source 模式回归用例                                                                                                                                                                                                                                           |
+| `README.md`      | 修改 | 镜像扫描章节（§3 全部内容）+ 两示例 workflow + 环境变量认证说明                                                                                                                                                                                                                                                           |
+| `dist/index.js`  | 重建 | `npm run build`（ncc），禁止手编                                                                                                                                                                                                                                                                                          |
+| `package.json`   | 修改 | `version: 1.1.0 → 1.2.0`                                                                                                                                                                                                                                                                                                  |
 
 ## 5. 平台侧：镜像成分分析报告导出
 
@@ -274,4 +273,4 @@ PowerShell 5 两个工程坑（脚本已规避，复用时注意）：① UTF-8 
 - [ ] trivy 定制构建注入版本号（`--version` 现为 dev；影响「三方工具名称」列可读性，非阻塞）
 - [ ] Linux 离线 runner 复测（P0-2）
 - [ ] 平台导出 license 取数口径最终确认（declared 主 / concluded 兜底，§5 建议已给）
-- [x] OCI 形态支持定案（2026-12-21 实测：`image-dir` OCI layout 目录 = trivy `--input` 原生支持；OCI archive tar = trivy 不支持，不提供该形态输入——上游产 OCI 时按目录形态传）
+- [x] OCI 形态支持定案（2026-12-21 实测：OCI layout 目录 = trivy `--input` 原生支持；OCI archive tar = trivy 不支持，不提供该形态输入——上游产 OCI 时按目录形态传；插件以单一 `image-path` 自动探测 file/dir 两形态）
