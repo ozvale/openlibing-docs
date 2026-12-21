@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>制品维度可配置 · 交互原型</title>
+    <style>
+      :root {
+        --primary: #409eff;
+        --border: #dcdfe6;
+        --text: #303133;
+        --text-2: #606266;
+        --text-3: #909399;
+        --bg: #f5f7fa;
+        --danger: #f56c6c;
+        --success: #67c23a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+        color: var(--text);
+        background: #eef1f5;
+      }
+      .page {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 4px;
+      }
+      .sub {
+        color: var(--text-3);
+        font-size: 13px;
+        margin-bottom: 20px;
+      }
+      .card {
+        background: #fff;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      }
+      .card h2 {
+        font-size: 16px;
+        margin: 0 0 6px;
+      }
+      .desc {
+        font-size: 13px;
+        color: var(--text-2);
+        margin: 0 0 14px;
+        line-height: 1.7;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+      }
+      .btn {
+        border: 1px solid var(--border);
+        background: #fff;
+        color: var(--text-2);
+        padding: 7px 14px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      .btn:hover {
+        color: var(--primary);
+        border-color: var(--primary);
+      }
+      .btn.primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+      }
+      .btn.danger {
+        color: var(--danger);
+        border-color: var(--danger);
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .seg button {
+        border: none;
+        background: #fff;
+        padding: 7px 16px;
+        cursor: pointer;
+        font-size: 13px;
+        color: var(--text-2);
+      }
+      .seg button.on {
+        background: var(--primary);
+        color: #fff;
+      }
+      .layout {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+      }
+      .layout > .main {
+        flex: 1;
+        min-width: 0;
+      }
+      .panel {
+        width: 270px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+        flex-shrink: 0;
+      }
+      .panel-title {
+        padding: 10px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        border-bottom: 1px solid var(--border);
+      }
+      .group-title {
+        padding: 8px 14px 4px;
+        font-size: 12px;
+        color: var(--text-3);
+      }
+      .item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .item:hover {
+        background: var(--bg);
+      }
+      .item input {
+        margin: 0;
+      }
+      .item .handle {
+        color: #c0c4cc;
+        cursor: grab;
+        font-size: 12px;
+        user-select: none;
+      }
+      .item.locked {
+        color: #c0c4cc;
+        cursor: not-allowed;
+      }
+      .item.locked:hover {
+        background: none;
+      }
+      .item .lock {
+        margin-left: auto;
+        font-size: 11px;
+        color: #c0c4cc;
+      }
+      .tag {
+        display: inline-block;
+        font-size: 11px;
+        padding: 1px 6px;
+        border-radius: 3px;
+        background: #ecf5ff;
+        color: var(--primary);
+        margin-left: 6px;
+      }
+      .tag.new {
+        background: #f0f9eb;
+        color: var(--success);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th,
+      td {
+        border: 1px solid #ebeef5;
+        padding: 9px 12px;
+        text-align: left;
+        white-space: nowrap;
+      }
+      th {
+        background: var(--bg);
+        color: var(--text-2);
+        font-weight: 600;
+      }
+      th.new,
+      td.new {
+        background: #f0f9eb;
+      }
+      td.weak {
+        color: var(--text-3);
+      }
+      .empty {
+        color: var(--text-3);
+        font-size: 13px;
+        padding: 24px;
+        text-align: center;
+        border: 1px dashed var(--border);
+        border-radius: 6px;
+      }
+      .steps {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 14px;
+        font-size: 13px;
+        color: var(--text-2);
+      }
+      .steps li {
+        padding: 4px 0;
+      }
+      .steps b {
+        color: var(--text);
+      }
+      .toast {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 10px 18px;
+        border-radius: 4px;
+        font-size: 13px;
+        display: none;
+        z-index: 9;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+      }
+      .toast.err {
+        background: #fef0f0;
+        color: var(--danger);
+        border: 1px solid #fde2e2;
+      }
+      .toast.ok {
+        background: #f0f9eb;
+        color: var(--success);
+        border: 1px solid #e1f3d8;
+      }
+      .note {
+        font-size: 12px;
+        color: var(--text-3);
+        margin-top: 10px;
+        line-height: 1.7;
+      }
+      .arrow {
+        color: var(--text-3);
+        margin: 0 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <h1>制品维度可配置 · 交互原型</h1>
+      <div class="sub">
+        涉及页面：制品管理 ·
+        成分分析（各社区制品列表）。下方三个场景均为示意，数据为虚构。
+      </div>
+
+      <div class="card">
+        <h2>场景一：列配置面板中的维度列可以配置</h2>
+        <p class="desc">
+          进入某个社区的制品列表后，点击表头右上角的「列配置」。改动前，维度列被锁定，不能取消勾选，也不能调整顺序；改动后，维度列与其他列一样可以勾选和排序。
+        </p>
+        <div class="toolbar">
+          <div class="seg" id="modeSeg">
+            <button data-mode="before">改动前</button>
+            <button data-mode="after" class="on">改动后</button>
+          </div>
+          <button class="btn" id="resetBtn">恢复默认</button>
+          <span class="note" id="modeTip" style="margin: 0"></span>
+        </div>
+        <div class="layout">
+          <div class="main">
+            <table id="prodTable">
+              <thead>
+                <tr id="prodHead"></tr>
+              </thead>
+              <tbody id="prodBody"></tbody>
+            </table>
+          </div>
+          <div class="panel">
+            <div class="panel-title">列配置</div>
+            <div id="groupBase"></div>
+            <div id="groupStat"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>场景二：社区新增维度后，列表自动出现新列</h2>
+        <p class="desc">
+          某个社区当前只配置了「软件名」「版本号」两个维度。调用方上报一个带有新维度「分支」的制品后，该维度自动加入这个社区，列表出现新列，并出现在筛选条件中。
+        </p>
+        <div class="steps">
+          <li><b>1.</b> 当前社区维度：软件名、版本号</li>
+          <li><b>2.</b> 调用方上报制品，带有维度「分支」</li>
+          <li><b>3.</b> 上报成功，社区自动新增维度「分支」</li>
+          <li>
+            <b>4.</b> 重新进入列表，新增的列默认显示，用户可以在列配置中取消勾选
+          </li>
+        </div>
+        <div class="toolbar">
+          <button class="btn primary" id="publishBtn">
+            模拟上报带「分支」维度的制品
+          </button>
+          <span class="note" id="dimState" style="margin: 0"
+            >当前社区维度：软件名、版本号</span
+          >
+        </div>
+        <div
+          id="filterBar"
+          style="margin-bottom: 12px; font-size: 13px; color: #606266"
+        >
+          筛选条件：<span id="filterNames"></span>
+        </div>
+        <table id="dimTable">
+          <thead>
+            <tr id="dimHead"></tr>
+          </thead>
+          <tbody id="dimBody"></tbody>
+        </table>
+        <div class="note">
+          新列排在已有维度的最后。之后上报的旧制品不会补填这一列，该列对旧制品显示为空。
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>场景三：维度名不受支持时的提示</h2>
+        <p class="desc">
+          上报的维度名不在支持的范围内时，上报失败，并提示不受支持的维度名和可用的维度范围。社区的维度配置不会发生变化。
+        </p>
+        <div class="toolbar">
+          <button class="btn danger" id="badBtn">
+            模拟上报带「不支持的维度」的制品
+          </button>
+        </div>
+        <div class="note">
+          可用的维度范围是固定的 20
+          个维度名，由配置项维护。不在范围内的维度名一律拒绝。
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+      var FIXED_HEAD = [{ label: "制品名称", key: "name", locked: true }];
+      var FIXED_TAIL = [{ label: "更多", key: "action", locked: true }];
+      var STAT_COLS = [
+        "制品发布时间",
+        "解析状态",
+        "依赖包数量",
+        "待闭环漏洞数",
+      ];
+      var DIM_COLS = ["软件名", "版本号", "系统架构", "分支"];
+
+      var state = {
+        mode: "after",
+        order: DIM_COLS.slice(),
+        hidden: {},
+        statHidden: {},
+      };
+
+      function showToast(text, ok) {
+        var t = document.getElementById("toast");
+        t.textContent = text;
+        t.className = "toast " + (ok ? "ok" : "err");
+        t.style.display = "block";
+        clearTimeout(t._timer);
+        t._timer = setTimeout(function () {
+          t.style.display = "none";
+        }, 4000);
+      }
+
+      function setModeTip() {
+        document.getElementById("modeTip").textContent =
+          state.mode === "before"
+            ? "维度列已锁定：不能取消勾选，不能调整顺序"
+            : "维度列可配置：可以取消勾选，可用左侧手柄调整顺序";
+      }
+
+      function renderScene1() {
+        var base = document.getElementById("groupBase");
+        var stat = document.getElementById("groupStat");
+        var html = '<div class="group-title">基础信息</div>';
+        html += item("name", "制品名称", true, false);
+        state.order.forEach(function (c, i) {
+          var locked = state.mode === "before";
+          html +=
+            '<div class="item ' +
+            (locked ? "locked" : "") +
+            '" data-dim="' +
+            c +
+            '">' +
+            '<span class="handle" title="拖动排序" data-up="' +
+            i +
+            '">⠿</span>' +
+            '<input type="checkbox" ' +
+            (state.hidden[c] ? "" : "checked") +
+            " " +
+            (locked ? "disabled" : "") +
+            ' aria-label="' +
+            c +
+            '">' +
+            "<span>" +
+            c +
+            "</span>" +
+            (locked ? '<span class="lock">锁定</span>' : "") +
+            "</div>";
+        });
+        html += item("action", "更多", true, false);
+        base.innerHTML = html;
+        var s = '<div class="group-title">解析与统计</div>';
+        STAT_COLS.forEach(function (c) {
+          s += item("stat_" + c, c, false, !!state.statHidden["stat_" + c]);
+        });
+        stat.innerHTML = s;
+
+        var head = "",
+          row1 = "<tr>",
+          row2 = "<tr>";
+        var rows = [
+          ["sample-1.0.0", "示例组件A", "1.0.0", "x86_64", ""],
+          ["sample-2.3.1", "示例组件B", "2.3.1", "aarch64", "master"],
+        ];
+        head += th("制品名称");
+        state.order.forEach(function (c) {
+          if (state.hidden[c]) return;
+          head += th(c);
+        });
+        head += th("解析状态") + th("更多");
+        rows.forEach(function (r, idx) {
+          var line = td(r[0]);
+          state.order.forEach(function (c) {
+            if (state.hidden[c]) return;
+            var v = r[DIM_COLS.indexOf(c) + 1];
+            line += v ? td(v) : '<td class="weak">-</td>';
+          });
+          line += td(idx === 0 ? "已完成" : "解析中") + td("查看");
+          if (idx === 0) row1 = "<tr>" + line + "</tr>";
+          else row2 = "<tr>" + line + "</tr>";
+        });
+        document.getElementById("prodHead").innerHTML = head;
+        document.getElementById("prodBody").innerHTML = row1 + row2;
+
+        base.querySelectorAll(".item[data-dim] input").forEach(function (cb) {
+          cb.onchange = function () {
+            var dim = this.parentNode.getAttribute("data-dim");
+            state.hidden[dim] = !this.checked;
+            renderScene1();
+          };
+        });
+        base.querySelectorAll(".handle").forEach(function (h) {
+          h.onclick = function () {
+            if (state.mode === "before") {
+              showToast("改动前维度列已锁定，不能调整顺序");
+              return;
+            }
+            var i = +this.getAttribute("data-up");
+            if (i > 0) {
+              var t = state.order[i - 1];
+              state.order[i - 1] = state.order[i];
+              state.order[i] = t;
+              renderScene1();
+            }
+          };
+        });
+        stat.querySelectorAll("input").forEach(function (cb) {
+          cb.onchange = function () {
+            state.statHidden[this.parentNode.getAttribute("data-k")] =
+              !this.checked;
+          };
+        });
+        setModeTip();
+      }
+
+      function item(key, label, locked, hide) {
+        return (
+          '<div class="item ' +
+          (locked ? "locked" : "") +
+          '" data-k="' +
+          key +
+          '">' +
+          '<span class="handle" style="visibility:hidden">⠿</span>' +
+          '<input type="checkbox" ' +
+          (hide ? "" : "checked") +
+          " " +
+          (locked ? "disabled" : "") +
+          ' aria-label="' +
+          label +
+          '"><span>' +
+          label +
+          "</span>" +
+          (locked ? '<span class="lock">锁定</span>' : "") +
+          "</div>"
+        );
+      }
+      function th(t, isNew) {
+        return '<th class="' + (isNew ? "new" : "") + '">' + t + "</th>";
+      }
+      function td(t, isNew) {
+        return '<td class="' + (isNew ? "new" : "") + '">' + t + "</td>";
+      }
+
+      document
+        .getElementById("modeSeg")
+        .querySelectorAll("button")
+        .forEach(function (b) {
+          b.onclick = function () {
+            state.mode = b.getAttribute("data-mode");
+            document
+              .getElementById("modeSeg")
+              .querySelectorAll("button")
+              .forEach(function (x) {
+                x.classList.remove("on");
+              });
+            b.classList.add("on");
+            renderScene1();
+          };
+        });
+      document.getElementById("resetBtn").onclick = function () {
+        state.order = DIM_COLS.slice();
+        state.hidden = {};
+        state.statHidden = {};
+        renderScene1();
+        showToast("已恢复默认列配置", true);
+      };
+
+      // 场景二
+      var scene2 = { added: false };
+      function renderScene2() {
+        var dims = scene2.added
+          ? ["软件名", "版本号", "分支"]
+          : ["软件名", "版本号"];
+        document.getElementById("dimState").textContent =
+          "当前社区维度：" + dims.join("、");
+        document.getElementById("filterNames").textContent = dims.join("、");
+        var head = th("制品名称");
+        dims.forEach(function (d, i) {
+          head += th(d, scene2.added && i === 2);
+        });
+        document.getElementById("dimHead").innerHTML = head;
+        var body =
+          "<tr>" +
+          td("demo-lib") +
+          td("示例库") +
+          td("1.0.0") +
+          (scene2.added ? '<td class="weak">-</td>' : "") +
+          "</tr>";
+        if (scene2.added) {
+          body +=
+            "<tr>" +
+            td("demo-tools") +
+            td("示例工具") +
+            td("2.0.0") +
+            td("master", true) +
+            "</tr>";
+        }
+        document.getElementById("dimBody").innerHTML = body;
+      }
+      document.getElementById("publishBtn").onclick = function () {
+        if (scene2.added) {
+          showToast("该维度已存在，本次上报直接录入成功", true);
+          return;
+        }
+        scene2.added = true;
+        renderScene2();
+        showToast("上报成功：社区自动新增维度「分支」，列表已出现新列", true);
+      };
+      document.getElementById("badBtn").onclick = function () {
+        showToast("上报失败：维度名 [不支持的维度] 不在支持的范围内");
+      };
+
+      renderScene1();
+      renderScene2();
+    </script>
+  </body>
+</html>

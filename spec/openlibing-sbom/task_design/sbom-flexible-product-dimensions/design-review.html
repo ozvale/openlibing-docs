@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>制品维度可配置 · 评审串讲</title>
+    <style>
+      :root {
+        --primary: #409eff;
+        --success: #67c23a;
+        --danger: #f56c6c;
+        --warning: #e6a23c;
+        --border: #dcdfe6;
+        --bg: #f5f7fa;
+        --text: #303133;
+        --text-2: #606266;
+        --text-3: #909399;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.8 "Helvetica Neue",
+          "PingFang SC",
+          "Microsoft YaHei",
+          sans-serif;
+      }
+      .page {
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 28px 20px 60px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 6px;
+      }
+      .sub {
+        color: var(--text-3);
+        font-size: 13px;
+        margin-bottom: 24px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 20px 24px;
+        margin-bottom: 18px;
+      }
+      h2 {
+        font-size: 16px;
+        margin: 0 0 12px;
+      }
+      h2 .ref {
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--text-3);
+        margin-left: 8px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th,
+      td {
+        border: 1px solid #ebeef5;
+        padding: 9px 12px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--bg);
+        color: var(--text-2);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      code {
+        font:
+          12px/1.6 Consolas,
+          Monaco,
+          monospace;
+        background: var(--bg);
+        padding: 1px 5px;
+        border-radius: 3px;
+        color: #476582;
+      }
+      .flow {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      .flow li {
+        position: relative;
+        padding: 0 0 14px 30px;
+      }
+      .flow li::before {
+        content: "";
+        position: absolute;
+        left: 9px;
+        top: 6px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--primary);
+      }
+      .flow li::after {
+        content: "";
+        position: absolute;
+        left: 12px;
+        top: 18px;
+        bottom: 0;
+        width: 2px;
+        background: var(--border);
+      }
+      .flow li:last-child::after {
+        display: none;
+      }
+      .flow b {
+        font-weight: 600;
+      }
+      .flow .d {
+        color: var(--text-3);
+        font-size: 12px;
+      }
+      .pill {
+        display: inline-block;
+        font-size: 11px;
+        padding: 1px 8px;
+        border-radius: 10px;
+        margin-right: 6px;
+      }
+      .pill.new {
+        background: #f0f9eb;
+        color: var(--success);
+      }
+      .pill.del {
+        background: #fef0f0;
+        color: var(--danger);
+      }
+      .pill.keep {
+        background: #f4f4f5;
+        color: var(--text-3);
+      }
+      .note {
+        font-size: 12px;
+        color: var(--text-3);
+        margin-top: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <h1>制品维度可配置 · 评审串讲</h1>
+      <div class="sub">
+        openlibing-sbom #213（feat(sbom): 支持社区配置任意制品维度）·
+        交互原型见同目录 prototype.html · 本文内容均以 design.md / proposal.md
+        对应章节为依据
+      </div>
+
+      <div class="card">
+        <h2>一、需求一句话</h2>
+        <p>
+          建品接口（<code>POST /apig-api/addProduct</code>、<code
+            >POST /apig-api/addAndPublishProduct</code
+          >）不再要求「请求维度集合 = 社区
+          <code>product_config</code> 已配置维度且全覆盖」：维度名按 20
+          名白名单校验，社区未配置的维度自动新增；前端各社区制品列表的维度列随配置动态出现，并放开列配置面板中维度列的勾选与排序。数据库表结构不变。
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>
+          二、建品请求处理流程<span class="ref"
+            >依据 design.md §2.2、§2.3、§2.4、§2.5</span
+          >
+        </h2>
+        <ol class="flow">
+          <li>
+            <b>基础校验</b>：productType 必须存在；attributeKeys 必须非空。<span
+              class="d"
+              >（现状保留）</span
+            >
+          </li>
+          <li>
+            <b>新旧维度名并入</b
+            >：按社区已配置名字统一键名——只配旧名取旧名、只配规范名取规范名、两者都未配置一律取规范名。<span
+              class="d"
+              >（§2.3，数据记在社区已配置名字下，不订正存量）</span
+            >
+          </li>
+          <li>
+            <b>白名单校验</b>：并入后的键名必须命中 20 名白名单（15 个规范名或 5
+            个旧别名），否则报
+            <code>unsupported attribute keys [%s], supported keys: %s</code
+            >。<span class="d">（§2.2 步骤 4、§3.1 isSupported）</span>
+          </li>
+          <li>
+            <b>取值校验</b>：每个键的取值不能为空。<span class="d"
+              >（现状保留）</span
+            >
+          </li>
+          <li>
+            <b>取值字典一致性</b>：仅对社区<b>已配置</b>的维度执行（value/label
+            必须存在于
+            <code>product_config_value</code
+            >）；未配置维度跳过——它们是首次出现，尚未有字典。<span class="d"
+              >（§2.2 步骤 5-6）</span
+            >
+          </li>
+          <li>
+            <b>自动新增维度</b>：白名单内但社区未配置的维度，先建
+            <code>product_config</code> 行（label 取配置显示名、ord 取该社区最大
+            ord 加 1，无已配置维度时从 1
+            开始），再写字典值。重复或并发上报同一维度按（社区、维度名）去重，唯一索引
+            <code>name_product_type_uk</code> 兜底。<span class="d"
+              >（§2.4、§2.6）</span
+            >
+          </li>
+          <li>
+            <b>事务提交后清缓存</b>：仅当本次请求确实新建了维度，事务提交后调用
+            <code>ProductConfigCache.evictProductConfigCache()</code> 全量清理
+            <code>productConfig</code> 缓存。<span class="d"
+              >（§2.5、§3.3；缓存 max=1、expireAfterWrite 45min）</span
+            >
+          </li>
+        </ol>
+        <div class="note">
+          类间链路（design.md §3.5）：<code>ApigController</code> →
+          <code>SbomServiceImpl.addProduct / addAndPublishProduct</code
+          >（后者复用前者落库）→ <code>addProductInner</code> →
+          <code>ProductConfigRepository</code>；事务提交后 →
+          <code>ProductConfigCache</code>。
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>三、关键决策点（评审已确认）</h2>
+        <table>
+          <tr>
+            <th style="width: 32%">决策</th>
+            <th>内容与理由</th>
+            <th style="width: 18%">依据</th>
+          </tr>
+          <tr>
+            <td>维度名并入以社区已配置名字为准</td>
+            <td>
+              旧名请求并入旧名下、规范名请求并入规范名下；不做存量订正，生产不存在新旧名同时配置的社区（已排查排除）。
+            </td>
+            <td>design.md §2.3</td>
+          </tr>
+          <tr>
+            <td>白名单以配置项维护</td>
+            <td>
+              <code>sbom.product.dimension-labels</code
+              >（逗号分隔「规范名=显示名」，15 个规范名），旧别名 5
+              个（<code>component</code>、<code>packageName</code>、<code>versionName</code>、<code>arch_type</code>、<code>service_branch</code>）内置常量；配置缺失启动失败。
+            </td>
+            <td>design.md §2.1、§3.1</td>
+          </tr>
+          <tr>
+            <td>删除全覆盖校验</td>
+            <td>
+              不再要求请求维度 =
+              已配置维度集合；缺少维度时上报成功，已有维度取值照常校验。
+            </td>
+            <td>design.md §2.2</td>
+          </tr>
+          <tr>
+            <td>未配置维度自动新增</td>
+            <td>
+              服务内补上新增入口：建维度 +
+              写字典值一气呵成，调用方无需先走管理动作。
+            </td>
+            <td>design.md §2.4</td>
+          </tr>
+          <tr>
+            <td>缓存清理置于事务提交后</td>
+            <td>
+              避免其他请求在事务提交前把旧数据写回缓存；仅新建维度时触发，普通上报不动缓存。
+            </td>
+            <td>design.md §2.5</td>
+          </tr>
+          <tr>
+            <td>前端只放开列配置</td>
+            <td>
+              维度列 <code>disabled</code> 移除，可勾选可排序；列表列定义仍按
+              <code>queryProductFilterFields</code>
+              动态生成，新列由现有合并逻辑自动并入，无需清前端缓存。依赖包数量列宽
+              150→120、License数量列宽
+              150→145（具体值以浏览器实测定稿，用户拖动保存值优先）。
+            </td>
+            <td>design.md §3.4</td>
+          </tr>
+          <tr>
+            <td>不提供维度管理接口</td>
+            <td>
+              不做维度修改/删除/排序接口，不做存量订正，插件（sbom-action）输入不变。
+            </td>
+            <td>proposal.md 不做范围</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>四、接口行为变化<span class="ref">依据 design.md §6.1</span></h2>
+        <table>
+          <tr>
+            <th style="width: 36%">接口</th>
+            <th>行为变化</th>
+          </tr>
+          <tr>
+            <td>
+              <code>POST /apig-api/addProduct</code><br /><code
+                >POST /apig-api/addAndPublishProduct</code
+              >
+            </td>
+            <td>
+              <span class="pill del">移除</span>「维度集合与 product_config
+              一致且全覆盖」校验；<span class="pill del">移除</span
+              >「必须都是规范名」限制；<span class="pill new">新增</span>
+              白名单校验（20 名）与未配置维度自动新增；唯一新增错误文案
+              <code>unsupported attribute keys [%s], supported keys: %s</code>。
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <code>GET /sbom-api/queryProductConfig</code><br /><code
+                >GET /internal-api/queryProductConfig</code
+              >
+            </td>
+            <td>
+              <span class="pill keep">不变</span>
+              返回结构不变（维度级联树，含取值字典）。新增维度随事务提交后清缓存而对调用方可见；已配置维度新增字典值的可见性延迟（最长
+              45 分钟）为既有行为，本次不调整。
+            </td>
+          </tr>
+          <tr>
+            <td><code>GET /sbom-api/queryProductFilterFields</code></td>
+            <td>
+              <span class="pill keep">不变</span>
+              前端列定义随配置动态出现新维度。
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>五、涉及标识符速查</h2>
+        <p style="margin: 0">
+          <code>product_config</code>（社区维度配置表，唯一索引
+          <code>name_product_type_uk</code
+          >）、<code>product_config_value</code>（取值字典）、<code>queryProductConfig</code>、<code>queryProductFilterFields</code>、<code>addProduct</code>、<code>addAndPublishProduct</code>、<code>addProductInner</code>、<code>ProductConfigCache</code>、<code>sbom.product.dimension-labels</code>、旧别名
+          <code>component</code> / <code>packageName</code> /
+          <code>versionName</code> / <code>arch_type</code> /
+          <code>service_branch</code>。
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>六、不做范围（proposal.md）</h2>
+        <p style="margin: 0">
+          维度修改 / 删除 /
+          排序接口；存量数据订正；新旧名同时配置的社区兼容（生产无此情况）；前端
+          localStorage 旧列配置清理（新列由合并逻辑自动并入）；sbom-action
+          插件输入变化。
+        </p>
+      </div>
+    </div>
+  </body>
+</html>
