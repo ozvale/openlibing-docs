@@ -79,6 +79,7 @@
 | `actualValue`        | String | 否   | 最大 255 字符   | 实际值，仅存数值；若携带单位（如 `12.5min`），服务端剥离单位后入库     |
 | `unit`               | String | 否   | 最大 32 字符    | 单位，目标值与实际值仅存数值，单位单独存储                             |
 | `status`             | String | 否   | 最大 64 字符    | 状态                                                                   |
+| `statusModifyReason` | String | 条件 | 不限长度        | 状态修改原因：请求状态与原状态不同（人工修改状态）时**必填**，否则返回 `40001` 参数校验失败；状态未变化时携带无效，保留原值 |
 
 ### 2.5 响应对象 `MetricPlanResp`
 
@@ -99,6 +100,7 @@
 | `versionTargetValue` | String/null | 版本级目标值                                        |
 | `actualValue`        | String/null | 实际值                                              |
 | `status`             | String/null | 状态                                                |
+| `statusModifyReason` | String/null | 状态修改原因：人工修改状态时记录，默认值为 `null`     |
 | `manualTargetFlag`   | Integer     | 是否人工修改目标值：0-否，1-是                      |
 | `manualStatusFlag`   | Integer     | 是否人工修改状态值：0-否，1-是                      |
 | `customFlag`         | Integer     | 是否自定义指标：0-否，1-是                          |
@@ -206,6 +208,7 @@ Content-Type: application/json
 - **单位单独存储**：目标值与实际值仅存数值，请求值若携带单位（如 `85.5%`、`12.5min`），服务端剥离单位后入库；系统指标的单位由基础指标同步维护，仅非系统指标可通过请求体 `unit` 字段维护；系统指标的实际值由基础指标同步维护，不允许人工修改；
 - **状态重算**（系统指标 `customFlag = 0`）：实际值变化，或编辑目标值且状态未被人工修改（原 `manual_status_flag=0` 且本次请求未显式修改状态）时，按点灯算法由当前实际值与版本级目标值重新计算状态；自动重算的状态不属于人工修改，`manual_status_flag` 保留原值；
 - **人工指定状态**：本次请求显式修改状态（请求状态与原状态不同）时，人工状态优先于自动重算，状态取请求值且不触发点灯重算，并标记人工修改（`manual_status_flag=1`）；其余场景状态取请求值，与原值不同时同样标记人工修改；
+- **状态修改原因**（`statusModifyReason`）：人工修改状态（请求状态与原状态不同）时必填，为空时返回 `40001` 参数校验失败；填写后入库保存（自动去除首尾空白）；状态未变化时（含点灯自动重算）请求携带无效，字段保留原值；恢复状态默认值时清空该字段；
 - **目标值人工修改标记**：目标值与原值不同则 `manual_target_flag=1`，否则保留原值。
 
 业务修改与 `pq_metric_plan_log` 日志写入处于同一事务：日志保存修改前和修改后的完整 JSON 快照；任一步骤失败均回滚。
@@ -273,7 +276,7 @@ POST /projects/product-quality/metric-plans/restore-status?milestoneId=7&id=1
 - **非自定义指标**（`custom_flag=0`）：按点灯算法由当前实际值与版本级目标值重新计算默认状态（与服务端修改实际值时的重算逻辑一致）；
 - **自定义指标**（`custom_flag=1`，无指标编码）：状态清空为默认值（`NULL`）。
 
-恢复成功后 `manual_status_flag` 置回 `0`，后续手动同步可正常刷新状态。目标记录不存在、已删除或状态未被人工修改时，不产生任何变更（状态未人工修改时接口原样返回当前数据）。恢复更新与日志写入处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`。
+恢复成功后 `manual_status_flag` 置回 `0`，状态修改原因（`status_modify_reason`）清空为 `null`，后续手动同步可正常刷新状态。目标记录不存在、已删除或状态未被人工修改时，不产生任何变更（状态未人工修改时接口原样返回当前数据）。恢复更新与日志写入处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`。
 
 ## 13. 已裁剪指标查询
 

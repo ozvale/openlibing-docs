@@ -1,8 +1,8 @@
 # 质量评估措施闭环情况接口文档（前端联调）
 
-> 适用范围：质量评估“措施闭环情况”模块（`QaActionClosureController`）的**新增、分页查询、详情查询、修改、批量删除**能力，共 5 个接口。
+> 适用范围：质量评估“措施闭环情况”模块（`QaActionClosureController`）的**手动同步、新增、分页查询、详情查询、修改、批量删除、闭环率统计**能力，共 7 个接口。
 >
-> 本模块为单表维护，记录措施描述、状态、问题/风险、影响、措施计划与责任人，**不包含评估结论，不参与点灯卷积**。
+> 本模块为单表维护，记录措施描述、状态、问题/风险、影响、措施计划与责任人，**不包含评估结论，不参与点灯卷积**；同步维护的数据来源于质量策划措施跟踪（`pq_action_tracking`）。
 
 数据表：`qa_action_closure`（操作日志表 `qa_action_closure_log`）。
 
@@ -10,13 +10,15 @@
 
 接口基础路径：`/projects/quality-assessment/action-closures`
 
-| 功能         | 请求方式 | 相对路径   | 成功时 `data` 类型                |
-| ------------ | -------- | ---------- | --------------------------------- |
-| 新增措施记录 | POST     | `/add`     | `QaActionClosureResp`             |
-| 分页查询     | GET      | `/getPage` | `PageResult<QaActionClosureResp>` |
-| 查询详情     | GET      | `/detail`  | `QaActionClosureResp`             |
-| 修改措施记录 | POST     | `/update`  | `QaActionClosureResp`             |
-| 批量删除     | POST     | `/delete`  | `null`                            |
+| 功能               | 请求方式 | 相对路径          | 成功时 `data` 类型                       |
+| ------------------ | -------- | ----------------- | ------------------------------------------ |
+| 手动同步措施闭环   | POST     | `/sync`           | `Integer`                                  |
+| 新增措施记录       | POST     | `/add`            | `QaActionClosureResp`                      |
+| 分页查询           | GET      | `/getPage`        | `PageResult<QaActionClosureResp>`          |
+| 查询详情           | GET      | `/detail`         | `QaActionClosureResp`                      |
+| 修改措施记录       | POST     | `/update`         | `QaActionClosureResp`                      |
+| 批量删除           | POST     | `/delete`         | `null`                                     |
+| 措施闭环率统计     | GET      | `/closure-stats`  | `ActionClosureStatsResp`                   |
 
 本地服务端口为 `8098`，`context-path` 为 `/`。其他环境的域名、端口及网关前缀以部署配置为准。
 
@@ -65,6 +67,8 @@
 | `impact`               | String | 是              | 影响，最大 65535 字符                    |
 | `actionPlan`           | String | 是              | 措施计划，最大 65535 字符                |
 | `ownerName`            | String | 是              | 责任人，最大 128 字符                    |
+| `sourceId`             | Long   | 是              | 来源行 ID（措施跟踪主键，自定义数据为空） |
+| `customFlag`           | Integer | 否             | 是否自定义：0-否（同步或初始化维护），1-是（默认值） |
 | `createBy`             | String | 否              | 创建人（操作人中文名称）                 |
 | `createTime`           | String | 否              | 创建时间，格式 `yyyy-MM-dd HH:mm:ss`     |
 | `updateBy`             | String | 是              | 最后修改人（操作人中文名称）             |
@@ -83,6 +87,11 @@
 | `40001` | `新增措施闭环情况失败`                       | 写入记录失败                        |
 | `40001` | `修改措施闭环情况失败，记录不存在或已被删除` | 修改时记录已被其他请求删除          |
 | `40001` | `删除措施闭环情况失败，记录不存在或已被删除` | 删除时记录已被其他请求删除          |
+| `40001` | `同步维护的措施闭环数据不允许删除，仅支持删除自定义数据` | 批量删除时包含同步维护数据（`customFlag=0`） |
+| `40001` | `质量评估报告未关联里程碑，无法同步措施闭环数据` | 手动同步时报告未关联里程碑      |
+| `40001` | `同步刷新措施闭环数据失败`                   | 手动同步刷新存量同步行失败          |
+| `40001` | `同步插入措施闭环数据失败`                   | 手动同步插入缺失同步行失败          |
+| `40001` | `清理失效措施闭环同步数据失败`               | 手动同步清理失效同步行失败          |
 | `40001` | `记录措施闭环情况操作日志失败`               | 修改/删除时写操作日志失败           |
 | `40001` | 具体校验提示                                 | 请求参数未通过校验                  |
 | `403`   | `用户身份无效，无权限访问措施闭环情况`       | 查询接口 token 缺失或无效           |
@@ -228,6 +237,82 @@ Content-Type: application/json
 | `ids`      | Body  | List<Long> | 是   | 记录 ID 数组；不能为空，元素须为正整数 |
 
 对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条记录不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入 `qa_action_closure_log`（`resourceType=ACTION`、`operationType=DELETE`，包含删除前完整快照），不触发点灯卷积。
+
+**同步数据删除限制**：同步维护的数据（`customFlag=0`）不允许删除；新增、删除自定义数据（`customFlag=1`）功能保留。
+
+### 3.6 手动同步措施闭环（来源：质量策划措施跟踪）
+
+```http
+POST /projects/quality-assessment/action-closures/sync?reportId=QA20261119000001
+```
+
+| 参数       | 位置  | 类型   | 必填 | 说明             |
+| ---------- | ----- | ------ | ---- | ---------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号 |
+
+按报告关联的里程碑从质量策划措施跟踪拉取数据并按字段映射写入，幂等可重复执行：
+
+| 闭环表字段            | 来源（措施跟踪字段） |
+| --------------------- | -------------------- |
+| `actionDescription`   | `measure`（措施）    |
+| `status`              | `status`（状态）     |
+| `issueRiskDescription`| `problemRiskCase`（问题/风险/案例） |
+| `impact`              | 无来源，人工编辑字段，同步不覆盖 |
+| `actionPlan`          | `progress`（进展）   |
+| `ownerName`           | `ownerName`（责任人）|
+
+同步规则：
+
+- 已有同步数据（`customFlag=0`，按 `sourceId` 绑定措施跟踪行）按来源刷新上述映射字段，`impact` 保持人工编辑值
+- 缺失行补齐插入（`customFlag=0`，`impact` 为空）
+- 措施跟踪已删除行对应的同步行逻辑清理
+- 自定义数据（`customFlag=1`）整行跳过
+- 手动同步不写操作日志
+- **定时同步接入**：该同步已注册为质量评估定时同步任务（任务名"措施闭环情况"），由
+  `GET /schedule/quality-assessment/sync`（DolphinScheduler 编排）遍历所有有效报告自动执行，
+  操作人记为 `SYSTEM`；报告未关联里程碑时定时同步跳过（不视为失败），手动同步仍返回业务错误
+- **里程碑结束跳过**：里程碑已实际结束（`pq_milestone.actual_time` 非空）时不执行同步，手动与定时同步均静默返回 `data = 0`，不视为失败
+
+成功响应：`data` 为实际同步条数（更新 + 补齐插入 + 清理）。
+
+```json
+{ "code": 200, "messageCn": "成功", "messageEn": "success", "data": 8 }
+```
+
+### 3.7 措施闭环率统计
+
+```http
+GET /projects/quality-assessment/action-closures/closure-stats?reportId=QA20261119000001
+```
+
+| 参数       | 位置  | 类型   | 必填 | 说明             |
+| ---------- | ----- | ------ | ---- | ---------------- |
+| `reportId` | Query | String | 是   | 质量评估报告编号 |
+
+响应对象 `ActionClosureStatsResp`：
+
+| 字段          | 类型      | 说明                                                  |
+| ------------- | --------- | ----------------------------------------------------- |
+| `total`       | Long      | 措施闭环总数（未删除记录数）                          |
+| `closed`      | Long      | 已关闭数量（状态为 `CLOSE`）                          |
+| `closureRate` | BigDecimal | 措施闭环率（`close/所有`，百分比，保留 2 位小数）    |
+| `light`       | String    | 整体评估结论点灯：100% 关闭为 `GREEN`（绿灯），否则为 `RED`（红灯）；无数据视为全部闭环，点绿灯且闭环率按 100 记 |
+
+响应示例：
+
+```json
+{
+  "code": 200,
+  "messageCn": "成功",
+  "messageEn": "success",
+  "data": {
+    "total": 8,
+    "closed": 6,
+    "closureRate": 75.00,
+    "light": "RED"
+  }
+}
+```
 
 ## 4. 操作日志说明
 
