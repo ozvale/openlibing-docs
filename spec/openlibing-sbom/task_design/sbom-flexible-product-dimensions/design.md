@@ -34,7 +34,7 @@
 1. 校验 productType 存在，加载该社区已配置的维度（不变）。
 2. attribute 不能为空（不变）。
 3. 别名并入（见 2.3）。
-4. 白名单校验：剩余的维度名必须都是规范名，否则报错并列出支持的维度名。
+4. 白名单校验：剩余的维度名必须命中白名单（15 个规范名或 5 个旧别名），否则报错并列出支持的维度名。按 2.3 并入后，请求中的键名只会是社区已配置的名字或规范名，两者都属于白名单。
 5. 取值和显示名不能为空白（不变）。
 6. 字典一致性校验：只对该社区已配置的维度执行，规则不变。
 
@@ -72,16 +72,20 @@
 | ------------ | ------------------------------------------------------------- |
 | name         | 规范名                                                        |
 | label        | 配置项中该规范名对应的显示名                                  |
-| ord          | 该社区现有维度的最大 ord 加 1；一次请求新增多个维度时依次递增 |
+| ord          | 该社区现有维度的最大 ord 加 1，社区没有任何已配置维度时从 1 开始；一次请求新增多个维度时依次递增 |
 | product_type | 当前 productType                                              |
 
 重复上报（命中已有制品并改名）的分支在创建维度之前返回，不会产生新维度。
+
+幂等与并发：创建维度前先按（name, product_type）判断，该维度已存在时直接复用，不重复建行；并发请求同时创建同一维度时，由唯一索引 `name_product_type_uk` 兜底（见 2.6），`product_config` 不会出现重复行。
 
 ### 2.5 缓存清理
 
 `queryProductConfig` 的结果缓存在 `productConfig` 中，最长 45 分钟过期，没有主动失效。本次在 `ProductConfigCache` 新增带 `@CacheEvict` 的方法，在建品事务提交后调用，且仅当本次请求确实创建了新维度时触发。
 
 选择在事务提交后清理的原因：如果在提交前清理，并发请求可能在提交前重新查询，并把不含新维度的结果写回缓存。
+
+缓存内容是 `queryProductConfig` 的完整返回（维度级联树，包含各维度的取值字典）。已配置维度的取值新增字典值不会触发本次清理，其可见性延迟（最长 45 分钟）是既有行为，改造前后一致，本次不调整。
 
 ### 2.6 异常与边界
 
@@ -110,7 +114,7 @@ public class ProductDimensionProperties {
 
     private Map<String, String> labels;   // 规范名 -> 显示名
 
-    // 是否为受支持的规范名
+    // 是否为受支持的维度名（15 个规范名或 5 个旧别名），用于白名单校验
     public boolean isSupported(String name);
     // 规范名对应的显示名，不支持时返回 null
     public String labelOf(String name);
@@ -134,7 +138,7 @@ sbom.product.dimension-labels=productName=软件名,version=版本号,arch=系�
 | `validateProductType`              | 删除全覆盖校验；未知键改为按白名单判断；字典一致性校验跳过未配置的维度   |
 | `normalizeAttributeAliases`        | 重写为 2.3 的并入规则；`ATTRIBUTE_ALIASES` 常量不变                      |
 | `addProductInner`                  | 未配置的维度先创建再写字典值；返回本次是否创建了新维度                   |
-| `addProduct`                       | `addProductInner` 返回创建了新维度时，注册事务提交后的回调，调用缓存清理 |
+| `addProduct`                       | `addProductInner` 返回创建了新维度时，注册事务提交后的回调，调用缓存清理。`addAndPublishProduct` 复用本方法落库（现状代码即调用 `addProduct`），回调单点注册即可覆盖两条建品链路 |
 | 新增私有方法 `createProductConfig` | 组装并保存 `ProductConfig`，加入已加载的维度集合                         |
 
 类级 `@Transactional` 已存在，建品过程运行在同一事务内。
