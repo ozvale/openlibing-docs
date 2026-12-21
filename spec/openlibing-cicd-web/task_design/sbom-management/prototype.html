@@ -217,9 +217,9 @@
     <div class="dhead">导出声明文档 <span class="x" onclick="closeDialogs()">✕</span></div>
     <div class="dbody">
       <div class="tipbox">提交后经 <b>host-export-task 总线</b>进入主应用导出中心：右下角浮窗提醒 + 轮询 + 自动下载（design.md §2.5，hook 签名不变）</div>
-      <div class="frow"><label>导出范围</label><div class="val"><select class="sel"><option>当前选中制品（openlibing-cicd-web）</option><option>全部制品（批量）</option></select></div></div>
+      <div class="frow"><label for="selExportScope">导出范围</label><div class="val"><select class="sel" id="selExportScope"><option>当前选中制品（openlibing-cicd-web）</option><option>全部制品（批量）</option></select></div></div>
       <div class="frow"><label>导出内容</label><div class="val mut" style="display:flex;gap:14px"><span>☑ 软件包清单</span><span>☑ 许可证信息</span><span>☑ 版权声明</span><span>☑ 合并 NOTICE</span></div></div>
-      <div class="frow"><label>NOTICE 范围</label><div class="val"><select class="sel"><option>全量依赖（213 包）</option><option>仅直接依赖</option></select></div></div>
+      <div class="frow"><label for="selNoticeScope">NOTICE 范围</label><div class="val"><select class="sel" id="selNoticeScope"><option>全量依赖（213 包）</option><option>仅直接依赖</option></select></div></div>
       <div class="flow-hint">requestFn() → extractExportIdFromResponse → notifyHostExportTask({ id, source, taskName, type: 'NOTICE_EXPORT' }) → 主应用 exportTaskStore.addTask</div>
     </div>
     <div class="dfoot"><button class="btn" onclick="closeDialogs()">取消</button><button class="btn primary" onclick="closeDialogs();alert('原型提示：已提交导出任务（模拟）——真实行为为总线通知宿主导出中心')">提交导出任务</button></div>
@@ -233,7 +233,7 @@
     <div class="dbody">
       <div class="tipbox"><b>BatchSupplementDialog</b>：对 NOTICE 扫描失败软件逐包补充许可/版权信息（noticeScanSupplement 提交）</div>
       <div class="frow"><label>失败软件</label><div class="val mut">共 3 个：io.netty:netty-handler（LICENSE 缺失）· junit:junit（许可声明不明确）· asm:asm（版权年份缺失）</div></div>
-      <div class="frow"><label>补充内容</label><div class="val"><input class="sel" placeholder="许可证 SPDX 标识 / 版权声明文本（模拟）"></div></div>
+      <div class="frow"><label for="inpSupplement">补充内容</label><div class="val"><input class="sel" id="inpSupplement" placeholder="许可证 SPDX 标识 / 版权声明文本（模拟）"></div></div>
     </div>
     <div class="dfoot"><button class="btn" onclick="closeDialogs()">取消</button><button class="btn primary" onclick="closeDialogs()">确认补全</button></div>
   </div>

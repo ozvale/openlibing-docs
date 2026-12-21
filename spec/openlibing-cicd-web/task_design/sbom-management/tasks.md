@@ -9,7 +9,7 @@
 
 - [ ] A1. 基于 fetch 后的 upstream/master 新建分支 `feat-sbom-management-migrate`
 - [ ] A2. `src/api/urls.ts` 新增 `SBOM = '/gateway/openlibing-sbom'` 常量（`SCA` 已预留复用）
-- [ ] A3. 新建 `src/views/SbomManagement/`，平移源仓 27 个文件（目录结构原样）
+- [ ] A3. 新建 `src/views/SbomManagement/`，平移源仓 26 个文件（20 行壳 `sbomHome.vue` 不迁，路由直接引 `CompositionAnalysis/index.vue`；目录结构原样）
 - [ ] A4. 新建 `src/api/Sbom/urls.ts` + `api.ts`（21 接口，ApiClient 换目标仓实现）
 - [ ] A5. 新建 `src/api/Sbom/notice.ts`（notice 系 8 函数，SCA 前缀）
 - [ ] A6. 迁入 `src/hooks/usePollingTask.js`（原样，无外部依赖）
@@ -48,7 +48,7 @@
 
 ## PR#3 openlibing-web 清理死代码 + 拆除灰度开关（分支 feat-sbom-cleanup，切流观察期后）
 
-- [ ] E1. 逐文件 grep 引用计数：`SbomManagement/` 28 文件（26 旧文件 + `graySwitch.vue` 壳）、`api/sbom/`、`softWareCompent.js` notice 系 8 函数、`usePollingTask.js`
+- [ ] E1. 逐文件 grep 引用计数：`SbomManagement/` 28 文件（27 旧文件（含不迁壳 `sbomHome.vue`）+ `graySwitch.vue` 壳）、`api/sbom/`、`softWareCompent.js` notice 系 8 函数、`usePollingTask.js`
 - [ ] E2. 仅删确认无其他引用的孤儿（`routerActive.js`、`Empty.vue` 等被其他页面引用的保留）
 - [ ] E3. 灰度开关拆除：`menu.ts`/`noMenu.ts` 三条路由组件改直连 `WujieMiddleware`，删除 `graySwitch.vue` 与临时 `onMounted` 轮询启动（如有）；管理中心删除临时标识 `sbom_migrate_gray`（防死数据残留）
 - [ ] E4. 构建验证 + pre-commit + PR（Refs issue #177）

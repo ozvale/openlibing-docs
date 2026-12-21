@@ -13,7 +13,7 @@
 
 ### 1.1 背景与迁移范围
 
-构建管理域四个子域中，流水线（pipeline）、制品仓库（mirror）、安全编译选项（securityOptions）已运行在子应用 openlibing-cicd-web（Vue3 + Vite，wujie 微前端，base `/build/`）。SBOM 管理是最后一个残留在主应用 openlibing-web 的页面（`apps/web-openlibing/src/views/SbomManagement/`，27 个文件约 8.9k 行），本次整体迁入，主应用只保留 WujieMiddleware 路由壳。
+构建管理域四个子域中，流水线（pipeline）、制品仓库（mirror）、安全编译选项（securityOptions）已运行在子应用 openlibing-cicd-web（Vue3 + Vite，wujie 微前端，base `/build/`）。SBOM 管理是最后一个残留在主应用 openlibing-web 的页面（`apps/web-openlibing/src/views/SbomManagement/`，27 个文件约 8.9k 行），本次迁入（平移 26 文件，20 行壳 `sbomHome.vue` 不迁），主应用只保留 WujieMiddleware 路由壳。
 
 迁移对象（源仓 `apps/web-openlibing/src/`）：
 
@@ -130,7 +130,7 @@ PR#3 openlibing-web（清理死代码 + 开关拆除）
 
 ### 2.3 PR#3 清理流程（openlibing-web，切流观察期后）
 
-1. 逐文件 grep 引用计数：`SbomManagement/` 28 文件（26 旧文件 + `graySwitch.vue` 壳）、`api/sbom/`、`softWareCompent.js` notice 系 8 函数、`hooks/usePollingTask.js`。
+1. 逐文件 grep 引用计数：`SbomManagement/` 28 文件（27 旧文件（含不迁壳 `sbomHome.vue`）+ `graySwitch.vue` 壳）、`api/sbom/`、`softWareCompent.js` notice 系 8 函数、`hooks/usePollingTask.js`。
 2. 仅删除确认无其他页面引用的孤儿；被共享的保留（预期 `routerActive.js`、`@/sca/src/components/Empty.vue`、`@/stores/app` 等均有 SBOM 之外的引用方，保留不动）。
 3. 灰度开关拆除：`menu.ts` / `noMenu.ts` 三条路由组件由 `graySwitch` 改直连 `WujieMiddleware`，删除 `graySwitch.vue` 与编码期为旧页面补的临时 `onMounted` 轮询启动（如有）；管理中心删除临时权限标识 `sbom_migrate_gray`（配置数据清理项，进交付清单防死数据残留）。
 4. 删除属破坏性操作，删除清单先行列出让用户确认后执行；构建 + pre-commit 验证。

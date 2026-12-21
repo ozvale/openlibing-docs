@@ -11,11 +11,11 @@
 
 SBOM 管理页面（制品信息、软件成分数据、漏洞详情、声明文档导出）当前实现在主应用 openlibing-web（`apps/web-openlibing/src/views/SbomManagement/`，27 个文件约 8.9k 行）。构建管理域的其余三个子域（流水线 pipeline、制品仓库 mirror、安全编译选项 securityOptions）已全部运行在子应用 openlibing-cicd-web（wujie 微前端，base `/build/`）。SBOM 是构建管理域最后一个残留在主应用的页面，维护上形成两套范式并存的割裂。
 
-本次将该模块整体迁入 openlibing-cicd-web，主应用只保留 WujieMiddleware 路由壳，统一构建管理域的前端架构形态。
+本次将该模块迁入 openlibing-cicd-web，主应用只保留 WujieMiddleware 路由壳，统一构建管理域的前端架构形态。
 
 ## 2. 功能描述
 
-- **迁移范围**：`SbomManagement/` 全部 27 个文件（列表主页、制品详情页、漏洞影响图表页、noticeExport 弹窗系、图表组件、echarts 配置、列配置工具及单测）；配套的 api 层（`api/sbom/` 21 个接口 + `softWareCompent.js` 中 notice 系 8 个函数）与 `usePollingTask` hook 随迁。
+- **迁移范围**：`SbomManagement/` 27 个文件中平移 26 个（20 行壳文件 `sbomHome.vue` 不迁，目标仓路由直接引 `CompositionAnalysis/index.vue`；列表主页、制品详情页、漏洞影响图表页、noticeExport 弹窗系、图表组件、echarts 配置、列配置工具及单测）；配套的 api 层（`api/sbom/` 21 个接口 + `softWareCompent.js` 中 notice 系 8 个函数）与 `usePollingTask` hook 随迁。
 - **接入方式**：照抄 securityOptions 已验证的 wujie 接入范式（主应用 WujieMiddleware + meta.url，子应用静态路由 + App.vue hostRouteMap 映射）。
 - **路径兼容**：宿主路径 `/apps/sbomManage`、`/apps/sbomManageDetail`、`/apps/sbomVulImpactChart` 逐字保持不变，深链/收藏/外部引用零感知。
 - **后端零代码改动**：openlibing-sbom / openlibing-sca / openlibing-framework / openlibing-gateway 均无代码改动（framework 仅在管理中心新增一条临时功能级权限标识数据，属配置交付项，PR#3 后随灰度开关拆除）；接口 URL（`/gateway/openlibing-sbom/sbom-api/*`、`/gateway/openlibing-sca/project/notice/scan/*`）与权限码（`sbom_manage` / `refreshDependency`）不变。
