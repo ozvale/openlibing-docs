@@ -28,7 +28,7 @@
     ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
     li { position: relative; padding: 16px; background: #e3f2ed; border-radius: 6px; }
     li strong { display: block; color: var(--teal); margin-bottom: 4px; }
-    li + li::before { content: "→"; position: absolute; left: -20px; top: calc(50% - .9em); color: var(--teal); font-weight: bold; }
+    .step-arrow::before { content: "→"; position: absolute; left: -20px; top: calc(50% - .9em); color: var(--teal); font-weight: bold; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     article { padding: 20px 22px; border-radius: 8px; border: 1px solid var(--line); background: white; }
     article h3 { margin: 6px 0 10px; }
@@ -42,7 +42,7 @@
     footer { margin-top: 20px; border-top: 1px solid var(--line); padding: 18px 0 38px; font-size: .94rem; }
     @media (max-width: 740px) {
       ol, .grid, .sequence { grid-template-columns: minmax(0, 1fr); }
-      li + li::before { content: "↓"; left: 20px; top: -26px; }
+      .step-arrow::before { content: "↓"; left: 20px; top: -26px; }
       .head { padding-block: 25px; }
       h1 { font-size: clamp(1.35rem, 6.1vw, 1.85rem); text-wrap: balance; }
       .sequence { gap: 4px; }
@@ -75,10 +75,10 @@
     </nav>
     <section id="process">
       <h2><span>01</span> 一次外部调用要看三层证据</h2>
-      <ol>
+      <ol role="list">
         <li><strong>定位请求</strong>从 APM 堆栈确认业务方法、目标接口，以及异常发生在写请求还是读响应。</li>
-        <li><strong>判断响应</strong>区分连接中断、等待超时与已收到的 HTTP 状态。保留拒绝和限流信息。</li>
-        <li><strong>复核结果</strong>按运行记录、PR 反馈及消息状态确认业务结果。日志关键字只能辅助定位。</li>
+        <li><span class="step-arrow" aria-hidden="true"></span><strong>判断响应</strong>区分连接中断、等待超时与已收到的 HTTP 状态。保留拒绝和限流信息。</li>
+        <li><span class="step-arrow" aria-hidden="true"></span><strong>复核结果</strong>按运行记录、PR 反馈及消息状态确认业务结果。日志关键字只能辅助定位。</li>
       </ol>
     </section>
     <section id="decisions">
