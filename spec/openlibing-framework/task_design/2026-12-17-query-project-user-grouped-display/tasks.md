@@ -58,3 +58,14 @@
 
 - [ ] commit message 遵循 Commit 规范（`feat(permission): ...` + body + `Refs #<issue>` + trailers）
 - [ ] 删除操作已在提交前获用户逐条确认
+
+## T7 删除接口（按 userId 维度，Phase 3 追加）
+
+- [x] `UserRoleMapper` 新增 `queryProjectUserByUserId(projectId, userId)`（项目级角色行，含 `repo_id IS NULL`）与 `deleteByIds(List<Long>)`（批量删除，XML 同步）
+- [x] `ProjectUserServiceImpl.deleteProjectUserByUserId`：先查再删——越权校验 → 查无数据提示 → 跳过同步用户（`sync_flag`）→ 无可删提示 → 按 id 批量删除 → 删除数校验 → 刷新权限 + 强制退出登录；成功且存在跳过数据时提示「删除成功，N 条同步用户数据未处理」
+- [x] `ProjectUserController` 新增 `POST /project/user/delete-project-user-by-user-id`（`userId` + `targetUserId` + `projectId` 校验）
+- [x] `SpaceUserLogHandler` 按 `targetUserId` 参数区分新接口：before 快照角色行，after 写 `resourceId/resourceName/oldData`（新日志机制，不依赖 `@LogApi`）
+- [x] 清理 `ProjectUserServiceImpl` 中 4 处已废弃 `@LogApi` 注解及失效 import
+- [x] 测试：删除成功 / 查无数据 / 全部同步用户 / 删除失败 / 同步跳过提示（ProjectUserServiceImplTest）+ 日志补数分支（SpaceUserLogHandlerTest 4 用例）
+- [x] 编译 + 全量测试绿 + 增量覆盖率 ≥80%（97.44%）+ pre-commit 全 PASS
+- [x] 已提交 commit `99a2d3cbf` 并 push（`ZZT_202612_iter2_user`，远端钩子 PASSED）

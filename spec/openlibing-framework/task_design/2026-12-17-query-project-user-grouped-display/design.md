@@ -123,6 +123,29 @@ ORDER BY userrole.user_id ASC, userrole.perm_group_id ASC, userrole.id ASC
 | 用户在自定义组               | `permGroups=[{gid, groupName, [...]}]`，组名取自 `perm_group` |
 | uniportal 账号精确查询       | userId 过滤条件下同样走去重分组，行为一致                     |
 
+### 2.4 删除接口流程（`deleteProjectUserByUserId`）
+
+外层新增删除按钮，按查询维度（`userId`）删除。**先查再删**流程：
+
+```
+入参校验（userId/targetUserId 非空、projectId 非空且 ≥0）→ verifyPermissions（不变，PROJECT_USER_DELETE）
+→ rows = queryProjectUserByUserId(projectId, targetUserId)      // 该项目下该用户全部项目角色行（含 repo_id IS NULL 过滤，与查询口径一致）
+→ if rows 为空：提示「未查询到相关数据」
+→ deletable = rows 中非同步用户行（sync_flag 为 null 或 '0'）
+→ if deletable 为空：提示「未查询到可删除的数据」
+→ deleteByIds(deletable 的 id 列表)                             // 批量删除
+→ if 删除行数 != deletable.size：提示「删除失败」
+→ 刷新权限缓存 delUserPermission + deleteRedisToken（强制退出登录）
+→ 返回删除行数；若存在被跳过的同步数据（syncCount>0）：「删除成功，N 条同步用户数据未处理」
+```
+
+关键点：
+
+- **同步用户（`sync_flag` 非空且非 '0'）不可删除**，跳过并计入未处理提示，不报错；
+- **仓库级角色行（`repo_id IS NOT NULL`）不在删除范围**（外层删除按钮针对项目级成员，与查询接口口径一致）；
+- 删除成功即刷新目标用户权限缓存并强制退出登录（与单条删除 `deleteProjectUser` 一致）；
+- **操作日志**：`SpaceUserLogHandler` 按 `targetUserId` 参数区分新接口——`before` 快照该用户项目角色行，`after` 写 `resourceId=targetUserId`、`resourceName=用户名`、`oldData=角色行快照`（不依赖 `@LogApi`，该注解已废弃清理）。
+
 ## 3. 类设计
 
 ### 3.1 新增 VO（`business/vo/permission/` 或与既有 permission VO 同包）
@@ -228,6 +251,18 @@ ORDER BY userrole.user_id ASC, userrole.perm_group_id ASC, userrole.id ASC
 - 旧字段保持可用：用户节点内字段名与现叶子行字段名一致（`userId`、`userName`、`gitcodeLogin/Name` 等）；角色明细保留在 `userRoleList` 内（`id`、`role`、`permGroupId`、`createTime` 等）。
 - 前端 `projectUserManage.vue`（跨仓，不在本工作区）需同步适配；后端部署需与前端发版协同确认。
 
+### 6.4 删除接口（新增）
+
+`POST /project/user/delete-project-user-by-user-id`
+
+| 参数           | 必填 | 校验                                 | 说明                          |
+| -------------- | ---- | ------------------------------------ | ----------------------------- |
+| `userId`       | 是   | `@NotBlank`（OPERATION_USER_MSG）    | 操作人标识（与现有接口一致）  |
+| `targetUserId` | 是   | `@NotBlank`（USER_INPUT_MSG）        | 被删除用户（查询维度 userId） |
+| `projectId`    | 是   | `@NotNull @Min(0)`（PROJECT_ID_MSG） | 项目 ID                       |
+
+响应：`DataResult<Integer>`（删除行数）；同步数据被跳过时 `msg` =「删除成功，N 条同步用户数据未处理」。
+
 ## 7. 安全设计
 
 | 维度      | 分析                                                                                                                                                                         |
@@ -237,6 +272,7 @@ ORDER BY userrole.user_id ASC, userrole.perm_group_id ASC, userrole.id ASC
 | 输入面    | 请求参数与校验逻辑不变，无新增输入字段                                                                                                                                       |
 | 敏感信息  | 不新增任何敏感字段输出；日志仅按现网风格（不打印请求/响应全量）                                                                                                              |
 | 数据泄露  | 输出范围与现接口一致（同一 project 下成员），未扩大                                                                                                                          |
+| 删除越权  | 删除接口同样先 `verifyPermissions(操作人, null, projectId, null, PROJECT_USER_DELETE)`；仅删除 `projectId + targetUserId` 精确命中的项目级行，参数全部 `#{}` 绑定，无拼接    |
 
 ## 8. 设计自检清单
 
