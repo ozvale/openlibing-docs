@@ -161,9 +161,9 @@
       </div>
       <div class="verdict">
         <span class="v-tag">D2 镜像获取</span>
-        <b class="v-title">registry 直拉为主 + tar 兜底</b>
-        <p>对齐业界（trivy-action / anchore scan-action / GitLab CS）：<code>image-ref</code> 由 trivy 原生 dockerless 直连 registry 拉取，凭证走 <code>TRIVY_USERNAME/PASSWORD</code> env；<code>image-tar</code> 兜底 docker save 场景。</p>
-        <p><small>否决：强制 runner 装 docker / 插件自研 registry 拉取协议</small></p>
+        <b class="v-title">仅本地产物：tar + OCI layout 目录</b>
+        <p><b>2026-12-21 评审拍板：image-ref registry 直拉否决</b>——扫描步骤零网络、零凭据，registry 网络波动/限流/认证三类风险全部消除；镜像获取职责归构建侧。<code>image-tar</code>（docker-save tar）与 <code>image-dir</code>（OCI layout 目录，实测 trivy `--input` 原生支持）二选一。</p>
+        <p><small>否决：image-ref 直拉 / 强制 runner 装 docker / 插件自研 registry 拉取 / OCI archive tar（trivy 不支持，实测）</small></p>
       </div>
       <div class="verdict">
         <span class="v-tag">D3 插件改造</span>
@@ -271,8 +271,8 @@
   </div>
 
   <!-- ===== 镜像获取 ===== -->
-  <h2>D2 镜像获取方案 — 业界调研与双通道设计</h2>
-  <div class="desc">评审点：扫描的镜像怎么获取？是在 docker 中生成，还是从用户本地拉取？</div>
+  <h2>D2 镜像获取方案 — 评审对齐：仅本地产物（tar / OCI layout）</h2>
+  <div class="desc">评审结论：仅支持本地 tar 模式；且镜像形态不止 tar——OCI layout 目录（buildx/skopeo 产物）实测 trivy `--input` 原生支持，一并纳入。业界 registry 直拉模式不采纳。</div>
 
   <div class="card">
     <div class="cols-label">业界实践对照</div>
@@ -282,32 +282,39 @@
       <tr><td>anchore/scan-action</td><td><b>image</b>（registry 引用）或 <b>path</b>（docker archive tar）</td><td>registry 凭证 env</td><td>可选</td></tr>
       <tr><td>GitLab Container Scanning</td><td>registry 引用</td><td>DOCKER_USER / DOCKER_PASSWORD</td><td>无（trivy 原生拉取）</td></tr>
     </table>
-    <div class="note"><b>业界共识：CI 镜像扫描首选 registry 引用直拉（scanner 自带 dockerless 拉取），本地构建未推送的镜像走 docker-save tar。</b></div>
+    <div class="note"><b>业界共识是 registry 引用直拉，但本设计按评审结论不采纳</b>——三类 registry 风险（网络波动/限流/私仓凭据）在扫描步骤全部消除，镜像获取职责归构建侧。</div>
   </div>
 
   <div class="card">
     <div class="lane">
       <div>
-        <div class="lane-title">通道 A：image-ref（主通道）<span class="tag main">推荐 · 无 docker 依赖</span></div>
+        <div class="lane-title">image-ref registry 直拉<span class="tag" style="background:var(--red-bg);color:var(--red);border:1px solid var(--red)">评审否决（2026-12-21）</span></div>
         <div class="flow">
-          <div class="node gray"><b>workflow env</b><small>TRIVY_USERNAME<br>TRIVY_PASSWORD<br>（secrets 引用）</small></div>
+          <div class="node gray"><b>workflow env</b><small>TRIVY_USERNAME<br>TRIVY_PASSWORD</small></div>
           <div class="arr">→</div>
-          <div class="node new"><b>trivy image &lt;ref&gt;</b><small>内置 registry 客户端<br>直连拉取（dockerless）</small></div>
-          <div class="arr">→<span>--format spdx-json<br>--offline-scan</span></div>
-          <div class="node"><b>SPDX 2.3 JSON</b><small>691KB 级（CANN 实测 673KB）</small></div>
+          <div class="node warn"><b>trivy image &lt;ref&gt;</b><small>registry 直连拉取<br>暴露：网络/限流/认证</small></div>
+          <div class="arr">→</div>
+          <div class="node"><b>SPDX 2.3 JSON</b></div>
         </div>
-        <div class="note">适用：CI 已推送 registry 的镜像（swr / harbor 等内网仓）；自签 registry 用 <code>TRIVY_INSECURE</code>。--offline-scan 只跳过漏洞库下载，不影响镜像拉取。</div>
+        <div class="note">原设计主通道，评审拍板移除：网络波动/限流/私仓凭据三类风险不再进入扫描步骤。业界仍通行此形态（背景对照见上表）。</div>
       </div>
       <div>
-        <div class="lane-title">通道 B：image-tar（兜底）<span class="tag fallback">registry 不通 / 限流 / 未推送</span></div>
+        <div class="lane-title">本地产物（评审拍板的唯一通道）<span class="tag main">零网络 · 零凭据</span></div>
         <div class="flow">
-          <div class="node gray"><b>同 job 构建</b><small>docker build + docker save<br>或 artifact 下载 tar</small></div>
+          <div class="node gray"><b>产物形态一</b><small>docker-save tar<br>docker save / buildx type=docker<br>或 OBS 下载（buildkit obs 模式）</small></div>
           <div class="arr">→</div>
-          <div class="node new"><b>trivy image --input tar</b><small>本地解析，零网络依赖</small></div>
+          <div class="node new"><b>image-tar</b><small>trivy --input &lt;tar&gt;<br>本地解析（R1~R3 实证）</small></div>
           <div class="arr">→</div>
-          <div class="node"><b>SPDX 2.3 JSON</b><small>与通道 A 同构</small></div>
+          <div class="node"><b>SPDX 2.3 JSON</b><small>零网络零凭据</small></div>
         </div>
-        <div class="note">P0 实证 AscendHub OBS 存在并发限流 —— 限流场景文档明确建议改走 tar 兜底。<b>现网约束（2026-12-21）</b>：现网镜像由 pipelineascode/buildkit-dev 插件构建（不归本团队维护），其 obs 模式 tar 上传 OBS 后即删除本地文件、且强制 OBS 凭据 —— <b>不改插件则本地 tar 不可得，经 buildkit 打通方案二不成立</b>；buildkit 构建的镜像统一走 image-ref 主通道（产物已在 SWR，内网拉取，非 AscendHub 限流链路），image-tar 保留为自备 docker save 兜底。</div>
+        <div class="flow" style="margin-top:8px">
+          <div class="node gray"><b>产物形态二</b><small>OCI layout 目录<br>buildx --output type=oci,dest=&lt;dir&gt;<br>skopeo oci:</small></div>
+          <div class="arr">→</div>
+          <div class="node new"><b>image-dir</b><small>trivy --input &lt;dir&gt;<br>实测原生支持（相对路径）</small></div>
+          <div class="arr">→</div>
+          <div class="node"><b>SPDX 2.3 JSON</b><small>与 tar 形态同构</small></div>
+        </div>
+        <div class="note">实测矩阵（2026-12-21）：OCI layout 目录 trivy ✅（<b>Windows 绝对路径有盘符冒号 bug</b>——`C:\dir` 被按 `:` 分割，插件传相对路径规避；Linux runner 不受影响）/ syft ✅（包数与 docker-archive 一致）；OCI archive tar trivy ❌（不提供此形态）。<b>buildkit 现网约束</b>：其 obs 模式 tar 传 OBS 后即删本地文件——本地产物来源两条：OBS 下载（不改插件可行）或自备 docker save。</div>
       </div>
     </div>
     <div class="note">
@@ -332,7 +339,7 @@
       <div>
         <div class="lane-title">scan-mode=image（新增）<span class="tag main">本特性</span></div>
         <div class="flow">
-          <div class="node new"><b>image-ref / image-tar</b><small>互斥校验：恰填其一<br>（都不填/都填 → 报错退出）</small></div>
+          <div class="node new"><b>image-tar / image-dir</b><small>互斥校验：恰填其一<br>（都不填/都填 → 报错退出）</small></div>
           <div class="arr">→</div>
           <div class="node new"><b>trivy image</b><small>ref 直拉 或 --input tar</small></div>
           <div class="arr">→</div>
@@ -361,11 +368,11 @@
     <table>
       <tr><th style="width:150px">输入</th><th style="width:130px">必填</th><th>说明</th></tr>
       <tr><td><code>scan-mode</code></td><td>否，默认 source</td><td>source（源码/制品目录，trivy fs，现状）/ image（容器镜像，trivy image）</td></tr>
-      <tr><td><code>image-ref</code></td><td>image 模式二选一</td><td>registry 引用（如 swr.cn-south-1.myhuaweicloud.com/ns/app:v1.0），trivy 原生直连拉取，无需 docker</td></tr>
-      <tr><td><code>image-tar</code></td><td>image 模式二选一</td><td>docker save 产物 tar 路径（同 job 构建 + save，或 artifact 下载），零网络依赖</td></tr>
-      <tr><td><code>env 透传</code></td><td>—</td><td><code>TRIVY_USERNAME</code>/<code>TRIVY_PASSWORD</code>（私仓认证，workflow secrets 引用）、<code>TRIVY_INSECURE</code>（自签 registry）；子进程自动继承，插件零代码、凭证不入插件配置</td></tr>
+      <tr><td><code>image-tar</code></td><td>image 模式二选一</td><td>docker-save tar 路径（docker save / buildx `--output type=docker` 产物，或 OBS 下载产物），零网络依赖</td></tr>
+      <tr><td><code>image-dir</code></td><td>image 模式二选一</td><td>OCI image layout 目录路径（buildx `--output type=oci,dest=&lt;dir&gt;`、skopeo `oci:` 产物），零网络依赖；插件传相对路径给 trivy（规避 Windows 冒号 bug）</td></tr>
+      <tr><td><code>凭据</code></td><td>—</td><td><b>镜像模式零凭据</b>：本地产物解析不接触 registry，无任何 env 透传需求（原 TRIVY_USERNAME/PASSWORD/INSECURE 随 image-ref 一并取消）</td></tr>
     </table>
-    <div class="note">示例 workflow（image-ref）：<code>scan-mode: image</code> + <code>image-ref: swr.../cann:v9.3.0</code> + 社区属性（product-name/version/arch）+ env secrets；image-tar 同理。完整示例见 design.md §3.3。</div>
+    <div class="note">示例 workflow：image-tar = `scan-mode: image` + `image-tar: myapp.tar`；image-dir = `image-dir: ./image-oci`（buildx --output type=oci 产物）；社区属性照填。完整示例见 design.md §3.3。</div>
   </div>
 
   <!-- ===== 平台导出 ===== -->
@@ -398,7 +405,8 @@
   <div class="card">
     <table>
       <tr><th style="width:290px">风险</th><th>缓解</th></tr>
-      <tr><td>私仓认证未配置 → image-ref 拉取失败</td><td>透出 trivy 原始报错；README 认证章节 + secrets 示例；文档注明限流/不通场景改 image-tar 兜底</td></tr>
+      <tr><td>tar/OCI 产物获取环节的网络与凭据风险（registry/OBS 限流，P0 实证 AscendHub OBS）</td><td>扫描步骤零网络零凭据不受影响；获取环节由构建侧 workflow 编排（docker save / OBS 下载 / artifact），风险与凭据留在构建侧</td></tr>
+      <tr><td>OCI layout 目录的 Windows 路径 bug（trivy 按 `:` 分割绝对路径，2026-12-21 实测）</td><td>插件传相对路径（cwd=目录父级）规避，本机实测通过；Linux runner 路径无盘符不受影响（生产平台 linux-amd）</td></tr>
       <tr><td>registry 限流（AscendHub OBS 并发限流实证）</td><td>image-tar 兜底通道覆盖，文档写明</td></tr>
       <tr><td>大镜像 runner 磁盘 / 耗时</td><td>13GB tar 本机实测 13.8s / 输出 673KB；README 给 runner 资源建议（磁盘 ≥ 2×tar）；大镜像 nightly e2e 先行</td></tr>
       <tr><td>SBOM 上传体积超网关上限（R3 新发现）</td><td>Rust 生态大镜像 trivy SPDX 达 19.6MB（mindie-motor 9517 cargo 条目）/ syft 64.3MB——<code>addAndPublishProduct</code> 网关请求体上限需平台侧确认；缓解：上报前压缩 / 精简文件级明细</td></tr>
@@ -415,7 +423,7 @@
     <span class="pill ok">P0-1 trivy 定制版离线镜像扫描验证 ✅（R1 + R2 + R3 三轮，无需升级 v1.1.2）</span>
     <span class="pill pending">P0-2 Linux 离线 runner 复测（实现阶段）</span>
     <span class="pill pending">P0-3 大镜像端到端联调（实现阶段；本机实证 CANN 13.8s/673KB、mindie-motor 118.6s/19.6MB）</span>
-    <span class="pill pending">P0-4 私仓认证 e2e（image-ref + TRIVY_* env，实现阶段）</span>
+    <span class="pill pending">P0-4 OCI layout 目录 e2e（buildx --output type=oci → image-dir 扫描上报；Windows 本机已实证目录形态，Linux runner 复测）</span>
     <div class="cols-label" style="margin-top:12px">执行脚本（实证流水线，已归档 P0 目录 scripts\）</div>
     <span class="pill plain">pull-image-save.ps1（registry 拉取 → docker-save tar，层级断点续传，支持 arm64）</span>
     <span class="pill plain">scan-image.ps1（trivy + syft 基线扫描，空缓存离线语义，自动计时）</span>
@@ -437,7 +445,7 @@
     <table>
       <tr><th style="width:60px">序号</th><th>决策点</th><th style="width:120px">建议</th></tr>
       <tr><td>1</td><td>工具选型 trivy（vs syft）——三轮实证（R3 含 cargo 生态 9517 vs 0 代差）+ 六项依据</td><td>✔ 选 trivy</td></tr>
-      <tr><td>2</td><td>镜像获取：registry 直拉为主 + tar 兜底（否决强制 docker / 自研拉取）</td><td>✔ 双通道</td></tr>
+      <tr><td>2</td><td>镜像获取：仅本地产物（image-tar docker-save tar + image-dir OCI layout 目录），否决 image-ref 直拉（2026-12-21 评审拍板）</td><td>✔ 仅本地模式</td></tr>
       <tr><td>3</td><td>单插件 scan-mode 开关（否决独立镜像插件仓）</td><td>✔ 单插件</td></tr>
       <tr><td>4</td><td>导出 license 取数口径：licenseDeclared 主 / licenseConcluded 兜底</td><td>✔ declared 主</td></tr>
       <tr><td>5</td><td>私仓凭证经 TRIVY_* env 透传（不新增插件 secret 输入）</td><td>✔ env 透传</td></tr>
