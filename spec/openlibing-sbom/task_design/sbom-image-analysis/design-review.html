@@ -156,8 +156,8 @@
       <div class="verdict">
         <span class="v-tag">D1 工具选型</span>
         <b class="v-title">选 trivy，否决 syft</b>
-        <p>CANN 真实镜像多检 19 个 PyPI（87 vs 68）；license 双字段齐全（syft concluded 大面积为空）；离线可用；耗时快 2 倍+、体积仅 1/12；复用现有下载与上报链路，集成成本压倒性。</p>
-        <p><small>实证：alpine/debian/python/CANN 四镜像 × 双工具 × 两轮，8 组扫描全部成功</small></p>
+        <p>CANN 真实镜像多检 19 个 PyPI（87 vs 68）；license 双字段齐全（syft concluded 大面积为空）；离线可用；复用现有下载与上报链路，集成成本压倒性。<b>R3 决定性实证：mindie-motor（25.85GB arm64）上 trivy 检出 Rust/cargo 9517 个 vs syft 0（真实包 10261 vs 747，13.7 倍代差）。</b></p>
+        <p><small>实证：6 镜像 × 双工具 × 三轮（含 arm64 MindIE 双样本），12 组扫描全部成功</small></p>
       </div>
       <div class="verdict">
         <span class="v-tag">D2 镜像获取</span>
@@ -245,6 +245,31 @@
     <div class="note">选型基线命令：<code>trivy image --input &lt;tar&gt; --format spdx-json -o &lt;out&gt; --offline-scan</code>；禁止 <code>--scanners vuln</code>（离线必然失败，阴性对照实证）。</div>
   </div>
 
+  <div class="card">
+    <div class="cols-label">R3 三次执行（2026-12-21 · arm64 MindIE 双镜像，昇腾真实业务样本）</div>
+    <table>
+      <tr><th>指标</th><th>mindie:3.1.0 trivy</th><th>mindie:3.1.0 syft</th><th>mindie-motor:3.2.1 trivy</th><th>mindie-motor:3.2.1 syft</th></tr>
+      <tr><td>真实包数</td><td>930</td><td>933</td><td class="win"><b>10261</b>（cargo 9517）</td><td>747（cargo 0）</td></tr>
+      <tr><td>license 非空（concluded/declared）</td><td>901/901</td><td>29/867</td><td>636/636</td><td>27/615</td></tr>
+      <tr><td>耗时 / SPDX 体积</td><td>75.5s / 2.35MB</td><td>75.2s / 64.3MB</td><td>118.6s / 19.6MB</td><td>79.1s / 37.2MB</td></tr>
+    </table>
+    <div class="bars">
+      <div class="bar-row">
+        <div class="bar-label">Rust/cargo 检出（mindie-motor）</div>
+        <div class="bar-track"><div class="bar-fill trivy" style="width:100%"><span class="bar-val">9517</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label"></div>
+        <div class="bar-track"><div class="bar-fill syft" style="width:3%"><span class="outside">0（不编目 .cargo/registry vendored 源）</span></div></div>
+      </div>
+    </div>
+    <div class="note">
+      <b>三个新发现</b>：① rpm 生态首次覆盖且两工具一致（689=689，openEuler 24.03 底座）；② 大镜像耗时同量级（75~119s），"trivy 快 2 倍"不再普遍成立（降级为次要项，选型依据以检出/license/链路成本为主）；
+      ③ <b>trivy 19.6MB / syft 64.3MB</b> 触发上传体积新风险——<code>addAndPublishProduct</code> 网关请求体上限需平台侧确认（缓解：上报压缩 / 精简文件级明细）；
+      另：cargo 元数据天然缺 license，Rust 大镜像导出报告的 license 列需容忍空值（trivy 636/10261≈6%）。
+    </div>
+  </div>
+
   <!-- ===== 镜像获取 ===== -->
   <h2>D2 镜像获取方案 — 业界调研与双通道设计</h2>
   <div class="desc">评审点：扫描的镜像怎么获取？是在 docker 中生成，还是从用户本地拉取？</div>
@@ -282,7 +307,7 @@
           <div class="arr">→</div>
           <div class="node"><b>SPDX 2.3 JSON</b><small>与通道 A 同构</small></div>
         </div>
-        <div class="note">P0 实证 AscendHub OBS 存在并发限流 —— 限流场景文档明确建议改走 tar 兜底。</div>
+        <div class="note">P0 实证 AscendHub OBS 存在并发限流 —— 限流场景文档明确建议改走 tar 兜底。<b>现网约束（2026-12-21）</b>：现网镜像由 pipelineascode/buildkit-dev 插件构建（不归本团队维护），其 obs 模式 tar 上传 OBS 后即删除本地文件、且强制 OBS 凭据 —— <b>不改插件则本地 tar 不可得，经 buildkit 打通方案二不成立</b>；buildkit 构建的镜像统一走 image-ref 主通道（产物已在 SWR，内网拉取，非 AscendHub 限流链路），image-tar 保留为自备 docker save 兜底。</div>
       </div>
     </div>
     <div class="note">
@@ -376,6 +401,7 @@
       <tr><td>私仓认证未配置 → image-ref 拉取失败</td><td>透出 trivy 原始报错；README 认证章节 + secrets 示例；文档注明限流/不通场景改 image-tar 兜底</td></tr>
       <tr><td>registry 限流（AscendHub OBS 并发限流实证）</td><td>image-tar 兜底通道覆盖，文档写明</td></tr>
       <tr><td>大镜像 runner 磁盘 / 耗时</td><td>13GB tar 本机实测 13.8s / 输出 673KB；README 给 runner 资源建议（磁盘 ≥ 2×tar）；大镜像 nightly e2e 先行</td></tr>
+      <tr><td>SBOM 上传体积超网关上限（R3 新发现）</td><td>Rust 生态大镜像 trivy SPDX 达 19.6MB（mindie-motor 9517 cargo 条目）/ syft 64.3MB——<code>addAndPublishProduct</code> 网关请求体上限需平台侧确认；缓解：上报前压缩 / 精简文件级明细</td></tr>
       <tr><td>SPDX 2.3 输出 vs spdx_2.2_json_sbom contentType</td><td>与 source 模式同源（trivy spdx-json 一直是 2.3），后端解析零改动</td></tr>
       <tr><td>image 模式误配 fs 专属参数</td><td>WARN + 忽略不中断；互斥校验 fail-fast 防静默错配</td></tr>
       <tr><td>「三方工具名称」显示 trivy-dev 可读性差</td><td>trivy-sbom-tools 定制构建注入版本号（遗留项，非阻塞）</td></tr>
@@ -386,10 +412,14 @@
   <h2>交付物与验证状态</h2>
   <div class="card">
     <div class="cols-label">P0 验证项</div>
-    <span class="pill ok">P0-1 trivy 定制版离线镜像扫描验证 ✅（R1 + R2 两轮，无需升级 v1.1.2）</span>
+    <span class="pill ok">P0-1 trivy 定制版离线镜像扫描验证 ✅（R1 + R2 + R3 三轮，无需升级 v1.1.2）</span>
     <span class="pill pending">P0-2 Linux 离线 runner 复测（实现阶段）</span>
-    <span class="pill pending">P0-3 大镜像（13GB CANN）端到端联调（实现阶段）</span>
+    <span class="pill pending">P0-3 大镜像端到端联调（实现阶段；本机实证 CANN 13.8s/673KB、mindie-motor 118.6s/19.6MB）</span>
     <span class="pill pending">P0-4 私仓认证 e2e（image-ref + TRIVY_* env，实现阶段）</span>
+    <div class="cols-label" style="margin-top:12px">执行脚本（实证流水线，已归档 P0 目录 scripts\）</div>
+    <span class="pill plain">pull-image-save.ps1（registry 拉取 → docker-save tar，层级断点续传，支持 arm64）</span>
+    <span class="pill plain">scan-image.ps1（trivy + syft 基线扫描，空缓存离线语义，自动计时）</span>
+    <span class="pill plain">analyze-packages.js / analyze-r3.js（包数 / 生态 / license / 交集统计）</span>
     <div class="cols-label" style="margin-top:12px">插件改造涉及文件（sbom-action，版本 1.1.0 → 1.2.0）</div>
     <span class="pill plain">src/index.js（scan-mode 分流 + buildScanArgs 三形态 + 校验）</span>
     <span class="pill plain">action.yml（3 个新输入 + version）</span>
@@ -406,7 +436,7 @@
   <div class="card">
     <table>
       <tr><th style="width:60px">序号</th><th>决策点</th><th style="width:120px">建议</th></tr>
-      <tr><td>1</td><td>工具选型 trivy（vs syft）——两轮实证 + 五项依据</td><td>✔ 选 trivy</td></tr>
+      <tr><td>1</td><td>工具选型 trivy（vs syft）——三轮实证（R3 含 cargo 生态 9517 vs 0 代差）+ 六项依据</td><td>✔ 选 trivy</td></tr>
       <tr><td>2</td><td>镜像获取：registry 直拉为主 + tar 兜底（否决强制 docker / 自研拉取）</td><td>✔ 双通道</td></tr>
       <tr><td>3</td><td>单插件 scan-mode 开关（否决独立镜像插件仓）</td><td>✔ 单插件</td></tr>
       <tr><td>4</td><td>导出 license 取数口径：licenseDeclared 主 / licenseConcluded 兜底</td><td>✔ declared 主</td></tr>

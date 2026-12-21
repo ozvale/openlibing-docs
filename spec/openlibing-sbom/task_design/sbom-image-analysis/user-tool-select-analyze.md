@@ -13,14 +13,16 @@
 | trivy（定制） | v1.1.1 release tag（`--version` 显示 dev，未注入版本号） | trivy-sbom-tools gitcode release（现链路同源） |
 | syft          | v1.58.0（2026-12-16 构建）                               | anchore/syft github release                    |
 
-| 测试镜像                                                  | 生态覆盖                                             | 来源                                      | 结果          |
-| --------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------- | ------------- |
-| alpine:3.19                                               | OS 包（apk）                                         | public.ecr.aws（docker library 官方镜像） | ✅ 双工具完成 |
-| debian:bookworm-slim                                      | OS 包（dpkg/apt）                                    | public.ecr.aws                            | ✅ 双工具完成 |
-| python:3.12-slim                                          | OS 包 + Python 语言包（pip）                         | public.ecr.aws                            | ✅ 双工具完成 |
-| CANN 9.3.0-beta.2-310p（ubuntu22.04+py3.12，13.06GB tar） | OS 包 + Python 语言包 + 内嵌 Go 模块 + CANN 自研组件 | 昇腾 AscendHub（swr.cn-south-1）          | ✅ 双工具完成 |
+| 测试镜像                                                                    | 生态覆盖                                              | 来源                                      | 结果                |
+| --------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------- | ------------------- |
+| alpine:3.19                                                                 | OS 包（apk）                                          | public.ecr.aws（docker library 官方镜像） | ✅ 双工具完成       |
+| debian:bookworm-slim                                                        | OS 包（dpkg/apt）                                     | public.ecr.aws                            | ✅ 双工具完成       |
+| python:3.12-slim                                                            | OS 包 + Python 语言包（pip）                          | public.ecr.aws                            | ✅ 双工具完成       |
+| CANN 9.3.0-beta.2-310p（ubuntu22.04+py3.12，13.06GB tar）                   | OS 包 + Python 语言包 + 内嵌 Go 模块 + CANN 自研组件  | 昇腾 AscendHub（swr.cn-south-1）          | ✅ 双工具完成       |
+| mindie:3.1.0（arm64，openEuler24.03+py3.11，19.03GB tar）                   | OS 包（**rpm**）+ Python 语言包                       | 昇腾 AscendHub（swr.cn-south-1）          | ✅ 双工具完成（R3） |
+| mindie-motor:3.2.1（arm64，openEuler24.03+py3.12+vllm_ascend，25.85GB tar） | rpm + pypi + **cargo（Rust，9517）** + golang + maven | 昇腾 AscendHub（swr.cn-south-1）          | ✅ 双工具完成（R3） |
 
-无 Docker 环境的镜像获取方式：自研 `pull-image-save.ps1`（registry 匿名 token + manifest + blob SHA256 校验 + docker-save 格式组装），已验证产出的 tar 可被两个工具正确解析。
+无 Docker 环境的镜像获取方式：自研 `pull-image-save.ps1`（registry 匿名 token + manifest + blob SHA256 校验 + docker-save 格式组装），已验证产出的 tar 可被两个工具正确解析；R3 起支持 `-Architecture arm64`（本次两个 mindie 样本即经该参数拉取）。扫描与统计已固化为 P0 归档脚本：`scripts/scan-image.ps1`（双工具基线命令+计时）与 `scripts/analyze-r3.js`（指标统计）。
 
 ## 2. 扫描结果对比（实测数据）
 
@@ -77,6 +79,7 @@
 3. **离线能力实证达标**：`trivy image --input <tar> --format spdx-json --offline-scan` 空缓存断网可用，无需漏洞库，**P0-1 通过，无需升级 trivy-sbom-tools v1.1.2**。
 4. **集成成本压倒性**：trivy 复用现有定制二进制与全链路，插件改动仅 `trivy image` 命令组装；syft 路线需新建发布仓 + 双工具并存 + 字段口径适配。
 5. **网络可达性**：trivy 定制包托管在公司可达的 gitcode，syft 依赖 github（生产 runner 若同本机网络条件则是运维负担）。
+6. **R3 补充（2026-12-21，arm64 MindIE 双镜像）**：mindie-motor:3.2.1 上 trivy 检出 **cargo（Rust）9517 个而 syft 为 0**（真实包 10261 vs 747，13.7 倍代差），检出能力优势从"略优"升级为数量级差异，见 §5。
 
 **插件实现基线**（P0 实测得出）：
 
@@ -86,11 +89,36 @@ trivy image --input <tar> --format spdx-json -o <out> --offline-scan
 
 - 禁止叠加 `--scanners vuln`（离线必然失败，实证）。
 - `--skip-db-update --skip-java-db-update` 可选叠加（稳健但非必需）。
-- CANN 大镜像（4.4GB 单层）为后续压力验证项（§5）。
+- CANN 大镜像（4.4GB 单层）为后续压力验证项（§6）。
 
-## 5. 遗留项
+## 5. R3 三次执行补充实证（2026-12-21，arm64 MindIE 双镜像）
+
+R2 之后新增两个真实业务镜像样本（昇腾 MindIE 链路、openEuler 24.03 底座），经 `pull-image-save.ps1 -Architecture arm64` 拉取（19.03GB / 25.85GB），`scan-image.ps1` 双工具扫描、`analyze-r3.js` 统计：
+
+| 指标                                 | mindie:3.1.0 trivy                  | mindie:3.1.0 syft                                        | mindie-motor:3.2.1 trivy                                   | mindie-motor:3.2.1 syft                                                                 |
+| ------------------------------------ | ----------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 真实包数                             | 930                                 | 933                                                      | **10261**                                                  | 747                                                                                     |
+| 生态分布                             | rpm 689 / pypi 237 / npm 4          | rpm 689 / pypi 236 / maven 1 / npm 4 / generic 2 / oci 1 | **cargo 9517** / rpm 370 / pypi 311 / golang 32 / maven 31 | rpm 370 / pypi 291 / golang 32 / maven 32 / other 16 / generic 4 / oci 1（**cargo 0**） |
+| license 非空（concluded / declared） | 901 / 901                           | 29 / 867                                                 | 636 / 636                                                  | 27 / 615                                                                                |
+| purl 覆盖                            | 930/930                             | 933/933                                                  | 10261/10261                                                | 730/746                                                                                 |
+| 扫描耗时                             | 75.5s                               | 75.2s                                                    | 118.6s                                                     | 79.1s                                                                                   |
+| SPDX 体积                            | 2.35MB                              | **64.3MB**                                               | 19.6MB                                                     | 37.2MB                                                                                  |
+| 同名同版本交集                       | 888（trivy-only 37 / syft-only 41） |                                                          | 632（**trivy-only 2537** / syft-only 103）                 |                                                                                         |
+
+R3 发现：
+
+1. **Rust（cargo）生态检出为决定性差异**：mindie-motor 内嵌 `.cargo/registry` vendored crates（2432 个唯一 crate 多版本）与 `vllm-workspace/vllm/rust/Cargo.lock`（路径已抽查确认为真实来源），trivy 全量编目（9517），syft 对 `.cargo/registry` vendored 源目录不编目（0）——单镜像真实包数差 13.7 倍。除 cargo 外两工具其余生态完全对齐（rpm 370=370、golang 32=32），差异纯粹来自 Rust 生态覆盖。
+2. **rpm 生态首次覆盖且两工具一致**：openEuler 24.03 底座 rpm 689 双工具完全一致（mindie）/ 370=370（motor），新增生态维度无分歧。
+3. **license 口径结论继续成立**：trivy 双字段同步填充（filled=declared=concluded）；syft concluded 近乎全空（29/933、27/747）。**新注意点**：cargo 包元数据天然缺 license（两工具皆然），Rust 大镜像上 license 列覆盖率天然受限（trivy 636/10261≈6%），平台导出报告需容忍 license 空值并注明来源生态。
+4. **耗时口径修正**：大镜像上两工具同量级（75~119s），R1/R2 的"trivy 快 2 倍"不再普遍成立（motor 上 trivy 118.6s 反而慢于 syft 79.1s，源于 cargo 全量编目的额外开销）；选型依据以检出能力/license 质量/链路成本为主，耗时降级为次要项。
+5. **体积新风险**：trivy 在 motor 上 SPDX 达 **19.6MB**（远超 CANN 的 691KB），syft 达 64.3MB——`addAndPublishProduct` 单请求上报原文的网关请求体上限需平台侧确认；缓解方向：上报前压缩 / 精简文件级明细（设计风险表已更新）。
+6. purl：trivy 100% 全覆盖（含全部 cargo 条目），syft 有 16 条目无 purl（generic/other 分类）。
+
+## 6. 遗留项（2026-12-21 更新）
 
 - [ ] trivy 定制构建注入版本号（`--version` 现为 dev，影响「三方工具名称」列的可读性；trivy-sbom-tools 构建项，非本次阻塞）
 - [ ] Linux 离线 runner 复测（生产平台对齐；本档结论基于 Windows 本机初筛 + design §2.4 的 runner 等价性论证）
 - [ ] 后端看板/导出的 license 展示字段口径确认（declared vs concluded），如取 concluded 需在文档中注明 trivy 数据才完整
+- [ ] **`addAndPublishProduct` 网关请求体上限确认**（R3 实测 trivy SPDX 19.6MB / syft 64.3MB，超大镜像上报需压缩或精简策略）
+- [ ] （可选）cargo 检出来源复核（syft 侧 `.cargo/registry` 编目行为确认，作为 syft Rust 漏检的证据补强）
 - [ ] （可选）syft 的 binary 分类器对 `Simple Launcher` 检出的复核（如确认误报，可作为 syft 噪声的证据补充）
