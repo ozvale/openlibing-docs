@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>设计串讲 — SBOM 前端业务迁移至 openlibing-cicd-web</title>
+<style>
+  :root {
+    --ink: #1f2329; --sub: #5f6572; --line: #dcdfe6;
+    --bg: #f5f6f8; --card: #ffffff; --accent: #3469ff; --accent-bg: #eef2ff;
+    --ok: #188038; --warn: #b26a00; --tag: #eef2ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.7; padding: 32px 16px 64px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header.hero { background: linear-gradient(135deg, #1c2b4a 0%, #2f4d8a 100%); color: #fff; border-radius: 12px; padding: 36px 40px; margin-bottom: 24px; }
+  header.hero h1 { font-size: 26px; margin-bottom: 12px; }
+  header.hero .meta { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 13px; opacity: .92; }
+  header.hero .meta span b { opacity: .75; font-weight: 500; margin-right: 4px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px 32px; margin-bottom: 24px; }
+  section > h2 { font-size: 20px; margin-bottom: 4px; display: flex; align-items: center; gap: 10px; }
+  section > h2 .no { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: #fff; font-size: 14px; }
+  section > p.lead { color: var(--sub); font-size: 13.5px; margin-bottom: 18px; }
+  section > h2 { margin-top: 0; }
+  h3 { font-size: 15.5px; margin: 20px 0 10px; }
+  h3:first-of-type { margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 10px 0 6px; }
+  th, td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: #fafbfc; font-weight: 600; white-space: nowrap; }
+  code { background: #f0f2f5; border-radius: 4px; padding: 1px 6px; font-family: Consolas, Menlo, monospace; font-size: 12.5px; color: #27364d; }
+  .tag { display: inline-block; background: var(--tag); color: var(--accent); border-radius: 4px; padding: 1px 8px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .tag.ok { background: #e6f4ea; color: var(--ok); }
+  .tag.warn { background: #fef3e0; color: var(--warn); }
+  .tag.mut { background: #f0f2f5; color: var(--sub); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .panel { border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; font-size: 13.5px; }
+  .panel .pt { font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .panel.before { background: #fbfbfc; }
+  .panel.after { background: #f3f7ff; border-color: #c6d6ff; }
+  .flow { font-family: Consolas, Menlo, monospace; font-size: 12.5px; white-space: pre; overflow-x: auto; background: #21252b; color: #d7dce3; border-radius: 10px; padding: 18px 20px; line-height: 1.8; }
+  .flow .hl { color: #7fb4ff; }
+  .flow .dim { color: #7c8590; }
+  .steps { list-style: none; counter-reset: s; }
+  .steps li { counter-increment: s; position: relative; padding: 0 0 14px 40px; font-size: 13.5px; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+  .steps li b { display: block; margin-bottom: 2px; }
+  .callout { border-left: 4px solid var(--accent); background: var(--accent-bg); border-radius: 0 8px 8px 0; padding: 12px 16px; font-size: 13.5px; margin: 12px 0; }
+  .callout.warn { border-color: #e8a33d; background: #fdf6ec; }
+  footer { text-align: center; color: var(--sub); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>SBOM 前端业务迁移至 openlibing-cicd-web — 设计串讲</h1>
+  <div class="meta">
+    <span><b>FE 需求名称</b>[需求]: 【openLiBing-Sbom】SBOM 前端业务迁移至 openlibing-cicd-web</span>
+    <span><b>Issue</b>openlibing-cicd-web#177</span>
+    <span><b>模式</b>Full</span>
+    <span><b>change-name</b>sbom-management</span>
+  </div>
+</header>
+
+<!-- 1 总体方案 -->
+<section>
+  <h2><span class="no">1</span>总体方案：SBOM 归位构建管理子应用</h2>
+  <p class="lead">依据 design.md §1.1–§1.2。构建管理域四子域中 pipeline / mirror / securityOptions 已在子应用，SBOM 是最后一个残留在主应用的页面（27 文件约 8.9k 行）。本次照抄 securityOptions 已验证的 wujie 接入范式迁入（平移 26 文件，20 行壳 sbomHome.vue 不迁），主应用只留 WujieMiddleware 路由壳。</p>
+  <div class="grid2">
+    <div class="panel before">
+      <div class="pt">迁移前（现状）</div>
+      主应用 openlibing-web 直接渲染<br>
+      <code>/apps/sbomManage</code> → <code>sbomHome.vue</code>（主应用 chunk）<br>
+      · api 层 <code>api/sbom/</code> + notice 系 8 函数在主应用<br>
+      · keep-alive：onActivated / onDeactivated 控制轮询<br>
+      · 导出直写主应用 <code>exportTaskStore.addTask</code>
+    </div>
+    <div class="panel after">
+      <div class="pt">迁移后（目标态）</div>
+      子应用 openlibing-cicd-web 渲染（base <code>/build/</code>）<br>
+      <code>/apps/sbomManage</code> → WujieMiddleware → <code>/build/sbom</code>（子应用静态路由 <code>/sbom</code>）<br>
+      · api 层迁入 <code>api/Sbom/</code>（SBOM / SCA 前缀常量）<br>
+      · noKeepAlive：组件销毁重建自然控轮询<br>
+      · 导出经总线 <code>host-export-task</code> 通知宿主
+    </div>
+  </div>
+  <div class="callout"><b>零变化承诺</b>：宿主路径 <code>/apps/sbomManage</code>、<code>/apps/sbomManageDetail</code>、<code>/apps/sbomVulImpactChart</code> 逐字不变（深链/收藏/外部引用无感）；后端 sbom / sca / framework / gateway 零改动；接口 URL 与权限码 <code>sbom_manage</code> / <code>refreshDependency</code> 不变。</div>
+</section>
+
+<!-- 2 路由映射 -->
+<section>
+  <h2><span class="no">2</span>路由映射与页面归属</h2>
+  <p class="lead">依据 design.md §1.2 路由映射表、§2.2。三条宿主路径全部走 hostRouteMap 映射，详情路由列入 REPLACE_ROUTES（emit <code>host-router-replace</code> 切宿主路由，而非 switch-tab）。</p>
+  <table>
+    <tr><th>宿主路径（不变）</th><th>子应用路由</th><th>meta</th><th>页面</th></tr>
+    <tr><td><code>/apps/sbomManage</code></td><td><code>/sbom</code></td><td><span class="tag mut">noKeepAlive</span> <code>auth: sbom_manage</code> 留主应用路由</td><td>制品信息 + 软件成分数据列表主页</td></tr>
+    <tr><td><code>/apps/sbomManageDetail</code></td><td><code>/sbom/detail</code></td><td><span class="tag mut">hideInMenu</span> <span class="tag mut">noKeepAlive</span> <span class="tag ok">REPLACE_ROUTES</span></td><td>制品详情</td></tr>
+    <tr><td><code>/apps/sbomVulImpactChart</code></td><td><code>/sbom/vul-impact-chart</code></td><td><span class="tag mut">hideInMenu</span> <span class="tag mut">noKeepAlive</span> <span class="tag ok">REPLACE_ROUTES</span></td><td>漏洞影响图表</td></tr>
+  </table>
+  <div class="flow"><span class="dim">// 深链闭环（design.md §2.2 第 4 步）</span>
+列表页 goDetail → router.push(<span class="hl">'/sbom/detail?productId=...'</span>)
+  → App.vue emitRouteToHost → emit <span class="hl">host-router-replace</span> → 宿主 URL = /apps/sbomManageDetail
+刷新宿主详情 URL → mainRouteChange → hostRouteMap 反查 → 子应用还原 /sbom/detail（query 双向同步）</div>
+</section>
+
+<!-- 3 决策点 -->
+<section>
+  <h2><span class="no">3</span>关键决策点（D1–D12，逐条过）</h2>
+  <p class="lead">依据 design.md §1.3 决策表，串讲重点在加粗四项（D4/D5/D6 为行为差异或跨应用边界，D12 为灰度切流新增决策）。</p>
+  <table>
+    <tr><th>#</th><th>决策</th><th>结论</th><th>理由 / 风险</th></tr>
+    <tr><td>D1</td><td>接入模式</td><td>照抄 securityOptions 范式</td><td>同仓同 wujie 实例成功先例，机制零新增</td></tr>
+    <tr><td>D2</td><td>后端服务</td><td>纯前端迁移，四后端仓零改动</td><td>接口以 /gateway 开头经主应用 Nginx 反代，子应用同源</td></tr>
+    <tr><td>D3</td><td>宿主路径</td><td>逐字保持 /apps/sbomManage*</td><td>深链兼容，用户零感知</td></tr>
+    <tr><td><b>D4</b></td><td>组件生命周期</td><td><b>noKeepAlive: true，放弃 keep-alive</b></td><td>securityOptions 同款；<b>行为差异点</b>：切走由「缓存」变「销毁」，重进重建</td></tr>
+    <tr><td><b>D5</b></td><td>轮询启停</td><td><b>删 onActivated/onDeactivated/routerActive，改组件挂载/卸载驱动</b></td><td><b>本次最大行为差异</b>；usePollingTask 自带 onUnmounted(stop) 天然覆盖；mainRouteChange 保证切出即停</td></tr>
+    <tr><td><b>D6</b></td><td>导出链路</td><td><b>addTask → notifyHostExportTask（bus host-export-task）</b></td><td><b>跨应用边界改造</b>：导出中心 store 属主应用，子应用不可直写；hook 对外签名不变，调用点零改动</td></tr>
+    <tr><td>D7</td><td>notice 系 API</td><td>迁入 api/Sbom/notice.ts，用已预留 SCA 常量</td><td>/gateway/openlibing-sca 常量已在 urls.ts 预留未用</td></tr>
+    <tr><td>D8</td><td>文件形态</td><td>保持 js script setup，不强 TS 化</td><td>最小 diff 便于 review 与回滚比对；类型化列为后续独立优化</td></tr>
+    <tr><td>D9</td><td>echarts</td><td>新增依赖（对齐源仓 6.x）+ manualChunks 独立分包</td><td>目标仓暂无 echarts；独立 chunk 仅 /sbom 路由按需拉取</td></tr>
+    <tr><td>D10</td><td>测试</td><td>spec.ts → test.ts 迁入 tests/unit/</td><td>目标仓 vitest include 为 tests/**/*.test.ts</td></tr>
+    <tr><td>D11</td><td>交付策略</td><td>三 PR 渐进切流</td><td>PR#1 不切流生产零影响；PR#2 灰度 + revert 双通道回退；PR#3 观察期后清理 + 拆开关</td></tr>
+    <tr><td><b>D12</b></td><td>灰度开关（临时）</td><td><b>功能级权限标识 <code>sbom_migrate_gray</code> + graySwitch 壳分叉，PR#3 拆除</b></td><td><b>用户新增决策</b>：新页面有问题可随时摘标识切回旧页面；复用既有权限体系，framework 仅临时数据；gateway 缓存分钟级延迟——属放量手段，紧急回滚仍 revert PR#2</td></tr>
+  </table>
+</section>
+
+<!-- 4 三 PR 交付 -->
+<section>
+  <h2><span class="no">4</span>交付流程：三 PR 渐进切流</h2>
+  <p class="lead">依据 design.md §1.4。每个 PR 独立可验证、可回滚，切流 PR 保留源码兜底。</p>
+  <ol class="steps">
+    <li><b>PR#1 openlibing-cicd-web「迁入，不切流」</b>分支 <code>feat-sbom-management-migrate</code>：平移 26 文件（壳 sbomHome.vue 不迁）+ api/Sbom（21+8 接口）+ usePollingTask + 3 条路由 + hostRouteMap + echarts 分包 + 单测迁移。合入后 beta 直访 <code>/build/sbom</code> 可独立验证，主应用未引用 → <span class="tag ok">生产零影响</span></li>
+    <li><b>PR#2 openlibing-web「灰度切流」</b>分支 <code>feat-sbom-switch-wujie</code>：新增 <code>graySwitch</code> 切换壳——按临时功能级权限标识 <code>sbom_migrate_gray</code> 分叉（有标识 → WujieMiddleware 新页面；无标识/判断失败 → 旧本地组件，保守回退）；menu.ts / noMenu.ts 三条路由组件指壳（meta.url <code>/build/sbom*</code>，保留 auth 与 icon，noKeepAlive）；管理中心建临时标识（配置数据交付项）。源文件本 PR <b>一律不删</b> → <span class="tag ok">摘标识切回旧页面 / revert 即恢复</span></li>
+    <li><b>PR#3 openlibing-web「清理死代码 + 拆开关」</b>分支 <code>feat-sbom-cleanup</code>：逐文件 grep 引用计数，仅删确认孤儿（SbomManagement/ 含 graySwitch 壳、api/sbom/、notice 系 8 函数、usePollingTask.js）；被共享的 routerActive.js / Empty.vue / stores/app 等保留；三条路由组件改直连 WujieMiddleware，管理中心同步删临时标识。删除清单先过用户确认。</li>
+  </ol>
+  <div class="callout warn"><b>回退双通道</b>（D12）：日常回退 = 管理中心摘除权限标识，用户在权限缓存刷新窗口（分钟~小时级）后切回旧页面；紧急回滚 = revert PR#2 单独即可完整恢复（PR#1 的迁入代码无人引用、无副作用，可留可撤）。灰度窗口内旧分支同样 noKeepAlive（销毁重建），行为差异与轮询启动点核对项见 design.md §2.2。</div>
+</section>
+
+<!-- 5 关键链路 -->
+<section>
+  <h2><span class="no">5</span>三条关键链路适配（跨应用边界）</h2>
+  <p class="lead">依据 design.md §2.4–§2.7。</p>
+
+  <h3>5.1 轮询启停（最大行为差异）</h3>
+  <table>
+    <tr><th></th><th>现状（keep-alive）</th><th>目标（noKeepAlive）</th></tr>
+    <tr><th>切走</th><td>onDeactivated 停轮询，组件缓存</td><td>组件销毁 → <code>onUnmounted(stop)</code> 自动停（usePollingTask 内建）</td></tr>
+    <tr><th>切回</th><td>onActivated 恢复轮询 + routerActive 状态</td><td>组件重建 → onMounted 重新启动，状态按 query 重建</td></tr>
+    <tr><th>保障</th><td>routerActive() 激活态 ref</td><td>App.vue <code>mainRouteChange</code> 同步子应用路由 → 组件卸载；连续失败 3 次自停</td></tr>
+  </table>
+  <div class="callout"><b>验证要点</b>（进本地自测文档）：切到 pipeline / 主应用原生页后 Network 面板确认 <code>queryScanStatus</code> 停发；重进恢复；NOTICE 扫描弹窗轮询随弹窗关闭即停。</div>
+
+  <h3>5.2 导出任务（bus 总线通道）</h3>
+  <div class="flow"><span class="dim">// design.md §2.5 —— hook 签名不变，仅内部实现换通道</span>
+导出弹窗确认 → requestFn()（POST，code===200）
+  → extractExportIdFromResponse(res.data)              <span class="dim">// 目标仓已有 utils</span>
+  → notifyHostExportTask({ id, source, taskName, type }) <span class="dim">// bus 'host-export-task'</span>
+  → 主应用 basic 布局监听 → exportTaskStore.addTask(...)  <span class="dim">// 宿主行为零变化</span></div>
+  <p style="font-size:13.5px; color:var(--sub)">4 个导出入口全走此通道：SbomExportDialog、NoticeExportDialog、ProductExportDialog、列表头「导出声明文档」按钮。提示语 window.$message → ElMessage，文案逐字保留。</p>
+
+  <h3>5.3 外链跳转 goToNotice（信任域保留）</h3>
+  <p style="font-size:13.5px">SBOM 内 5 处调用全部是外链（漏洞 <code>issueUrl</code>/references、license <code>licenseUrl</code>、上游补丁 url）。新增 <code>utils/goToNotice.ts</code>：信任域判断（localStorage <code>trustDomains</code>，同源可见）+ safeOpen 随迁；非信任域 <code>window.open('/jumpIntermediate?url=...')</code> 相对路径落在宿主域，主应用中间页零改动，无需 wujie 通信。</p>
+</section>
+
+<!-- 6 UI 交互摘要 -->
+<section>
+  <h2><span class="no">6</span>UI 交互摘要（页面结构 = 迁移对照基线）</h2>
+  <p class="lead">依据 design.md §4.1–§4.2 与源仓页面结构。迁移不改任何 UI 结构与交互，本节作为联调对照清单。</p>
+  <table>
+    <tr><th>页面</th><th>结构 / 字段</th><th>关键交互</th></tr>
+    <tr>
+      <td><b>列表主页</b><br><code>/apps/sbomManage</code></td>
+      <td><b>制品信息块</b>：制品表格（制品名称 + 动态属性列（queryProductConfig 驱动）+ 发布时间/任务完成时间 + 漏洞分级统计列）<br><b>软件成分数据块</b>：软件包表格（package 名称、version、licenses、漏洞级别筛选 IncludeExcludeFilter、NOTICE 扫描状态）</td>
+      <td>CategorySearch 组合筛选（多选过滤，不传即不过滤）· 列配置 popover（分组勾选 + 拖拽排序，localStorage 持久化）· 选中制品 → 制品块收起仅显选中行，软件成分块联动过滤 · 导出声明文档按钮（扫描完成才可用）· NOTICE 扫描入口（发起/轮询/失败人工补充 BatchSupplementDialog）</td>
+    </tr>
+    <tr>
+      <td><b>制品详情</b><br><code>/apps/sbomManageDetail</code></td>
+      <td>制品属性 + 依赖构成 + 漏洞明细</td>
+      <td>深链 query 直达；返回列表保留 query 状态</td>
+    </tr>
+    <tr>
+      <td><b>漏洞影响图表</b><br><code>/apps/sbomVulImpactChart</code></td>
+      <td>echarts 层级依赖图 + 节点漏洞权重</td>
+      <td>深链直达；echarts 独立 chunk 按需加载</td>
+    </tr>
+    <tr>
+      <td><b>弹窗系</b></td>
+      <td>SbomExportDialog / NoticeExportDialog / ProductExportDialog / 漏洞详情 dialog（SbomVulnerabilityTable）</td>
+      <td>提交后统一走导出总线 → 主应用浮窗提醒；漏洞 dialog 内外链点击走 goToNotice</td>
+    </tr>
+  </table>
+</section>
+
+<!-- 7 影响面与验证 -->
+<section>
+  <h2><span class="no">7</span>影响面结论与验证清单</h2>
+  <p class="lead">依据 design.md §1.5（requirement-design-check §0 逐仓结论）与验收标准。</p>
+  <table>
+    <tr><th>仓</th><th>结论</th><th>说明</th></tr>
+    <tr><td>openlibing-cicd-web</td><td><span class="tag">需代码改动</span></td><td>PR#1 迁入</td></tr>
+    <tr><td>openlibing-web</td><td><span class="tag">需代码改动</span></td><td>PR#2 切流 + PR#3 清理</td></tr>
+    <tr><td>openlibing-sbom / sca</td><td><span class="tag ok">依赖无需改动</span></td><td>21 + 8 接口契约逐字不变</td></tr>
+        <tr><td>openlibing-framework</td><td><span class="tag warn">仅配置或数据</span></td><td>管理中心临时功能级权限标识 <code>sbom_migrate_gray</code>（PR#3 拆除）；导出中心、操作权限接口既有零改动</td></tr>
+    <tr><td>openlibing-gateway</td><td><span class="tag ok">依赖无需改动</span></td><td>临时标识经既有权限下发链路（Redis 缓存）生效；无新增公开路径/菜单规则</td></tr>
+    <tr><td>openlibing-common</td><td><span class="tag mut">不涉及</span></td><td>纯前端迁移</td></tr>
+  </table>
+  <h3>串讲后请评审方重点确认</h3>
+  <ol class="steps" style="counter-reset: s 0">
+    <li><b>D4/D5 生命周期取舍</b>：noKeepAlive 放弃 keep-alive，重进页面重建（含 query 状态还原）是否可接受？</li>
+    <li><b>ApiClient 差异</b>：源仓 checkSuccess({showError}) 允许静默失败，目标仓 code!==200 统一提示——逐调用点核对清单是否需要收敛（编码期核对，行为差异记录进自测文档）。</li>
+    <li><b>echarts 版本对齐</b>：目标仓引入 6.x（对齐源仓），是否认可不复用更低版本。</li>
+    <li><b>PR#3 删除范围</b>：共享依赖（routerActive.js、Empty.vue、stores/app、softWareCompent.js 其余函数）保留不删，仅删确认孤儿；graySwitch 壳与临时标识随开关拆除删除。</li>
+    <li><b>D12 灰度开关细节</b>：临时标识码命名（建议 <code>sbom_migrate_gray</code>）、放量节奏（内部账号 → 分批角色 → 全量）、灰度窗口内旧分支同样 noKeepAlive 的行为差异（含轮询启动点核对结论）是否接受。</li>
+  </ol>
+</section>
+
+<footer>内容依据 design.md（openlibing-docs spec/openlibing-cicd-web/task_design/sbom-management/）· Issue #177 · 串讲人：前端组内评审</footer>
+</div>
+</body>
+</html>
