@@ -8,7 +8,7 @@
 
 在同一环境保留稳定组和灰度组。Gateway 按用户分流，CodeCheck 按本实例版本选择下游。两组复用现有数据库，直接投递的业务消息通过独立 RabbitMQ vhost 隔离。全局任务仅由稳定组触发，灰度组保留手动业务入口。
 
-以 CodeCheck 主仓 `7e209dec` 为基线。版本注册、选路和调度条件对齐 vulnerability 的 `8f5f97bb`。消息和数据层参考 [CICD PR 750](https://gitcode.com/openlibing/openlibing-cicd/pull/750)，通过部署配置切换 vhost。保持 Controller、扫描执行、流水线启动、告警接收、业务消息格式和数据模型不变。
+以 CodeCheck 主仓 `7e209dec` 为基线。版本注册、选路和调度以 vulnerability 的 `8f5f97bb` 为基础，版本归一和告警去重参考 [SBOM PR 231](https://gitcode.com/openlibing/openlibing-sbom/pull/231)。消息和数据层参考 [CICD PR 750](https://gitcode.com/openlibing/openlibing-cicd/pull/750)，通过部署配置切换 vhost。保持 Controller、扫描执行、流水线启动、告警接收、业务消息格式和数据模型不变。
 
 ### 1.2 请求与消息路径
 
@@ -49,7 +49,7 @@ NACOS_CONFIG_IMPORT: "optional:nacos:application,optional:nacos:framework,option
 
 ### 2.3 版本选路
 
-复用 Gateway 的 `gray.enabled`、`gray.whitelist.userIds` 和 `gray.ratio`。这些是平台级规则。CodeCheck 不新增用户名单、请求头或鉴权分支。下游通过服务发现选址，直连 URL 不受此规则控制。
+复用 Gateway 的 `gray.enabled`、`gray.whitelist.userIds` 和 `gray.ratio`。这些是平台级规则。CodeCheck 不新增用户名单、请求头或鉴权分支。Feign 保留带 `https://` 的服务名，通过 LoadBalancer 和 Nacos 选址。回归测试禁止显式设置 `@FeignClient.url`，部署时另查运行时 URL 覆盖。
 
 | 调用方 | 已发现的下游       | 结果                         |
 | ------ | ------------------ | ---------------------------- |
@@ -57,10 +57,12 @@ NACOS_CONFIG_IMPORT: "optional:nacos:application,optional:nacos:framework,option
 | stable | 只有非稳定实例     | 返回无可用实例，禁止转入灰度 |
 | gray   | 有同版实例         | 在同版实例间轮询             |
 | gray   | 无同版、有稳定实例 | 回落稳定组                   |
-| gray   | 只有其他非稳定版本 | 记录 WARN，在现有实例间轮询  |
+| gray   | 只有其他非稳定版本 | 在全部可用实例间轮询         |
 | 任意   | 无实例             | 返回无可用实例               |
 
-本机版本缺失或空白时视为 stable，其余去除首尾空格。远端版本缺失或空串视为 stable，其余精确匹配。回落只发生在选址阶段，业务写请求失败后不跨版本重放。核查 Feign 运行时 URL 覆盖及实际目标地址，避免固定地址绕开选路。
+本机 `APP_VERSION` 和下游 `metadata.version` 采用相同规则。缺失、空串或纯空白视为 stable，其余去除首尾空格后匹配。回落只发生在选址阶段，业务写请求失败后不跨版本重放。
+
+按调用实例和目标服务分别记录告警。实例列表为空、稳定组无稳定候选、灰度组回退到全部实例时，连续异常期间只记一次 WARN。重新命中同版或稳定实例后重置。
 
 ### 2.4 后台处理边界
 
@@ -88,6 +90,7 @@ NACOS_CONFIG_IMPORT: "optional:nacos:application,optional:nacos:framework,option
 | 组件                                                                                  | 职责                                                                                                             |
 | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `VersionLoadBalancerRegistration`、`VersionLoadBalancerConfig`、`VersionLoadBalancer` | 分别注册全局默认配置、在服务子上下文创建负载均衡器、按版本选择候选实例                                           |
+| `StableVersionSupport`                                                                | 统一本机和下游版本的判定，供条件装配和负载均衡共用                                                               |
 | `ConditionalOnStableVersion`、`OnStableVersionCondition`                              | 统一控制稳定组 Bean 的装配                                                                                       |
 | `XxlJobConfig`、`XxlJobHandler`、`RuleSetScheduleTask`                                | 仅在稳定组启用执行器、处理器和规则集定时任务                                                                     |
 | `FullCheckScheduleTrigger`                                                            | 仅稳定组按原整点 cron 委托 `runTask()`。从 `ScheduleDelegateImpl` 仅移除调度注解和对应导入，保留方法体及手动入口 |

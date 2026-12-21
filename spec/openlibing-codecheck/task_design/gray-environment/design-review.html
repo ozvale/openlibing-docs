@@ -242,18 +242,18 @@
   </section>
   <section id="routing">
     <h2><span>04</span>下游服务选择</h2>
-    <p>Gateway 依据平台名单和比例分流。CodeCheck 通过本实例的版本选择下游，在匹配实例间轮询。沿用原有认证与服务名，不新增业务请求头。</p>
+    <p>本机与下游版本均去除首尾空格，缺失或空白视为稳定版。Feign 保留 <code>https://</code> 服务名，通过 Nacos 发现实例，在版本匹配的候选中轮询。</p>
     <table>
       <thead><tr><th>可用下游</th><th>稳定组调用</th><th>灰度组调用</th></tr></thead>
       <tbody>
         <tr><td>稳定、灰度同时存在</td><td data-label="稳定组调用">选择稳定实例</td><td data-label="灰度组调用">选择同版灰度实例</td></tr>
         <tr><td>只有稳定或未标版本的实例</td><td data-label="稳定组调用">选择稳定实例</td><td data-label="灰度组调用">回落稳定实例</td></tr>
         <tr><td>只有同版灰度实例</td><td data-label="稳定组调用">无可用实例</td><td data-label="灰度组调用">选择同版灰度实例</td></tr>
-        <tr><td>只有其他非稳定版本</td><td data-label="稳定组调用">无可用实例</td><td data-label="灰度组调用">告警并对现有实例轮询</td></tr>
+        <tr><td>只有其他非稳定版本</td><td data-label="稳定组调用">无可用实例</td><td data-label="灰度组调用">在全部可用实例间轮询</td></tr>
         <tr><td>没有实例</td><td data-label="稳定组调用">无可用实例</td><td data-label="灰度组调用">无可用实例</td></tr>
       </tbody>
     </table>
-    <p class="fine">远端版本缺失或空串时视为稳定版。直接配置的 URL 不经过服务发现，需单独核验。</p>
+    <p class="fine">每个调用实例按目标服务去重。无实例、稳定组无稳定候选或灰度组回退到全部实例时，连续异常只告警一次。重新命中同版或稳定实例后重置。</p>
   </section>
   <section id="background">
     <h2><span>05</span>调度职责与业务边界</h2>
@@ -309,6 +309,7 @@
     <table>
       <thead><tr><th>验证对象</th><th>留存证据</th><th>判定标准</th></tr></thead>
       <tbody>
+        <tr><td>本地选路回归</td><td data-label="留存证据">Feign、LoadBalancer 与 NacosDiscoveryClient 的调用记录</td><td data-label="判定标准">禁止显式直连 URL。模拟注册中心与 HTTP 传输，简化编解码，另做部署验证。</td></tr>
         <tr><td>入口和调用</td><td data-label="留存证据">账号分组、Pod、镜像、下游地址</td><td data-label="判定标准">受理实例与下游选择符合版本规则</td></tr>
         <tr><td>导出与隔离</td><td data-label="留存证据">recordId、连接 vhost、消费者、文件</td><td data-label="判定标准">两组互不代消费，结果和权限正确</td></tr>
         <tr><td>稳定组回归</td><td data-label="留存证据">预处理、流水线启动、告警入库与任务状态</td><td data-label="判定标准">无新增分组写依赖，项目暂缺时沿用原补偿逻辑</td></tr>
