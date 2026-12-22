@@ -153,6 +153,7 @@
     <a href="#release">发布切换</a>
     <a href="#rollback">故障回退</a>
     <a href="#acceptance">验收依据</a>
+    <a href="#decisions">决策取舍</a>
   </nav>
   <section id="architecture">
     <h2><span>01</span>总体架构</h2>
@@ -316,6 +317,23 @@
         <tr><td>回退演练</td><td data-label="留存证据">恢复时间、在途记录和共享库读写结果</td><td data-label="判定标准">新请求恢复稳定，存量处理有据可查</td></tr>
       </tbody>
     </table>
+  </section>
+  <section id="decisions">
+    <h2><span>11</span>关键决策与取舍</h2>
+    <p>评审重点的决策点与设计文档 1.3 节一致。下表给出采用的方案、方案对比中的备选做法以及相应权衡与代价。</p>
+    <table class="compare">
+      <thead><tr><th>决策点</th><th>采用方案与取舍</th><th>权衡与代价</th></tr></thead>
+      <tbody>
+        <tr><td>版本选路</td><td data-label="采用方案与取舍">两组以同一服务名注册，按 Nacos 元数据版本选路；不新建服务名与接口契约</td><td data-label="权衡与代价">上游调用方须先支持版本选路，未接入的直调入口固定稳定地址，否则禁止注册灰度地址</td></tr>
+        <tr><td>消息隔离</td><td data-label="采用方案与取舍">直接投递的业务消息用独立 RabbitMQ vhost 隔离；队列名、路由键和消息字段不变</td><td data-label="权衡与代价">部署侧预建 vhost、凭据、绑定与死信配置；应用不做防误配校验，靠启动前后核验兜底</td></tr>
+        <tr><td>全局任务</td><td data-label="采用方案与取舍">全局任务仅稳定组承担，灰度组保留手动业务入口</td><td data-label="权衡与代价">灰度组不覆盖全局调度链路，相关验收在稳定组回归中完成</td></tr>
+        <tr><td>数据与迁移</td><td data-label="采用方案与取舍">共享原数据库，不新增灰度表、字段、Redis 键或 changeSet</td><td data-label="权衡与代价">新增变更集可能由灰度先执行，发布前须人工核查兼容性；停用灰度不撤销已执行迁移</td></tr>
+        <tr><td>消息归属</td><td data-label="采用方案与取舍">不记录消息归属组别，不提供跨组派发</td><td data-label="权衡与代价">隔离范围取决于当次派发方或回调接收方；灰度入口命中不能作为灰度消费已验证的结论</td></tr>
+        <tr><td>失败回落</td><td data-label="采用方案与取舍">回落仅发生在选址阶段，业务写请求失败后不跨版本重放</td><td data-label="权衡与代价">以少量可用性换取不重复写入与副作用，任一组无可用实例时直接返回无可用实例</td></tr>
+        <tr><td>配置注入</td><td data-label="采用方案与取舍">灰度配置由部署侧整表覆盖与校验，<code>start.sh</code> 仅在 <code>-jar</code> 前注入 <code>-DAPP_VERSION</code></td><td data-label="权衡与代价">应用不内置配置派生和防误配校验，依赖发布流程启动前后核验，保持原代码与配置改动最小</td></tr>
+      </tbody>
+    </table>
+    <p class="note"><strong>备选方案未采用的原因</strong>　新建独立服务名、在共享 vhost 内按路由键区分、为灰度新增数据模型或记录消息归属都会扩大接口契约与改造面，与本次「保持 Controller、扫描执行、流水线启动、告警接收和业务消息格式不变」的目标不符。</p>
   </section>
   <footer>
     <span>openLiBing　/　CodeCheck</span>
