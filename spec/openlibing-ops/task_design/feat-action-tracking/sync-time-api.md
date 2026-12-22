@@ -89,9 +89,13 @@ GET /projects/quality-assessment/sync-times/last?itemCode={itemCode}&reportId={r
 
 按指标编码查询 `pq_sync_log` 中最近一次同步记录。当前已有指标编码：
 
-| 指标编码       | 指标模块名称 |
-| -------------- | ------------ |
-| `BASIC_METRIC` | 基础指标     |
+| 指标编码         | 指标模块名称 |
+| ---------------- | ------------ |
+| `BASIC_METRIC`   | 基础指标     |
+| `metric_plan`    | 度量指标策划 |
+| `measure_tracking` | 措施跟踪   |
+
+> `metric_plan`（手动同步度量指标）与 `measure_tracking`（手动同步措施跟踪）在同步前写入 `pq_sync_log`（同步范围记录里程碑名称），完成后回填结束时间与状态；里程碑已实际结束跳过同步时不产生日志。
 
 ```
 GET /projects/product-quality/sync-times/last?itemCode={itemCode}
@@ -101,7 +105,7 @@ GET /projects/product-quality/sync-times/last?itemCode={itemCode}
 
 | 参数       | 类型   | 必填 | 说明                                                         |
 | ---------- | ------ | ---- | ------------------------------------------------------------ |
-| `itemCode` | String | 是   | 指标编码，当前支持 `BASIC_METRIC`；其余编码返回"未同步"结果（不报错） |
+| `itemCode` | String | 是   | 指标编码，支持 `BASIC_METRIC`、`metric_plan`、`measure_tracking`；其余编码返回"未同步"结果（不报错） |
 
 成功响应示例：
 

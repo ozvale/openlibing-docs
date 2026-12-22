@@ -258,7 +258,7 @@ POST /projects/quality-assessment/action-closures/sync?reportId=QA20261119000001
 | `status`              | `status`（状态）     |
 | `issueRiskDescription`| `problemRiskCase`（问题/风险/案例） |
 | `impact`              | 无来源，人工编辑字段，同步不覆盖 |
-| `actionPlan`          | `progress`（进展）   |
+| `actionPlan`          | `progressDescription`（进展说明）|
 | `ownerName`           | `ownerName`（责任人）|
 
 同步规则：
@@ -295,8 +295,8 @@ GET /projects/quality-assessment/action-closures/closure-stats?reportId=QA202611
 | ------------- | --------- | ----------------------------------------------------- |
 | `total`       | Long      | 措施闭环总数（未删除记录数）                          |
 | `closed`      | Long      | 已关闭数量（状态为 `CLOSE`）                          |
-| `closureRate` | BigDecimal | 措施闭环率（`close/所有`，百分比，保留 2 位小数）    |
-| `light`       | String    | 整体评估结论点灯：100% 关闭为 `GREEN`（绿灯），否则为 `RED`（红灯）；无数据视为全部闭环，点绿灯且闭环率按 100 记 |
+| `closureRate` | String    | 措施闭环率（`close/所有`，百分比字符串，保留 2 位小数）；无数据时为 `--` |
+| `light`       | String    | 整体评估结论点灯：100% 关闭为 `GREEN`（绿灯），未全部关闭为 `RED`（红灯），无数据为 `GRAY`（灰灯） |
 
 响应示例：
 
@@ -308,8 +308,24 @@ GET /projects/quality-assessment/action-closures/closure-stats?reportId=QA202611
   "data": {
     "total": 8,
     "closed": 6,
-    "closureRate": 75.00,
+    "closureRate": "75.00",
     "light": "RED"
+  }
+}
+```
+
+无数据响应示例（`total = 0`）：
+
+```json
+{
+  "code": 200,
+  "messageCn": "成功",
+  "messageEn": "success",
+  "data": {
+    "total": 0,
+    "closed": 0,
+    "closureRate": "--",
+    "light": "GRAY"
   }
 }
 ```
