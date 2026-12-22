@@ -2,7 +2,7 @@
 
 > 适用范围：质量评估“措施闭环情况”模块（`QaActionClosureController`）的**手动同步、新增、分页查询、详情查询、修改、批量删除、闭环率统计**能力，共 7 个接口。
 >
-> 本模块为单表维护，记录措施描述、状态、问题/风险、影响、措施计划与责任人，**不包含评估结论，不参与点灯卷积**；同步维护的数据来源于质量策划措施跟踪（`pq_action_tracking`）。
+> 本模块为单表维护，记录措施描述、状态、问题/风险、影响、措施计划与责任人，明细不含评估结论；手动同步与定时同步完成后按措施闭环率自动卷积评估项整体结论，同步维护的数据来源于质量策划措施跟踪（`pq_action_tracking`）。
 
 数据表：`qa_action_closure`（操作日志表 `qa_action_closure_log`）。
 
@@ -76,7 +76,12 @@
 
 ### 2.5 点灯卷积规则
 
-本模块**不参与点灯卷积**，新增、修改、删除均不会触发 `qa_assessment_summary` 的自动结论计算，也不会写入卷积操作日志。
+与其他原子项按明细评估结论卷积不同，本模块明细不含评估结论，**按措施闭环率点灯**：
+
+- 手动同步与定时同步完成后自动卷积评估项整体结论并写入 `qa_assessment_summary`：全部关闭为 `Go`（绿灯），未全部关闭为 `Redirect`（红灯），无数据为 `Reset`（灰灯）
+- 汇总结论被人工修改（`conclusion_modify_flag=1`）时不覆盖人工结果；手动同步后立即联动卷积报告整体评估结论，定时同步只卷积评估项结论，报告整体结论由定时同步编排统一卷积
+- **恢复整体评估结论适配**：`POST /projects/quality-assessment/summaries/revert` 恢复本原子项结论时同样按措施闭环率恢复——未全部关闭为 `Redirect`（红灯），全部关闭为 `Go`（绿灯），无数据为 `Reset`（灰灯），不会误恢复为灰灯
+- 手动新增、修改、删除记录不触发 `qa_assessment_summary` 的自动结论计算，也不会写入卷积操作日志；整体点灯结论统一通过 `GET /projects/quality-assessment/summaries/detail`（原子项编码 `measure_close_status`）查询
 
 ### 2.6 通用错误响应
 
@@ -255,7 +260,7 @@ POST /projects/quality-assessment/action-closures/sync?reportId=QA20261119000001
 | 闭环表字段            | 来源（措施跟踪字段） |
 | --------------------- | -------------------- |
 | `actionDescription`   | `measure`（措施）    |
-| `status`              | `status`（状态）     |
+| `status`              | `status`（状态，统一转换为 `OPEN`/`CLOSE`） |
 | `issueRiskDescription`| `problemRiskCase`（问题/风险/案例） |
 | `impact`              | 无来源，人工编辑字段，同步不覆盖 |
 | `actionPlan`          | `progressDescription`（进展说明）|
@@ -263,11 +268,13 @@ POST /projects/quality-assessment/action-closures/sync?reportId=QA20261119000001
 
 同步规则：
 
+- **状态归一化**：来源状态为关闭语义（`CLOSE` 忽略大小写或中文"关闭"）时同步为 `CLOSE`，其余同步为 `OPEN`，空值保持为空；不透传"打开/关闭"等原始文案，保证闭环率统计按 `CLOSE` 口径生效
+- **同步后自动卷积点灯**：同步完成后按措施闭环率卷积评估项整体结论并写入评估结论汇总（与其他原子项按明细评估结论卷积不同）——全部关闭为 `Go`（绿灯），未全部关闭为 `Redirect`（红灯），无数据为 `Reset`（灰灯）；汇总结论被人工修改（`conclusion_modify_flag=1`）时不覆盖；手动同步后立即联动卷积报告整体评估结论，定时同步只卷积评估项结论，报告整体结论由定时同步编排统一卷积；整体点灯通过统一接口 `GET /projects/quality-assessment/summaries/detail` 查询
 - 已有同步数据（`customFlag=0`，按 `sourceId` 绑定措施跟踪行）按来源刷新上述映射字段，`impact` 保持人工编辑值
 - 缺失行补齐插入（`customFlag=0`，`impact` 为空）
 - 措施跟踪已删除行对应的同步行逻辑清理
 - 自定义数据（`customFlag=1`）整行跳过
-- 手动同步不写操作日志
+- 手动同步不写操作日志，但记录同步日志（`qa_sync_log`，原子项编码 `measure_close_status`），供查询原子项最近一次同步时间使用
 - **定时同步接入**：该同步已注册为质量评估定时同步任务（任务名"措施闭环情况"），由
   `GET /schedule/quality-assessment/sync`（DolphinScheduler 编排）遍历所有有效报告自动执行，
   操作人记为 `SYSTEM`；报告未关联里程碑时定时同步跳过（不视为失败），手动同步仍返回业务错误
@@ -296,7 +303,8 @@ GET /projects/quality-assessment/action-closures/closure-stats?reportId=QA202611
 | `total`       | Long      | 措施闭环总数（未删除记录数）                          |
 | `closed`      | Long      | 已关闭数量（状态为 `CLOSE`）                          |
 | `closureRate` | String    | 措施闭环率（`close/所有`，百分比字符串，保留 2 位小数）；无数据时为 `--` |
-| `light`       | String    | 整体评估结论点灯：100% 关闭为 `GREEN`（绿灯），未全部关闭为 `RED`（红灯），无数据为 `GRAY`（灰灯） |
+
+> 整体评估结论点灯不再随本接口返回：同步完成后评估项结论已按闭环率自动卷积，前端统一通过评估结论汇总接口 `GET /projects/quality-assessment/summaries/detail`（原子项编码 `measure_close_status`）查询点灯。
 
 响应示例：
 
@@ -308,8 +316,7 @@ GET /projects/quality-assessment/action-closures/closure-stats?reportId=QA202611
   "data": {
     "total": 8,
     "closed": 6,
-    "closureRate": "75.00",
-    "light": "RED"
+    "closureRate": "75.00"
   }
 }
 ```
@@ -324,8 +331,7 @@ GET /projects/quality-assessment/action-closures/closure-stats?reportId=QA202611
   "data": {
     "total": 0,
     "closed": 0,
-    "closureRate": "--",
-    "light": "GRAY"
+    "closureRate": "--"
   }
 }
 ```
