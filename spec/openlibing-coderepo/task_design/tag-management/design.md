@@ -158,7 +158,7 @@ record PlatformTag(
 2. 白名单维度仅允许 `platform`、`platformCreateBy`；代码仓和名称均使用模糊文本输入，不枚举高基数候选值。
 3. 点击平台或创建人筛选维度时，前端按需请求该维度；响应项统一包含 `value`、`label`、`count`。
 4. 候选项必须限定在当前用户对 `projectId` 可访问的仓库范围内；其他已选维度、代码仓关键字和 Tag 名称参与计数，当前维度自身的已选值不参与该维度候选查询，保证用户可以继续增选。
-5. `platform_create_by IS NULL` 或空字符串不返回候选项；结果按 `count DESC, label ASC` 排序；单维度候选全量返回、不截断（创建人基数为项目内可访问仓库的实际创建人集合，天然有界；曾设 100 项上限导致低频创建人在筛选搜索中误报「查询不到」，已移除）。
+5. `platform_create_by IS NULL` 或空字符串不返回候选项；结果按 `count DESC, label ASC` 排序；单维度候选全量返回、不截断（创建人基数为项目内可访问仓库的实际创建人集合，随数据量增长而非固定常量，容量验证与超阈值降级口径见 §5；历史 100 项上限导致低频创建人在筛选搜索中误报「查询不到」，已移除）。
 6. 候选值和预览计数在 SQL 侧 `GROUP BY`，不得加载全部 Tag 到内存聚合；列表、count、筛选元数据共用筛选条件和授权范围构造。
 
 建议请求：
@@ -349,13 +349,14 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 
 ## 5. 性能设计
 
-- 列表 `pageSize` 最大 100，禁止无界查询。`sortField` 仅允许 `repoName/tagName/platformCreateTime`：代码仓排序映射为受控的仓库名称列并追加 `repo_id、id`，名称排序映射 `tag_name` 并追加 `id`，创建时间排序追加 `id`；禁止直接拼接客户端字段名。
+- 列表 `pageSize` 最大 100，禁止无界查询（`filter-meta` 单维度候选全量返回为明确例外，见下条）。`sortField` 仅允许 `repoName/tagName/platformCreateTime`：代码仓排序映射为受控的仓库名称列并追加 `repo_id、id`，名称排序映射 `tag_name` 并追加 `id`，创建时间排序追加 `id`；禁止直接拼接客户端字段名。
 - 全量同步逐页消费，单仓 Tag 名称集合需设置容量保护；若平台 Tag 数超过硬上限，任务失败并保留旧数据，不截断后差集删除。
 - 批量 upsert 分批执行（建议每批 200–500，最终以 JDBC/SQL 实测为准）。
 - 平台请求设置连接/读取超时、有限重试和指数退避；429 尊重 `Retry-After`。
 - 手动/定时同步共享仓库级互斥，避免重复请求平台和 DB 写放大。
 - coderepo prod 为 2–4 副本，容量按最多 4 副本估算；全局并发上限必须跨实例可控，不能只使用无界本地线程池。
 - 上线前对典型权限范围、Tag 模糊搜索、Tag 名称/创建时间排序和代码仓名称排序（含 `repo_tag JOIN repo_info`）SQL 执行 `EXPLAIN`；授权 repoIds 为大 IN 列表时重点评估跨仓 `ORDER BY` 的 filesort 影响；记录数据量和 P95 响应时间。
+- `filter-meta` 候选项容量验证与降级口径：该接口无分页入参，单维度候选全量返回，响应条数等于授权范围内去重后的创建人集合大小（非固定常量），SQL 侧必须 `GROUP BY` 聚合，不得加载全部 Tag 到内存。Task 12 需实测典型与极端项目的创建人去重数及单次响应体大小；实测超阈值时按以下口径降级——平台创建人维度改为服务端关键字匹配，或保留全量返回但设置可观测阈值与监控告警，不得退回静默截断（避免低频创建人搜索再次误报「查询不到」）。
 
 ## 6. API 接口设计
 
@@ -373,7 +374,7 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 - 请求：复用列表筛选字段，忽略分页和排序；`filterMetaDimensions` 仅允许 `platform`、`platformCreateBy`。代码仓通过 `repoNameLike` 模糊筛选，不属于候选项维度。
 - 响应：`data.filterMeta.<dimension>.items[]`，每项包含 `value`、`label`、`count`；单维度候选全量返回、不截断。
 - 语义：计算某维度候选项时排除该维度自身已选值，保留其他维度和 `tagNameLike`；创建人空值不进入候选项。
-- 权限与容量：复用列表可访问 repoIds；SQL 侧聚合、计数、排序，不设候选数量上限。
+- 权限与容量：复用列表可访问 repoIds；SQL 侧聚合、计数、排序，不设候选数量上限（容量验证与超阈值降级口径见 §5）。
 
 ### 6.3 `POST /project-repo/sync-repo-tag`
 
@@ -458,7 +459,7 @@ Webhook 场景之外必须验证手动和定时全量兜底，确保 Webhook 丢
 | 接口授权         | 符合   | 对象级授权；列表/count/筛选元数据/同步同范围；同步独立写权限                             |
 | 敏感数据         | 符合   | Token 仅服务端使用，不入库/消息/日志/响应                                                |
 | Webhook 与幂等   | 符合   | 复用验签防重放；唯一约束/upsert/delete 幂等；多行全处理                                  |
-| 资源上限         | 符合   | pageSize、repoIds、候选项、平台 Tag 数、并发与批次均设硬上限                             |
+| 资源上限         | 符合   | pageSize、repoIds、平台 Tag 数、并发与批次均设硬上限；`filter-meta` 候选项按授权范围内实际创建人集合全量返回（不设固定上限，容量验证与降级口径见 §5），SQL 侧 `GROUP BY` 聚合 |
 | 内部/机机接口    | 不适用 | 本需求无新增 Feign/APIG/internal 接口                                                    |
 | Nacos 鉴权前缀   | 不适用 | 无新增内部路径；如同步并发配置化仅新增非敏感运行参数                                     |
 | 状态自愈         | 符合   | 失败仓不会永久排除；下次手动/定时继续复核；失败不覆盖旧数据                              |
