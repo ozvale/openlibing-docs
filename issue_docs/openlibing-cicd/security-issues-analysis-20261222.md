@@ -199,14 +199,14 @@ PRManage 前端页面（openlibing-web `apps/web-openlibing/src/views/PRManage/`
 > master@b1d64c59 独立分支、互不依赖、可独立合入，均为三轮独立检视
 > 收敛后提交，打 ai-assisted 标签并核验 issue 关联。
 
-| 实际 PR | issue | 对应编号 | 主题 | 状态 |
-|---|---|---|---|---|
-| !751 | 592 | 002 | 三方法归属校验（webhookStopPipeline/stopPipeline/getPipelineWebHook，复用 validatePipelineRunOwnership 模式） | open，等合入 |
-| !752 | 593 | 006 | PR 触发执行期互斥（PipelineStartEventHandler，Redis SETNX） | open，等合入 |
-| !753 | 594 | 013 | /run 手动触发幂等（doRunPipeline，cicd:idem:pipeline-run SETNX） | open，等合入 |
-| !754 | 595 | 016 | 失败终态消息消费幂等（三 sink 消费侧 SETNX，TTL 7 天） | open，等合入 |
-| !755 | 596 | 017 | 导出在途配额（ExportInflightGuard，per-user=5 + 30min TTL + 降级放行，5 处导出入口接入） | open，等合入 |
-| !756 | 597 | 008 | RequestBodyFilter 覆盖扩 /* + 删 fail-open 重放 + 阈值 @RefreshScope 热更 | open，等合入 |
+| 实际 PR | issue | 对应编号 | 主题                                                                                                          | 状态         |
+| ------- | ----- | -------- | ------------------------------------------------------------------------------------------------------------- | ------------ |
+| !751    | 592   | 002      | 三方法归属校验（webhookStopPipeline/stopPipeline/getPipelineWebHook，复用 validatePipelineRunOwnership 模式） | open，等合入 |
+| !752    | 593   | 006      | PR 触发执行期互斥（PipelineStartEventHandler，Redis SETNX）                                                   | open，等合入 |
+| !753    | 594   | 013      | /run 手动触发幂等（doRunPipeline，cicd:idem:pipeline-run SETNX）                                              | open，等合入 |
+| !754    | 595   | 016      | 失败终态消息消费幂等（三 sink 消费侧 SETNX，TTL 7 天）                                                        | open，等合入 |
+| !755    | 596   | 017      | 导出在途配额（ExportInflightGuard，per-user=5 + 30min TTL + 降级放行，5 处导出入口接入）                      | open，等合入 |
+| !756    | 597   | 008      | RequestBodyFilter 覆盖扩 /* + 删 fail-open 重放 + 阈值 @RefreshScope 热更                                     | open，等合入 |
 
 非问题回写与本报告归档：openlibing-docs PR !1622（安全整改收尾，含
 security-non-issue-catalog.md 三类模式级判定回写）。
