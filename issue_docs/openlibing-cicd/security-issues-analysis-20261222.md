@@ -210,3 +210,32 @@ PRManage 前端页面（openlibing-web `apps/web-openlibing/src/views/PRManage/`
 | 015（M-0018）      | Swagger UI 端点默认启用无鉴权              | 非问题：门户管理中心 iframe 嵌入该页为设计固有形态，访问必经网关 JWT + 菜单 default-deny，「未授权暴露」不成立                                                                                                                                                                                                                                                                                                           | 本轮跨仓核实（gateway + 前端两仓）                  |
 | 016（M-0031）      | 失败终态消息消费无幂等                     | 是问题：终态消息重复触发通知/评论/建单属实（MQ 重复投递常态场景），纳入 PR6 整改（幂等占位 + 下游去重）                                                                                                                                                                                                                                                                                                                  | 本轮核实                                            |
 | 017（M-0033）      | 导出资源上限仅单请求维度                   | 是问题：导出无聚合配额、可占满共享线程池属实（已认证成员的可用性风险，低危），纳入 PR8 整改（在途配额）                                                                                                                                                                                                                                                                                                                  | 本轮核实                                            |
+
+## 12. 整改执行结果（2026-12-23）
+
+> 第 6 节 PR1/PR4/PR6/PR8 为方案分组代号；实际执行按用户要求改为
+> **issue 严格 1:1**（6 个 GitCode issue → 6 个独立 PR），修复方向与
+> 第 5 节定稿方案逐条核对无偏离，仅拆分粒度更细。各 PR 基于整改基线
+> master@b1d64c59 独立分支、互不依赖、可独立合入，均为三轮独立检视
+> 收敛后提交，打 ai-assisted 标签并核验 issue 关联。
+
+| 实际 PR | issue | 对应编号 | 主题 | 状态 |
+|---|---|---|---|---|
+| !751 | 592 | 002 | 三方法归属校验（webhookStopPipeline/stopPipeline/getPipelineWebHook，复用 validatePipelineRunOwnership 模式） | open，等合入 |
+| !752 | 593 | 006 | PR 触发执行期互斥（PipelineStartEventHandler，Redis SETNX） | open，等合入 |
+| !753 | 594 | 013 | /run 手动触发幂等（doRunPipeline，cicd:idem:pipeline-run SETNX） | open，等合入 |
+| !754 | 595 | 016 | 失败终态消息消费幂等（三 sink 消费侧 SETNX，TTL 7 天） | open，等合入 |
+| !755 | 596 | 017 | 导出在途配额（ExportInflightGuard，per-user=5 + 30min TTL + 降级放行，5 处导出入口接入） | open，等合入 |
+| !756 | 597 | 008 | RequestBodyFilter 覆盖扩 /* + 删 fail-open 重放 + 阈值 @RefreshScope 热更 | open，等合入 |
+
+非问题回写与本报告归档：openlibing-docs PR !1622（安全整改收尾，含
+security-non-issue-catalog.md 三类模式级判定回写）。
+
+每个整改 PR 均通过门禁四件套：全量单测通过（!755 为 2518 用例、
+!756 为 2484 用例，其余为基线全量）、spotless 格式化、增量行覆盖率
+≥80%（!755 与 !756 实测 100%）、pre-commit（含 SpotBugs/PMD/
+CheckStyle/Gitleaks）全过；检视采用三轮独立子代理评审，收敛判据为
+末轮零新增阻断/重要问题。
+
+残余闭环项（不随 PR，见第 7 节）：APIG 控制台确认 004 两路由认证
+开关；007 可选加固（内部 CA truststore）随运维排期。
