@@ -158,8 +158,8 @@ record PlatformTag(
 2. 白名单维度仅允许 `platform`、`platformCreateBy`；代码仓和名称均使用模糊文本输入，不枚举高基数候选值。
 3. 点击平台或创建人筛选维度时，前端按需请求该维度；响应项统一包含 `value`、`label`、`count`。
 4. 候选项必须限定在当前用户对 `projectId` 可访问的仓库范围内；其他已选维度、代码仓关键字和 Tag 名称参与计数，当前维度自身的已选值不参与该维度候选查询，保证用户可以继续增选。
-5. `platform_create_by IS NULL` 或空字符串不返回候选项；结果按 `count DESC, label ASC` 排序，单维度最多返回 100 项并通过 `truncated` 标识是否截断。
-6. 候选值和预览计数在 SQL 侧 `GROUP BY + LIMIT`，不得加载全部 Tag 到内存聚合；列表、count、筛选元数据共用筛选条件和授权范围构造。
+5. `platform_create_by IS NULL` 或空字符串不返回候选项；结果按 `count DESC, label ASC` 排序；单维度候选全量返回、不截断（创建人基数为项目内可访问仓库的实际创建人集合，天然有界；曾设 100 项上限导致低频创建人在筛选搜索中误报「查询不到」，已移除）。
+6. 候选值和预览计数在 SQL 侧 `GROUP BY`，不得加载全部 Tag 到内存聚合；列表、count、筛选元数据共用筛选条件和授权范围构造。
 
 建议请求：
 
@@ -183,8 +183,7 @@ record PlatformTag(
       "items": [
         { "value": "release-bot", "label": "release-bot", "count": 9 },
         { "value": "chenning", "label": "chenning", "count": 4 }
-      ],
-      "truncated": false
+      ]
     }
   }
 }
@@ -372,9 +371,9 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 
 - 用途：按需查询平台、创建人筛选候选项和当前组合条件下的预览计数。
 - 请求：复用列表筛选字段，忽略分页和排序；`filterMetaDimensions` 仅允许 `platform`、`platformCreateBy`。代码仓通过 `repoNameLike` 模糊筛选，不属于候选项维度。
-- 响应：`data.filterMeta.<dimension>.items[]`，每项包含 `value`、`label`、`count`；同时返回 `truncated`。
+- 响应：`data.filterMeta.<dimension>.items[]`，每项包含 `value`、`label`、`count`；单维度候选全量返回、不截断。
 - 语义：计算某维度候选项时排除该维度自身已选值，保留其他维度和 `tagNameLike`；创建人空值不进入候选项。
-- 权限与容量：复用列表可访问 repoIds；单维度最多 100 项，SQL 侧聚合、计数、排序和截断。
+- 权限与容量：复用列表可访问 repoIds；SQL 侧聚合、计数、排序，不设候选数量上限。
 
 ### 6.3 `POST /project-repo/sync-repo-tag`
 
