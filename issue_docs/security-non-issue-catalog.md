@@ -286,7 +286,7 @@ githubusercontent.com` 等 CI 平台标准 OIDC 端点。
   复用 20261201013059-004，原判定 2026-12-01，issue 528 同结论），详见
   `issue_docs/openlibing-cicd/security-issues-analysis-20261222.md` 第 3 节。
 - **案例**：openlibing-cicd 扫描 20261221191403-004（2026-12-22 用户平台
-  确认两接口均经 APIG，同 1201-004 口径），详见同文档第 3 节与第 5.3 节。
+  确认两接口均经 APIG，同 1201-004 口径），详见同文档第 3 节。
 
 ## MQ VPC 内网边界的证书验证禁用
 

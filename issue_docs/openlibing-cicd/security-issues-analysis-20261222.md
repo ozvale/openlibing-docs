@@ -19,7 +19,7 @@
 
 > 2026-12-22 用户决策：003/009/012/014 归属黄蓝协同，剔除本侧处理范围。
 > 2026-12-22 历史比对改判：005、011 复用历史非问题结论移入第 3 节；007 复用 0827-029 场景无风险并叠加 #241 取舍背景，降级可选加固；002 同族历史结论先后不一，按最新族口径（1201-003 是问题已修复）维持真问题。详见第 9 节。
-> 2026-12-22 用户补充：004 两接口均经 APIG 调用（external/record 亦为 APIG 路由，用户平台确认），同 1201-004 口径改判非问题，见第 3 节与第 5.3 节。
+> 2026-12-22 用户补充：004 两接口均经 APIG 调用（external/record 亦为 APIG 路由，用户平台确认），同 1201-004 口径改判非问题，见第 3 节。
 > 2026-12-22 用户确认闭环：001 的 Nacos 共享配置 internal.auth.path-prefix 已含 /internal/prStartPipeline（本地镜像 2026-12-18 刷新、用户确认为两环境现值，先于 12-21 扫描即在位），InternalAuthFilter 强制 X-Internal-Token，改判非问题（运行时已防护），见第 3 节；002/006 攻击面同步收缩为持 token 内部调用方，维持真问题（归属校验/幂等为防御纵深与健壮性修复）。
 
 ## 2. 黄蓝协同归属清单（剔除）
@@ -49,59 +49,39 @@
 
 ## 5. 真问题·本侧修复详述（6 条）
 
-### 5.1 001（C-0002，报告严重 / Excel 中危）/internal/prStartPipeline 缺少机机身份校验
-
-→ 2026-12-22 运行时核实改判：非问题（已防护），移入第 3 节。Nacos 共享配置 internal.auth.path-prefix 现值已精确含 /internal/prStartPipeline（2026-12-18 本地镜像、用户确认为 beta/prod 现值，先于 12-21 扫描即在位），InternalAuthFilter 命中即强制 X-Internal-Token（fail-closed），codecheck Feign 经 common 全局拦截器自动携带 token，发/校验同源闭环。原定性「默认前缀 /internal-server 不匹配」只看了代码默认值、未看实际运行时配置；扫描为静态分析，不可见 Nacos 配置。原详述（调用链、攻击面分析）保留于扫描报告 openlibingcicd-20261221191403-001.md 供追溯。
-
-### 5.2 002（C-0007，报告严重 / Excel 中危）同入口跨项目越权
+### 5.1 002（C-0007，报告严重 / Excel 中危）同入口跨项目越权
 
 - 位置：PipelineServiceImpl.java:7634（webhookStopPipeline）、:7453（getPipelineWebHook）
 - 证据：webhookStopPipeline 按 pipelineId+prId+status=RUNNING 全局查询后直接停止（WHERE 无 projectId、无归属条件，PipelineRunInfoMapper.xml:88-118）；stopPipeline:1181-1218 无权限校验并把调用方传入 userId 写入运行关系表；getPipelineWebHook 未调用同类接口已使用的 isPipelineBound。对照：submitTestCaseExportTask:7671、resetObsProduct:7495 均已做 isPipelineBound + requireProjectMemberOrThrow，证明是遗漏而非设计取舍
 - 修复（2026-12-22 用户定稿，三方法全补·族口径一致）：①抽通用归属校验——validatePipelineRunOwnership 从绑死 CancelPipelineQueueReqDTO 重构为 (projectId, pipelineId, pipelineRunId) 三参方法，cancelPipelineQueue 与新调用方共用，零语义变化；②stopPipeline 入口加归属校验，失败返回业务失败「流水线运行记录不属于当前项目」（前端 toast 自动弹，零前端改动）；③webhookStopPipeline 签名加 projectId（两个 MQ 调用方 event 均含），查询从全局收窄为项目内——正常流量不受影响（事件本就只操作自己项目流水线）；④getPipelineWebHook 加 isPipelineBound 校验（#437 同款，:7674 现成对照）。事实性防御说明（不改定性）：跨项目 stop 被华为云项目作用域拒绝（0827-024 原始非问题理由）；webhookStopPipeline/getPipelineWebHook 无外部入口（全仓 grep 证实），攻击面为持 token 内部服务误用。PR1
 - 历史对照：同族 argus-20260827-024（/run 入口 IDOR）2026-08-27 曾判非问题（该利用止步于华为云项目作用域：doRunPipeline 按 projectId 解析云端项目，pipeline API 项目作用域内拒绝跨项目 pipelineId）；同族 20261201013059-003（cancelPipelineQueue 全局查询无归属）2026-12-01 判是问题并已修复（PipelineServiceImpl.java:7281-7285 validatePipelineRunOwnership）。本条三方法未被该修复覆盖，按最新族口径维持真问题，修复复用 validatePipelineRunOwnership 模式
 
-### 5.3 004（H-0009，报告高危 / Excel 高危）测试用例上报与外部运行记录接口无鉴权
-
-→ 2026-12-22 改判：非问题（同 20261201013059-004 口径），移入第 3 节。改判依据：两接口均经 APIG 调用（test-case/report 为 tep-executor 经 APIG + X-Apig-Appcode，docs spec 双证；external/record 亦为 APIG 路由，用户 2026-12-22 平台确认），认证在 APIG 侧、代码层无鉴权是设计前提，与 011 同模式。残余闭环动作：APIG 控制台确认两路由认证已启用（若未启用，补配置属 APIG 侧操作，非本仓代码）。原详述（接口位置、deleteAll WHERE 不限 log_id 等攻击链分析）保留于扫描报告 openlibingcicd-20261221191403-004.md 供追溯。
-
-### 5.4 005（H-0010，报告高危 / Excel 中危）公开仓流水线 operate 端点跳过项目成员校验
-
-→ 2026-12-22 历史比对改判：同 argus-20260827-011 非问题判定（2026-08-27）直接复用，移入第 3 节非问题详述。原分析（7 端点定位、放行逻辑、framework 权限组跨仓核实）保留于扫描报告 openlibingcicd-20261221191403-005.md 供追溯。
-
-### 5.5 006（H-0013，报告高危 / Excel 高危）PR 触发流水线幂等缺失
+### 5.2 006（H-0013，报告高危 / Excel 高危）PR 触发流水线幂等缺失
 
 - 位置：PipelineStartEventHandler.java:588-603（checkIfQueued → webhookStopPipeline → runPipeline）
 - 证据：全程无锁无幂等键；checkIfQueued:344-361 为非原子 check-then-act，查询失败返回 false（放行）；PrStartPipelineVo 无 requestId 字段。001 闭环后攻击面收缩为持 token 内部调用方（codecheck）与 MQ/xxl-job 重投场景——幂等缺失对内部重试与重复事件仍真实（MQ at-least-once 属常态），属健壮性+防御纵深，维持真问题。Excel 低危合理
 - 修复：startPipeline 入口按 (projectId, pipelineId, prId) 加 Redis SETNX 原子幂等键；与 001/002 同链路合并整改
 
-### 5.6 007（H-0014，报告中危 / Excel 中危）RabbitMQ 证书验证禁用写死
-
-→ 2026-12-22 历史比对改判：同 argus-20260827-029 场景无风险（2026-08-27）+ 835a6e5e（2026-10-28，Refs #241）有意取舍，降级为场景无风险·可选加固，移入第 3 节。
-
-### 5.7 008（H-0017，报告高危 / Excel 中危）请求体上限过滤器覆盖缺失
+### 5.3 008（H-0017，报告高危 / Excel 中危）请求体上限过滤器覆盖缺失
 
 - 位置：WebConfig.java:57-58（注册）、RequestBodyFilter.java:125-129（fail-open 重放）
 - 证据：RequestBodyFilter 仅注册 /project/* 与 /apig/_；@WebFilter("/_") 注解因全仓无 @ServletComponentScan 惰性失效；9 个前缀（/build-artifact、/build/v1、/cross-region、/image/v1、/internal、/logging、/pr/machine-interface、/repo、/webhookEvent）约 30 端点无请求体上限；通用 catch 重放 filterChain.doFilter 属 fail-open + 潜在重复执行。跨仓核实：网关层零兜底（无任何请求体大小限制、流式透传；限流组件配置驱动 fail-open 且非用户维度）→ 应用层纵深缺失网关侧无补偿。/cross-region 4 端点属已决策的计划废弃豁免（WebConfig.java:46-48 注释），不重复计入
 - 修复：filter 注册改 "/*" 并删除惰性注解、修掉 fail-open 重放分支；机机 webhook 端点把 Content-Length 预检前移到验签之前；/cross-region 随入口下线一并收口
 - 整改属性：须用户评审（>16MB 合法请求将由放行变 413，新增输入拒绝）
 
-### 5.8 010（M-0005，报告中危 / Excel 低危）webhook 通道重放防护不完整
-
-→ 2026-12-22 用户决策改判：非问题（风险接受），移入第 3 节。Gitee 通道时效+去重已闭环；GitCode 通道 24h TTL 后延迟重放的危害等同权限内手动重跑旧 commit（低危），24h 去重对标 Stripe 幂等键业界实践，拉长 TTL / 持久化去重的成本收益不匹配，用户选维持 24h 现状（选项 A）。原分析保留于扫描报告 openlibingcicd-20261221191403-010.md 供追溯。
-
-### 5.9 013（M-0015，报告中危 / Excel 低危）/run 手动触发无幂等
+### 5.4 013（M-0015，报告中危 / Excel 低危）/run 手动触发无幂等
 
 - 位置：PipelineServiceImpl.java:485-545（doRunPipeline）
 - 证据：触发前仅项目绑定查询与请求体组装，直接调远端；全文件同类防护（Redisson 锁）不在 /run 链路；PipelineRunRelationMapper.xml:90-95 普通 INSERT 无唯一约束。影响限于自己有权限触发的流水线与租户构建配额，属低危业务健壮性问题
 - 修复（2026-12-22 用户定稿）：doRunPipeline 入口加 pipelineId 级 Redis SETNX 互斥（cicd:idem:pipeline-run:{pipelineId}），拿不到锁返回「流水线正在启动，请稍候」业务失败（前端 ApiClient 拦截器自动弹 toast，零前端改动）；拿到锁正常触发，启动成功立即 DEL、异常路径 finally DEL，TTL 30-60s 仅作宕机自愈兜底（锁只保护触发瞬间的并发重发，不挡先后多次触发的正常业务，不锁 userId 以免误伤多流水线并发）；超时未确认残余窗口不防（业界通用取舍，防了误伤重试）。二分定位内部调用（runPipelineByPrMergeCommitId）经同一入口自动获得保护。PR6
 
-### 5.10 016（M-0031，报告中危 / Excel 低危）失败终态消息消费无幂等
+### 5.5 016（M-0031，报告中危 / Excel 低危）失败终态消息消费无幂等
 
 - 位置：PipelineStatusUpdateConsumer.java:140-146（触发点）、:109-123（catch 不重抛）
 - 证据：DB 终态时无条件 triggerPipelineEvent，无「该 run 已通知过」标记；下游三个 Sink 均无去重：createIssue 前无存在性查询（PipelineEventTriggerServiceImpl.java:186-232）、发信无已发送标记（EmailLimiter 是限流非去重）、非固定评论模式无条件 addComment（PipelineServiceImpl.java:6104-6122）；XXL-JOB resendFailedMessage 对终态 run 照发（PipelineStatusUpdateProducerImpl.java:89-103）；晚到的 RUNNING 轮询消息消费时 DB 已 FAILED 仍会触发。重复投递在 MQ 机制下属常态，触发条件真实
 - 修复（2026-12-22 用户定稿，执行前占位·at-most-once）：三个 sink 消费侧各加 pipelineRunId 级 Redis SETNX（TTL 7 天）——PipelineFailEmailConsumer.doHandle 入口（cicd:idem:fail-email:{runId}）、autoCreateIssue 消费者入口、终态 PR 评论 sink 入口；占位设在副作用执行前（用户选防重复优先：重复的代价=轰炸/污染仓库 > 丢失的代价=低价值通知可人工补）。只在消费侧做而非触发点：一箭双雕，同时挡「状态消息重复消费导致重复 send」与「fail_email/建单消息自身重复投递」两类重复。PR6
 
-### 5.11 017（M-0033，报告中危 / Excel 低危）导出资源上限仅单请求维度
+### 5.6 017（M-0033，报告中危 / Excel 低危）导出资源上限仅单请求维度
 
 - 位置：ExportLimitProperties.java:42-51、PipelineServiceImpl.java:7708-7725
 - 证据：仅 maxFileBytes/maxLogLines/maxTestCaseRows/maxCellBudgetBytes 四个单请求字段，无聚合维度；每请求无条件 createExportTask 新建记录 + 独立异步任务；共享线程池（核心 5/最大 10/队列 100）打满后 CallerRunsPolicy 压回 Tomcat 请求线程；XxlJobHandler.java:197-227 每轮最多 500 条重投。攻击者为已认证项目成员（#437 整改后授权已收口），影响为资源可用性，Excel 低危合理
