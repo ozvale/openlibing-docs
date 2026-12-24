@@ -16,6 +16,7 @@ beta 环境自建 RabbitMQ 已迁移至云上实例并开启 TLS（地址 x.x.x.
 - [ ] `RabbitTlsConfigTest` 通过，主连接工厂与 WebHook 连接工厂均调用 `useTlsWithNoVerification()`。
 - [ ] `pre-commit` 全部通过。
 - [ ] beta/gamma 发布后成功连接云上 MQ，消息生产与消费正常。
+- [ ] 切换前已确认旧自建 RabbitMQ 队列无滞留事件（积压、延迟/重试消息、死信队列），切换后旧实例无滞留事件。
 - [ ] Issue、PR 与文档中不出现真实 IP 地址（统一以 x.x.x.x 表示）。
 
 ## 影响范围

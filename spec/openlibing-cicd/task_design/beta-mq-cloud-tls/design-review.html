@@ -46,7 +46,8 @@
 
   <h2>决策点</h2>
   <table>
-    <tr><th>决策</th><th>结论</th><th>依据 / 备选方案</th></tr>
+    <thead><tr><th scope="col">决策</th><th scope="col">结论</th><th scope="col">依据 / 备选方案</th></tr></thead>
+    <tbody>
     <tr>
       <td>TLS 启用方式</td>
       <td>移除 <code>if ("prod".equals(env))</code>，两个连接工厂无条件调用 <code>useTlsWithNoVerification()</code>，并删除未使用的 <code>env</code> 字段</td>
@@ -54,8 +55,8 @@
     </tr>
     <tr>
       <td>证书校验策略</td>
-      <td>沿用 <code>useTlsWithNoVerification()</code></td>
-      <td>内网自签证书场景，与 prod 既有做法一致</td>
+      <td>沿用 <code>useTlsWithNoVerification()</code>（校验豁免由仅 prod 扩大到全部运行环境）</td>
+      <td>内网自签证书场景，与 prod 既有做法一致；风险接受与后续改用 trustStore 校验的说明见「风险与回滚」</td>
     </tr>
     <tr>
       <td>环境隔离方式</td>
@@ -67,14 +68,17 @@
       <td>不在代码中体现，继续由 Nacos 配置提供</td>
       <td><code>cicd.rabbitmq.ip</code> 保持密文，<code>cicd.rabbitmq.port</code> 调整为 5671；文档与远端描述统一脱敏为 x.x.x.x</td>
     </tr>
+    </tbody>
   </table>
 
   <h2>风险与回滚</h2>
   <ul>
     <li>发布前需先完成 beta/gamma 的 Nacos 配置更新（端口 5671、地址密文），否则新版本无法连接云上 MQ。</li>
     <li>本地联调环境使用 beta 配置快照，需同步更新 <code>.local/nacos-config/OPENLIBING/cicd.properties</code>。</li>
-    <li>回滚方案：回退应用版本并恢复 Nacos 原配置即可；本次无数据库变更与数据迁移影响。</li>
-    <li>单测 <code>RabbitTlsConfigTest</code> 覆盖两个连接工厂的 TLS 断言；<code>pre-commit</code> 全量检查（含 gitleaks、spotless、checkstyle、spotbugs、PMD）通过。</li>
+    <li>旧自建实例消息排空与补偿：MQ 实例整体切换前，需确认旧自建 RabbitMQ 各队列无积压、无未到 TTL 的延迟/重试消息、无未处理死信队列消息，必要时等待 TTL 到期或人工补推/转存；切换后确认旧实例无滞留事件、云上实例消费与流水线状态更新正常；如发现滞留消息则人工重放至云上实例对应队列。</li>
+    <li>回滚前置条件与方案：旧自建 RabbitMQ 实例及其队列/数据需在 beta/gamma 发布验收通过前保持保留（保留/下线时机由运维在切换验收通过后确认，下线前不得执行回滚）。旧实例仍在保留期时，在维护窗口内回退 <code>openlibing-cicd</code> 应用版本并将 Nacos <code>cicd.rabbitmq.port</code> / <code>cicd.rabbitmq.ip</code> 恢复为旧自建实例配置；旧实例已下线时不具备恢复 Nacos 原配置回滚的条件，只能前滚修复或由运维从备份恢复旧实例后再回滚。本次无数据库变更，代码为无状态配置逻辑，无本地持久化数据迁移。</li>
+    <li>安全风险接受与后续项：<code>useTlsWithNoVerification()</code> 关闭证书链与主机名校验，豁免范围由原仅 prod 扩大到 prod/beta/gamma 与本地联调全部运行环境；当前接受该内网自签证书场景下的风险，后续通过 trustStore 校验内网自签 CA 与证书链并启用主机名校验。</li>
+    <li>实现与验证出处：单测 <code>RabbitTlsConfigTest</code> 覆盖两个连接工厂的 TLS 断言、<code>pre-commit</code> 全量检查（含 gitleaks、spotless、checkstyle、spotbugs、PMD）通过，验证记录见 openlibing-cicd PR 761（commit <code>9fc11ed8</code>）；本文档 PR 仅归档设计，不含代码实现。</li>
   </ul>
 </main>
 </body>
