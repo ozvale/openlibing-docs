@@ -2,7 +2,7 @@
 
 > 适用范围：质量评估“措施闭环情况”模块（`QaActionClosureController`）的**手动同步、新增、分页查询、详情查询、修改、批量删除、闭环率统计**能力，共 7 个接口。
 >
-> 本模块为单表维护，记录措施描述、状态、问题/风险、影响、措施计划与责任人，明细不含评估结论；手动同步与定时同步完成后按措施闭环率自动卷积评估项整体结论，同步维护的数据来源于质量策划措施跟踪（`pq_action_tracking`）。
+> 本模块为单表维护，记录措施描述、状态、问题/风险、影响、措施计划与责任人，明细不含评估结论；手动同步、定时同步及自定义数据新增、修改、删除完成后均按措施闭环率自动卷积评估项整体结论，同步维护的数据来源于质量策划措施跟踪（`pq_action_tracking`）。
 
 数据表：`qa_action_closure`（操作日志表 `qa_action_closure_log`）。
 
@@ -78,10 +78,10 @@
 
 与其他原子项按明细评估结论卷积不同，本模块明细不含评估结论，**按措施闭环率点灯**：
 
-- 手动同步与定时同步完成后自动卷积评估项整体结论并写入 `qa_assessment_summary`：全部关闭为 `Go`（绿灯），未全部关闭为 `Redirect`（红灯），无数据为 `Reset`（灰灯）
+- 手动同步、定时同步及自定义数据新增、修改、删除完成后均自动卷积评估项整体结论并写入 `qa_assessment_summary`：全部关闭为 `Go`（绿灯），未全部关闭为 `Redirect`（红灯），无数据为 `Reset`（灰灯）
 - 汇总结论被人工修改（`conclusion_modify_flag=1`）时不覆盖人工结果；手动同步后立即联动卷积报告整体评估结论，定时同步只卷积评估项结论，报告整体结论由定时同步编排统一卷积
 - **恢复整体评估结论适配**：`POST /projects/quality-assessment/summaries/revert` 恢复本原子项结论时同样按措施闭环率恢复——未全部关闭为 `Redirect`（红灯），全部关闭为 `Go`（绿灯），无数据为 `Reset`（灰灯），不会误恢复为灰灯
-- 手动新增、修改、删除记录不触发 `qa_assessment_summary` 的自动结论计算，也不会写入卷积操作日志；整体点灯结论统一通过 `GET /projects/quality-assessment/summaries/detail`（原子项编码 `measure_close_status`）查询
+- 手动新增、修改、删除记录会按措施闭环率重新卷积 `qa_assessment_summary` 的自动结论并联动报告整体结论（结论未变化时不重复写入）；整体点灯结论统一通过 `GET /projects/quality-assessment/summaries/detail`（原子项编码 `measure_close_status`）查询
 
 ### 2.6 通用错误响应
 
@@ -153,7 +153,7 @@ Query 参数：
 
 - 新增前校验报告存在且未删除。
 - `actionDescription` 统一去除首尾空白；`status` 传入空白字符串时按未填写（`null`）保存。
-- 新增不写操作日志，不触发点灯卷积。
+- 新增不写操作日志；新增完成后按措施闭环率重新卷积点灯（含联动报告整体结论）。
 
 响应示例：
 
@@ -225,7 +225,7 @@ Content-Type: application/json
 | `reportId` | Query | String | 是   | 质量评估报告编号    |
 | `id`       | Query | Long   | 是   | 记录 ID，须为正整数 |
 
-请求体字段同“新增措施记录”，为全量覆盖。修改会记录 `qa_action_closure_log`（`resourceType=ACTION`、`operationType=UPDATE`，包含修改前/后完整快照），不触发点灯卷积。
+请求体字段同“新增措施记录”，为全量覆盖。修改会记录 `qa_action_closure_log`（`resourceType=ACTION`、`operationType=UPDATE`，包含修改前/后完整快照），修改完成后按措施闭环率重新卷积点灯（含联动报告整体结论）。
 
 ### 3.5 批量删除措施记录
 
@@ -241,7 +241,7 @@ Content-Type: application/json
 | `reportId` | Query | String     | 是   | 质量评估报告编号                       |
 | `ids`      | Body  | List<Long> | 是   | 记录 ID 数组；不能为空，元素须为正整数 |
 
-对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条记录不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入 `qa_action_closure_log`（`resourceType=ACTION`、`operationType=DELETE`，包含删除前完整快照），不触发点灯卷积。
+对 `ids` 去重后逐条逻辑删除。批量删除在同一事务内执行：任一条记录不存在、删除或日志写入失败，整批回滚。删除会为每条记录写入 `qa_action_closure_log`（`resourceType=ACTION`、`operationType=DELETE`，包含删除前完整快照），删除完成后按措施闭环率重新卷积点灯（含联动报告整体结论）。
 
 **同步数据删除限制**：同步维护的数据（`customFlag=0`）不允许删除；新增、删除自定义数据（`customFlag=1`）功能保留。
 
