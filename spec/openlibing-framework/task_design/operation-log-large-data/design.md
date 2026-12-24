@@ -124,15 +124,15 @@
 
 `log_operation` 结构、索引和历史数据保持原样。新增 `log_operation_detail`，一条主记录有零至多条明细。存在明细时主记录两侧均为 NULL，正文只存一份。无外键和历史回填。
 
-| 字段                       | 类型与用途                                                          |
-| -------------------------- | ------------------------------------------------------------------- |
-| id                         | CHAR(36)，主键。发送端生成 UUID 字符串，重放保持不变                |
-| operation_log_id           | VARCHAR(255)，与父 ID 字符集和排序规则匹配                          |
-| resource_id、resource_name | VARCHAR(255)，资源 ID 非空、区分大小写，展示名称可空且脱敏          |
-| old_data、new_data         | MEDIUMTEXT，可分别为空，至少有一侧有效                              |
-| payload_bytes              | 按两列实际字节之和生成，NULL 按 0。清理用索引估算批量，无需读取正文 |
+| 字段                       | 类型与用途                                                                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| id                         | CHAR(36)，主键。发送端生成 UUID 字符串，重放保持不变                                                                                    |
+| operation_log_id           | VARCHAR(255)，与父 ID 字符集和排序规则匹配                                                                                              |
+| resource_id、resource_name | VARCHAR(255)，资源 ID 非空、区分大小写（`resource_id` 列级排序规则 `utf8mb4_0900_bin`，`resource_name` 沿用表默认），展示名称可空且脱敏 |
+| old_data、new_data         | MEDIUMTEXT，可分别为空，至少有一侧有效                                                                                                  |
+| payload_bytes              | 按两列实际字节之和生成，NULL 按 0。清理用索引估算批量，无需读取正文                                                                     |
 
-唯一键 `(operation_log_id, resource_id)` 防重复，索引 `idx_log_item (operation_log_id, id, payload_bytes)` 用于目录及清理计量。使用既有日志字符串 ID 契约，便于发送前确定和重试。MySQL 8 的本地执行计划已验证目录与清理命中该索引。
+唯一键 `(operation_log_id, resource_id)` 防重复，`resource_id` 使用 `utf8mb4_0900_bin` 排序规则区分大小写，`repoA` 与 `repoa` 视为不同资源，避免仅大小写不同的资源 ID 触发唯一键冲突并与等值查询口径一致；索引 `idx_log_item (operation_log_id, id, payload_bytes)` 用于目录及清理计量。使用既有日志字符串 ID 契约，便于发送前确定和重试。MySQL 8 的本地执行计划已验证目录与清理命中该索引。
 
 ## 5.性能设计
 

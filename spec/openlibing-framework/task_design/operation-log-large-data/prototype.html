@@ -17,7 +17,7 @@
     td button,#exit{border:0;padding:3px 5px}#exit{font-size:22px;color:#46526a}
     dialog{color:inherit;width:min(96%,1180px);max-height:94vh;overflow:auto;padding:0;border:0;border-radius:5px;box-shadow:0 18px 60px #0b19293b}
     dialog::backdrop{background:#131a2a80}.head{padding:13px 20px;border-bottom:1px solid #e3e7ee}
-    h2{margin:0 0 8px;display:flex;align-items:center;justify-content:space-between;font-size:18px;font-weight:500}
+    h2{margin:0;font-size:18px;font-weight:500}.head-title{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px}
     #meta{display:flex;gap:12px 40px;flex-wrap:wrap}#content{display:flex;height:min(59vh,540px);min-height:290px}
     aside{display:flex;flex-direction:column;width:230px;border-right:1px solid #e3e7ee;padding:12px}
     nav{overflow:auto;flex:1;margin:6px -4px}nav button{width:100%;text-align:left;overflow-wrap:anywhere;border:0;color:#38465c;padding:9px}
@@ -43,7 +43,7 @@
   </table></div>
 </main>
 <dialog id="details" aria-labelledby="heading">
-  <div class="head"><h2 id="heading">数据详情对比<button id="exit" aria-label="关闭弹窗">×</button></h2><div id="meta"></div></div>
+  <div class="head"><div class="head-title"><h2 id="heading">数据详情对比</h2><button id="exit" aria-label="关闭弹窗">×</button></div><div id="meta"></div></div>
   <div id="content">
     <aside id="catalog">
       <b>资源列表</b><nav id="list" aria-label="选择资源"></nav>
@@ -55,7 +55,7 @@
         <section><h3>操作前数据</h3><pre id="before"></pre></section>
         <section><h3>操作后数据</h3><pre id="after"></pre></section>
       </div>
-      <div id="notice" hidden><p id="message"></p><button id="retry">重新加载</button></div>
+      <div id="notice" hidden><p id="message" role="alert"></p><button id="retry">重新加载</button></div>
     </article>
   </div>
   <footer><span id="status" role="status"></span><button id="close">关闭</button></footer>
@@ -71,7 +71,7 @@
     ['更新仓库描述', 'demo/retry', 'failure']
   ];
   const modal = byId('details');
-  let selected, page, version = 0;
+  let selected, page, version = 0, currentIndex = 1;
   function button(label, action) {
     const el = document.createElement('button');
     el.textContent = label;
@@ -83,6 +83,7 @@
   }
   function show(index, retry = false) {
     const current = ++version;
+    currentIndex = index;
     const kind = selected[2];
     for (const el of byId('list').children) el.setAttribute('aria-current', String(Number(el.value) === index));
     byId('title').textContent = kind === 'none' ? '' : nameOf(index);
@@ -144,7 +145,7 @@
   });
   byId('prev').onclick = () => selectPage(page-1);
   byId('next').onclick = () => selectPage(page+1);
-  byId('retry').onclick = () => show(1, true);
+  byId('retry').onclick = () => show(currentIndex, true);
   byId('close').onclick = byId('exit').onclick = () => modal.close();
   modal.onclose = () => { if (!modal.open) ++version; };
 </script>
