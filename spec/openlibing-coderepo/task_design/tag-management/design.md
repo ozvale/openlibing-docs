@@ -364,7 +364,7 @@ KEY idx_repo_tag_page (repo_id, platform_create_time, id)
 
 - 用途：项目维度 Tag 分页列表。
 - 身份：`userId` 由网关注入；前端不传。
-- 请求：见 2.2；`projectId` 必填，`pageNum >= 1`，`1 <= pageSize <= 100`。
+- 请求：见 2.2；`projectId` 必填，`pageNum >= 1`，`1 <= pageSize <= 100`；`platformCreateBys` 不设个数上限（创建人基数为项目内可访问仓库的实际创建人集合，天然有界，与仓库列表建仓人筛选同口径；曾设 50 个数上限导致多选超 50 误报参数不合法，已移除）。
 - 排序：`sortField` 仅允许 `repoName/tagName/platformCreateTime`，`sortOrder` 仅允许 `asc/desc`；默认 `platformCreateTime desc`。`repoName` 映射仓库展示名，追加 `repo_id、id` 稳定排序；`tagName` 映射 `tag_name`，追加 `id` 稳定排序；`platformCreateTime` 的 NULL 无论升降序都置底并追加 `id`。
 - 响应：`DataResult<Page<RepoTagVO>>` 或仓内等价分页结构；每条记录含 `tagUrl`/`commitUrl`（服务端按平台 URL 规则组装）。
 
