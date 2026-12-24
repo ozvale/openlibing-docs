@@ -41,8 +41,8 @@
 - [ ] 复用现有项目/仓库权限解析，生成可访问 `repoIds`，同一范围用于列表和 count。
 - [ ] 支持平台、代码仓、Tag 名称、创建人组合筛选，其中代码仓使用 `repoNameLike`、Tag 名称使用 `tagNameLike` 模糊匹配；增加分页边界（`pageNum >= 1`、`1 <= pageSize <= 100`）、代码仓/名称/创建时间排序白名单、空值置底、稳定翻页和统一无权限/不存在错误口径测试。
 - [ ] 明确列表交互契约：代码仓名称、Tag 名称、Commit 均跳转托管平台对应页面；服务端基于 `repoUrl` 组装返回 `tagUrl`/`commitUrl`（URL 编码处理），前端新窗口打开。
-- [ ] 新增 `POST /repo/tag/filter-meta`：白名单维度 `platform/platformCreateBy`，按需返回 `value/label/count` 和 `truncated`；当前维度排除自身已选值，代码仓与 Tag 名称模糊条件及其他筛选条件参与计数。
-- [ ] Mapper 使用 SQL `GROUP BY + LIMIT` 查询平台和创建人候选项及数量，创建人排除空值，单维度最多 100 项；代码仓通过 `repoNameLike` 在授权范围内模糊匹配；验证授权范围与列表一致、组合筛选计数、截断和稳定排序。
+- [ ] 新增 `POST /repo/tag/filter-meta`：白名单维度 `platform/platformCreateBy`，按需返回 `value/label/count`，单维度候选全量返回、不截断；当前维度排除自身已选值，代码仓与 Tag 名称模糊条件及其他筛选条件参与计数。
+- [ ] Mapper 使用 SQL `GROUP BY` 查询平台和创建人候选项及数量，创建人排除空值，不设候选数量上限；代码仓通过 `repoNameLike` 在授权范围内模糊匹配；验证授权范围与列表一致、组合筛选计数和稳定排序；构造 >100 个不同 `platform_create_by` 的授权仓库数据，断言 filter-meta 返回候选数等于授权范围内去重创建人数、包含 count 最小的低频创建人，且 `platform_create_by` 为 NULL/空串不进入候选。
 
 ## Task 7：手动同步接口
 
@@ -80,6 +80,7 @@
 ## Task 12：性能与容量验证
 
 - [ ] 对列表（含代码仓名称排序的 `repo_tag JOIN repo_info` 场景）、count 与筛选元数据 SQL 执行 `EXPLAIN`，确认仓库范围和创建时间索引生效，评估大 repoIds 列表跨仓排序的 filesort 影响，以及 filter-meta 创建人 `GROUP BY` 扫描量（实测超标时评估补 `idx(repo_id, platform_create_by)` 覆盖索引）；记录 `%tagName%` 模糊搜索不能使用普通 B-Tree 的预期。
+- [ ] 实测项目可访问仓库的创建人去重数与单次 `filter-meta` 响应体大小、响应耗时（典型与极端数据）；超阈值时按 `design.md` §5 降级口径处理（改为服务端关键字匹配，或保留全量并配置可观测阈值与告警），不得退回静默截断。
 - [ ] 使用多仓/大量 Tag 数据验证分页稳定性、全量同步内存峰值、批量 upsert 大小和平台限流退避。
 - [ ] 确认 coderepo HPA 最大 4 副本条件下，平台请求并发和任务队列不会无限放大。
 
