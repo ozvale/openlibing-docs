@@ -298,14 +298,14 @@ framework `UserBasicServiceImpl#refreshUserPermissionCache` 给每个登录用�
 
 #### 调整清单
 
-| #   | 接口                                                                        | 当前所属菜单                                                 | 普通用户当前可访问 | 调整动作                                                                              |
-| --- | --------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------- |
-| 1   | `GET /openlibing-codecheck/ci-portal/v1/codecheck/full/task/issues/trend`   | 门禁检查（100446，仓库级）、全量查询代码检查report（通用级） | 是（经通用菜单）   | 从门禁检查中移除；保留在通用菜单「全量查询代码检查report」                            |
-| 2   | `POST /openlibing-codecheck/ci-portal/v1/codecheck/full/task/issues/report` | 同上                                                         | 是（经通用菜单）   | 同上                                                                                  |
-| 3   | `POST /openlibing-codecheck/ci-portal/v1/codecheck/inc/task/result/details` | 同上                                                         | 是（经通用菜单）   | 同上                                                                                  |
-| 4   | `POST /openlibing-codecheck/ci-portal/v2/grant/auth/problem/modify/example` | 门禁检查（100446，仓库级）                                   | 否                 | 从门禁检查中移除；单独新建一个通用级菜单挂载该接口，并给该菜单绑定普通用户（visitor） |
-| 5   | `POST /openlibing-codecheck/ci-portal/excel/v1/summary/detail/export`       | 每日检查（通用级）                                           | 否                 | 给「每日检查」菜单绑定普通用户（visitor）                                             |
-| 6   | `GET /openlibing-codecheck/ci-portal/excel/v1/summary/status`               | 每日检查（通用级）                                           | 否                 | 同上                                                                                  |
+| #   | 接口                                                                        | 当前所属菜单                                                 | 普通用户当前可访问 | 调整动作                                                                                                                                 |
+| --- | --------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `GET /openlibing-codecheck/ci-portal/v1/codecheck/full/task/issues/trend`   | 门禁检查（100446，仓库级）、全量查询代码检查report（通用级） | 是（经通用菜单）   | 从门禁检查中移除；保留在通用菜单「全量查询代码检查report」                                                                               |
+| 2   | `POST /openlibing-codecheck/ci-portal/v1/codecheck/full/task/issues/report` | 同上                                                         | 是（经通用菜单）   | 同上                                                                                                                                     |
+| 3   | `POST /openlibing-codecheck/ci-portal/v1/codecheck/inc/task/result/details` | 同上                                                         | 是（经通用菜单）   | 同上                                                                                                                                     |
+| 4   | `POST /openlibing-codecheck/ci-portal/v2/grant/auth/problem/modify/example` | 门禁检查（100446，仓库级）                                   | 否                 | 从门禁检查中移除；单独新建一个通用级菜单挂载该接口，并给该菜单绑定普通用户（visitor）                                                    |
+| 5   | `POST /openlibing-codecheck/ci-portal/excel/v1/summary/detail/export`       | 每日检查（通用级）                                           | 否                 | 从「每日检查」迁到「导出代码检查结果」菜单（通用级，已绑定普通用户，与 `excel/v1/summary/process` 同菜单）；不改动「每日检查」的角色绑定 |
+| 6   | `GET /openlibing-codecheck/ci-portal/excel/v1/summary/status`               | 每日检查（通用级）                                           | 否                 | 同上                                                                                                                                     |
 
 「普通用户当前可访问」按接口所在菜单当前绑定的角色是否含普通用户（general 级 visitor）判定。其余 5 条 codecheck 白名单接口（`excel/v1/mrRules/set/export`、`excel/v1/summary/process`、`v1/codecheck/event/task/issues/report`、`v1/codecheck/getDetailNum`、`v1/event/codecheck/task`）已挂在通用级菜单并绑定普通用户，不需调整。
 
@@ -315,13 +315,13 @@ framework `UserBasicServiceImpl#refreshUserPermissionCache` 给每个登录用�
 
 1. 门禁检查（100446）下移除第 1–4 条接口的 URL 绑定；
 2. 新建一个通用级菜单（`menu_general`，挂在通用菜单目录下，父菜单须为通用级）挂载第 4 条接口，菜单名建议取接口语义（如「问题修改建议示例」），并绑定角色 visitor；
-3. 给「每日检查」菜单绑定角色 visitor；
+3. 把第 5、6 条接口的 URL 映射从「每日检查」迁到「导出代码检查结果」菜单（该菜单已绑定 visitor，无需改绑定；「每日检查」的绑定保持不变）；
 4. 刷新菜单缓存与用户权限缓存。
 
 #### 影响与注意
 
 - 网关白名单不变，未登录访问不受影响；仓库级用户每人固定持有 visitor，不受影响。
-- 给「每日检查」菜单绑定 visitor 作用于该菜单下**全部**接口，不仅是第 5、6 条；执行前须确认该菜单下没有不应对普通用户开放的接口。
+- 不给「每日检查」菜单补绑 visitor：该绑定会作用于菜单下**全部**接口，存在越权风险；两条导出接口改为迁到已绑定 visitor 的「导出代码检查结果」菜单（与 `excel/v1/summary/process` 同菜单），「每日检查」下其他接口的权限不变。
 - 第 4 条的新建菜单为通用级，父菜单须为通用级，否则不满足「子菜单级别不能低于父菜单」的校验。
 
 ## 3. 类设计
@@ -341,14 +341,14 @@ framework `UserBasicServiceImpl#refreshUserPermissionCache` 给每个登录用�
 
 本方案不新增表、不修改表结构。代码只读依赖下列既有表；其中 §2.6、§2.7 两项手工配置变更会改写标注为「手工变更」的内容：
 
-| 表                             | 用途                                                          | 本方案关系                                                                                                                        |
-| ------------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `user_role_info`               | 用户角色行                                                    | 只读；framework 判定依据                                                                                                          |
-| `menu_url_info`                | 菜单与 URL 映射                                               | 只读；framework 按 `menuUrl` 反查菜单。手工变更（§2.7）：移除门禁检查下 4 条接口的映射，新建通用菜单后新增 1 条映射               |
-| `role_permission_manager`      | 角色—菜单授权                                                 | 代码只读。手工变更：§2.6 切换时由 `updateMenu` 删除 44 个菜单上仓库级 / 通用级绑定；§2.7 给「每日检查」与新建通用菜单绑定 visitor |
-| `role_info` / `role_type_info` | 角色及角色类型（system / product / project / repo / general） | 只读                                                                                                                              |
-| `menu_info`                    | 菜单及级别（`menu_level`）                                    | 手工变更（§2.6）：44 个菜单 `menu_level` 由 `menu_repo` 改为 `menu_project`；§2.7 新建 1 个通用级菜单                             |
-| `whitelist_interface_info`     | 白名单接口                                                    | 不动                                                                                                                              |
+| 表                             | 用途                                                          | 本方案关系                                                                                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user_role_info`               | 用户角色行                                                    | 只读；framework 判定依据                                                                                                                                                      |
+| `menu_url_info`                | 菜单与 URL 映射                                               | 只读；framework 按 `menuUrl` 反查菜单。手工变更（§2.7）：移除门禁检查下 4 条接口的映射；2 条导出接口的映射从「每日检查」迁到「导出代码检查结果」；新建通用菜单后新增 1 条映射 |
+| `role_permission_manager`      | 角色—菜单授权                                                 | 代码只读。手工变更：§2.6 切换时由 `updateMenu` 删除 44 个菜单上仓库级 / 通用级绑定；§2.7 给新建通用菜单绑定 visitor（「导出代码检查结果」已有 visitor 绑定，不改）            |
+| `role_info` / `role_type_info` | 角色及角色类型（system / product / project / repo / general） | 只读                                                                                                                                                                          |
+| `menu_info`                    | 菜单及级别（`menu_level`）                                    | 手工变更（§2.6）：44 个菜单 `menu_level` 由 `menu_repo` 改为 `menu_project`；§2.7 新建 1 个通用级菜单                                                                         |
+| `whitelist_interface_info`     | 白名单接口                                                    | 不动                                                                                                                                                                          |
 
 ## 5. 性能设计
 
@@ -383,63 +383,68 @@ framework `UserBasicServiceImpl#refreshUserPermissionCache` 给每个登录用�
 
 ### 6.2 被鉴权的业务接口
 
-**横向菜单鉴权**（4 条）
+#### 横向菜单鉴权（4 条）
 
-| 涉及服务               | 接口                                                                       | 说明                       |
-| ---------------------- | -------------------------------------------------------------------------- | -------------------------- |
-| codecheck              | POST /openlibing-codecheck/ci-portal/v1/codecheck/full/task/result/summary | 查询每日检查明细           |
-| codecheck              | GET /openlibing-codecheck/ci-portal/shield/applyAuditNumber                | 查询我的申请和待我审核数量 |
-| cicd                   | POST /openlibing-cicd/project/{projectId}/pr/comments/all                  | 查询 PR 评论列表           |
-| cicd                   | GET /openlibing-cicd/project/{projectId}/branch                            | 分支列表                   |
-| **权限组鉴权**（3 条） |
+| 涉及服务  | 接口                                                                       | 说明                       |
+| --------- | -------------------------------------------------------------------------- | -------------------------- |
+| codecheck | POST /openlibing-codecheck/ci-portal/v1/codecheck/full/task/result/summary | 查询每日检查明细           |
+| codecheck | GET /openlibing-codecheck/ci-portal/shield/applyAuditNumber                | 查询我的申请和待我审核数量 |
+| cicd      | POST /openlibing-cicd/project/{projectId}/pr/comments/all                  | 查询 PR 评论列表           |
+| cicd      | GET /openlibing-cicd/project/{projectId}/branch                            | 分支列表                   |
 
-| 涉及服务                   | 接口                                         | 说明           |
-| -------------------------- | -------------------------------------------- | -------------- |
-| cicd                       | POST /openlibing-cicd/project/pipeline/run   | 启动流水线     |
-| cicd                       | POST /openlibing-cicd/project/pipeline/retry | 重新运行流水线 |
-| cicd                       | POST /openlibing-cicd/project/pipeline/stop  | 停止流水线     |
-| **仓库级菜单鉴权**（2 条） |
+#### 权限组鉴权（3 条）
 
-| 涉及服务                   | 接口                                              | 说明         |
-| -------------------------- | ------------------------------------------------- | ------------ |
-| coderepo                   | POST /openlibing-coderepo/repo/query-repo-info    | 仓库详情     |
-| coderepo                   | POST /openlibing-coderepo/repo/user/add-repo-user | 新增仓库成员 |
-| **仓库级范围鉴权**（2 条） |
+| 涉及服务 | 接口                                         | 说明           |
+| -------- | -------------------------------------------- | -------------- |
+| cicd     | POST /openlibing-cicd/project/pipeline/run   | 启动流水线     |
+| cicd     | POST /openlibing-cicd/project/pipeline/retry | 重新运行流水线 |
+| cicd     | POST /openlibing-cicd/project/pipeline/stop  | 停止流水线     |
 
-| 涉及服务              | 接口                                                  | 说明                     |
-| --------------------- | ----------------------------------------------------- | ------------------------ |
-| coderepo              | POST /openlibing-coderepo/repo/operation/repo-list    | 运营视图仓库列表，跨项目 |
-| coderepo              | POST /openlibing-coderepo/branch/query-project-branch | 项目分支列表，项目内     |
-| **豁免登录**（25 条） |
+#### 仓库级菜单鉴权（2 条）
 
-| 涉及服务                  | 接口                                             | 说明                                       |
-| ------------------------- | ------------------------------------------------ | ------------------------------------------ |
-| openlibing-gateway        | GET /oauth2/authorization/plugin/openubmc        | 重定向到 OpenUBMC 授权页发起插件登录       |
-| openlibing-gateway        | GET /oauth2/authorization/callback/github        | 处理 GitHub 授权回调完成登录或绑定         |
-| openlibing-gateway        | POST /login/gitee/account                        | 用 Gitee 账号密码登录换取平台令牌          |
-| openlibing-gateway        | GET /oauth2/authorization/                       | 重定向到各平台授权页发起登录的总入口       |
-| openlibing-gateway        | GET /oauth2/authorization/plugin/uniportal       | 重定向到 UniPortal 授权页发起插件登录      |
-| openlibing-gateway        | POST /plugin/get/access/token/by/refresh/token   | 凭刷新令牌换取插件访问令牌                 |
-| openlibing-gateway        | GET /health-check                                | 健康检查探活并返回网关存活状态             |
-| openlibing-framework      | GET /openlibing-framework/health-check           | 检查 framework 服务健康状态，正常时返回 ok |
-| openlibing-gateway        | GET /oauth2/authorization/github                 | 重定向到 GitHub 授权页发起登录             |
-| openlibing-gateway        | GET /oauth2/authorization/plugin/github          | 重定向到 GitHub 授权页发起插件登录         |
-| openlibing-gateway        | GET /oauth2/authorization/callback/uniportal     | 处理 UniPortal 授权回调完成登录或绑定      |
-| openlibing-gateway        | GET /oauth2/authorization/plugin/gitee           | 重定向到 Gitee 授权页发起插件登录          |
-| openlibing-gateway        | POST /plugin/get/access/token                    | 凭授权码换取插件访问令牌                   |
-| openlibing-framework      | POST /openlibing-framework/privacy/profile/agree | 记录用户对隐私条款的同意状态               |
-| openlibing-gateway        | GET /oauth2/authorization/gitee                  | 重定向到 Gitee 授权页发起登录              |
-| openlibing-gateway        | GET /oauth2/authorization/uniportal              | 重定向到 UniPortal 授权页发起登录          |
-| openlibing-gateway        | GET /oauth2/authorization/callback/gitcode       | 处理 GitCode 授权回调完成登录或绑定        |
-| openlibing-gateway        | POST /login/gitcode/token                        | 用 GitCode 个人访问令牌登录换取平台令牌    |
-| openlibing-gateway        | GET /middleware                                  | 中间件健康检查探活（网关侧未定位到映射）   |
-| openlibing-gateway        | GET /oauth2/authorization/gitcode                | 重定向到 GitCode 授权页发起登录            |
-| openlibing-gateway        | GET /oauth2/authorization/openubmc               | 重定向到 OpenUBMC 授权页发起登录           |
-| openlibing-gateway        | GET /oauth2/authorization/callback/openubmc      | 处理 OpenUBMC 授权回调完成登录或绑定       |
-| openlibing-gateway        | GET /oauth2/authorization/callback/gitee         | 处理 Gitee 授权回调完成登录或绑定          |
-| openlibing-gateway        | GET /privacy/cookie/consent                      | 记录 Cookie 同意状态（网关侧未定位到映射） |
-| openlibing-gateway        | GET /oauth2/authorization/plugin/gitcode         | 重定向到 GitCode 授权页发起插件登录        |
-| **无认证可访问**（40 条） |
+| 涉及服务 | 接口                                              | 说明         |
+| -------- | ------------------------------------------------- | ------------ |
+| coderepo | POST /openlibing-coderepo/repo/query-repo-info    | 仓库详情     |
+| coderepo | POST /openlibing-coderepo/repo/user/add-repo-user | 新增仓库成员 |
+
+#### 仓库级范围鉴权（2 条）
+
+| 涉及服务 | 接口                                                  | 说明                     |
+| -------- | ----------------------------------------------------- | ------------------------ |
+| coderepo | POST /openlibing-coderepo/repo/operation/repo-list    | 运营视图仓库列表，跨项目 |
+| coderepo | POST /openlibing-coderepo/branch/query-project-branch | 项目分支列表，项目内     |
+
+#### 豁免登录（25 条）
+
+| 涉及服务             | 接口                                             | 说明                                       |
+| -------------------- | ------------------------------------------------ | ------------------------------------------ |
+| openlibing-gateway   | GET /oauth2/authorization/plugin/openubmc        | 重定向到 OpenUBMC 授权页发起插件登录       |
+| openlibing-gateway   | GET /oauth2/authorization/callback/github        | 处理 GitHub 授权回调完成登录或绑定         |
+| openlibing-gateway   | POST /login/gitee/account                        | 用 Gitee 账号密码登录换取平台令牌          |
+| openlibing-gateway   | GET /oauth2/authorization/                       | 重定向到各平台授权页发起登录的总入口       |
+| openlibing-gateway   | GET /oauth2/authorization/plugin/uniportal       | 重定向到 UniPortal 授权页发起插件登录      |
+| openlibing-gateway   | POST /plugin/get/access/token/by/refresh/token   | 凭刷新令牌换取插件访问令牌                 |
+| openlibing-gateway   | GET /health-check                                | 健康检查探活并返回网关存活状态             |
+| openlibing-framework | GET /openlibing-framework/health-check           | 检查 framework 服务健康状态，正常时返回 ok |
+| openlibing-gateway   | GET /oauth2/authorization/github                 | 重定向到 GitHub 授权页发起登录             |
+| openlibing-gateway   | GET /oauth2/authorization/plugin/github          | 重定向到 GitHub 授权页发起插件登录         |
+| openlibing-gateway   | GET /oauth2/authorization/callback/uniportal     | 处理 UniPortal 授权回调完成登录或绑定      |
+| openlibing-gateway   | GET /oauth2/authorization/plugin/gitee           | 重定向到 Gitee 授权页发起插件登录          |
+| openlibing-gateway   | POST /plugin/get/access/token                    | 凭授权码换取插件访问令牌                   |
+| openlibing-framework | POST /openlibing-framework/privacy/profile/agree | 记录用户对隐私条款的同意状态               |
+| openlibing-gateway   | GET /oauth2/authorization/gitee                  | 重定向到 Gitee 授权页发起登录              |
+| openlibing-gateway   | GET /oauth2/authorization/uniportal              | 重定向到 UniPortal 授权页发起登录          |
+| openlibing-gateway   | GET /oauth2/authorization/callback/gitcode       | 处理 GitCode 授权回调完成登录或绑定        |
+| openlibing-gateway   | POST /login/gitcode/token                        | 用 GitCode 个人访问令牌登录换取平台令牌    |
+| openlibing-gateway   | GET /middleware                                  | 中间件健康检查探活（网关侧未定位到映射）   |
+| openlibing-gateway   | GET /oauth2/authorization/gitcode                | 重定向到 GitCode 授权页发起登录            |
+| openlibing-gateway   | GET /oauth2/authorization/openubmc               | 重定向到 OpenUBMC 授权页发起登录           |
+| openlibing-gateway   | GET /oauth2/authorization/callback/openubmc      | 处理 OpenUBMC 授权回调完成登录或绑定       |
+| openlibing-gateway   | GET /oauth2/authorization/callback/gitee         | 处理 Gitee 授权回调完成登录或绑定          |
+| openlibing-gateway   | GET /privacy/cookie/consent                      | 记录 Cookie 同意状态（网关侧未定位到映射） |
+| openlibing-gateway   | GET /oauth2/authorization/plugin/gitcode         | 重定向到 GitCode 授权页发起插件登录        |
+
+#### 无认证可访问（40 条）
 
 | 涉及服务               | 接口                                                                       | 说明                                       |
 | ---------------------- | -------------------------------------------------------------------------- | ------------------------------------------ |
@@ -483,15 +488,17 @@ framework `UserBasicServiceImpl#refreshUserPermissionCache` 给每个登录用�
 | openlibing-cicd        | GET /openlibing-cicd/project/pipeline/build/log                            | 获取子任务构建日志                         |
 | openlibing-framework   | GET /openlibing-framework/export/detail                                    | 按任务 ID 查询导出任务记录详情             |
 | openlibing-anti-poison | POST /openlibing-anti-poison/shield/get-scan-pr-report                     | 查询门禁扫描详情页左侧筛选项列表           |
-| **无用户信息**（4 条） |
 
-| 涉及服务               | 接口                                  | 说明                                                |
-| ---------------------- | ------------------------------------- | --------------------------------------------------- |
-| openlibing-gateway     | POST /user/save-three-party-user-info | 保存三方平台用户信息                                |
-| openlibing-gateway     | GET /user/check-account-bind          | 校验三方账号是否已绑定并签发登录态                  |
-| openlibing-gateway     | GET /user/check-verification-code     | 校验邮箱验证码并重新签发登录凭证（代码注解为 POST） |
-| openlibing-gateway     | GET /user/enter-identity              | 录入待绑定邮箱并发送验证码（代码注解为 POST）       |
-| **三标记并存**（2 条） |
+#### 无用户信息（4 条）
+
+| 涉及服务           | 接口                                  | 说明                                                |
+| ------------------ | ------------------------------------- | --------------------------------------------------- |
+| openlibing-gateway | POST /user/save-three-party-user-info | 保存三方平台用户信息                                |
+| openlibing-gateway | GET /user/check-account-bind          | 校验三方账号是否已绑定并签发登录态                  |
+| openlibing-gateway | GET /user/check-verification-code     | 校验邮箱验证码并重新签发登录凭证（代码注解为 POST） |
+| openlibing-gateway | GET /user/enter-identity              | 录入待绑定邮箱并发送验证码（代码注解为 POST）       |
+
+#### 三标记并存（2 条）
 
 | 涉及服务                    | 接口                                                                         | 说明                                         |
 | --------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------- |
@@ -506,7 +513,7 @@ framework `UserBasicServiceImpl#refreshUserPermissionCache` 给每个登录用�
 - **fail-closed**：Feign 调用 framework 失败按拒绝处理，不降级放行。
 - **行为变化确认**：§2.3 中的放宽与收紧影响真实用户，上线前需逐项确认。
 - **仓库级菜单切项目级**：切换会删除仓库级、通用级角色绑定，仅持仓库级角色的用户将失去这 44 个菜单的访问权（预期收紧，需业务确认并通知）；门禁检查保留仓库级，绑定不变（§2.6）。
-- **白名单接口放开给 visitor**：§2.7 的调整使仅持 visitor 的登录用户可访问对应接口（经 VISITOR 短路命中）；其中给「每日检查」菜单绑定 visitor 会放开该菜单下全部接口，执行前须确认该菜单下无私有接口。
+- **白名单接口放开给 visitor**：§2.7 的调整使仅持 visitor 的登录用户可访问对应接口（经 VISITOR 短路命中）；两条导出接口通过迁到已绑定 visitor 的「导出代码检查结果」菜单放开，不给「每日检查」补绑 visitor，避免对该菜单下其他接口越权。
 - **内部调用鉴权**：新增 Feign 调用经 common `InternalAuthRequestInterceptor` 携带 `X-Internal-Token`，framework 侧 `InternalAuthFilter` 按 `/internal-server/` 前缀校验；无需新增前缀（见 §1.5）。
 
 ### 7.2 敏感信息
@@ -525,18 +532,18 @@ framework `UserBasicServiceImpl#refreshUserPermissionCache` 给每个登录用�
 
 ## 8. 发布设计
 
-| 发布项                                          | 变更内容                                                                                                                     | 变更原因                                               |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 服务发布                                        | codecheck、cicd、coderepo、sbom 四个服务随各自业务 PR 发版；framework、gateway 不发版                                        | 四个服务有代码改动，framework / gateway 无代码改动     |
-| 发布顺序与灰度                                  | coderepo、sbom（URL 动态化，鉴权判定不变）可独立灰度；codecheck 先于 cicd 切 framework；每步观察被拒日志与 Feign 失败率      | 鉴权行为变化集中在 codecheck / cicd，分开灰度便于定位  |
-| 手工配置变更（§2.7）                            | 菜单管理界面完成 6 条白名单接口的菜单归属调整，随后刷新菜单缓存与用户权限缓存；与上线前审计同期执行，不依赖代码发布          | 使仅持 visitor 的登录用户可访问白名单接口              |
-| 手工配置变更（§2.6）                            | 菜单管理界面按清单顺序逐条 `updateMenu` 把 44 个菜单切为 `menu_project`，每条由 `updateMenu` 自动清理用户权限缓存；独立排期  | 仓库级菜单升级为项目级；无需发版                       |
-| 缓存                                            | 发布后刷新 Redis：`userIdMenuUrls:*`（gateway 鉴权缓存）、`USER_PERMISSION_*`（framework 页面初始化缓存）                    | 菜单授权 / 级别变更后旧权限缓存最长残留 24 小时（TTL） |
-| 告警与日志                                      | 灰度期监控 codecheck / cicd 调 framework `check-permissions` 的 Feign 失败率与 framework 内存（prod 无 HPA，内存峰值约 67%） | framework 成为鉴权单点，fail-closed 下失败即拒绝       |
-| Nacos 配置                                      | 本次不涉及（Feign 超时沿用各服务既有短超时配置，不新增配置键）                                                               | —                                                      |
-| 数据库（Liquibase / 人工迁移 SQL / 运行期语句） | 本次不涉及：无表结构变更、无迁移 SQL、不新增运行期 DDL / DML                                                                 | 手工配置变更经菜单管理界面执行，不直接改库             |
-| XXL-JOB / RabbitMQ / OBS / APIG / CCE 工作负载  | 本次不涉及                                                                                                                   | —                                                      |
-| 插件 tag / docs 仓文档                          | 本次不涉及（无 CI 插件改动）                                                                                                 | —                                                      |
+| 发布项                                          | 变更内容                                                                                                                                                       | 变更原因                                               |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 服务发布                                        | codecheck、cicd、coderepo、sbom 四个服务随各自业务 PR 发版；framework、gateway 不发版                                                                          | 四个服务有代码改动，framework / gateway 无代码改动     |
+| 发布顺序与灰度                                  | coderepo、sbom（URL 动态化，鉴权判定不变）可独立灰度；codecheck 先于 cicd 切 framework；每步观察被拒日志与 Feign 失败率                                        | 鉴权行为变化集中在 codecheck / cicd，分开灰度便于定位  |
+| 手工配置变更（§2.7）                            | 菜单管理界面完成 6 条白名单接口的菜单归属调整（含 2 条导出接口迁到「导出代码检查结果」），随后刷新菜单缓存与用户权限缓存；与上线前审计同期执行，不依赖代码发布 | 使仅持 visitor 的登录用户可访问白名单接口              |
+| 手工配置变更（§2.6）                            | 菜单管理界面按清单顺序逐条 `updateMenu` 把 44 个菜单切为 `menu_project`，每条由 `updateMenu` 自动清理用户权限缓存；独立排期                                    | 仓库级菜单升级为项目级；无需发版                       |
+| 缓存                                            | 发布后刷新 Redis：`userIdMenuUrls:*`（gateway 鉴权缓存）、`USER_PERMISSION_*`（framework 页面初始化缓存）                                                      | 菜单授权 / 级别变更后旧权限缓存最长残留 24 小时（TTL） |
+| 告警与日志                                      | 灰度期监控 codecheck / cicd 调 framework `check-permissions` 的 Feign 失败率与 framework 内存（prod 无 HPA，内存峰值约 67%）                                   | framework 成为鉴权单点，fail-closed 下失败即拒绝       |
+| Nacos 配置                                      | 本次不涉及（Feign 超时沿用各服务既有短超时配置，不新增配置键）                                                                                                 | —                                                      |
+| 数据库（Liquibase / 人工迁移 SQL / 运行期语句） | 本次不涉及：无表结构变更、无迁移 SQL、不新增运行期 DDL / DML                                                                                                   | 手工配置变更经菜单管理界面执行，不直接改库             |
+| XXL-JOB / RabbitMQ / OBS / APIG / CCE 工作负载  | 本次不涉及                                                                                                                                                     | —                                                      |
+| 插件 tag / docs 仓文档                          | 本次不涉及（无 CI 插件改动）                                                                                                                                   | —                                                      |
 
 ## 附录 A 测试策略
 
@@ -585,7 +592,7 @@ coderepo 仓库级鉴权、cicd 权限组、gateway 白名单做冒烟回归，�
 | 7    | 灰度观察，重点看被拒日志中的仓库级角色用户                                               | 无异常放量                           |
 | 8    | 手工：§2.6 仓库级菜单切项目级（独立于代码发布，可单独排期；按清单顺序逐条 `updateMenu`） | 44 个菜单切换完成、附录 A.3 核对通过 |
 
-**风险**：VISITOR 短路导致私有接口暴露（靠步骤 1 兜底）；仓库级角色用户被收紧（需业务确认）；framework 成为鉴权单点（fail-closed，需监控 Feign 失败率）；§2.6 未按"子菜单先于父菜单"执行会被 `updateMenu` 层级校验拒绝；§2.7 给「每日检查」绑定 visitor 作用于该菜单全部接口，须先确认无私有接口。
+**风险**：VISITOR 短路导致私有接口暴露（靠步骤 1 兜底）；仓库级角色用户被收紧（需业务确认）；framework 成为鉴权单点（fail-closed，需监控 Feign 失败率）；§2.6 未按"子菜单先于父菜单"执行会被 `updateMenu` 层级校验拒绝；§2.7 两条导出接口迁移后依赖「导出代码检查结果」菜单的既有 visitor 绑定，不得改为给「每日检查」补绑 visitor（会放开该菜单下全部接口）。
 
 ## 附录 C 设计自检核对表
 

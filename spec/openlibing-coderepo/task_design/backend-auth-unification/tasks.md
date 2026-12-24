@@ -9,7 +9,7 @@
 
 ### 手工配置变更（不改代码，design.md §2.6 / §2.7）
 
-- [ ] M1. design.md §2.7：门禁检查（100446）下移除 4 条接口的 URL 绑定；新建通用级菜单挂载 `v2/grant/auth/problem/modify/example` 并绑定 visitor；给「每日检查」菜单绑定 visitor；刷新菜单缓存与用户权限缓存
+- [ ] M1. design.md §2.7：门禁检查（100446）下移除 4 条接口的 URL 绑定；新建通用级菜单挂载 `v2/grant/auth/problem/modify/example` 并绑定 visitor；把 `excel/v1/summary/detail/export`、`excel/v1/summary/status` 两条接口从「每日检查」迁到「导出代码检查结果」菜单（已绑定 visitor，不改动「每日检查」的绑定）；刷新菜单缓存与用户权限缓存
 - [ ] M2. design.md §2.6：执行前记录 44 个菜单当前的角色绑定，确认清单外父菜单（100274、100115、100202）为项目 / 仓库 / 通用级
 - [ ] M3. design.md §2.6：按清单顺序（子菜单先于父菜单）逐条通过菜单管理界面把 `menu_repo` 改为 `menu_project`；任一条被层级校验拒绝即停下排查，不跳过
 - [ ] M4. design.md §2.6：按 design.md 附录 A.3 逐项核对
@@ -21,7 +21,7 @@
 - [ ] 5. service 层 delegate 调用点（`RuleDelegateImpl` 14、`SensitiveDelegateImpl` 8、`RuleSetListImpl` 7、`FulltaskDelegateImpl` 4、`IgnoretreeDelegateImpl` 1，共约 34 处）逐一确认是否在同步请求链路内；是则由 controller 透传 request 或经 `RequestContextHolder` 获取，异步场景单独处理
 - [ ] 6. 一次性比对脚本：每个调用点的动态 `menuUrl` 与原手写值逐一比对，输出差异清单，全部一致后切换；`PERMISSION_PREFIX` 常量保留不删（design.md §2.5）
 - [ ] 7. 在既有 `OpenlibingFrameworkClient` 中新增 `check-permissions` 方法，超时沿用短超时模式，失败按拒绝处理
-- [ ] 8. `AuthUtils#checkPermission(url, projectId, userId)` 内部改为调 framework，签名不变，约 49 处调用点不改
+- [ ] 8. `AuthUtils#checkPermission(url, projectId, userId)` 内部改为调 framework，签名不变，约 49 处 `AuthUtils.checkPermission` 调用点不改（其中 service 层 delegate 约 34 处，其余为 controller 层 `checkProjectPermission` 内部调用；controller 层另有 `checkProjectPermission` 调用约 48 处）
 - [ ] 9. 单测：六类行为变化场景（visitor 短路、平台级放宽、产业级新增、项目级收紧、REPO 需 repoId、general_config 跳过）在 codecheck 上的放行结果；framework 不可用时拒绝
 
 ### coderepo openlibing-coderepo（仅 URL 动态化，鉴权不切）
