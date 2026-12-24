@@ -5,7 +5,7 @@
 ## T0 前置（Phase 2 已完成的串讲与 docs PR 为前置，此处仅列编码任务）
 
 - [ ] 用户组内设计串讲完成，回写点已同步到 design.md / design-review.html（本需求用户决定先编码，串讲待补）
-- [x] 设计归档 docs PR 已提交（`docs(spec-openlibing-framework): 2026-12-17-query-project-user-grouped-display`），未合入也可编码
+- [x] 设计归档 docs PR 已提交（`docs(spec-openlibing-framework): query-project-user-grouped-display`），未合入也可编码
 
 ## T1 新增 VO
 
