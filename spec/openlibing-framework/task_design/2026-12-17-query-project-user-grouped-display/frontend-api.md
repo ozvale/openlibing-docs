@@ -39,27 +39,26 @@
 
 ### Body 参数（JSON，UserDTO）
 
-| 字段            | 类型   | 必填 | 校验                     | 说明                                              |
-| --------------- | ------ | ---- | ------------------------ | ------------------------------------------------- |
-| productId       | int    | 否   | -                        | 产业 id                                           |
-| projectId       | int    | 否   | -                        | 项目 id                                           |
-| repoId          | int    | 否   | -                        | 仓库 id                                           |
-| userEmail       | string | 否   | -                        | 邮箱                                              |
-| userRole        | string | 否   | -                        | 用户角色                                          |
-| accountLogin    | string | 否   | -                        | 三方平台登录名                                    |
-| accountPlatform | string | 否   | -                        | 三方平台名                                        |
-| pageNum         | int    | 是   | @NotNull、@Min(1)        | 页码                                              |
-| pageSize        | int    | 是   | @NotNull、@Range(10,100) | 每页条数                                          |
-| sortColumn      | string | 否   | 白名单：`createTime`     | 排序字段（非法值忽略）                            |
-| sortOrder       | string | 否   | ascending / descending   | 排序方向                                          |
-| permGroupIds    | long[] | 否   | -                        | 权限组 id 列表（一页化平铺列表筛选；空 = 全部组） |
-| userName        | string | 否   | -                        | 用户名称模糊查询                                  |
+| 字段            | 类型   | 必填 | 校验                              | 说明                                |
+| --------------- | ------ | ---- | --------------------------------- | ----------------------------------- |
+| productId       | int    | 否   | -                                 | 产业 id                             |
+| projectId       | int    | 是   | 后端校验非空（缺失/非法直接报错） | 项目 id                             |
+| repoId          | int    | 否   | -                                 | 仓库 id                             |
+| userEmail       | string | 否   | -                                 | 邮箱                                |
+| userRole        | string | 否   | -                                 | 用户角色                            |
+| accountLogin    | string | 否   | -                                 | 三方平台登录名                      |
+| accountPlatform | string | 否   | -                                 | 三方平台名                          |
+| pageNum         | int    | 是   | @NotNull、@Min(1)                 | 页码                                |
+| pageSize        | int    | 是   | @NotNull、@Range(10,100)          | 每页条数                            |
+| sortColumn      | string | 否   | 白名单：`createTime`              | 排序字段（非法值忽略）              |
+| sortOrder       | string | 否   | ascending / descending            | 排序方向                            |
+| permGroupIds    | long[] | 否   | -                                 | 权限组 id 列表（筛选；空 = 全部组） |
 
 ### 返回结构 data
 
 ```json
 {
-  "list": [用户节点],
+  "data": [用户节点],
   "total": 20
 }
 ```
@@ -132,8 +131,7 @@ Content-Type: application/json
   "pageNum": 1,
   "pageSize": 10,
   "sortColumn": "createTime",
-  "sortOrder": "descending",
-  "userName": "张三"
+  "sortOrder": "descending"
 }
 ```
 
@@ -145,7 +143,7 @@ Content-Type: application/json
   "msg": "操作成功",
   "data": {
     "total": 2,
-    "list": [
+    "data": [
       {
         "userId": "user001",
         "userName": "张三",
@@ -210,26 +208,13 @@ Content-Type: application/json
             ]
           }
         ]
-      },
-      {
-        "userId": "user002",
-        "userName": "李四",
-        "gitcodeLogin": "lisi",
-        "gitcodeName": "李四",
-        "permGroups": [
-          {
-            "permGroupId": 0,
-            "permGroupName": null,
-            "userRoleList": []
-          }
-        ]
       }
     ]
   }
 }
 ```
 
-> 注意：无角色行时用户节点仍保留，`permGroups` 中默认组 `userRoleList` 为空数组。
+> 注意：用户节点来自按用户分页结果，正常必有角色行（不会出现空 `userRoleList` 的默认组节点）；若角色行查询与分页结果不一致，兜底输出 `permGroups: []`，前端需对空数组做保护。
 
 ---
 
@@ -301,7 +286,7 @@ POST /project/user/delete-project-user-by-user-id?userId=operator123&targetUserI
 
 `POST /project/user/query-project-user-by-user-id`
 
-查询指定 `projectId` 下、指定 `targetUserId` 绑定的全部项目角色（`repo_id IS NULL`），返回**单个用户节点**，结构与查询接口的 list 元素完全一致，可直接用于详情查看 / 编辑回显。
+查询指定 `projectId` 下、指定 `targetUserId` 绑定的全部项目角色（`repo_id IS NULL`），返回**单个用户节点**，结构与查询接口的 `data` 元素完全一致，可直接用于详情查看 / 编辑回显。
 
 ### Query 参数
 

@@ -10,7 +10,7 @@
 
 - Service：`ProjectUserServiceImpl.queryProjectUser`（L88-140）：校验 projectId → `commonService.verifyPermissions` 横向越权 → 角色筛选（`getRole`）→ 账号筛选（三方平台 gitcode/gitee/openubmc/github 走模糊 LIKE，uniportal 走 `commonService.getUser` 精确解析 userId）→ `countProjectUserByUserId`（`COUNT(*)`）+ `queryProjectUserByUserIdLimit`（行级分页）→ `map.put("total", count); map.put("data", list)`。
 - SQL（`ProjectUserRoleInfoMapper.xml`）：主查询 6 表 JOIN（`user_role_info` + `user_basic_info` + LEFT JOIN `perm_group` + LEFT JOIN 4 张三方账号表），WHERE 过滤（`project_id`、`repo_id IS NULL`、`user_id`、`roles IN`、`permGroupIds IN`、账号平台模糊 LIKE），`ORDER BY ${info.sortDbColumn} ${info.sortDirection}, id DESC LIMIT offset, size`。
-- resultMap `projectAndRepoUserResultMap`：新增 `user_id → userId` 映射（原 `user_identifier → userId` 映射保留，兼容该 resultMap 的其他复用方）。
+- resultMap `projectAndRepoUserResultMap`：`user_id → userId` 映射（原 `user_identifier` 映射已随实体字段移除，同一属性无双列映射，MyBatis 逐列赋值无歧义）。
 - 排序白名单：`applySortParams`（L643-667）仅 `createTime → create_time`，默认 `create_time DESC`；`mapSortOrder`：`ascending → ASC`，其余 → `DESC`。
 
 ### 1.3 总体方案
@@ -47,7 +47,7 @@
 → if userIds 为空：data = []（total 仍返回 count）
 → rows = queryProjectUserRolesByUserIds(info, userIds)         // 当前页用户全量角色行
 → 分组构建 data：
-    rowsByUser = rows.stream().collect(groupingBy(行::getUserIdentifier, LinkedHashMap::new, toList()))
+    rowsByUser = rows.stream().collect(groupingBy(行::getUserId, LinkedHashMap::new, toList()))
     for (String uid : userIds) {            // 按用户分页顺序输出
         userRows = rowsByUser.getOrDefault(uid, List.of())
         // 用户级字段取 userRows 首行（userId/userName/三方账号 login/name 每用户一致）
@@ -176,13 +176,13 @@ ORDER BY userrole.user_id ASC, userrole.perm_group_id ASC, userrole.id ASC
 
 ## 5. 性能设计
 
-| 环节                      | 分析                                                                                                                                 |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| ① COUNT(DISTINCT user_id) | 与现 COUNT(*) 同表同过滤，走 `idx_user_role_info_project_repo`；DISTINCT 开销受 project 下用户数约束，可控                           |
-| ② 用户分页 GROUP BY       | 需对过滤后结果做分组/排序（`MAX(create_time)` 为 varchar 无法走索引），但仅限单项目数据量，无全表扫描；与现查询的 filesort 同级      |
-| ③ 角色行 IN 查询          | `user_id IN (当前页用户)` 走 `idx_user_id`，行数 = 当前页用户 × 每用户角色数（受限）                                                 |
-| 内存分组                  | 数据规模 = 当前页用户数 × 每用户权限组/角色数，远小于全量，无内存风险                                                                |
-| 对比现网                  | 原实现"行级分页"在"每用户多角色"时页内容碎片化；新实现每页展示整用户，页大小语义更贴合需求。总查询次数 2 次（现为 2 次），无明显退化 |
+| 环节                      | 分析                                                                                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ① COUNT(DISTINCT user_id) | 与现 COUNT(*) 同表同过滤，走 `idx_user_role_info_project_repo`；DISTINCT 开销受 project 下用户数约束，可控                                                                                              |
+| ② 用户分页 GROUP BY       | 需对过滤后结果做分组/排序（`MAX(create_time)` 为 varchar 无法走索引），但仅限单项目数据量，无全表扫描；与现查询的 filesort 同级                                                                         |
+| ③ 角色行 IN 查询          | `user_id IN (当前页用户)` 走 `idx_user_id`，行数 = 当前页用户 × 每用户角色数（受限）                                                                                                                    |
+| 内存分组                  | 数据规模 = 当前页用户数 × 每用户权限组/角色数，远小于全量，无内存风险                                                                                                                                   |
+| 对比现网                  | 原实现"行级分页"在"每用户多角色"时页内容碎片化；新实现每页展示整用户，页大小语义更贴合需求。总查询次数 3 次（现为 2 次），新增的一次为按当前页 userIds 的 `IN` 查询，行数受当前页用户数约束，无明显退化 |
 
 **未决验证（部署后）**：真实库 EXPLAIN 确认 GROUP BY 分支执行计划与耗时（本仓无真实库连接，测试在 H2 验证等价性/结构）。
 

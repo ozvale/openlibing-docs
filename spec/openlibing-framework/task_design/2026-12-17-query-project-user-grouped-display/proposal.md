@@ -2,7 +2,7 @@
 
 ## 需求背景
 
-`ProjectUserServiceImpl.queryProjectUser`（`POST /project/user/query-project-user`）当前返回平铺列表：一个用户若拥有多个角色/多个权限组，会以多条记录逐行展示，前端无法直观区分"谁在哪个权限组下有哪些角色"。现需要改为**合并展示**：第一个 key 按 `userId` 分组，第二个 key 按 `permGroupName` 分组。
+`ProjectUserServiceImpl.queryProjectUser`（`POST /project/user/query-project-user`）当前返回平铺列表：一个用户若拥有多个角色/多个权限组，会以多条记录逐行展示，前端无法直观区分"谁在哪个权限组下有哪些角色"。现需要改为**合并展示**：第一个 key 按 `userId` 分组，第二个 key 按 `permGroupId` 分组（`permGroupName` 仅用于展示，默认权限组为 null）。
 
 用户提供的 `user_role_info` 表结构中关键字段：
 
@@ -17,7 +17,7 @@ perm_group_id bigint NOT NULL DEFAULT '0' COMMENT '权限组id，0=默认权限�
 将 `queryProjectUser` 的 `data` 从"角色行平铺列表"改为"用户维度合并列表"：
 
 1. **第一层分组 key = userId（用户）**：同一用户的全部角色记录合并到一个用户节点下；
-2. **第二层分组 key = permGroupId / permGroupName（权限组）**：用户节点下再按权限组聚合，组内是该组下的角色明细列表；
+2. **第二层分组 key = permGroupId（权限组）**：用户节点下再按权限组聚合，组内是该组下的角色明细列表（`permGroupName` 仅用于展示，默认权限组为 null）；
 3. 响应示例：
 
 ```json
