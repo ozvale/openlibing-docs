@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>beta-mq-cloud-tls 设计串讲</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; margin: 0; padding: 32px; background: #f5f7fa; color: #1f2933; line-height: 1.6; }
+    main { max-width: 960px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 32px 40px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06); }
+    h1 { font-size: 24px; margin-top: 0; }
+    h2 { font-size: 18px; margin-top: 28px; padding-left: 10px; border-left: 4px solid #2f6fed; }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+    th, td { border: 1px solid #d9e0e8; padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #f0f4fa; }
+    code { background: #f0f4fa; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+    .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 16px 0; }
+    .box { border: 1px solid #c7d4e6; background: #f8fbff; border-radius: 8px; padding: 10px 14px; font-size: 14px; }
+    .arrow { color: #2f6fed; font-weight: bold; }
+    .note { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 8px; padding: 10px 14px; font-size: 14px; }
+    ul { padding-left: 22px; }
+    li { margin: 6px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>beta/gamma MQ 上云：RabbitMQ 连接统一启用 TLS</h1>
+
+  <h2>总体流程设计</h2>
+  <div class="flow">
+    <div class="box">Nacos <code>cicd</code> 配置<br />地址密文 / 端口 / vhost</div>
+    <span class="arrow">→</span>
+    <div class="box">RabbitConnectionFactoryBean<br />解密 host / 凭据 / 设置 vhost</div>
+    <span class="arrow">→</span>
+    <div class="box"><code>useTlsWithNoVerification()</code><br />开启 TLS</div>
+    <span class="arrow">→</span>
+    <div class="box">CachingConnectionFactory<br />主连接 / WebHook 独立连接</div>
+  </div>
+  <ul>
+    <li>主连接工厂：<code>RabbitConnectionFactoryConfig.rabbitConnectionFactory()</code>，服务流水线状态、事件等队列，保留 Confirm / Return 配置。</li>
+    <li>WebHook 连接工厂：<code>WebHookRabbitConfig.webHookConnectionFactory()</code>，独立连接池，保留 Confirm / Return 配置。</li>
+    <li>vhost 与队列名继续由配置控制：beta 使用 <code>/cicd-beta</code>，beta 灰度实例使用 <code>/cicd-beta-gray</code>，gamma 使用 <code>/cicd-gamma</code>，环境隔离方式不变。</li>
+  </ul>
+
+  <h2>UI 交互设计</h2>
+  <p>本次为后端连接配置改造，不涉及前端页面与交互。</p>
+
+  <h2>决策点</h2>
+  <table>
+    <tr><th>决策</th><th>结论</th><th>依据 / 备选方案</th></tr>
+    <tr>
+      <td>TLS 启用方式</td>
+      <td>移除 <code>if ("prod".equals(env))</code>，两个连接工厂无条件调用 <code>useTlsWithNoVerification()</code>，并删除未使用的 <code>env</code> 字段</td>
+      <td>prod / beta / gamma 及本地联调均连接已开启 TLS 的云上实例；备选的按环境枚举或新增配置开关在当前阶段无必要，后续若出现非 TLS 环境再以配置开关扩展</td>
+    </tr>
+    <tr>
+      <td>证书校验策略</td>
+      <td>沿用 <code>useTlsWithNoVerification()</code></td>
+      <td>内网自签证书场景，与 prod 既有做法一致</td>
+    </tr>
+    <tr>
+      <td>环境隔离方式</td>
+      <td>共用同一云上实例，通过不同 vhost 隔离</td>
+      <td>vhost 与队列命名均未改动，无需代码适配</td>
+    </tr>
+    <tr>
+      <td>连接地址与端口</td>
+      <td>不在代码中体现，继续由 Nacos 配置提供</td>
+      <td><code>cicd.rabbitmq.ip</code> 保持密文，<code>cicd.rabbitmq.port</code> 调整为 5671；文档与远端描述统一脱敏为 x.x.x.x</td>
+    </tr>
+  </table>
+
+  <h2>风险与回滚</h2>
+  <ul>
+    <li>发布前需先完成 beta/gamma 的 Nacos 配置更新（端口 5671、地址密文），否则新版本无法连接云上 MQ。</li>
+    <li>本地联调环境使用 beta 配置快照，需同步更新 <code>.local/nacos-config/OPENLIBING/cicd.properties</code>。</li>
+    <li>回滚方案：回退应用版本并恢复 Nacos 原配置即可；本次无数据库变更与数据迁移影响。</li>
+    <li>单测 <code>RabbitTlsConfigTest</code> 覆盖两个连接工厂的 TLS 断言；<code>pre-commit</code> 全量检查（含 gitleaks、spotless、checkstyle、spotbugs、PMD）通过。</li>
+  </ul>
+</main>
+</body>
+</html>
