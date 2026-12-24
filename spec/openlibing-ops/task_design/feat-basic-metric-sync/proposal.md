@@ -52,3 +52,10 @@
 ## 2026-12-18 增量：安全看板 startDate 缺省值调整
 
 工程安全运营看板取数（`fetchSecurityRows` 及其内部社区汇总/项目清单查询）的 `startDate` 缺省值由"前一天"调整为"当天"：入参为空（含空字符串 coercion 为 null）时，安全通道取 `LocalDate.now()`，工程效率看板仍保持缺省取昨天的逻辑不变。入参显式传入 `startDate` 时两条通道均使用入参值。
+
+## 2026-12-24 增量：前端手动同步入口与同步人区分
+
+- **手动同步入口**：新增前端接口 `POST /projects/product-quality/metric-plans/sync-actual-values?milestoneId={id}`（`ProductQualityMetricPlanController`），校验里程碑所属项目写权限后复用本同步逻辑，无请求体，统计区间按服务端缺省执行。
+- **同步人参数化**：`sync()` 拆分为定时入口 `sync(req)`（同步日志 `sync_by` 记录 `SYSTEM`）与带操作人重载 `sync(req, operator)`（手动同步记录当前登录用户，解析自 token，查不到回退用户 ID），`SYNC_ITEM_CODE` 改为包级可见供同步中检查复用。
+- **同步中限制**：手动同步触发前查询 `pq_sync_log` 中 `BASIC_METRIC` 最近一次日志，状态为同步中（`sync_status=0`）时拒绝执行并返回 `40001`（`质量策划基础指标同步正在执行中，请等待同步完成后再试`），避免并发同步互相覆盖；定时入口不受此限制。
+- 影响范围增补：`ProductQualityMetricPlanService` 新增 `syncActualValues`（注入 `ProductQualityBasicMetricSyncService`），`ProductQualitySyncTimeService` 行为不变（`/sync-times/last` 的 `syncBy` 字段将随手动同步记录登录用户）。无 schema 变更。
