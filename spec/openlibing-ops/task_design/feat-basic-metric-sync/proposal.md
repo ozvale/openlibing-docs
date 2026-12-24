@@ -59,3 +59,13 @@
 - **同步人参数化**：`sync()` 拆分为定时入口 `sync(req)`（同步日志 `sync_by` 记录 `SYSTEM`）与带操作人重载 `sync(req, operator)`（手动同步记录当前登录用户，解析自 token，查不到回退用户 ID），`SYNC_ITEM_CODE` 改为包级可见供同步中检查复用。
 - **同步中限制**：手动同步触发前查询 `pq_sync_log` 中 `BASIC_METRIC` 最近一次日志，状态为同步中（`sync_status=0`）时拒绝执行并返回 `40001`（`质量策划基础指标同步正在执行中，请等待同步完成后再试`），避免并发同步互相覆盖；定时入口不受此限制。
 - 影响范围增补：`ProductQualityMetricPlanService` 新增 `syncActualValues`（注入 `ProductQualityBasicMetricSyncService`），`ProductQualitySyncTimeService` 行为不变（`/sync-times/last` 的 `syncBy` 字段将随手动同步记录登录用户）。无 schema 变更。
+
+## 2026-12-24 增量：基础指标同步完成后联动刷新度量指标
+
+需求扩展：基础指标同步落库 `pq_basic_metric` 之后，需要联动对所有未结束里程碑下的度量指标执行同步，等同于提前触发手动同步度量指标（`/projects/product-quality/metric-plans/sync`），用户无需手动点击同步即可在上班时看到最新数据。
+
+- **联动时机**：`sync()` 在 `writeRows` 落库并回填 `BASIC_METRIC` 同步日志完成状态之后调用 `cascadeSyncMetricPlans(operator)`；**仅定时任务入口（`sync(req)`，同步人 `SYSTEM`）触发联动**，前端手动同步度量指标实际值入口（`sync(req, operator)`，同步人为当前登录用户）不触发联动，避免全量里程碑同步。
+- **联动实现**：`ProductQualityMetricPlanService` 新增 `syncAllMilestonesAfterBasicSync(operator)`——经 `PqMilestoneMapper.selectUnfinishedList()` 查询全部未实际结束里程碑（`actual_time` 为空或空字符串，按 ID 升序），逐个里程碑按项目从基础指标表刷新非自定义指标，并按手动同步相同模式写入度量指标策划同步日志（`item_code=metric_plan`，模块名"度量指标策划"，成功回填完成状态、失败回填失败状态）；每个里程碑使用 `TransactionTemplate` 独立事务；里程碑已实际结束（实际结束时间非空）时跳过；单个里程碑失败（含项目 ID 非法）只记录失败日志并继续其余里程碑，不影响整体级联。
+- **循环依赖处理**：`ProductQualityMetricPlanService` 构造器依赖 `ProductQualityBasicMetricSyncService`（手动同步实际值入口），反向联动通过 `ObjectProvider<ProductQualityMetricPlanService>` 延迟注入解除循环依赖。
+- **失败隔离**：级联同步任何异常仅记录 warn 日志，不影响基础指标同步的返回值与日志状态。
+- 影响范围增补：`PqMilestoneMapper`/`PqMilestoneMapper.xml` 新增 `selectUnfinishedList`，`ProductQualityMilestoneDomainService` 新增 `listUnfinishedMilestones`；无 schema 变更、无接口契约变化（对外接口行为不变，仅服务端内部联动）。
