@@ -1,9 +1,12 @@
 # pull-image-save.ps1 v2 - pull image from registry anonymously, assemble docker-save tar.
 # v2: parallel ranged chunk download (N concurrent curl range requests per blob),
-#     fixed staging dir with layer-level resume. Only a fully extracted layer.tar is
-#     reused on rerun: each layer is extracted into a .part temp file and renamed to
-#     layer.tar only after the extract completed, so an interrupted run never leaves
-#     a half-written layer behind that a rerun could mistake for a verified one.
+#     fixed staging dir with layer-level resume. A layer is reused on rerun ONLY when
+#     layer.tar exists AND its SHA256 matches the layer.tar.sha256 sidecar that was
+#     written after a completed decompression; otherwise (no sidecar = residue from an
+#     older run / no verification basis, or digest mismatch = truncated or corrupt) the
+#     layer is discarded and re-fetched. Each layer is extracted into a .part temp file
+#     and renamed to layer.tar only after the extract completed, so an interrupted run
+#     never leaves a half-written layer behind.
 #     -OutTar (relative or absolute) is resolved against the CALLER's current location
 #     before any directory change, so the usage example below works as-is.
 # Usage:
@@ -136,7 +139,11 @@ if (-not (Test-Path $cfgFile)) {
   Get-BlobParallel -Url "https://$Registry/v2/$Repo/blobs/$cfgDigest" -Dest $cfgFile -Digest $cfgDigest -Size $cfgSize
 } else { Write-Output "[4] config cached" }
 
-# 5) download layer blobs (skip layers already fully extracted in staging = resume)
+# 5) download layer blobs. Resume rule: a staged layer is reused only when layer.tar
+#    exists AND its recomputed SHA256 matches the layer.tar.sha256 sidecar written after
+#    a completed decompression. Anything else (legacy half-written layer.tar without a
+#    sidecar, missing sidecar, digest mismatch) has no verification basis and is discarded,
+#    then the blob is downloaded, digest-checked and extracted again.
 $layerPaths = @()
 $i = 0
 foreach ($l in $layers) {
@@ -146,7 +153,23 @@ foreach ($l in $layers) {
   $short = $hex.Substring(0,12)
   $layerDir = Join-Path $staging $short
   $layerTar = Join-Path $layerDir 'layer.tar'
-  if (Test-Path $layerTar) { Write-Output "[5.$i] resume: $short/layer.tar exists ($([math]::Round((Get-Item $layerTar).Length/1MB,1)) MB)"; $layerPaths += "$short/layer.tar"; continue }
+  $layerSha = "$layerTar.sha256"
+  if (Test-Path $layerTar) {
+    $verified = $false
+    if (Test-Path $layerSha) {
+      $expected = ([System.IO.File]::ReadAllText($layerSha)).Trim().ToLower()
+      $actual = (Get-FileHash $layerTar -Algorithm SHA256).Hash.ToLower()
+      $verified = ($expected -eq $actual)
+    }
+    if ($verified) {
+      Write-Output "[5.$i] resume: $short/layer.tar exists and SHA256 matches sidecar ($([math]::Round((Get-Item $layerTar).Length/1MB,1)) MB)"
+      $layerPaths += "$short/layer.tar"
+      continue
+    }
+    Write-Output "[5.$i] staged layer has no verification basis or failed SHA256 check -> discarding and re-fetching: $short"
+    Remove-Item $layerTar -Force
+    if (Test-Path $layerSha) { Remove-Item $layerSha -Force }
+  }
 
   $blob = Join-Path $WorkDir "blob-$short"
   Write-Output "[5.$i] downloading $d ..."
@@ -154,8 +177,8 @@ foreach ($l in $layers) {
 
   # Extract into a .part temp file and rename to layer.tar only after the extract has
   # completed (Move-Item on the same volume is an atomic rename). The resume check above
-  # keys on layer.tar alone, so a .part left by an interrupted run is never reused: it is
-  # removed here (stale) and in the finally block (fresh failure).
+  # keys on layer.tar + its SHA256 sidecar, so a .part left by an interrupted run is
+  # never reused: it is removed here (stale) and in the finally block (fresh failure).
   $layerPart = "$layerTar.part"
   $fs = [System.IO.File]::OpenRead($blob)
   try {
@@ -177,6 +200,13 @@ foreach ($l in $layers) {
     } finally {
       if (Test-Path $layerPart) { Remove-Item $layerPart -Force }
     }
+    # Persist the integrity info the resume check relies on: SHA256 of the fully extracted
+    # layer.tar, written to the sidecar through a temp file + rename so a partial sidecar
+    # is never left behind. layer.tar without a matching sidecar is never reused.
+    $layerHash = (Get-FileHash $layerTar -Algorithm SHA256).Hash.ToLower()
+    $shaPart = "$layerSha.part"
+    [System.IO.File]::WriteAllText($shaPart, $layerHash, [System.Text.Encoding]::ASCII)
+    Move-Item $shaPart $layerSha -Force
     $layerPaths += "$short/layer.tar"
     Write-Output "[5.$i] OK -> $short/layer.tar ($([math]::Round((Get-Item $layerTar).Length/1MB,1)) MB)"
     Remove-Item $blob -Force
@@ -194,7 +224,9 @@ $mf = ConvertTo-Json -InputObject @($mfEntry) -Depth 5
 $mfPath = Join-Path $staging 'manifest.json'
 [System.IO.File]::WriteAllText($mfPath, $mf)
 
-# 7) build tar (bsdtar ships with Windows 10+)
+# 7) build tar (bsdtar ships with Windows 10+). The file list is explicit (manifest.json,
+#    config json, one layer.tar per layer) so the *.sha256 sidecars in the layer dirs are
+#    never packed into the image tar.
 if (-not (Get-Command tar -ErrorAction SilentlyContinue)) { throw 'tar.exe not found' }
 Push-Location $staging
 try {
