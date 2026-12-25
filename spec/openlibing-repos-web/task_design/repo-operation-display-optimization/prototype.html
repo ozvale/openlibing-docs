@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>代码仓运营 — 目标态原型（模拟数据）</title>
+    <style>
+      :root {
+        --bg: #f2f5fa;
+        --panel: #ffffff;
+        --line: #e3e8f0;
+        --text: #1d2129;
+        --muted: #5c6475;
+        --primary: #1677ff;
+        --link: #4f74d9;
+        --head: #f4f6fa;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        font-size: 13px;
+        line-height: 1.55;
+      }
+      .page {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 22px 22px 40px;
+      }
+      .top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 14px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        line-height: 1.3;
+      }
+      .sub {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .badge {
+        flex: none;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #fff5e6;
+        color: #b26b0a;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .tabs {
+        display: flex;
+        gap: 26px;
+        padding: 0 18px;
+        border-bottom: 1px solid var(--line);
+        background: #fff;
+      }
+      .tab {
+        position: relative;
+        border: 0;
+        background: transparent;
+        padding: 14px 4px;
+        font-size: 14px;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .tab.is-active {
+        color: var(--primary);
+        font-weight: 600;
+      }
+      .tab.is-active::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        background: var(--primary);
+        border-radius: 2px;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 18px;
+      }
+      .search {
+        flex: 1;
+        min-width: 260px;
+        border: 1px solid #d8dfeb;
+        border-radius: 6px;
+        padding: 7px 12px;
+        color: #9099a8;
+        background: #fff;
+        font-size: 12px;
+      }
+      .chip {
+        border: 1px solid #b9d2fa;
+        background: #f3f8ff;
+        color: #2a63b8;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .chip .x {
+        margin-left: 5px;
+        color: #8aa6cc;
+      }
+      .btn {
+        border: 1px solid #d8dfeb;
+        background: #fff;
+        border-radius: 6px;
+        padding: 6px 10px;
+        color: #4e5969;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .table-wrap {
+        overflow: auto;
+        padding: 0 12px 12px;
+      }
+      table {
+        width: 100%;
+        min-width: 1200px;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 9px 10px;
+        text-align: left;
+        vertical-align: middle;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      th {
+        background: var(--head);
+        color: #191919;
+        font-weight: 700;
+        height: 40px;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .link {
+        color: var(--link);
+        text-decoration: none;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .empty {
+        color: #b9c1cd;
+      }
+      .metric {
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 7px;
+        width: 100%;
+        min-width: 0;
+      }
+      .metric .value {
+        color: #1677ff;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .metric .na {
+        color: #8d96a6;
+        font-weight: 400;
+      }
+      .time {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        color: #b3b9c6;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      .clock {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border: 1.5px solid #95d475;
+        border-radius: 50%;
+        position: relative;
+      }
+      .clock::after {
+        content: '';
+        position: absolute;
+        left: 4px;
+        top: 1px;
+        width: 1.5px;
+        height: 4px;
+        background: #95d475;
+      }
+      .clock.hour {
+        border-color: #79bbff;
+      }
+      .clock.hour::after {
+        background: #79bbff;
+      }
+      .clock.day {
+        border-color: #eebe77;
+      }
+      .clock.day::after {
+        background: #eebe77;
+      }
+      .pill {
+        display: inline-block;
+        padding: 1px 8px;
+        border-radius: 4px;
+        background: #f0f2f5;
+        color: #4e5969;
+        font-size: 12px;
+      }
+      .yes {
+        color: #1677ff;
+        background: rgba(22, 119, 255, 0.1);
+      }
+      .footer {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 18px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .pager {
+        color: #4e5969;
+      }
+      .pager .active {
+        display: inline-block;
+        width: 24px;
+        height: 24px;
+        line-height: 24px;
+        text-align: center;
+        border-radius: 4px;
+        background: #eaf3ff;
+        color: #1677ff;
+        margin-left: 6px;
+      }
+      .hint {
+        margin-top: 12px;
+        border: 1px dashed #bcd3f3;
+        border-radius: 8px;
+        padding: 10px 14px;
+        background: #f8fbff;
+        color: #475569;
+        font-size: 12px;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <div class="top">
+        <div>
+          <h1>代码仓运营</h1>
+          <p class="sub">目标态原型 · 仅用于设计评审，页面数据为模拟数据，不含真实接口调用</p>
+        </div>
+        <span class="badge">模拟数据</span>
+      </div>
+
+      <div class="panel">
+        <div class="tabs" role="tablist" aria-label="代码仓运营视图">
+          <button class="tab is-active" data-tab="repo" role="tab" aria-selected="true">仓库</button>
+          <button class="tab" data-tab="branch" role="tab" aria-selected="false">分支</button>
+          <button class="tab" data-tab="tag" role="tab" aria-selected="false">Tag</button>
+        </div>
+
+        <div id="panel-repo" class="view">
+          <div class="toolbar">
+            <div class="search">点击添加筛选条件</div>
+            <span class="chip">项目：MindSpeed <span class="x">×</span></span>
+            <button class="btn">刷新</button>
+            <button class="btn">列设置</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <colgroup>
+                <col style="width: 110px" />
+                <col style="width: 110px" />
+                <col style="width: 230px" />
+                <col style="width: 170px" />
+                <col style="width: 110px" />
+                <col style="width: 90px" />
+                <col style="width: 100px" />
+                <col style="width: 130px" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>项目</th>
+                  <th>代码托管平台</th>
+                  <th>代码仓</th>
+                  <th>代码仓别名</th>
+                  <th>用途</th>
+                  <th>可见性</th>
+                  <th>开源类型</th>
+                  <th>最后更新人</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>MindSpeed</td>
+                  <td><span class="pill">GitCode</span></td>
+                  <td><a class="link" href="#">openlibing/openlibing-ui</a></td>
+                  <td>openlibing-ui</td>
+                  <td>自研源码</td>
+                  <td>私有</td>
+                  <td>主导开源</td>
+                  <td>zhangsan</td>
+                </tr>
+                <tr>
+                  <td>MindSpeed</td>
+                  <td><span class="pill">GitCode</span></td>
+                  <td><a class="link" href="#">openlibing/canary-release-platform</a></td>
+                  <td>canary-release-platform</td>
+                  <td>自研源码</td>
+                  <td>私有</td>
+                  <td>主导开源</td>
+                  <td>lisi</td>
+                </tr>
+                <tr>
+                  <td>openEuler</td>
+                  <td><span class="pill">GitCode</span></td>
+                  <td><a class="link" href="#">openlibing/openlibing-cicd</a></td>
+                  <td>openlibing-cicd</td>
+                  <td>自研源码</td>
+                  <td>私有</td>
+                  <td>主导开源</td>
+                  <td>wangwu</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="footer">
+            <span>共 3 条（模拟）</span>
+            <span class="pager">10条/页 <span class="active">1</span></span>
+          </div>
+        </div>
+
+        <div id="panel-branch" class="view hidden">
+          <div class="toolbar">
+            <div class="search">点击添加筛选条件</div>
+            <span class="chip">项目：MindSpeed <span class="x">×</span></span>
+            <button class="btn">刷新</button>
+            <button class="btn">列设置</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <colgroup>
+                <col style="width: 100px" />
+                <col style="width: 110px" />
+                <col style="width: 210px" />
+                <col style="width: 150px" />
+                <col style="width: 95px" />
+                <col style="width: 165px" />
+                <col style="width: 160px" />
+                <col style="width: 160px" />
+                <col style="width: 150px" />
+                <col style="width: 150px" />
+                <col style="width: 160px" />
+                <col style="width: 150px" />
+                <col style="width: 130px" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>项目</th>
+                  <th>代码托管平台</th>
+                  <th>代码仓</th>
+                  <th>分支名称</th>
+                  <th>是否默认分支</th>
+                  <th>代码检查告警数</th>
+                  <th>代码规模（行）</th>
+                  <th>平均函数行数</th>
+                  <th>平均圈复杂度</th>
+                  <th>代码重复率</th>
+                  <th>文件重复率</th>
+                  <th>UT代码行覆盖率</th>
+                  <th>更新人</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>MindSpeed</td>
+                  <td><span class="pill">GitCode</span></td>
+                  <td><a class="link" href="#">Ascend/MindSpeed</a></td>
+                  <td>master</td>
+                  <td><span class="pill yes">是</span></td>
+                  <td class="num">
+                    <span class="metric"><span class="value">0</span><span class="time"><i class="clock"></i>12小时前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">970</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="na">不适用</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="na">不适用</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">0.00%</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">0.00%</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">0.00%</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td>Wu Huanyu</td>
+                </tr>
+                <tr>
+                  <td>openEuler</td>
+                  <td><span class="pill">GitCode</span></td>
+                  <td><a class="link" href="#">openlibing/openlibing-cicd</a></td>
+                  <td>master</td>
+                  <td><span class="pill yes">是</span></td>
+                  <td class="num">
+                    <span class="metric"><span class="value">1</span><span class="time"><i class="clock"></i>12小时前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">117,277</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">14.63</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">2.33</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">1.39%</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">0%</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">69.33%</span><span class="time"><i class="clock"></i>14分钟前</span></span>
+                  </td>
+                  <td>BOCHE</td>
+                </tr>
+                <tr>
+                  <td>openEuler</td>
+                  <td><span class="pill">GitCode</span></td>
+                  <td><a class="link" href="#">openlibing/test-action</a></td>
+                  <td>master</td>
+                  <td><span class="pill yes">是</span></td>
+                  <td class="num">
+                    <span class="metric"><span class="value">25</span><span class="time"><i class="clock"></i>13小时前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">198,405</span><span class="time"><i class="clock hour"></i>1小时前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">32.86</span><span class="time"><i class="clock hour"></i>1小时前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">3.14</span><span class="time"><i class="clock hour"></i>1小时前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">83.91%</span><span class="time"><i class="clock hour"></i>1小时前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">0%</span><span class="time"><i class="clock hour"></i>1小时前</span></span>
+                  </td>
+                  <td class="num">
+                    <span class="metric"><span class="value">68.74%</span><span class="time"><i class="clock hour"></i>1小时前</span></span>
+                  </td>
+                  <td>lisi</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="footer">
+            <span>共 3 条（模拟）</span>
+            <span class="pager">10条/页 <span class="active">1</span></span>
+          </div>
+        </div>
+
+        <div id="panel-tag" class="view hidden">
+          <div class="toolbar">
+            <div class="search">点击添加筛选条件</div>
+            <span class="chip">项目：MindSpeed <span class="x">×</span></span>
+            <span class="chip">代码仓：openlibing/openlibing-ui <span class="x">×</span></span>
+            <button class="btn">刷新</button>
+            <button class="btn">列设置</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <colgroup>
+                <col style="width: 100px" />
+                <col style="width: 110px" />
+                <col style="width: 230px" />
+                <col style="width: 180px" />
+                <col style="width: 130px" />
+                <col style="width: 220px" />
+                <col style="width: 130px" />
+                <col style="width: 160px" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>项目</th>
+                  <th>平台</th>
+                  <th>代码仓 <span style="color: #9aa4b5">↕</span></th>
+                  <th>Tag 名称</th>
+                  <th>Commit</th>
+                  <th>说明</th>
+                  <th>创建人</th>
+                  <th>创建时间</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>MindSpeed</td>
+                  <td><span class="pill">gitcode</span></td>
+                  <td><a class="link" href="#">openlibing/openlibing-ui</a></td>
+                  <td><a class="link" href="#">v1.2.0</a></td>
+                  <td>a1b2c3d</td>
+                  <td>release 1.2.0</td>
+                  <td>zhangsan</td>
+                  <td>2026-12-20 10:00:00</td>
+                </tr>
+                <tr>
+                  <td>openEuler</td>
+                  <td><span class="pill">gitcode</span></td>
+                  <td><a class="link" href="#">openlibing/openlibing-cicd</a></td>
+                  <td><a class="link" href="#">v2.0.1</a></td>
+                  <td>d4e5f6a</td>
+                  <td>hotfix</td>
+                  <td>lisi</td>
+                  <td>2026-12-18 14:30:00</td>
+                </tr>
+                <tr>
+                  <td>MindSpeed</td>
+                  <td><span class="pill">gitcode</span></td>
+                  <td><a class="link" href="#">openlibing/openlibing-test</a></td>
+                  <td><a class="link" href="#">v0.1.0</a></td>
+                  <td>b7c8d9e</td>
+                  <td>initial tag</td>
+                  <td>wangwu</td>
+                  <td>2026-12-15 09:00:00</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="footer">
+            <span>共 3 条（模拟）</span>
+            <span class="pager">10条/页 <span class="active">1</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hint">
+        <strong>原型说明：</strong>分支页签展示 7 个指标的更新时间（时钟图标 + 相对时间）以及「不适用」展示；三个页签的「代码仓」列均展示
+        owner/repo 短路径，链接仍指向完整仓库地址；Tag 页签新增「代码仓」路径筛选与 repoUrl 排序。
+      </div>
+    </div>
+
+    <script>
+      const tabs = document.querySelectorAll('.tab');
+      const views = {
+        repo: document.getElementById('panel-repo'),
+        branch: document.getElementById('panel-branch'),
+        tag: document.getElementById('panel-tag')
+      };
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const name = tab.getAttribute('data-tab');
+          tabs.forEach((item) => {
+            const active = item === tab;
+            item.classList.toggle('is-active', active);
+            item.setAttribute('aria-selected', String(active));
+          });
+          Object.keys(views).forEach((key) => {
+            views[key].classList.toggle('hidden', key !== name);
+          });
+        });
+      });
+    </script>
+  </body>
+</html>
