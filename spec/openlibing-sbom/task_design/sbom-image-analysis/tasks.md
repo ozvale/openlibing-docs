@@ -39,4 +39,5 @@
 ## 遗留项
 
 - [ ] trivy 定制构建注入版本号（`--version` 现为 dev，非阻塞）
+- [ ] Linux 离线 runner 复测（P0-2，design.md §2.4 / §8）
 - [ ] 平台导出 license 取数口径最终确认（declared 主 / concluded 兜底，design.md §5 建议已给）

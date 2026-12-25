@@ -4,7 +4,7 @@
 
 对应设计: 同目录 `design.md` §1.3 D1（工具选型）、§2.4 P0-1；本文档 = D1 决策的**实证复核**：两个候选工具（trivy 定制版 / syft 官方版）对同一组镜像实际扫描结果对比。
 
-> 实测过程数据（含全部 SPDX 产物、日志、脚本）归档于桌面 `sbom-image-analysis-p0\` 文件夹，`P0-实测结论.md` 为过程记录。
+> 实证脚本（`pull-image-save.ps1` / `scan-image.ps1` / `analyze-packages.js` / `analyze-r3.js`）已随本文归档于同目录 `scripts\`（入库版本已将本机绝对路径替换为相对路径 / 占位符）；全部 SPDX 产物与日志为本地过程数据，未入库。
 
 ## 1. 对比对象与测试样本
 
@@ -26,7 +26,9 @@
 
 ## 2. 扫描结果对比（实测数据）
 
-### 2.1 包检出能力
+### 2.1 包检出能力（R1 首轮数据）
+
+> 轮次口径：本节表格与行内数字均为 **R1 首轮**实测；与 design.md §2.1 的 R2 复核数据存在轮次差异（计数口径与基础镜像重发布漂移，如 syft python 95 vs 104、CANN 311 vs 312、共同检出 274 vs 272），属轮次间真实波动；选型结论以 design.md（R2/R3 复核）为准。
 
 | 镜像                 | trivy 真实包数                         | syft 真实包数                                 | 差异                                                                                                                                                                                   |
 | -------------------- | -------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -84,10 +86,11 @@
 **插件实现基线**（P0 实测得出）：
 
 ```text
-trivy image --input <tar> --format spdx-json -o <out> --offline-scan
+trivy image --input <tar> --format spdx-json -o <out> --offline-scan --timeout 30m
 ```
 
 - 禁止叠加 `--scanners vuln`（离线必然失败，实证）。
+- `--timeout 30m` 为插件内置兜底（2026-12-24 实证：13GB devel 镜像扫描超 trivy 默认 5m 被 semaphore deadline 截断）；用户在 workflow env 显式配置 `TRIVY_TIMEOUT` 时，插件不注入该 flag，以用户配置为准。
 - `--skip-db-update --skip-java-db-update` 可选叠加（稳健但非必需）。
 - CANN 大镜像（4.4GB 单层）为后续压力验证项（§6）。
 
@@ -119,6 +122,6 @@ R3 发现：
 - [ ] trivy 定制构建注入版本号（`--version` 现为 dev，影响「三方工具名称」列的可读性；trivy-sbom-tools 构建项，非本次阻塞）
 - [ ] Linux 离线 runner 复测（生产平台对齐；本档结论基于 Windows 本机初筛 + design §2.4 的 runner 等价性论证）
 - [ ] 后端看板/导出的 license 展示字段口径确认（declared vs concluded），如取 concluded 需在文档中注明 trivy 数据才完整
-- [ ] **`addAndPublishProduct` 网关请求体上限确认**（R3 实测 trivy SPDX 19.6MB / syft 64.3MB，超大镜像上报需压缩或精简策略）
+- [ ] **`addAndPublishProduct` 网关请求体上限确认**（R3 实测同镜像对比：mindie-motor trivy 19.6MB / syft 37.2MB，mindie:3.1.0 trivy 2.35MB / syft 64.3MB；超大镜像上报需压缩或精简策略）
 - [ ] （可选）cargo 检出来源复核（syft 侧 `.cargo/registry` 编目行为确认，作为 syft Rust 漏检的证据补强）
 - [ ] （可选）syft 的 binary 分类器对 `Simple Launcher` 检出的复核（如确认误报，可作为 syft 噪声的证据补充）

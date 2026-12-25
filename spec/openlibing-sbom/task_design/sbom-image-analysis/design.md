@@ -16,7 +16,7 @@
 
 ### 1.3 架构决策与取舍
 
-1. **D1 工具选型：维持 trivy（定制版 v1.2.0），否决 syft**。三轮实证（R1 首轮 + R2 二次执行 2026-12-18 + R3 arm64 MindIE 双镜像 2026-12-21）结论一致：包检出能力 trivy 更优（CANN 镜像 PyPI 多检 19 个：87 vs 68；**R3 在 mindie-motor 上实证 Rust/cargo 生态检出代差——trivy 9517 个 vs syft 0，真实包 10261 vs 747**）、license 双字段齐全（syft concluded 大面积为空）、离线可用（空缓存 + 断网实证）、集成成本压倒性（复用 `TRIVY_RELEASE_BASE` 下载链路与上报契约，零改造）、gitcode 分发通道公司网络可达（syft 依赖 github，实测 11~~97 KB/s）。详见 §2.1。被否备选 = syft v1.58.0：需新建发布仓 + 双工具并存 + license 字段口径适配 + 输出体积 12~~27 倍，代价不成比例。
+1. **D1 工具选型：维持 trivy（定制版 v1.1.1，现网同源二进制），否决 syft**。三轮实证（R1 首轮 + R2 二次执行 2026-12-18 + R3 arm64 MindIE 双镜像 2026-12-21）结论一致：包检出能力 trivy 更优（CANN 镜像 PyPI 多检 19 个：87 vs 68；**R3 在 mindie-motor 上实证 Rust/cargo 生态检出代差——trivy 9517 个 vs syft 0，真实包 10261 vs 747**）、license 双字段齐全（syft concluded 大面积为空）、离线可用（空缓存 + 断网实证）、集成成本压倒性（复用 `TRIVY_RELEASE_BASE` 下载链路与上报契约，零改造）、gitcode 分发通道公司网络可达（syft 依赖 github，实测 11~~97 KB/s）。详见 §2.1。被否备选 = syft v1.58.0：需新建发布仓 + 双工具并存 + license 字段口径适配 + 输出体积 12~~27 倍，代价不成比例。
 2. **D2 镜像获取（2026-12-21 领导评审对齐）：仅支持本地产物（docker-save tar / OCI layout 目录），否决 registry 引用直拉**。扫描步骤零网络、零凭据，彻底规避 registry 网络波动/限流/认证三类风险；镜像获取职责前移到构建侧与上游流水线。本地产物形态实测矩阵（P0 二进制实测，2026-12-21，alpine 样本）：docker-save tar = trivy/syft 双支持（R1~R3 全部数据基于此）；**OCI layout 目录 = trivy `--input` 原生支持**（Windows 绝对路径有盘符冒号 bug，相对路径/Linux 正常）/ syft `oci-dir` 支持（包数与 docker-archive 完全一致：alpine 16=16）；OCI archive tar = trivy 不支持（其 OCI 路径仅接受目录）、syft 支持——故 OCI layout 目录按目录形态直传，不做 tar 化。插件输入收敛为**单一 `image-path`**（`statSync().isDirectory()` 自动探测：file→tar / dir→OCI layout，业界先例 anchore scan-action `path` 与 syft 裸路径）。被否备选：① `image-ref` registry 直拉（原 D2 主方案，评审拍板否决：网络风险规避优先）；② 要求 runner 必须有 docker daemon（把插件能力绑死在 runner 运行时）；③ 插件自研 registry API 拉取组 tar（P0 调研的 `pull-image-save.ps1` 仅为无 docker 环境取证手段，产品化属重复造轮子）；④ OCI archive tar 输入（trivy 实测不支持）。
 3. **D3 插件改造：单插件 `scan-mode` 开关，否决新建独立 sbom-image-action 插件仓**。下载/解压/校验、OIDC 认证、addAndPublishProduct 上报、输出面板四条链路完全复用，双插件仓意味着四链路双份维护；`scan-mode` 缺省 `source` 保证存量 workflow 零影响。
 4. **D4 镜像模式零凭据：`image-path` 两种形态（tar 文件 / OCI layout 目录）均为本地产物解析，不接触 registry，无需任何认证配置**（无 `TRIVY_USERNAME`/`TRIVY_PASSWORD` 透传需求，插件不新增 secret 输入）；source 模式本就无认证需求。镜像侧的全部网络与凭据复杂度留在构建/获取环节（由构建侧 workflow 自行解决），扫描插件保持纯离线语义（P0-1 空缓存断网实证）。
@@ -26,9 +26,9 @@
 
 ### 2.1 工具选型实证数据（R1 首轮 + R2 二次执行）
 
-测试环境：Windows 11 本机（生产 runner 为 linux-amd，最终结论需 Linux 复测，见 §2.4）。测试样本：alpine:3.19（apk）、debian:bookworm-slim（dpkg）、python:3.12-slim（dpkg+pypi）、CANN 9.3.0-beta.2-310p ubuntu22.04+py3.12（13.06GB，deb+pypi+golang）。工具版本：trivy 定制版 v1.2.0 / syft v1.58.0。
+测试环境：Windows 11 本机（生产 runner 为 linux-amd，最终结论需 Linux 复测，见 §2.4）。测试样本：alpine:3.19（apk）、debian:bookworm-slim（dpkg）、python:3.12-slim（dpkg+pypi）、CANN 9.3.0-beta.2-310p ubuntu22.04+py3.12（13.06GB，deb+pypi+golang）。工具版本：trivy 定制版 v1.1.1（trivy-sbom-tools release tag，`--version` 显示 dev） / syft v1.58.0；注意与 sbom-action 插件版本（1.1.0 → 1.2.0）是两条独立版本线。
 
-**R2 二次执行**（2026-12-18 16:01，8 组扫描全部成功，产物归档于桌面 `sbom-image-analysis-p0\sbom-output-r2\`）：
+**R2 二次执行**（2026-12-18 16:01，8 组扫描全部成功，产物为本机扫描输出目录 `sbom-output-r2\`——过程产物未入库，复现脚本见 §2.5）：
 
 | 镜像                 | trivy 真实包数 | syft 真实包数          | 共同检出（同名同版本） | trivy-only | syft-only |
 | -------------------- | -------------- | ---------------------- | ---------------------- | ---------- | --------- |
@@ -72,7 +72,7 @@ trivy 双字段齐全（任意取数口径无缺口）；syft concluded 大面�
 | license 非空（concluded/declared） | 901/901            | 29/867            | 636/636                  | 27/615                  |
 | 耗时 / SPDX 体积                   | 75.5s / 2.35MB     | 75.2s / 64.3MB    | 118.6s / 19.6MB          | 79.1s / 37.2MB          |
 
-R3 关键结论：① **cargo（Rust）生态检出代差**——mindie-motor 内嵌 `.cargo/registry` vendored crates（2432 个唯一 crate）与 `vllm-workspace/vllm/rust/Cargo.lock`（路径抽查确认为真实来源），trivy 全量编目 9517 个、syft 为 0，真实包数差 13.7 倍；除 cargo 外其余生态完全对齐（rpm 370=370、golang 32=32）。② rpm 生态首次覆盖且两工具一致（689=689）。③ license 结论继续成立（trivy 双字段同步填充，syft concluded 近全空；cargo 元数据天然缺 license，导出报告需容忍空值）。④ 大镜像耗时同量级（75~119s），R1/R2 的"trivy 快 2 倍"不再普遍成立，降级为次要项。⑤ **trivy 19.6MB / syft 64.3MB** 触发上报体积新风险（网关上限待确认，见 §6）。完整数据见 `user-tool-select-analyze.md` §5。
+R3 关键结论：① **cargo（Rust）生态检出代差**——mindie-motor 内嵌 `.cargo/registry` vendored crates（2432 个唯一 crate）与 `vllm-workspace/vllm/rust/Cargo.lock`（路径抽查确认为真实来源），trivy 全量编目 9517 个、syft 为 0，真实包数差 13.7 倍；除 cargo 外其余生态完全对齐（rpm 370=370、golang 32=32）。② rpm 生态首次覆盖且两工具一致（689=689）。③ license 结论继续成立（trivy 双字段同步填充，syft concluded 近全空；cargo 元数据天然缺 license，导出报告需容忍空值）。④ 大镜像耗时同量级（75~119s），R1/R2 的"trivy 快 2 倍"不再普遍成立，降级为次要项。⑤ **大镜像 SPDX 体积按同镜像对比：mindie-motor trivy 19.6MB vs syft 37.2MB；mindie:3.1.0 trivy 2.35MB vs syft 64.3MB**，Rust 生态大镜像的 trivy 体积与 syft 的文件级明细体积均触发上报体积新风险（网关上限待确认，见 §6）。完整数据见 `user-tool-select-analyze.md` §5。
 
 **选型基线命令（P0-1 实证，插件实现基线）**：
 
@@ -97,7 +97,7 @@ trivy image --input <tar> --format spdx-json -o <out> --offline-scan --timeout 3
 
 **本地产物形态实测矩阵**（P0 二进制实测，2026-12-21，alpine 样本）：
 
-| 本地产物形态                                                                  | trivy v1.2.0                                                                                          | syft v1.58.0      | 说明                                                              |
+| 本地产物形态                                                                  | trivy v1.1.1                                                                                          | syft v1.58.0      | 说明                                                              |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------- | ----------------------------------------------------------------- |
 | docker-save tar（docker save / buildx `--output type=docker`）                | ✅ `--input`（R1~R3 三轮实证）                                                                        | ✅                | 主形态，R1~R3 全部数据基于此                                      |
 | OCI image layout 目录（buildx `--output type=oci,dest=<dir>`、skopeo `oci:`） | ✅ `--input <dir>`（**Windows 绝对路径有盘符冒号 bug**：`C:\dir` 被按 `:` 分割；相对路径/Linux 正常） | ✅ `oci-dir:`     | syft 包数与 docker-archive 完全一致（alpine 16=16），解析同构实证 |
@@ -134,7 +134,7 @@ run()
  ├─ downloadTrivy（复用，零改动）
  ├─ buildScanArgs 分支：
  │   ├─ source: ['fs','--format','spdx-json','-o',out,'--offline-scan',(...fs 参数),target]
- │   └─ image: ['image','--format','spdx-json','-o',out,'--offline-scan','--input',pathArg]
+ │   └─ image: ['image','--format','spdx-json','-o',out,'--offline-scan',(...未设 TRIVY_TIMEOUT env 时追加 '--timeout','30m'),'--input',pathArg]
  │       （pathArg：tar=绝对路径；dir=相对名 + execFileSync cwd 设为目录父级，
  │         规避 trivy Windows 绝对路径盘符冒号 bug；Linux runner 天然不受影响）
  ├─ execFileSync(trivyBin, args)
@@ -151,21 +151,21 @@ run()
 
 | #    | 验证项                                                                                                                    | 状态                                                                                                                   |
 | ---- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| P0-1 | trivy 定制版离线镜像扫描（`trivy image --input <tar> --format spdx-json --offline-scan` 空缓存断网可用；v1.2.0 无需升级） | ✅ 完成（R1 Test A/B/C + R2 空缓存复验）                                                                               |
+| P0-1 | trivy 定制版离线镜像扫描（`trivy image --input <tar> --format spdx-json --offline-scan` 空缓存断网可用；v1.1.1 无需升级） | ✅ 完成（R1 Test A/B/C + R2 空缓存复验）                                                                               |
 | P0-2 | Linux 离线 runner 复测（生产平台对齐；R1/R2 基于 Windows 本机初筛 + runner 等价性论证）                                   | ⏳ 实现阶段执行                                                                                                        |
 | P0-3 | 大镜像端到端联调（下载 → 扫描 → 上报 → 页面展示）                                                                         | ⏳ 实现阶段执行（本机实证：CANN 13.8s / 673KB；**mindie-motor 25.85GB 118.6s / 19.6MB**——上报体积需平台确认网关上限）  |
 | P0-4 | OCI layout 目录 e2e（buildx `--output type=oci` → `image-path` 目录形态扫描上报；Linux runner 含相对路径实测）            | ⏳ 实现阶段执行（Windows 本机已实证：trivy `--input` 支持目录形态，相对路径规避盘符冒号 bug；syft `oci-dir` 对照一致） |
 
 ### 2.5 执行脚本清单（需求「列出具体执行脚本」，实证流水线已归档可复现）
 
-全部实证（R1~R3）由以下脚本产出，归档于桌面 `sbom-image-analysis-p0\scripts\`：
+全部实证（R1~R3）由以下脚本产出，脚本已随本文归档于同目录 `scripts\`（相对本文件路径；入库版本已将本机绝对路径替换为相对路径 / 占位符，扫描产物与日志为本地过程数据、未入库）：
 
-| 脚本                                    | 职责                                                                                                                                                                                                                                      | 用法                                                                                                                                                   |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pull-image-save.ps1`                   | registry 匿名拉取 → docker-save tar（层级断点续传；`-Architecture amd64/arm64`）                                                                                                                                                          | `.\pull-image-save.ps1 -Registry swr.cn-south-1.myhuaweicloud.com -Repo ascendhub/mindie -Tag <tag> -Architecture arm64 -WorkDir <work> -OutTar <tar>` |
-| `scan-image.ps1`                        | 双工具基线扫描：`trivy image --input <tar> --format spdx-json -o <out> --offline-scan`（每样本独立空缓存；**禁止** `--scanners vuln`，P0 阴性对照实证）+ `syft <tar> -o spdx-json=<out>`，自动计时、产物入 `sbom-output\`、日志入 `logs\` | `.\scan-image.ps1 -Tar <tar> -Name <样本名>`                                                                                                           |
-| `analyze-packages.js` / `analyze-r3.js` | SPDX 指标统计：真实包数（externalRefs 口径）/生态分布（purl 前缀）/license 双字段覆盖/purl 覆盖率/同名同版本交集/creator/spdxVersion/体积                                                                                                 | `node analyze-r3.js`                                                                                                                                   |
-| `pull-r3-driver.ps1`                    | 多镜像串行调度（OBS 限流下禁并行）+ 单镜像最多 12 次重试 + 90s 冷却（临时脚本，随用随建）                                                                                                                                                 | 参见桌面 `P0-实测结论.md`                                                                                                                              |
+| 脚本                                    | 职责                                                                                                                                                                                                                                                                                                                                             | 用法                                                                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pull-image-save.ps1`                   | registry 匿名拉取 → docker-save tar（层级断点续传；`-Architecture amd64/arm64`）                                                                                                                                                                                                                                                                 | `.\pull-image-save.ps1 -Registry swr.cn-south-1.myhuaweicloud.com -Repo ascendhub/mindie -Tag <tag> -Architecture arm64 -WorkDir <work> -OutTar <tar>` |
+| `scan-image.ps1`                        | 双工具基线扫描：`trivy image --input <tar> --format spdx-json -o <out> --offline-scan --timeout 30m`（每样本独立空缓存；**禁止** `--scanners vuln`，P0 阴性对照实证；`--timeout 30m` 为内置兜底，调用方设置 `TRIVY_TIMEOUT` env 时不注入该 flag、以 env 为准）+ `syft <tar> -o spdx-json=<out>`，自动计时、产物入 `sbom-output\`、日志入 `logs\` | `.\scan-image.ps1 -Tar <tar> -Name <样本名> -P0Dir <p0-dir>`（`-P0Dir` 下需有 `trivy\trivy-win.exe` 与 `syft\syft.exe`）                               |
+| `analyze-packages.js` / `analyze-r3.js` | SPDX 指标统计：真实包数（externalRefs 口径）/生态分布（purl 前缀）/license 双字段覆盖/purl 覆盖率/同名同版本交集/creator/spdxVersion/体积                                                                                                                                                                                                        | `node analyze-r3.js`                                                                                                                                   |
+| `pull-r3-driver.ps1`                    | 多镜像串行调度（OBS 限流下禁并行）+ 单镜像最多 12 次重试 + 90s 冷却（临时脚本，随用随建）                                                                                                                                                                                                                                                        | 未归档（临时调度脚本）；重试 / 冷却策略见「职责」列                                                                                                    |
 
 PowerShell 5 两个工程坑（脚本已规避，复用时注意）：① UTF-8 无 BOM 中文注释按 GBK 误解析 → 脚本注释一律 ASCII；② `$ErrorActionPreference='Stop'` 会把 trivy 的 stderr INFO 横幅当错误记录中断脚本 → 原生调用用 EAP=Continue + `$LASTEXITCODE`/产物存在性判定成功。
 

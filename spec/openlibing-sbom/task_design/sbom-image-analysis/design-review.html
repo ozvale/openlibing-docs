@@ -242,7 +242,7 @@
     <span class="pill ok">③ 离线能力：trivy image --input tar 空缓存断网可用（P0-1 通过）</span>
     <span class="pill ok">④ 集成成本：复用下载链路 + 上报契约，插件仅加 image 子命令</span>
     <span class="pill ok">⑤ 通道可达：gitcode 分发（syft 依赖 github，实测 11~97 KB/s）</span>
-    <div class="note">选型基线命令：<code>trivy image --input &lt;tar&gt; --format spdx-json -o &lt;out&gt; --offline-scan</code>；禁止 <code>--scanners vuln</code>（离线必然失败，阴性对照实证）。</div>
+    <div class="note">选型基线命令：<code>trivy image --input &lt;tar&gt; --format spdx-json -o &lt;out&gt; --offline-scan --timeout 30m</code>（<code>--timeout 30m</code> 为插件内置兜底，用户在 workflow env 显式配置 <code>TRIVY_TIMEOUT</code> 时不注入该 flag、以用户配置为准）；禁止 <code>--scanners vuln</code>（离线必然失败，阴性对照实证）。</div>
   </div>
 
   <div class="card">
@@ -265,7 +265,7 @@
     </div>
     <div class="note">
       <b>三个新发现</b>：① rpm 生态首次覆盖且两工具一致（689=689，openEuler 24.03 底座）；② 大镜像耗时同量级（75~119s），"trivy 快 2 倍"不再普遍成立（降级为次要项，选型依据以检出/license/链路成本为主）；
-      ③ <b>trivy 19.6MB / syft 64.3MB</b> 触发上传体积新风险——<code>addAndPublishProduct</code> 网关请求体上限需平台侧确认（缓解：上报压缩 / 精简文件级明细）；
+      ③ <b>大镜像 SPDX 体积按同镜像对比：mindie-motor trivy 19.6MB vs syft 37.2MB；mindie:3.1.0 trivy 2.35MB vs syft 64.3MB</b>，Rust 生态大镜像的 trivy 体积与 syft 的文件级明细体积均触发上传体积新风险——<code>addAndPublishProduct</code> 网关请求体上限需平台侧确认（缓解：上报压缩 / 精简文件级明细）；
       另：cargo 元数据天然缺 license，Rust 大镜像导出报告的 license 列需容忍空值（trivy 636/10261≈6%）。
     </div>
   </div>
@@ -341,7 +341,7 @@
         <div class="flow">
           <div class="node new"><b>image-path</b><small>必填；形态自动探测<br>file→tar / dir→OCI layout<br>（dir 校验 index.json/oci-layout 标记）</small></div>
           <div class="arr">→</div>
-          <div class="node new"><b>trivy image</b><small>ref 直拉 或 --input tar</small></div>
+          <div class="node new"><b>trivy image</b><small>--input &lt;本地产物&gt;<br>tar 文件 / OCI layout 目录<br>（registry 直拉已否决）</small></div>
           <div class="arr">→</div>
           <div class="node warn"><b>fs 参数告警忽略</b><small>analyze-all-python<br>analyze-dirs（fs 专属）</small></div>
         </div>
@@ -408,7 +408,7 @@
       <tr><td>OCI layout 目录的 Windows 路径 bug（trivy 按 `:` 分割绝对路径，2026-12-21 实测）</td><td>插件传相对路径（cwd=目录父级）规避，本机实测通过；Linux runner 路径无盘符不受影响（生产平台 linux-amd）</td></tr>
       <tr><td>registry/OBS 限流（AscendHub OBS 并发限流实证）</td><td>扫描步骤零网络不受影响；产物获取环节由构建侧 workflow 编排（docker save / OBS 下载），风险与凭据留在构建侧</td></tr>
       <tr><td>大镜像 runner 磁盘 / 耗时</td><td>13GB tar 本机实测 13.8s / 输出 673KB；README 给 runner 资源建议（磁盘 ≥ 2×tar）；大镜像 nightly e2e 先行</td></tr>
-      <tr><td>SBOM 上传体积超网关上限（R3 新发现）</td><td>Rust 生态大镜像 trivy SPDX 达 19.6MB（mindie-motor 9517 cargo 条目）/ syft 64.3MB——<code>addAndPublishProduct</code> 网关请求体上限需平台侧确认；缓解：上报前压缩 / 精简文件级明细</td></tr>
+      <tr><td>SBOM 上传体积超网关上限（R3 新发现）</td><td>同镜像对比：Rust 生态大镜像 mindie-motor trivy SPDX 达 19.6MB（9517 cargo 条目）/ syft 37.2MB；mindie:3.1.0 trivy 2.35MB / syft 64.3MB（文件级明细）——<code>addAndPublishProduct</code> 网关请求体上限需平台侧确认；缓解：上报前压缩 / 精简文件级明细</td></tr>
       <tr><td>SPDX 2.3 输出 vs spdx_2.2_json_sbom contentType</td><td>与 source 模式同源（trivy spdx-json 一直是 2.3），后端解析零改动</td></tr>
       <tr><td>image 模式误配 fs 专属参数</td><td>WARN + 忽略不中断；互斥校验 fail-fast 防静默错配</td></tr>
       <tr><td>「三方工具名称」显示 trivy-dev 可读性差</td><td>trivy-sbom-tools 定制构建注入版本号（遗留项，非阻塞）</td></tr>
@@ -423,13 +423,13 @@
     <span class="pill pending">P0-2 Linux 离线 runner 复测（实现阶段）</span>
     <span class="pill pending">P0-3 大镜像端到端联调（实现阶段；本机实证 CANN 13.8s/673KB、mindie-motor 118.6s/19.6MB）</span>
     <span class="pill pending">P0-4 OCI layout 目录 e2e（buildx --output type=oci → image-path 目录形态扫描上报；Windows 本机已实证目录形态，Linux runner 复测）</span>
-    <div class="cols-label" style="margin-top:12px">执行脚本（实证流水线，已归档 P0 目录 scripts\）</div>
+    <div class="cols-label" style="margin-top:12px">执行脚本（实证流水线，已随本文归档于同目录 scripts\；扫描产物与日志为本地过程数据，未入库）</div>
     <span class="pill plain">pull-image-save.ps1（registry 拉取 → docker-save tar，层级断点续传，支持 arm64）</span>
     <span class="pill plain">scan-image.ps1（trivy + syft 基线扫描，空缓存离线语义，自动计时）</span>
     <span class="pill plain">analyze-packages.js / analyze-r3.js（包数 / 生态 / license / 交集统计）</span>
     <div class="cols-label" style="margin-top:12px">插件改造涉及文件（sbom-action，版本 1.1.0 → 1.2.0）</div>
     <span class="pill plain">src/index.js（scan-mode 分流 + buildScanArgs 三形态 + 校验）</span>
-    <span class="pill plain">action.yml（3 个新输入 + version）</span>
+    <span class="pill plain">action.yml（2 个新输入：scan-mode / image-path + version）</span>
     <span class="pill plain">test/*.test.js（三形态 + 互斥 + 回归用例）</span>
     <span class="pill plain">README.md（镜像章节 + 示例）</span>
     <span class="pill plain">dist/index.js（npm run build 重建）</span>
@@ -447,13 +447,13 @@
       <tr><td>2</td><td>镜像获取：仅本地产物，单一 image-path 自动探测（文件=docker-save tar / 目录=OCI layout），否决 image-ref 直拉（2026-12-21 评审拍板）</td><td>✔ 仅本地模式</td></tr>
       <tr><td>3</td><td>单插件 scan-mode 开关（否决独立镜像插件仓）</td><td>✔ 单插件</td></tr>
       <tr><td>4</td><td>导出 license 取数口径：licenseDeclared 主 / licenseConcluded 兜底</td><td>✔ declared 主</td></tr>
-      <tr><td>5</td><td>私仓凭证经 TRIVY_* env 透传（不新增插件 secret 输入）</td><td>✔ env 透传</td></tr>
+      <tr><td>5</td><td>私仓凭证经 TRIVY_* env 透传（不新增插件 secret 输入）</td><td>已否决：镜像模式零凭据，TRIVY_USERNAME/TRIVY_PASSWORD 透传随 image-ref 通道取消</td></tr>
     </table>
   </div>
 
   <div class="foot">
     关联：design.md（技术设计全文）· user-tool-select-analyze.md（选型实证复核）·
-    P0 过程数据归档：桌面 sbom-image-analysis-p0（R1 产物 + sbom-output-r2 二次执行产物）·
+    实证脚本归档：同目录 scripts\（pull-image-save.ps1 / scan-image.ps1 / analyze-packages.js / analyze-r3.js；R1~R3 扫描产物与日志为本地过程数据，未入库）·
     需求：user-requirement-desc.md
   </div>
 
