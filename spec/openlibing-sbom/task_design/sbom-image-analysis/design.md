@@ -16,7 +16,7 @@
 
 ### 1.3 架构决策与取舍
 
-1. **D1 工具选型：维持 trivy（定制版 v1.1.1），否决 syft**。三轮实证（R1 首轮 + R2 二次执行 2026-12-18 + R3 arm64 MindIE 双镜像 2026-12-21）结论一致：包检出能力 trivy 更优（CANN 镜像 PyPI 多检 19 个：87 vs 68；**R3 在 mindie-motor 上实证 Rust/cargo 生态检出代差——trivy 9517 个 vs syft 0，真实包 10261 vs 747**）、license 双字段齐全（syft concluded 大面积为空）、离线可用（空缓存 + 断网实证）、集成成本压倒性（复用 `TRIVY_RELEASE_BASE` 下载链路与上报契约，零改造）、gitcode 分发通道公司网络可达（syft 依赖 github，实测 11~97 KB/s）。详见 §2.1。被否备选 = syft v1.58.0：需新建发布仓 + 双工具并存 + license 字段口径适配 + 输出体积 12~27 倍，代价不成比例。
+1. **D1 工具选型：维持 trivy（定制版 v1.2.0），否决 syft**。三轮实证（R1 首轮 + R2 二次执行 2026-12-18 + R3 arm64 MindIE 双镜像 2026-12-21）结论一致：包检出能力 trivy 更优（CANN 镜像 PyPI 多检 19 个：87 vs 68；**R3 在 mindie-motor 上实证 Rust/cargo 生态检出代差——trivy 9517 个 vs syft 0，真实包 10261 vs 747**）、license 双字段齐全（syft concluded 大面积为空）、离线可用（空缓存 + 断网实证）、集成成本压倒性（复用 `TRIVY_RELEASE_BASE` 下载链路与上报契约，零改造）、gitcode 分发通道公司网络可达（syft 依赖 github，实测 11~97 KB/s）。详见 §2.1。被否备选 = syft v1.58.0：需新建发布仓 + 双工具并存 + license 字段口径适配 + 输出体积 12~27 倍，代价不成比例。
 2. **D2 镜像获取（2026-12-21 领导评审对齐）：仅支持本地产物（docker-save tar / OCI layout 目录），否决 registry 引用直拉**。扫描步骤零网络、零凭据，彻底规避 registry 网络波动/限流/认证三类风险；镜像获取职责前移到构建侧与上游流水线。本地产物形态实测矩阵（P0 二进制实测，2026-12-21，alpine 样本）：docker-save tar = trivy/syft 双支持（R1~R3 全部数据基于此）；**OCI layout 目录 = trivy `--input` 原生支持**（Windows 绝对路径有盘符冒号 bug，相对路径/Linux 正常）/ syft `oci-dir` 支持（包数与 docker-archive 完全一致：alpine 16=16）；OCI archive tar = trivy 不支持（其 OCI 路径仅接受目录）、syft 支持——故 OCI layout 目录按目录形态直传，不做 tar 化。插件输入收敛为**单一 `image-path`**（`statSync().isDirectory()` 自动探测：file→tar / dir→OCI layout，业界先例 anchore scan-action `path` 与 syft 裸路径）。被否备选：① `image-ref` registry 直拉（原 D2 主方案，评审拍板否决：网络风险规避优先）；② 要求 runner 必须有 docker daemon（把插件能力绑死在 runner 运行时）；③ 插件自研 registry API 拉取组 tar（P0 调研的 `pull-image-save.ps1` 仅为无 docker 环境取证手段，产品化属重复造轮子）；④ OCI archive tar 输入（trivy 实测不支持）。
 3. **D3 插件改造：单插件 `scan-mode` 开关，否决新建独立 sbom-image-action 插件仓**。下载/解压/校验、OIDC 认证、addAndPublishProduct 上报、输出面板四条链路完全复用，双插件仓意味着四链路双份维护；`scan-mode` 缺省 `source` 保证存量 workflow 零影响。
 4. **D4 镜像模式零凭据：`image-path` 两种形态（tar 文件 / OCI layout 目录）均为本地产物解析，不接触 registry，无需任何认证配置**（无 `TRIVY_USERNAME`/`TRIVY_PASSWORD` 透传需求，插件不新增 secret 输入）；source 模式本就无认证需求。镜像侧的全部网络与凭据复杂度留在构建/获取环节（由构建侧 workflow 自行解决），扫描插件保持纯离线语义（P0-1 空缓存断网实证）。
@@ -26,7 +26,7 @@
 
 ### 2.1 工具选型实证数据（R1 首轮 + R2 二次执行）
 
-测试环境：Windows 11 本机（生产 runner 为 linux-amd，最终结论需 Linux 复测，见 §2.4）。测试样本：alpine:3.19（apk）、debian:bookworm-slim（dpkg）、python:3.12-slim（dpkg+pypi）、CANN 9.3.0-beta.2-310p ubuntu22.04+py3.12（13.06GB，deb+pypi+golang）。工具版本：trivy 定制版 v1.1.1 / syft v1.58.0。
+测试环境：Windows 11 本机（生产 runner 为 linux-amd，最终结论需 Linux 复测，见 §2.4）。测试样本：alpine:3.19（apk）、debian:bookworm-slim（dpkg）、python:3.12-slim（dpkg+pypi）、CANN 9.3.0-beta.2-310p ubuntu22.04+py3.12（13.06GB，deb+pypi+golang）。工具版本：trivy 定制版 v1.2.0 / syft v1.58.0。
 
 **R2 二次执行**（2026-12-18 16:01，8 组扫描全部成功，产物归档于桌面 `sbom-image-analysis-p0\sbom-output-r2\`）：
 
@@ -77,10 +77,11 @@ R3 关键结论：① **cargo（Rust）生态检出代差**——mindie-motor �
 **选型基线命令（P0-1 实证，插件实现基线）**：
 
 ```text
-trivy image --input <tar> --format spdx-json -o <out> --offline-scan
+trivy image --input <tar> --format spdx-json -o <out> --offline-scan --timeout 30m
 ```
 
 - `--format spdx-json` 自动禁用安全扫描、免漏洞库，空缓存 + 断网可用（R1 Test A/B 实证 + R2 空缓存目录复验）。
+- `--timeout 30m` 插件内置兜底（2026-12-24 实证：13GB devel 镜像扫描超 trivy 默认 5m，semaphore deadline 截断），大镜像耗时保护，用户无需配置；**用户在 workflow env 显式配置 `TRIVY_TIMEOUT` 时以用户配置为准**（插件检测到该 env 即不注入 flag，trivy env 绑定生效）。
 - **禁止叠加 `--scanners vuln`**（离线必然失败，R1 Test C 实证）。
 - registry 引用模式实证可用（R1 alpine-registry 扫描成功；`--offline-scan` 只影响漏洞库下载，不影响镜像拉取）。
 
@@ -96,7 +97,7 @@ trivy image --input <tar> --format spdx-json -o <out> --offline-scan
 
 **本地产物形态实测矩阵**（P0 二进制实测，2026-12-21，alpine 样本）：
 
-| 本地产物形态                                                                  | trivy v1.1.1                                                                                          | syft v1.58.0      | 说明                                                              |
+| 本地产物形态                                                                  | trivy v1.2.0                                                                                          | syft v1.58.0      | 说明                                                              |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------- | ----------------------------------------------------------------- |
 | docker-save tar（docker save / buildx `--output type=docker`）                | ✅ `--input`（R1~R3 三轮实证）                                                                        | ✅                | 主形态，R1~R3 全部数据基于此                                      |
 | OCI image layout 目录（buildx `--output type=oci,dest=<dir>`、skopeo `oci:`） | ✅ `--input <dir>`（**Windows 绝对路径有盘符冒号 bug**：`C:\dir` 被按 `:` 分割；相对路径/Linux 正常） | ✅ `oci-dir:`     | syft 包数与 docker-archive 完全一致（alpine 16=16），解析同构实证 |
@@ -150,7 +151,7 @@ run()
 
 | #    | 验证项                                                                                                                    | 状态                                                                                                                   |
 | ---- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| P0-1 | trivy 定制版离线镜像扫描（`trivy image --input <tar> --format spdx-json --offline-scan` 空缓存断网可用；v1.1.1 无需升级） | ✅ 完成（R1 Test A/B/C + R2 空缓存复验）                                                                               |
+| P0-1 | trivy 定制版离线镜像扫描（`trivy image --input <tar> --format spdx-json --offline-scan` 空缓存断网可用；v1.2.0 无需升级） | ✅ 完成（R1 Test A/B/C + R2 空缓存复验）                                                                               |
 | P0-2 | Linux 离线 runner 复测（生产平台对齐；R1/R2 基于 Windows 本机初筛 + runner 等价性论证）                                   | ⏳ 实现阶段执行                                                                                                        |
 | P0-3 | 大镜像端到端联调（下载 → 扫描 → 上报 → 页面展示）                                                                         | ⏳ 实现阶段执行（本机实证：CANN 13.8s / 673KB；**mindie-motor 25.85GB 118.6s / 19.6MB**——上报体积需平台确认网关上限）  |
 | P0-4 | OCI layout 目录 e2e（buildx `--output type=oci` → `image-path` 目录形态扫描上报；Linux runner 含相对路径实测）            | ⏳ 实现阶段执行（Windows 本机已实证：trivy `--input` 支持目录形态，相对路径规避盘符冒号 bug；syft `oci-dir` 对照一致） |
@@ -229,7 +230,7 @@ PowerShell 5 两个工程坑（脚本已规避，复用时注意）：① UTF-8 
 | 文件             | 操作 | 说明                                                                                                                                                                                                                                                                                                                      |
 | ---------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/index.js`   | 修改 | 新增 `scan-mode`/`image-path` 输入解析；形态自动探测（`statSync().isDirectory()`：file→tar / dir→OCI layout，dir 校验 index.json/oci-layout 标记）；`buildScanArgs` 按 mode 分支（source/image 两形态，image 统一 `--input <pathArg>`）；dir 形态相对路径传递（cwd=父目录，规避 Windows 冒号 bug）；fs 专属参数 WARN 忽略 |
-| `action.yml`     | 修改 | 新增 3 个输入声明（layout/validation），`version: 1.1.0 → 1.2.0`                                                                                                                                                                                                                                                          |
+| `action.yml`     | 修改 | 新增 2 个输入声明（`scan-mode` / `image-path`，layout/validation），`version: 1.1.0 → 1.2.0`；`target-dir` 改 required: false（image 模式免校验，source 运行时校验兜底）                                                                                                                                                  |
 | `test/*.test.js` | 修改 | `buildScanArgs` 三形态用例、互斥校验用例、dir 标记校验用例、source 模式回归用例                                                                                                                                                                                                                                           |
 | `README.md`      | 修改 | 镜像扫描章节（§3 全部内容）+ 两示例 workflow + 环境变量认证说明                                                                                                                                                                                                                                                           |
 | `dist/index.js`  | 重建 | `npm run build`（ncc），禁止手编                                                                                                                                                                                                                                                                                          |
