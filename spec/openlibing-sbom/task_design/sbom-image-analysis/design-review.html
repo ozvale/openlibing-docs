@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SBOM 镜像成分分析 — 设计评审</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --card: #ffffff;
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --line: #d1d5db;
+    --blue: #2563eb;
+    --blue-bg: #eff6ff;
+    --green: #16a34a;
+    --green-bg: #f0fdf4;
+    --orange: #ea580c;
+    --orange-bg: #fff7ed;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+    --purple: #7c3aed;
+    --purple-bg: #f5f3ff;
+    --gray-bg: #f3f4f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 32px 24px 64px;
+    line-height: 1.5;
+  }
+  .page { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 28px; }
+  .sub a { color: var(--blue); text-decoration: none; }
+  h2 {
+    font-size: 16px; margin: 36px 0 6px; padding-left: 10px;
+    border-left: 4px solid var(--blue);
+  }
+  .desc { color: var(--muted); font-size: 13px; margin-bottom: 14px; padding-left: 14px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 20px; margin-bottom: 8px;
+    overflow-x: auto;
+  }
+
+  /* ---------- 结论速览卡 ---------- */
+  .verdict-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .verdict {
+    flex: 1 1 280px; border-radius: 10px; padding: 16px 18px;
+    border: 1.5px solid var(--green); background: var(--green-bg);
+  }
+  .verdict .v-tag {
+    display: inline-block; font-size: 11px; font-weight: 600;
+    background: var(--green); color: #fff; border-radius: 10px;
+    padding: 1px 10px; margin-bottom: 8px;
+  }
+  .verdict b.v-title { display: block; font-size: 15px; margin-bottom: 6px; }
+  .verdict p { font-size: 12.5px; color: var(--ink); }
+  .verdict p small { color: var(--muted); }
+
+  /* ---------- 流程节点 ---------- */
+  .flow { display: flex; align-items: stretch; flex-wrap: wrap; gap: 0; }
+  .node {
+    border: 1.5px solid var(--blue); background: var(--blue-bg);
+    border-radius: 8px; padding: 10px 14px; font-size: 13px;
+    min-width: 118px; text-align: center; align-self: center;
+  }
+  .node b { display: block; font-size: 13.5px; margin-bottom: 2px; }
+  .node small { color: var(--muted); font-size: 11.5px; display: block; }
+  .node.new { border-color: var(--green); background: var(--green-bg); }
+  .node.gray { border-color: #9ca3af; background: var(--gray-bg); }
+  .node.purple { border-color: var(--purple); background: var(--purple-bg); border-style: dashed; }
+  .node.warn { border-color: var(--orange); background: var(--orange-bg); }
+  .arr { align-self: center; color: var(--muted); font-size: 15px; padding: 0 8px; white-space: nowrap; text-align: center; }
+  .arr span { display: block; font-size: 10.5px; color: var(--blue); }
+
+  .lane { display: flex; flex-direction: column; gap: 14px; }
+  .lane-title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .lane-title .tag {
+    font-size: 11px; font-weight: normal; border-radius: 10px;
+    padding: 1px 8px; margin-left: 8px; vertical-align: 1px;
+  }
+  .tag.main { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue); }
+  .tag.fallback { background: var(--orange-bg); color: var(--orange); border: 1px solid var(--orange); }
+  .tag.keep { background: var(--gray-bg); color: var(--muted); border: 1px solid #9ca3af; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; padding-left: 2px; }
+  .note b { color: var(--ink); font-size: 12.5px; }
+  .note code, .desc code {
+    background: var(--gray-bg); border-radius: 4px; padding: 0 5px;
+    font-family: Consolas, monospace; font-size: 11.5px; color: var(--ink);
+  }
+
+  /* ---------- 表格 ---------- */
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin: 8px 0 4px; }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--gray-bg); font-weight: 600; white-space: nowrap; }
+  td.win { color: var(--green); font-weight: 600; }
+  td.lose { color: var(--red); }
+  tr.total td { font-weight: 600; }
+
+  /* ---------- 条形对比 ---------- */
+  .bars { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+  .bar-label { width: 200px; text-align: right; color: var(--muted); flex-shrink: 0; }
+  .bar-track { flex: 1; background: var(--gray-bg); border-radius: 5px; height: 20px; position: relative; min-width: 160px; }
+  .bar-fill { height: 100%; border-radius: 5px; display: flex; align-items: center; }
+  .bar-fill.trivy { background: var(--blue); justify-content: flex-end; padding-right: 8px; }
+  .bar-fill.syft { background: var(--purple); justify-content: flex-end; padding-right: 8px; }
+  .bar-val { color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .bar-row .outside { color: var(--ink); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin: 4px 0 10px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .legend .l-trivy { background: var(--blue); }
+  .legend .l-syft { background: var(--purple); }
+
+  .split { display: flex; gap: 12px; flex-wrap: wrap; }
+  .split .col { flex: 1 1 320px; min-width: 0; }
+
+  .cols-label { font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+  .pill {
+    display: inline-block; border-radius: 10px; font-size: 11px;
+    padding: 1px 9px; margin: 2px 3px 2px 0; white-space: nowrap;
+  }
+  .pill.ok { background: var(--green-bg); color: var(--green); border: 1px solid var(--green); }
+  .pill.pending { background: var(--orange-bg); color: var(--orange); border: 1px solid var(--orange); }
+  .pill.plain { background: var(--gray-bg); color: var(--muted); border: 1px solid #9ca3af; }
+
+  pre.code {
+    background: var(--gray-bg); border-radius: 8px; padding: 12px 14px;
+    font-family: Consolas, monospace; font-size: 12px; color: var(--ink);
+    white-space: pre; overflow-x: auto; margin: 8px 0;
+  }
+  .foot { margin-top: 32px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>SBOM 镜像成分分析 — 设计评审</h1>
+  <div class="sub">
+    openlibing-sbom · 镜像成分分析（GitCode Actions 流水线插件适配 + 平台报告导出） ·
+    设计文档：<a href="design.md">design.md</a> ·
+    选型实证：<a href="user-tool-select-analyze.md">user-tool-select-analyze.md</a> ·
+    评审日期：2026-12-18
+  </div>
+
+  <!-- ===== 结论速览 ===== -->
+  <h2>结论速览</h2>
+  <div class="desc">基于两轮本地实测（R1 首轮 + R2 二次执行，结论一致）与业界方案调研，三个核心决策：</div>
+  <div class="card">
+    <div class="verdict-row">
+      <div class="verdict">
+        <span class="v-tag">D1 工具选型</span>
+        <b class="v-title">选 trivy，否决 syft</b>
+        <p>CANN 真实镜像多检 19 个 PyPI（87 vs 68）；license 覆盖相对更优（真实包口径 62% vs syft concluded 32%，有 license 元数据的包上双字段齐全；syft concluded 大面积为空）；离线可用；复用现有下载与上报链路，集成成本压倒性。<b>R3 决定性实证：mindie-motor（25.85GB arm64）上 trivy 检出 Rust/cargo 9517 个 vs syft 0（真实包 10261 vs 747，13.7 倍代差）。</b></p>
+        <p><small>实证：6 镜像 × 双工具 × 三轮（含 arm64 MindIE 双样本），12 组扫描全部成功</small></p>
+      </div>
+      <div class="verdict">
+        <span class="v-tag">D2 镜像获取</span>
+        <b class="v-title">仅本地产物：tar + OCI layout 目录</b>
+        <p><b>2026-12-21 评审拍板：image-ref registry 直拉否决</b>——扫描步骤零网络、零凭据，registry 网络波动/限流/认证三类风险全部消除；镜像获取职责归构建侧。单一 <code>image-path</code> 输入自动探测两种本地产物形态：文件 = docker-save tar；目录 = OCI layout（实测 trivy <code>--input</code> 原生支持）。</p>
+        <p><small>否决：image-ref 直拉 / 强制 runner 装 docker / 插件自研 registry 拉取 / OCI archive tar（trivy 不支持，实测）</small></p>
+      </div>
+      <div class="verdict">
+        <span class="v-tag">D3 插件改造</span>
+        <b class="v-title">单插件 scan-mode 开关</b>
+        <p>sbom-action 新增 <code>scan-mode</code>（source 缺省 / image），下载、OIDC 认证、上报、输出四条链路全部复用；缺省 source 保证存量 workflow 零影响。</p>
+        <p><small>否决：新建独立 sbom-image-action 插件仓（四链路双份维护）</small></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 工具选型实证 ===== -->
+  <h2>D1 工具选型 — 二次执行实证数据（R2，2026-12-18）</h2>
+  <div class="desc">
+    trivy 定制版 v1.1.1（现链路同源） vs syft v1.58.0（官方最新）；样本 = alpine:3.19 / debian:bookworm-slim / python:3.12-slim / CANN 9.3.0（13.06GB 真实业务镜像，deb+pypi+golang）。
+    包数口径：全部含 externalRefs 的 SPDX 包，两工具同口径。
+  </div>
+  <div class="card">
+    <table>
+      <tr>
+        <th>镜像</th><th>trivy 真实包</th><th>syft 真实包</th><th>共同检出<br>(同名同版本)</th><th>trivy-only</th><th>syft-only</th><th>解读</th>
+      </tr>
+      <tr><td>alpine:3.19</td><td class="win">15</td><td>16（含 1 oci 根包）</td><td>15</td><td>0</td><td>1</td><td>检出完全等价</td></tr>
+      <tr><td>debian:bookworm-slim</td><td class="win">88</td><td>93</td><td>88</td><td>0</td><td>5</td><td>syft 多出 = dpkg 残留条目</td></tr>
+      <tr><td>python:3.12-slim</td><td class="win">88</td><td>104</td><td>88</td><td>0</td><td>10</td><td>syft 多出 = 残留 + binary 分类器噪声</td></tr>
+      <tr class="total"><td>CANN 13.06GB</td><td class="win">316</td><td>312</td><td>272</td><td>42*</td><td>35*</td><td>真实能力差：PyPI 87 vs 68（trivy +19）</td></tr>
+    </table>
+    <div class="note">* CANN 的 only 差异大部分为命名规范化口径差（python 下划线 vs hyphen、go 伪版本），非能力差。R1 首轮与 R2 关键结论完全一致。</div>
+  </div>
+
+  <div class="card">
+    <div class="legend"><span><i class="l-trivy"></i>trivy v1.1.1</span><span><i class="l-syft"></i>syft v1.58.0</span><span>以 CANN 大镜像实测为准</span></div>
+    <div class="bars">
+      <div class="bar-row">
+        <div class="bar-label">PyPI 检出（能力差异核心）</div>
+        <div class="bar-track"><div class="bar-fill trivy" style="width:100%"><span class="bar-val">87</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label"></div>
+        <div class="bar-track"><div class="bar-fill syft" style="width:78%"><span class="bar-val">68</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">扫描耗时（13.06GB tar）</div>
+        <div class="bar-track"><div class="bar-fill trivy" style="width:36%"><span class="bar-val">13.8s</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label"></div>
+        <div class="bar-track"><div class="bar-fill syft" style="width:100%"><span class="bar-val">38.0s（慢 2.8 倍）</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">SPDX 输出体积</div>
+        <div class="bar-track"><div class="bar-fill trivy" style="width:8%"><span class="outside">673KB</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label"></div>
+        <div class="bar-track"><div class="bar-fill syft" style="width:100%"><span class="bar-val">8.4MB（12 倍）</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">licenseConcluded 覆盖率<br>（分母 = 真实包总数）</div>
+        <div class="bar-track"><div class="bar-fill trivy" style="width:62%"><span class="bar-val">196/316 ≈ 62%</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label"></div>
+        <div class="bar-track"><div class="bar-fill syft" style="width:32%"><span class="bar-val">99/312 ≈ 32%</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">licenseDeclared 覆盖率<br>（分母 = 真实包总数）</div>
+        <div class="bar-track"><div class="bar-fill trivy" style="width:62%"><span class="bar-val">196/316 ≈ 62%</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label"></div>
+        <div class="bar-track"><div class="bar-fill syft" style="width:44%"><span class="bar-val">136/312 ≈ 44%</span></div></div>
+      </div>
+    </div>
+    <div class="note">
+      <b>license 覆盖是导出需求的硬约束</b>：需求要求报告含 license 列。覆盖率两工具统一按<b>真实包总数</b>计算（CANN：trivy 316、syft 312）——trivy concluded / declared 均为 196/316 ≈ 62%；syft concluded 99/312 ≈ 32%、declared 136/312 ≈ 44%。
+      trivy 在提供 license 元数据的 196 个包上 concluded / declared 双字段齐全（196/196），其余 120 个真实包无 license 元数据（导出报告需容忍空值，同 R3 结论）；
+      syft concluded 大面积为空（alpine 0、debian 14、python 5），declared 也不完整（CANN 136/312）。
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cols-label">选型五项依据（每项均有两轮实证支撑）</div>
+    <span class="pill ok">① 检出能力：trivy 更优（CANN PyPI +19，syft-only 全为残留/噪声）</span>
+    <span class="pill ok">② license 质量：trivy 相对更优（CANN 真实包口径 62% vs syft concluded 32%；有 license 元数据的包上双字段齐全），syft concluded 大面积为空</span>
+    <span class="pill ok">③ 离线能力：trivy image --input tar 空缓存断网可用（P0-1 通过）</span>
+    <span class="pill ok">④ 集成成本：复用下载链路 + 上报契约，插件仅加 image 子命令</span>
+    <span class="pill ok">⑤ 通道可达：gitcode 分发（syft 依赖 github，实测 11~97 KB/s）</span>
+    <div class="note">选型基线命令：<code>trivy image --input &lt;tar&gt; --format spdx-json -o &lt;out&gt; --offline-scan --timeout 30m</code>（<code>--timeout 30m</code> 为插件内置兜底，用户在 workflow env 显式配置 <code>TRIVY_TIMEOUT</code> 时不注入该 flag、以用户配置为准）；禁止 <code>--scanners vuln</code>（离线必然失败，阴性对照实证）。</div>
+  </div>
+
+  <div class="card">
+    <div class="cols-label">R3 三次执行（2026-12-21 · arm64 MindIE 双镜像，昇腾真实业务样本）</div>
+    <table>
+      <tr><th>指标</th><th>mindie:3.1.0 trivy</th><th>mindie:3.1.0 syft</th><th>mindie-motor:3.2.1 trivy</th><th>mindie-motor:3.2.1 syft</th></tr>
+      <tr><td>真实包数</td><td>930</td><td>933</td><td class="win"><b>10261</b>（cargo 9517）</td><td>747（cargo 0）</td></tr>
+      <tr><td>license 非空（concluded/declared）</td><td>901/901</td><td>29/867</td><td>636/636</td><td>27/615</td></tr>
+      <tr><td>耗时 / SPDX 体积</td><td>75.5s / 2.35MB</td><td>75.2s / 64.3MB</td><td>118.6s / 19.6MB</td><td>79.1s / 37.2MB</td></tr>
+    </table>
+    <div class="bars">
+      <div class="bar-row">
+        <div class="bar-label">Rust/cargo 检出（mindie-motor）</div>
+        <div class="bar-track"><div class="bar-fill trivy" style="width:100%"><span class="bar-val">9517</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label"></div>
+        <div class="bar-track"><div class="bar-fill syft" style="width:3%"><span class="outside">0（不编目 .cargo/registry vendored 源）</span></div></div>
+      </div>
+    </div>
+    <div class="note">
+      <b>三个新发现</b>：① rpm 生态首次覆盖且两工具一致（689=689，openEuler 24.03 底座）；② 大镜像耗时同量级（75~119s），"trivy 快 2 倍"不再普遍成立（降级为次要项，选型依据以检出/license/链路成本为主）；
+      ③ <b>大镜像 SPDX 体积按同镜像对比：mindie-motor trivy 19.6MB vs syft 37.2MB；mindie:3.1.0 trivy 2.35MB vs syft 64.3MB</b>，Rust 生态大镜像的 trivy 体积与 syft 的文件级明细体积均触发上传体积新风险——<code>addAndPublishProduct</code> 网关请求体上限需平台侧确认（缓解：上报压缩 / 精简文件级明细）；
+      另：cargo 元数据天然缺 license，Rust 大镜像导出报告的 license 列需容忍空值（trivy 636/10261≈6%）。
+    </div>
+  </div>
+
+  <!-- ===== 镜像获取 ===== -->
+  <h2>D2 镜像获取方案 — 评审对齐：仅本地产物（tar / OCI layout）</h2>
+  <div class="desc">评审结论：仅支持本地 tar 模式；且镜像形态不止 tar——OCI layout 目录（buildx/skopeo 产物）实测 trivy <code>--input</code> 原生支持，一并纳入。业界 registry 直拉模式不采纳。</div>
+
+  <div class="card">
+    <div class="cols-label">业界实践对照</div>
+    <table>
+      <tr><th>业界实践</th><th>镜像来源形态</th><th>私仓认证</th><th>docker 依赖</th></tr>
+      <tr><td>aquasecurity/trivy-action（GitHub 事实标准）</td><td><b>image-ref</b>（registry 引用 / 本地 daemon tag）</td><td>TRIVY_USERNAME / TRIVY_PASSWORD env</td><td>可选（trivy 直连 registry）</td></tr>
+      <tr><td>anchore/scan-action</td><td><b>image</b>（registry 引用）或 <b>path</b>（docker archive tar）</td><td>registry 凭证 env</td><td>可选</td></tr>
+      <tr><td>GitLab Container Scanning</td><td>registry 引用</td><td>DOCKER_USER / DOCKER_PASSWORD</td><td>无（trivy 原生拉取）</td></tr>
+    </table>
+    <div class="note"><b>业界共识是 registry 引用直拉，但本设计按评审结论不采纳</b>——三类 registry 风险（网络波动/限流/私仓凭据）在扫描步骤全部消除，镜像获取职责归构建侧。</div>
+  </div>
+
+  <div class="card">
+    <div class="lane">
+      <div>
+        <div class="lane-title">image-ref registry 直拉<span class="tag" style="background:var(--red-bg);color:var(--red);border:1px solid var(--red)">评审否决（2026-12-21）</span></div>
+        <div class="flow">
+          <div class="node gray"><b>workflow env</b><small>TRIVY_USERNAME<br>TRIVY_PASSWORD</small></div>
+          <div class="arr">→</div>
+          <div class="node warn"><b>trivy image &lt;ref&gt;</b><small>registry 直连拉取<br>暴露：网络/限流/认证</small></div>
+          <div class="arr">→</div>
+          <div class="node"><b>SPDX 2.3 JSON</b></div>
+        </div>
+        <div class="note">原设计主通道，评审拍板移除：网络波动/限流/私仓凭据三类风险不再进入扫描步骤。业界仍通行此形态（背景对照见上表）。</div>
+      </div>
+      <div>
+        <div class="lane-title">本地产物（评审拍板的唯一通道）<span class="tag main">零网络 · 零凭据</span></div>
+        <div class="flow">
+          <div class="node gray"><b>产物形态一</b><small>docker-save tar<br>docker save / buildx type=docker<br>或 OBS 下载（buildkit obs 模式）</small></div>
+          <div class="arr">→</div>
+          <div class="node new"><b>image-path（文件）</b><small>docker-save tar<br>trivy --input &lt;tar&gt;（R1~R3 实证）</small></div>
+          <div class="arr">→</div>
+          <div class="node"><b>SPDX 2.3 JSON</b><small>零网络零凭据</small></div>
+        </div>
+        <div class="flow" style="margin-top:8px">
+          <div class="node gray"><b>产物形态二</b><small>OCI layout 目录<br>buildx --output type=oci,dest=&lt;dir&gt;<br>skopeo oci:</small></div>
+          <div class="arr">→</div>
+          <div class="node new"><b>image-path（目录）</b><small>OCI layout<br>trivy --input &lt;dir&gt;<br>实测原生支持（相对路径）</small></div>
+          <div class="arr">→</div>
+          <div class="node"><b>SPDX 2.3 JSON</b><small>与 tar 形态同构</small></div>
+        </div>
+        <div class="note">实测矩阵（2026-12-21）：OCI layout 目录 trivy ✅（<b>Windows 绝对路径有盘符冒号 bug</b>——<code>C:\dir</code> 被按 <code>:</code> 分割，插件传相对路径规避；Linux runner 不受影响）/ syft ✅（包数与 docker-archive 一致）；OCI archive tar trivy ❌（不提供此形态）。<b>buildkit 现网约束</b>：其 obs 模式 tar 传 OBS 后即删本地文件——本地产物来源两条：OBS 下载（不改插件可行）或自备 docker save。</div>
+      </div>
+    </div>
+    <div class="note">
+      <b>否决备选</b>：① 强制 runner 有 docker daemon（能力绑死 runner 运行时，且远程拉取场景 docker pull 纯属冗余）；
+      ② 插件自研 registry API 拉取组 tar（P0 调研脚本 pull-image-save.ps1 仅取证手段，token/manifest/blob/SHA 校验/多架构全需自维护，trivy 原生已有同能力）。
+    </div>
+  </div>
+
+  <!-- ===== 插件改造 ===== -->
+  <h2>D3 sbom-action 插件改造 — scan-mode 开关</h2>
+  <div class="desc">单插件分流：source 模式现状零改动，image 模式新增 trivy image 子命令；四条既有链路全部复用。</div>
+  <div class="card">
+    <div class="lane">
+      <div>
+        <div class="lane-title">scan-mode=source（缺省）<span class="tag keep">现状，零改动</span></div>
+        <div class="flow">
+          <div class="node gray"><b>target-dir</b><small>源码/制品目录</small></div>
+          <div class="arr">→</div>
+          <div class="node"><b>trivy fs</b><small>现有逻辑不变</small></div>
+        </div>
+      </div>
+      <div>
+        <div class="lane-title">scan-mode=image（新增）<span class="tag main">本特性</span></div>
+        <div class="flow">
+          <div class="node new"><b>image-path</b><small>必填；形态自动探测<br>file→tar / dir→OCI layout<br>（dir 校验 index.json/oci-layout 标记）</small></div>
+          <div class="arr">→</div>
+          <div class="node new"><b>trivy image</b><small>--input &lt;本地产物&gt;<br>tar 文件 / OCI layout 目录<br>（registry 直拉已否决）</small></div>
+          <div class="arr">→</div>
+          <div class="node warn"><b>fs 参数告警忽略</b><small>analyze-all-python<br>analyze-dirs（fs 专属）</small></div>
+        </div>
+      </div>
+      <div>
+        <div class="lane-title">公共链路（复用，零改动）</div>
+        <div class="flow">
+          <div class="node"><b>下载 trivy</b><small>gitcode release<br>按平台/架构选择</small></div>
+          <div class="arr">→</div>
+          <div class="node"><b>SPDX 解析统计</b><small>package/relationship</small></div>
+          <div class="arr">→</div>
+          <div class="node purple"><b>addAndPublishProduct</b><small>OIDC 联邦认证<br>spdx_2.2_json_sbom（零改）</small></div>
+          <div class="arr">→</div>
+          <div class="node ok" style="border-color:var(--green);background:var(--green-bg)"><b>openlibing-sbom 页面</b><small>与源码制品同构展示</small></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">输出键（task-id / sbom-file / detail-link / package-count / relationship-count）不变；版本 1.1.0 → 1.2.0；存量 workflow 不填 scan-mode 即现状，零影响。</div>
+  </div>
+
+  <!-- ===== 配置项 ===== -->
+  <h2>插件配置项（新增）</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:150px">输入</th><th style="width:130px">必填</th><th>说明</th></tr>
+      <tr><td><code>scan-mode</code></td><td>否，默认 source</td><td>source（源码/制品目录，trivy fs，现状）/ image（容器镜像，trivy image）</td></tr>
+      <tr><td><code>image-path</code></td><td>image 模式必填</td><td>本地镜像产物路径，形态自动探测：文件 = docker-save tar（docker save / buildx type=docker，或 OBS 下载产物）；目录 = OCI image layout（buildx --output type=oci,dest=&lt;dir&gt; / skopeo oci:，校验 index.json/oci-layout 标记）；目录形态插件传相对路径给 trivy（规避 Windows 冒号 bug）；零网络依赖</td></tr>
+      <tr><td><code>凭据</code></td><td>—</td><td><b>镜像模式零凭据</b>：本地产物解析不接触 registry，无任何 env 透传需求（原 TRIVY_USERNAME/PASSWORD/INSECURE 随 image-ref 一并取消）</td></tr>
+    </table>
+    <div class="note">示例 workflow：<code>scan-mode: image</code> + <code>image-path: myapp.tar</code>（tar 形态）或 <code>image-path: ./image-oci</code>（OCI layout 目录形态，buildx <code>--output type=oci</code> 产物）；社区属性照填。完整示例见 design.md §3.3。</div>
+  </div>
+
+  <!-- ===== 平台导出 ===== -->
+  <h2>平台侧：镜像成分分析报告导出</h2>
+  <div class="desc">报告至少包含：三方工具名称、license、version、purl。数据链路现状：四列均已落库，仅导出列扩展。</div>
+  <div class="card">
+    <div class="flow">
+      <div class="node gray"><b>SPDX 2.3 JSON</b><small>trivy image 产出</small></div>
+      <div class="arr">→</div>
+      <div class="node"><b>SpdxReader 解析</b><small>现状零改动</small></div>
+      <div class="arr">→</div>
+      <div class="node"><b>落库</b><small>SbomCreator（Tool: trivy-…）<br>licenseConcluded / licenseDeclared<br>versionInfo / externalRefs(purl)</small></div>
+      <div class="arr">→</div>
+      <div class="node new"><b>导出列扩展</b><small>新增「三方工具名称」列<br>license 取数口径核对</small></div>
+      <div class="arr">→</div>
+      <div class="node ok" style="border-color:var(--green);background:var(--green-bg)"><b>成分分析报告</b><small>工具名 / license / version / purl</small></div>
+    </div>
+    <table>
+      <tr><th>报告列</th><th>数据来源</th><th>改造</th></tr>
+      <tr><td>三方工具名称</td><td>creationInfo.creators → SbomCreator（已存储，SpdxReader.java:156-175）</td><td>导出新增取数列</td></tr>
+      <tr><td>license</td><td>licenseDeclared 主 / licenseConcluded 兜底（SpdxReader.java:246-247 双字段落库；trivy 双字段齐全）</td><td>口径核对（declared 主）</td></tr>
+      <tr><td>version</td><td>versionInfo（已存储）</td><td>无</td></tr>
+      <tr><td>purl</td><td>externalRefs purl（已存储，真实包全覆盖）</td><td>无</td></tr>
+    </table>
+    <div class="note">导入 / 解析 / 存储零改动；属 openlibing-sbom 导出功能扩展（跨仓影响已列 design.md §7）。</div>
+  </div>
+
+  <!-- ===== 风险 ===== -->
+  <h2>风险 &amp; 缓解</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:290px">风险</th><th>缓解</th></tr>
+      <tr><td>tar/OCI 产物获取环节的网络与凭据风险（registry/OBS 限流，P0 实证 AscendHub OBS）</td><td>扫描步骤零网络零凭据不受影响；获取环节由构建侧 workflow 编排（docker save / OBS 下载 / artifact），风险与凭据留在构建侧</td></tr>
+      <tr><td>OCI layout 目录的 Windows 路径 bug（trivy 按 <code>:</code> 分割绝对路径，2026-12-21 实测）</td><td>插件传相对路径（cwd=目录父级）规避，本机实测通过；Linux runner 路径无盘符不受影响（生产平台 linux-amd）</td></tr>
+      <tr><td>registry/OBS 限流（AscendHub OBS 并发限流实证）</td><td>扫描步骤零网络不受影响；产物获取环节由构建侧 workflow 编排（docker save / OBS 下载），风险与凭据留在构建侧</td></tr>
+      <tr><td>大镜像 runner 磁盘 / 耗时</td><td>13GB tar 本机实测 13.8s / 输出 673KB；README 给 runner 资源建议（磁盘 ≥ 2×tar）；大镜像 nightly e2e 先行</td></tr>
+      <tr><td>SBOM 上传体积超网关上限（R3 新发现）</td><td>同镜像对比：Rust 生态大镜像 mindie-motor trivy SPDX 达 19.6MB（9517 cargo 条目）/ syft 37.2MB；mindie:3.1.0 trivy 2.35MB / syft 64.3MB（文件级明细）——<code>addAndPublishProduct</code> 网关请求体上限需平台侧确认；缓解：上报前压缩 / 精简文件级明细</td></tr>
+      <tr><td>SPDX 2.3 输出 vs spdx_2.2_json_sbom contentType</td><td>与 source 模式同源（trivy spdx-json 一直是 2.3），后端解析零改动</td></tr>
+      <tr><td>image 模式误配 fs 专属参数</td><td>WARN + 忽略不中断；互斥校验 fail-fast 防静默错配</td></tr>
+      <tr><td>「三方工具名称」显示 trivy-dev 可读性差</td><td>trivy-sbom-tools 定制构建注入版本号（遗留项，非阻塞）</td></tr>
+    </table>
+  </div>
+
+  <!-- ===== 交付与验证 ===== -->
+  <h2>交付物与验证状态</h2>
+  <div class="card">
+    <div class="cols-label">P0 验证项</div>
+    <span class="pill ok">P0-1 trivy 定制版离线镜像扫描验证 ✅（R1 + R2 + R3 三轮，无需升级 v1.1.2）</span>
+    <span class="pill pending">P0-2 Linux 离线 runner 复测（实现阶段）</span>
+    <span class="pill pending">P0-3 大镜像端到端联调（实现阶段；本机实证 CANN 13.8s/673KB、mindie-motor 118.6s/19.6MB）</span>
+    <span class="pill pending">P0-4 OCI layout 目录 e2e（buildx --output type=oci → image-path 目录形态扫描上报；Windows 本机已实证目录形态，Linux runner 复测）</span>
+    <div class="cols-label" style="margin-top:12px">执行脚本（实证流水线，已随本文归档于同目录 scripts\；扫描产物与日志为本地过程数据，未入库）</div>
+    <span class="pill plain">pull-image-save.ps1（registry 拉取 → docker-save tar，层级断点续传，支持 arm64）</span>
+    <span class="pill plain">scan-image.ps1（trivy + syft 基线扫描，空缓存离线语义，自动计时）</span>
+    <span class="pill plain">analyze-packages.js / analyze-r3.js（包数 / 生态 / license / 交集统计）</span>
+    <div class="cols-label" style="margin-top:12px">插件改造涉及文件（sbom-action，版本 1.1.0 → 1.2.0）</div>
+    <span class="pill plain">src/index.js（scan-mode 分流 + buildScanArgs 三形态 + 校验）</span>
+    <span class="pill plain">action.yml（2 个新输入：scan-mode / image-path + version）</span>
+    <span class="pill plain">test/*.test.js（三形态 + 互斥 + 回归用例）</span>
+    <span class="pill plain">README.md（镜像章节 + 示例）</span>
+    <span class="pill plain">dist/index.js（npm run build 重建）</span>
+    <div class="cols-label" style="margin-top:12px">跨仓影响</div>
+    <span class="pill plain">openlibing-sbom：导出列扩展（工具名/license/version/purl）</span>
+    <span class="pill plain">trivy-sbom-tools：版本号注入（遗留项，非阻塞）</span>
+  </div>
+
+  <!-- ===== 评审确认项 ===== -->
+  <h2>提请评审确认</h2>
+  <div class="card">
+    <table>
+      <tr><th style="width:60px">序号</th><th>决策点</th><th style="width:120px">建议</th></tr>
+      <tr><td>1</td><td>工具选型 trivy（vs syft）——三轮实证（R3 含 cargo 生态 9517 vs 0 代差）+ 六项依据</td><td>✔ 选 trivy</td></tr>
+      <tr><td>2</td><td>镜像获取：仅本地产物，单一 image-path 自动探测（文件=docker-save tar / 目录=OCI layout），否决 image-ref 直拉（2026-12-21 评审拍板）</td><td>✔ 仅本地模式</td></tr>
+      <tr><td>3</td><td>单插件 scan-mode 开关（否决独立镜像插件仓）</td><td>✔ 单插件</td></tr>
+      <tr><td>4</td><td>导出 license 取数口径：licenseDeclared 主 / licenseConcluded 兜底</td><td>✔ declared 主</td></tr>
+      <tr><td>5</td><td>私仓凭证经 TRIVY_* env 透传（不新增插件 secret 输入）</td><td>已否决：镜像模式零凭据，TRIVY_USERNAME/TRIVY_PASSWORD 透传随 image-ref 通道取消</td></tr>
+    </table>
+  </div>
+
+  <div class="foot">
+    关联：design.md（技术设计全文）· user-tool-select-analyze.md（选型实证复核）·
+    实证脚本归档：同目录 scripts\（pull-image-save.ps1 / scan-image.ps1 / analyze-packages.js / analyze-r3.js；R1~R3 扫描产物与日志为本地过程数据，未入库）·
+    需求：user-requirement-desc.md
+  </div>
+
+</div>
+</body>
+</html>
