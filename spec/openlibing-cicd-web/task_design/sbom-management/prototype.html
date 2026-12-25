@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>目标态原型 — SBOM 管理页（openlibing-cicd-web）</title>
+<style>
+  :root {
+    --ink: #1f2329; --sub: #5f6572; --line: #dcdfe6; --bg: #f5f6f8;
+    --accent: #3469ff; --accent-bg: #eef2ff; --ok: #188038; --ok-bg: #e6f4ea;
+    --warn: #b26a00; --warn-bg: #fdf6ec; --danger: #c5221f; --danger-bg: #fdeceb;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); background: var(--bg); font-size: 13px; line-height: 1.6; }
+  .proto-note { background: #1c2b4a; color: #fff; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; font-size: 12px; }
+  .proto-note b { color: #7fb4ff; }
+  .proto-note .chip { background: rgba(255,255,255,.14); border-radius: 4px; padding: 1px 8px; }
+  .page { max-width: 1240px; margin: 20px auto 60px; padding: 0 16px; }
+  .crumb { color: var(--sub); font-size: 12.5px; margin-bottom: 12px; }
+  .crumb .sep { margin: 0 6px; }
+
+  .block { background: #fff; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 16px; }
+  .block-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; gap: 8px; }
+  .block-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+  .block-title .dot { width: 10px; height: 10px; border-radius: 2px; background: linear-gradient(135deg, #4b7bec, #1c2b4a); }
+  .block-title .toggle { color: var(--accent); cursor: pointer; font-weight: 400; font-size: 12.5px; }
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .toolbar .cats { border: 1px dashed var(--line); border-radius: 6px; color: var(--sub); padding: 4px 12px; cursor: pointer; min-width: 190px; background: #fafbfc; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 5px; padding: 5px 14px; cursor: pointer; font-size: 12.5px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+  table.grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .grid th, .grid td { border-bottom: 1px solid #eceef1; padding: 9px 12px; text-align: left; white-space: nowrap; }
+  .grid th { background: #fafbfc; color: var(--sub); font-weight: 600; }
+  .grid th .fh { display: flex; align-items: center; gap: 6px; }
+  .grid th .fbtn { width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; color: var(--sub); font-size: 10px; cursor: pointer; background: #fff; }
+  .grid th .fbtn.on { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+  .grid tbody tr { cursor: pointer; }
+  .grid tbody tr:hover { background: #f7f9ff; }
+  .grid tbody tr.sel { background: var(--accent-bg); }
+  .grid td.wrap { white-space: normal; min-width: 180px; }
+  .pname { color: var(--accent); }
+  .mut { color: var(--sub); }
+
+  .pill { display: inline-flex; align-items: center; border-radius: 9px; padding: 0 8px; font-size: 11.5px; line-height: 18px; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.danger { background: var(--danger-bg); color: var(--danger); }
+  .pill.plain { background: #f0f2f5; color: var(--sub); }
+  .vul { font-weight: 600; }
+  .vul.d { color: var(--danger); } .vul.h { color: #d2452e; } .vul.m { color: var(--warn); } .vul.l { color: #5f6572; }
+
+  .pager { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 10px 14px; color: var(--sub); font-size: 12px; }
+  .pager .pg { border: 1px solid var(--line); border-radius: 4px; padding: 2px 9px; cursor: pointer; background: #fff; }
+  .pager .pg.cur { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* dialog */
+  .mask { display: none; position: fixed; inset: 0; background: rgba(15,19,25,.45); z-index: 40; align-items: flex-start; justify-content: center; padding-top: 12vh; }
+  .mask.show { display: flex; }
+  .dialog { background: #fff; border-radius: 10px; width: 560px; max-width: 94vw; box-shadow: 0 12px 40px rgba(0,0,0,.2); overflow: hidden; }
+  .dialog .dhead { padding: 14px 20px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; }
+  .dialog .dhead .x { color: var(--sub); cursor: pointer; }
+  .dialog .dbody { padding: 18px 20px; }
+  .dialog .dfoot { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 10px; }
+  .frow { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .frow label { width: 110px; color: var(--sub); text-align: right; flex-shrink: 0; }
+  .frow .val { flex: 1; }
+  .sel { border: 1px solid var(--line); border-radius: 5px; padding: 5px 10px; background: #fff; min-width: 200px; }
+  .tipbox { background: var(--accent-bg); border-radius: 6px; padding: 10px 14px; font-size: 12.5px; margin-bottom: 14px; }
+  .flow-hint { font-family: Consolas, Menlo, monospace; font-size: 11.5px; color: var(--sub); background: #f6f7f9; border-radius: 6px; padding: 8px 12px; margin-top: 12px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--sub); font-size: 12px; margin: 4px 16px 12px; }
+  .foot { text-align: center; color: var(--sub); font-size: 11.5px; margin-top: 24px; }
+</style>
+</head>
+<body>
+
+<div class="proto-note">
+  <span>原型说明：<b>纯静态模拟数据</b>，无真实接口</span>
+  <span class="chip">目标态：宿主 <b>/apps/sbomManage</b> → 子应用 openlibing-cicd-web <b>/build/sbom</b></span>
+  <span class="chip">页面结构与字段 = 迁移对照基线（design.md §4）</span>
+  <span class="chip">UI 不因迁移改变</span>
+</div>
+
+<div class="page">
+  <div class="crumb">构建管理<span class="sep">/</span>SBOM 管理<span class="sep">/</span>软件成分分析</div>
+
+  <!-- 制品信息 -->
+  <div class="block" id="productBlock">
+    <div class="block-head">
+      <div class="block-title"><span class="dot"></span>制品信息 <span class="toggle" onclick="toggleProduct()">收起 ▲</span></div>
+      <div class="toolbar">
+        <div class="cats" title="CategorySearch 组合筛选：多选过滤，不传即不过滤">点击添加筛选条件（组合筛选）</div>
+        <button class="btn">刷新</button>
+        <button class="btn primary" onclick="openDialog('dlgNotice')">导出声明文档</button>
+        <button class="btn" onclick="openDialog('dlgCol')">列配置</button>
+      </div>
+    </div>
+    <table class="grid" id="productTable">
+      <thead>
+        <tr>
+          <th><span class="fh">制品名称<span class="fbtn" title="制品名称筛选（模糊/多选）">Y</span></span></th>
+          <th><span class="fh">产品线<span class="fbtn">Y</span></span></th>
+          <th><span class="fh">语言<span class="fbtn">Y</span></span></th>
+          <th><span class="fh">发布版本</span></th>
+          <th title="制品最近一次开始发布（写入）的时刻，重新发布后刷新">制品发布时间 ⓘ</th>
+          <th title="最近一次解析任务状态更新时间">任务完成时间 ⓘ</th>
+          <th><span class="fh">漏洞级别<span class="fbtn on" title="IncludeExcludeFilter：include/exclude 多选">Y</span></span></th>
+          <th>NOTICE 扫描</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr onclick="selectRow(this)">
+          <td class="pname wrap">openlibing-cicd-web</td><td class="mut">openLiBing</td><td class="mut">Java / Vue</td><td class="mut">v0.18.0</td>
+          <td class="mut">2026-12-06 14:22:08</td><td class="mut">2026-12-06 14:35:41</td>
+          <td><span class="vul d">0</span> <span class="vul h">3</span> <span class="vul m">11</span> <span class="vul l">26</span></td>
+          <td><span class="pill ok">已完成 40/40</span></td>
+        </tr>
+        <tr onclick="selectRow(this)">
+          <td class="pname wrap">openlibing-framework</td><td class="mut">openLiBing</td><td class="mut">Java</td><td class="mut">v2.4.1</td>
+          <td class="mut">2026-12-05 09:11:33</td><td class="mut">2026-12-05 09:26:02</td>
+          <td><span class="vul d">1</span> <span class="vul h">6</span> <span class="vul m">19</span> <span class="vul l">44</span></td>
+          <td><span class="pill warn">部分完成 38/41 · 失败 3</span></td>
+        </tr>
+        <tr onclick="selectRow(this)">
+          <td class="pname wrap">openlibing-sbom</td><td class="mut">openLiBing</td><td class="mut">Java</td><td class="mut">v1.2.0</td>
+          <td class="mut">2026-12-04 17:40:55</td><td class="mut">2026-12-04 17:55:19</td>
+          <td><span class="vul d">0</span> <span class="vul h">2</span> <span class="vul m">7</span> <span class="vul l">15</span></td>
+          <td><span class="pill plain">未扫描</span></td>
+        </tr>
+        <tr onclick="selectRow(this)">
+          <td class="pname wrap">openlibing-web</td><td class="mut">openLiBing</td><td class="mut">Vue / TS</td><td class="mut">v3.9.2</td>
+          <td class="mut">2026-12-03 11:02:47</td><td class="mut">2026-12-03 11:18:05</td>
+          <td><span class="vul d">0</span> <span class="vul h">1</span> <span class="vul m">5</span> <span class="vul l">12</span></td>
+          <td><span class="pill ok">已完成 18/18</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="legend">
+      <span>漏洞级别列：<b style="color:#c5221f">严重</b>/<b style="color:#d2452e">高</b>/<b style="color:#b26a00">中</b>/<b style="color:#5f6572">低</b></span>
+      <span>NOTICE 扫描列 = softWareCompent.js noticeScanStatusByMultiFilter 聚合展示</span>
+      <span>动态属性列（产品线/语言…）由 queryProductConfig 驱动</span>
+    </div>
+    <div class="pager">共 4 条 <span class="pg">‹</span><span class="pg cur">1</span><span class="pg">›</span> 20 条/页</div>
+  </div>
+
+  <!-- 软件成分数据 -->
+  <div class="block">
+    <div class="block-head">
+      <div class="block-title"><span class="dot"></span>软件成分数据 <span class="mut" style="font-weight:400;font-size:12px" id="pkgScope">（当前制品：openlibing-cicd-web）</span></div>
+      <div class="toolbar">
+        <div class="cats" title="软件包名称模糊搜索 / 漏洞级别 Include/Exclude / 精准查询">点击添加筛选条件（组合筛选）</div>
+        <label class="mut" style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" checked> 合并展示同包多版本</label>
+        <button class="btn" onclick="openDialog('dlgBatch')">批量补全</button>
+      </div>
+    </div>
+    <table class="grid">
+      <thead>
+        <tr>
+          <th><span class="fh">软件包名称<span class="fbtn">Y</span></span></th>
+          <th>版本</th><th>许可证</th><th>版权</th>
+          <th><span class="fh">漏洞级别<span class="fbtn on">Y</span></span></th>
+          <th>NOTICE 扫描</th><th>来源 / 上游</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="pname wrap">org.springframework:spring-core</td><td class="mut">6.1.14</td><td class="mut">Apache-2.0</td><td class="mut">Spring Team</td>
+          <td><span class="vul d">0</span> <span class="vul h">1</span> <span class="vul m">2</span> <span class="vul l">3</span></td>
+          <td><span class="pill ok">完成</span></td><td class="mut">Maven Central</td>
+        </tr>
+        <tr>
+          <td class="pname wrap">io.netty:netty-handler</td><td class="mut">4.1.115</td><td class="mut">Apache-2.0</td><td class="mut">Netty Project</td>
+          <td><span class="vul d">0</span> <span class="vul h">1</span> <span class="vul m">0</span> <span class="vul l">1</span></td>
+          <td><span class="pill danger">失败：LICENSE 文件缺失</span></td><td class="mut">Maven Central</td>
+        </tr>
+        <tr>
+          <td class="pname wrap">lodash</td><td class="mut">4.17.21</td><td class="mut">MIT</td><td class="mut">OpenJS Foundation</td>
+          <td><span class="vul d">0</span> <span class="vul h">0</span> <span class="vul m">0</span> <span class="vul l">0</span></td>
+          <td><span class="pill ok">完成</span></td><td class="mut">npm</td>
+        </tr>
+        <tr>
+          <td class="pname wrap">com.mysql:mysql-connector-j</td><td class="mut">9.1.0</td><td class="mut">GPL-2.0-with-classpath-exception</td><td class="mut">Oracle</td>
+          <td><span class="vul d">0</span> <span class="vul h">2</span> <span class="vul m">4</span> <span class="vul l">7</span></td>
+          <td><span class="pill plain">未扫描</span></td><td class="mut">Maven Central</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="pager">共 213 条 <span class="pg">‹</span><span class="pg cur">1</span><span class="pg">2</span><span class="pg">3</span><span class="pg">…</span><span class="pg">11</span><span class="pg">›</span> 20 条/页</div>
+    <div style="padding:0 16px 14px">
+      <div class="flow-hint">行操作：点击行 → 漏洞详情 dialog（SbomVulnerabilityTable：CVE/评分/issueUrl 外链走 goToNotice）· 许可证/版权链接 → queryPackageLicenseAndCopyright · 上游补丁 → queryUpstreamAndPatchInfo</div>
+    </div>
+  </div>
+
+  <div class="foot">prototype.html — 纯静态模拟数据 · 目标态布局/字段/交互基线 · 依据 design.md §4 数据结构（迁移不改 UI）</div>
+</div>
+
+<!-- 列配置 dialog -->
+<div class="mask" id="dlgCol">
+  <div class="dialog">
+    <div class="dhead">列配置 <span class="x" onclick="closeDialogs()">✕</span></div>
+    <div class="dbody">
+      <div class="tipbox">分组勾选 + 已选列拖拽排序（<b>productColumnSetting.js</b>，localStorage 持久化——迁移后同 key 延续用户配置）</div>
+      <div class="frow"><label>基础信息</label><div class="val mut" style="display:flex;gap:14px;flex-wrap:wrap"><span>☑ 制品名称(固定)</span><span>☑ 发布版本</span><span>☐ 描述</span></div></div>
+      <div class="frow"><label>动态属性</label><div class="val mut" style="display:flex;gap:14px;flex-wrap:wrap"><span>☑ 产品线</span><span>☑ 语言</span><span>☐ 构建类型</span></div></div>
+      <div class="frow"><label>时间与状态</label><div class="val mut" style="display:flex;gap:14px;flex-wrap:wrap"><span>☑ 制品发布时间</span><span>☑ 任务完成时间</span><span>☑ NOTICE 扫描</span></div></div>
+      <div class="frow"><label>已选列排序</label><div class="val mut">⋮⋮ 1 制品名称（固定） · ⋮⋮ 2 产品线 · ⋮⋮ 3 语言 · ⋮⋮ 4 发布版本 · ⋮⋮ 5 制品发布时间 …</div></div>
+    </div>
+    <div class="dfoot"><button class="btn" onclick="closeDialogs()">取消</button><button class="btn primary" onclick="closeDialogs()">确认</button></div>
+  </div>
+</div>
+
+<!-- 导出声明文档 dialog -->
+<div class="mask" id="dlgNotice">
+  <div class="dialog">
+    <div class="dhead">导出声明文档 <span class="x" onclick="closeDialogs()">✕</span></div>
+    <div class="dbody">
+      <div class="tipbox">提交后经 <b>host-export-task 总线</b>进入主应用导出中心：右下角浮窗提醒 + 轮询 + 自动下载（design.md §2.5，hook 签名不变）</div>
+      <div class="frow"><label for="selExportScope">导出范围</label><div class="val"><select class="sel" id="selExportScope"><option>当前选中制品（openlibing-cicd-web）</option><option>全部制品（批量）</option></select></div></div>
+      <div class="frow"><label>导出内容</label><div class="val mut" style="display:flex;gap:14px"><span>☑ 软件包清单</span><span>☑ 许可证信息</span><span>☑ 版权声明</span><span>☑ 合并 NOTICE</span></div></div>
+      <div class="frow"><label for="selNoticeScope">NOTICE 范围</label><div class="val"><select class="sel" id="selNoticeScope"><option>全量依赖（213 包）</option><option>仅直接依赖</option></select></div></div>
+      <div class="flow-hint">requestFn() → extractExportIdFromResponse → notifyHostExportTask({ id, source, taskName, type: 'NOTICE_EXPORT' }) → 主应用 exportTaskStore.addTask</div>
+    </div>
+    <div class="dfoot"><button class="btn" onclick="closeDialogs()">取消</button><button class="btn primary" onclick="closeDialogs();alert('原型提示：已提交导出任务（模拟）——真实行为为总线通知宿主导出中心')">提交导出任务</button></div>
+  </div>
+</div>
+
+<!-- 批量补全 dialog（NOTICE 扫描失败软件人工补充） -->
+<div class="mask" id="dlgBatch">
+  <div class="dialog">
+    <div class="dhead">批量补全 <span class="x" onclick="closeDialogs()">✕</span></div>
+    <div class="dbody">
+      <div class="tipbox"><b>BatchSupplementDialog</b>：对 NOTICE 扫描失败软件逐包补充许可/版权信息（noticeScanSupplement 提交）</div>
+      <div class="frow"><label>失败软件</label><div class="val mut">共 3 个：io.netty:netty-handler（LICENSE 缺失）· junit:junit（许可声明不明确）· asm:asm（版权年份缺失）</div></div>
+      <div class="frow"><label for="inpSupplement">补充内容</label><div class="val"><input class="sel" id="inpSupplement" placeholder="许可证 SPDX 标识 / 版权声明文本（模拟）"></div></div>
+    </div>
+    <div class="dfoot"><button class="btn" onclick="closeDialogs()">取消</button><button class="btn primary" onclick="closeDialogs()">确认补全</button></div>
+  </div>
+</div>
+
+<script>
+  function openDialog(id) { document.querySelectorAll('.mask').forEach(m => m.classList.remove('show')); document.getElementById(id).classList.add('show'); }
+  function closeDialogs() { document.querySelectorAll('.mask').forEach(m => m.classList.remove('show')); }
+  document.querySelectorAll('.mask').forEach(m => m.addEventListener('click', e => { if (e.target === m) closeDialogs(); }));
+  function selectRow(tr) { document.querySelectorAll('#productTable tbody tr').forEach(r => r.classList.remove('sel')); tr.classList.add('sel'); document.getElementById('pkgScope').textContent = '（当前制品：' + tr.cells[0].textContent + '）'; }
+  function toggleProduct() { const t = document.querySelector('#productBlock .toggle'); const rows = document.querySelectorAll('#productTable tbody tr'); const collapsed = t.textContent.indexOf('收起') < 0; t.textContent = collapsed ? '收起 ▲' : '展开 ▼'; rows.forEach((r, i) => { r.style.display = (collapsed || r.classList.contains('sel') || i === 0) ? '' : 'none'; }); }
+</script>
+</body>
+</html>

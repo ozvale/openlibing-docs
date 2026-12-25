@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>【openlibing-codecheck】灰度环境搭建和切换｜技术方案</title>
+  <style>
+    :root {
+      --ink: #192f43;
+      --navy: #103a5b;
+      --muted: #476278;
+      --rule: #d3dfe7;
+      --blue: #1c5686;
+      --teal: #006d64;
+      --light: #eff5fa;
+      --wash: #eaf7f4;
+      --ochre: #82480f;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #edf2f5; font: 17px/1.72 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
+    main { max-width: 1160px; margin: 22px auto 60px; padding: 0 50px 32px; background: white; border-top: 5px solid var(--navy); }
+    header { padding: 24px 0 21px; }
+    .identity, footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; align-items: baseline; color: var(--muted); font-size: 14px; }
+    .identity b { color: var(--teal); margin-right: 12px; font-size: 18px; }
+    h1, h2, h3 { color: var(--navy); line-height: 1.4; }
+    h1 { margin: 14px 0 10px; font-size: clamp(28px, 3.1vw, 38px); letter-spacing: .01em; }
+    h2 { font-size: 26px; margin: 0 0 14px; }
+    h2 span { color: var(--teal); margin-right: 15px; font: 600 .88em/1.4 Arial, sans-serif; font-variant-numeric: tabular-nums; }
+    h3 { margin: 21px 0 8px; font-size: 19px; }
+    a { color: #135c84; text-underline-offset: 4px; }
+    a:hover, a:focus-visible { color: var(--teal); text-decoration-thickness: 2px; }
+    nav { display: flex; gap: 8px 18px; justify-content: space-between; flex-wrap: wrap; padding: 13px 0; border-block: 1px solid var(--rule); }
+    nav a { font-size: 15px; text-decoration: none; font-weight: bold; }
+    nav a:hover, nav a:focus-visible { text-decoration: underline; }
+    section { padding: 30px 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 5px; }
+    p { margin: 9px 0; }
+    section > :last-child { margin-bottom: 0; }
+    strong { color: var(--navy); }
+    code { font: .92em/1.5 Consolas, "Microsoft YaHei", monospace; color: #15486c; overflow-wrap: anywhere; }
+    .summary { font-size: 19px; margin: 0; }
+    .note, .risk { margin: 17px 0 0; padding: 12px 18px; background: var(--wash); border-left: 3px solid var(--teal); }
+    .note strong { color: var(--teal); }
+    .risk { background: #fcf6eb; border-color: #bb772d; }
+    .risk strong { color: var(--ochre); }
+    figure { margin: 16px 0; }
+    svg { display: block; width: 100%; height: auto; }
+    svg text { font: 16px "Microsoft YaHei", sans-serif; fill: var(--muted); }
+    svg .label { font-weight: 700; font-size: 19px; fill: var(--navy); }
+    svg .green { fill: var(--teal); }
+    .mobile-flow { display: none; }
+    figcaption, .fine { color: var(--muted); font-size: 15px; margin: 9px 0 0; }
+    table { margin: 14px 0; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 16px; line-height: 1.63; }
+    th, td { text-align: left; vertical-align: top; padding: 11px 14px; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+    th { color: var(--navy); background: var(--light); border-top: 1px solid #a7bdcc; }
+    td:first-child { font-weight: bold; color: var(--navy); }
+    .compare th:last-child { background: var(--wash); color: var(--teal); }
+    ol { padding-left: 1.55em; margin: 8px 0; }
+    li { margin: 6px 0; padding-left: 4px; }
+    li::marker { color: var(--teal); font-weight: bold; }
+    .path { margin: 16px 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 26px; }
+    .path li { position: relative; margin: 0; padding: 10px 0 0; border-top: 3px solid #91a9ba; font-size: 16px; }
+    .path li:first-child { border-color: var(--teal); }
+    .path li:last-child { border-color: var(--blue); }
+    .path strong { display: block; font-size: 17px; margin-bottom: 5px; }
+    .path li:not(:last-child) strong::after { content: "→"; color: #587790; float: right; padding-right: 3px; }
+    .lane { display: grid; grid-template-columns: 1fr 1.2fr 1.12fr 1.1fr 1.3fr; margin: 9px 0; background: var(--light); color: var(--blue); }
+    .lane.gray { background: var(--wash); color: var(--teal); }
+    .lane span { padding: 14px 11px; text-align: center; font-size: .95em; position: relative; }
+    .lane span:first-child, .lane span:last-child { font-weight: bold; }
+    .lane span:not(:last-child)::after { position: absolute; right: -.45em; content: "→"; }
+    .pipeline { display: flex; flex-wrap: wrap; align-items: center; column-gap: 9px; row-gap: 5px; margin: 16px 0; color: var(--navy); font-size: 16px; font-weight: bold; }
+    .pipeline span:not(:first-child)::before { content: "→"; margin-right: 9px; color: #668096; }
+    .pipeline b { color: var(--teal); background: var(--wash); padding: 5px; }
+    footer { padding-top: 23px; }
+    .links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+    @media screen and (max-width: 1180px) {
+      main { margin: 0 auto; padding-inline: 4.2vw; }
+    }
+    @media screen and (max-width: 840px) {
+      body, .summary { font-size: 16px; }
+      nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+      nav a { text-align: center; font-size: 14px; }
+      h2 { font-size: 22px; }
+      section { padding: 23px 0; }
+      svg { display: none; }
+      .mobile-flow { display: block; border-block: 1px solid var(--rule); padding-block: 8px; }
+      .path { grid-template-columns: 1fr; gap: 10px; }
+      .path li { border-width: 1px; padding-top: 8px; }
+      .path li:not(:last-child) strong::after { display: none; }
+      .path strong { margin-bottom: 0; }
+      table { font-size: 15px; }
+      th, td { padding: 9px 8px; }
+    }
+    @media screen and (max-width: 620px) {
+      nav { grid-template-columns: repeat(2, 1fr); }
+      .lane { grid-template-columns: 1fr; }
+      .lane span { padding: 7px; }
+      .lane span:not(:last-child)::after { content: "↓"; left: 0; right: 0; bottom: -.83em; }
+      table, tbody, tr, td { display: block; width: 100%; }
+      colgroup { display: none; }
+      thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      td { border: 0; padding: 6px 0; }
+      td:first-child { background: var(--light); padding: 7px 10px; margin-top: 10px; }
+      td[data-label]::before { content: attr(data-label); display: block; color: var(--teal); font-weight: bold; font-size: 14px; }
+      .note, .risk { padding: 10px 12px; }
+    }
+    @page { margin: 15mm 15mm 16mm; size: A4; }
+    @media print {
+      body { background: white; font-size: 10pt; line-height: 1.56; print-color-adjust: exact; }
+      main { margin: 0; padding: 0; border-top-width: 3px; }
+      nav { display: none; }
+      header, section, footer { padding: 10pt 0; }
+      header { border-bottom: 1px solid var(--rule); }
+      h1 { font-size: 21pt; margin: 5pt 0; }
+      h2 { font-size: 15pt; margin-bottom: 5pt; }
+      h3, .summary { font-size: 11pt; }
+      h3, p, figure, .path, table, .pipeline, .note, .risk { margin-block: 6pt; }
+      th, td { padding: 4pt 6pt; }
+      table, .identity, .fine, figcaption, .path li, .path strong, footer, .pipeline { font-size: 9pt; }
+      .note, .risk { padding: 6pt 8pt; }
+      .pipeline { gap: 4pt; }
+      .pipeline span:not(:first-child)::before { margin-right: 4pt; }
+      tr, figure, .path, .note, .risk, li { break-inside: avoid; }
+      h2, h3 { break-after: avoid; }
+      .lane span { padding: 5pt 3pt; font-size: 9pt; }
+      .lane { break-inside: avoid; }
+      #deployment, #background, #migration, #rollback { break-before: page; }
+      #migration, #release { padding: 7pt 0; font-size: 9.5pt; line-height: 1.46; }
+      #migration .path, #migration p, #release p, #release ol { margin-block: 4pt; }
+      #migration th, #migration td, #release th, #release td { padding: 3pt 5pt; }
+      #release li { margin: 3pt 0; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="identity">
+      <span><b>openLiBing</b>代码检查服务</span>
+      <span>技术方案　/　openlibing-codecheck</span>
+    </div>
+    <h1>CodeCheck 灰度环境搭建与切换</h1>
+    <p class="summary">稳定组和灰度组使用同一服务名、独立的 RabbitMQ vhost 和共享数据库。切换时先摘除灰度入口，由原组完成在途任务后再缩容。</p>
+  </header>
+  <nav aria-label="章节目录">
+    <a href="#architecture">总体架构</a>
+    <a href="#export">业务链路</a>
+    <a href="#deployment">环境搭建</a>
+    <a href="#routing">版本选路</a>
+    <a href="#background">全局任务</a>
+    <a href="#messaging">消息隔离</a>
+    <a href="#migration">数据库迁移</a>
+    <a href="#release">发布切换</a>
+    <a href="#rollback">故障回退</a>
+    <a href="#acceptance">验收依据</a>
+    <a href="#decisions">决策取舍</a>
+  </nav>
+  <section id="architecture">
+    <h2><span>01</span>总体架构</h2>
+    <p>Gateway 统一判定用户是否进入灰度。两组实例以同一服务名、不同地址注册到 CSE Nacos。同步调用按实例版本选路。直接投递的业务消息由本组消费。共享库轮询和外部回调沿用原流程。</p>
+    <figure>
+      <svg viewBox="0 0 1056 265" role="img" aria-labelledby="graph-title graph-desc">
+        <title id="graph-title">网关分流与 codecheck 两组实例的调用关系</title>
+        <desc id="graph-desc">Gateway 按名单和比例选中稳定组或灰度组。稳定组仅调用稳定下游，灰度组优先调用灰度下游，无灰度候选时回落稳定下游。两组实例使用同一 Nacos 服务名。</desc>
+        <defs>
+          <marker id="blue" viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto"><path fill="#31618c" d="M0 0 8 4 0 8Z"/></marker>
+          <marker id="teal" viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto"><path fill="#007f73" d="M0 0 8 4 0 8Z"/></marker>
+        </defs>
+        <g fill="none" stroke-width="2">
+          <rect x="1" y="94" width="191" height="107" rx="5" fill="#f6f9fb" stroke="#9ab1c2"/>
+          <rect x="326" y="2" width="344" height="260" rx="7" stroke="#b8cbd7" stroke-dasharray="5 4"/>
+          <g fill="#eef5fb" stroke="#7c9fbd">
+            <rect x="349" y="47" width="298" height="86" rx="4"/>
+            <rect x="838" y="47" width="216" height="86" rx="4"/>
+          </g>
+          <g fill="#e9f7f3" stroke="#60aa9d">
+            <rect x="349" y="162" width="298" height="86" rx="4"/>
+            <rect x="838" y="162" width="216" height="86" rx="4"/>
+          </g>
+          <g stroke="#31618c" marker-end="url(#blue)">
+            <path d="M192 147H214V90H345"/>
+            <path d="M648 90H834"/>
+          </g>
+          <g stroke="#007f73" marker-end="url(#teal)">
+            <path d="M214 147V205H345"/>
+            <path d="M648 205H834"/>
+            <path d="M648 179H695V117H834" stroke-dasharray="6 4"/>
+          </g>
+        </g>
+        <g text-anchor="middle">
+          <text x="97" y="128" class="label">Gateway</text>
+          <text x="97" y="155">身份校验与分流</text>
+          <text x="97" y="180">名单优先，再按比例</text>
+          <text x="270" y="78">稳定流量</text>
+          <text x="270" y="193" class="green">灰度流量</text>
+          <text x="498" y="31">Nacos　/　openlibing-codecheck</text>
+          <text x="498" y="81" class="label">稳定组　stable</text>
+          <text x="498" y="111">稳定 Service → 稳定 Pod</text>
+          <text x="498" y="196" class="label green">灰度组　gray</text>
+          <text x="498" y="226">灰度 Service → 灰度 Pod</text>
+          <text x="747" y="77">只选稳定版</text>
+          <text x="766" y="141" class="green">无灰度候选</text>
+          <text x="747" y="231" class="green">优先同版</text>
+          <text x="946" y="81" class="label">下游稳定实例</text>
+          <text x="946" y="111">version=stable</text>
+          <text x="946" y="196" class="label green">下游灰度实例</text>
+          <text x="946" y="226">version=gray</text>
+        </g>
+      </svg>
+      <div class="mobile-flow">
+        <p><strong>稳定流量</strong>　Gateway → 稳定 Service → 稳定 Pod → 下游稳定实例。</p>
+        <p><strong>灰度流量</strong>　Gateway → 灰度 Service → 灰度 Pod → 优先下游灰度实例，无灰度候选时回落稳定版。</p>
+      </div>
+      <figcaption>图 1　同步调用路径。下游包括 framework、cicd 和 coderepo。回落仅发生在选路时，已发出的写请求失败后不跨版本重放。</figcaption>
+    </figure>
+    <p class="note"><strong>首次注册前提</strong>　CICD 和 coderepo 可绕过网关直调 codecheck。上游须先能按版本选路，或固定访问稳定地址。否则即使网关未开启灰度，普通请求也可能进入候选版本。</p>
+  </section>
+
+  <section id="export">
+    <h2><span>02</span>静态告警导出如何验证新版本</h2>
+    <p>假设候选版在 Excel 中增加一列。两个权限相同的账号对同一项目、同一组筛选条件发起导出。接口受理后，文件由 RabbitMQ 消费者生成，消费实例决定了用户拿到的文件格式。</p>
+    <figure>
+      <div class="lane"><span>对照账号</span><span>稳定组受理</span><span>稳定 vhost</span><span>稳定消费者</span><span>原格式 Excel</span></div>
+      <div class="lane gray"><span>名单账号</span><span>灰度组受理</span><span>灰度 vhost</span><span>灰度消费者</span><span>含新列 Excel</span></div>
+      <figcaption>图 2　同一导出接口的两条执行路径。两组在各自的 vhost 使用同名队列，通过 framework 创建导出记录，分别按 <code>recordId</code> 核对执行结果。</figcaption>
+    </figure>
+    <p><strong>验收依据</strong>　核对受理版本、实际消费镜像、OBS 文件、表头与数据。灰度消费者暂停时，稳定组仍可完成自己的导出。恢复灰度消费后，核对原组生成的文件及下载权限。</p>
+  </section>
+
+  <section id="deployment">
+    <h2><span>03</span>环境搭建与实例注册</h2>
+    <p>在同一 CCE 命名空间保留稳定工作负载，另建独立灰度 Deployment 和 Service。两组使用同一 CSE 命名空间、分组和服务名，选择器与服务地址互不重叠。</p>
+    <table class="compare">
+      <thead><tr><th>部署项</th><th>稳定组</th><th>灰度组</th></tr></thead>
+      <tbody>
+        <tr><td>实例版本</td><td data-label="稳定组"><code>APP_VERSION=stable</code>，缺省生效</td><td data-label="灰度组"><code>APP_VERSION=gray</code></td></tr>
+        <tr><td>服务发现</td><td data-label="稳定组">原地址，版本 stable</td><td data-label="灰度组">灰度专用地址，版本 gray</td></tr>
+        <tr><td>Nacos 导入</td><td data-label="稳定组">原五项依次为 application、framework、cicd、codecheck、xxl-job</td><td data-label="灰度组">完整保留五项，末尾追加必需的 <code>nacos:codecheck-gray</code></td></tr>
+        <tr><td>消息连接</td><td data-label="稳定组">现有业务 vhost</td><td data-label="灰度组">部署前注入独立的 <code>SPRING_RABBITMQ_VHOST</code></td></tr>
+      </tbody>
+    </table>
+    <p class="note"><strong>部署核验</strong>　保留原镜像入口。beta、gama、prod 通过 <code>NACOS_CONFIG_IMPORT</code> 替换完整列表。核对实际注册地址、EndpointSlice 和 Pod 版本，不能只检查健康接口。</p>
+  </section>
+  <section id="routing">
+    <h2><span>04</span>下游服务选择</h2>
+    <p>本机与下游版本均去除首尾空格，缺失或空白视为稳定版。Feign 保留 <code>https://</code> 服务名，通过 Nacos 发现实例，在版本匹配的候选中轮询。</p>
+    <table>
+      <thead><tr><th>可用下游</th><th>稳定组调用</th><th>灰度组调用</th></tr></thead>
+      <tbody>
+        <tr><td>稳定、灰度同时存在</td><td data-label="稳定组调用">选择稳定实例</td><td data-label="灰度组调用">选择同版灰度实例</td></tr>
+        <tr><td>只有稳定或未标版本的实例</td><td data-label="稳定组调用">选择稳定实例</td><td data-label="灰度组调用">回落稳定实例</td></tr>
+        <tr><td>只有同版灰度实例</td><td data-label="稳定组调用">无可用实例</td><td data-label="灰度组调用">选择同版灰度实例</td></tr>
+        <tr><td>只有其他非稳定版本</td><td data-label="稳定组调用">无可用实例</td><td data-label="灰度组调用">在全部可用实例间轮询</td></tr>
+        <tr><td>没有实例</td><td data-label="稳定组调用">无可用实例</td><td data-label="灰度组调用">无可用实例</td></tr>
+      </tbody>
+    </table>
+    <p class="fine">每个调用实例按目标服务去重。无实例、稳定组无稳定候选或灰度组回退到全部实例时，连续异常只告警一次。重新命中同版或稳定实例后重置。</p>
+  </section>
+  <section id="background">
+    <h2><span>05</span>调度职责与业务边界</h2>
+    <table>
+      <thead><tr><th>处理方式</th><th>执行范围</th><th>设计依据</th></tr></thead>
+      <tbody>
+        <tr><td>全局调度</td><td data-label="执行范围">仅稳定组注册 XXL Job、规则集任务及整点全量扫描</td><td data-label="设计依据">防止两组重复触发共享任务</td></tr>
+        <tr><td>手动扫描</td><td data-label="执行范围">两组均可调用原实现</td><td data-label="设计依据">仅移出整点触发注解，由独立触发器委托原方法</td></tr>
+        <tr><td>项目更名</td><td data-label="执行范围">仅稳定组声明和消费</td><td data-label="设计依据">沿用 framework 事件专属连接</td></tr>
+        <tr><td>告警目录刷新</td><td data-label="执行范围">每个实例独立刷新</td><td data-label="设计依据">本地内存需要各自更新</td></tr>
+      </tbody>
+    </table>
+    <p class="risk"><strong>验证边界</strong>　稳定组仍会轮询共享库的扫描记录。PR 回调以实际接收组为准。lintrunner 动态检查项仅在既有执行实例的进程内生效。三者都不能凭灰度入口命中判为灰度验证通过。</p>
+  </section>
+  <section id="messaging">
+    <h2><span>06</span>RabbitMQ 消息隔离</h2>
+    <p>两组沿用现有连接工厂和 <code>spring.rabbitmq.vhost</code>。交换机、队列名和消息字段保持一致，生产者与消费者使用所在组的业务 vhost。无跨组发送连接，无 Redis 任务归属记录。</p>
+    <ol class="path">
+      <li><strong>预建资源</strong>创建独立 vhost，核对凭据、权限、绑定及死信配置。</li>
+      <li><strong>启动前检查</strong>确认两组 vhost 非空且不同，核对灰度配置来源。</li>
+      <li><strong>启动后复核</strong>核对实际连接、订阅者和两组队列，验证消费实例。</li>
+      <li><strong>隔离验证</strong>在测试环境暂停灰度导出消费，稳定导出仍应正常。</li>
+    </ol>
+    <p class="risk"><strong>错连处置</strong>　应用不自动推导或校验两组 vhost。消息监听在应用启动时生效，即使网关尚未放量也可能发生串组。错连时立即停用错误实例，核对已消费记录。</p>
+  </section>
+  <section id="migration">
+    <h2><span>07</span>共享数据库与 Liquibase</h2>
+    <p>沿用 MySQL、MongoDB 及原有变更历史。保留 Liquibase 开关和启动顺序，本次不引入灰度表、字段或迁移脚本。</p>
+    <div class="pipeline"><span>兼容性检查</span><span>灰度启动</span><span>MySQL 迁移</span><span>MongoDB 迁移</span><span>就绪核验</span><span><b>允许接流量</b></span></div>
+    <p class="risk"><strong>回退条件</strong>　后续版本若含新增变更集，灰度实例可能率先执行。发布前应确认旧版本可读写新数据，排除删表、删字段和不兼容的字段修改。停用灰度不会撤销迁移。</p>
+  </section>
+  <section id="release">
+    <h2><span>08</span>发布与切换</h2>
+    <div class="pipeline"><span>构建与检查</span><span><b>灰度发布</b></span><span><b>灰度部署</b></span><span><b>灰度验证</b></span><span>生产发布</span><span>部署</span><span>自动化测试</span></div>
+    <ol>
+      <li>记录候选镜像摘要、原镜像与配置。确认稳定组可独立承载全部流量，未接入选路的调用方已固定稳定地址。</li>
+      <li>核对灰度工作负载、Nacos、下游、MQ 连接及调度状态。先按名单验证，再根据监控和业务结果逐步扩大流量。</li>
+      <li>用验证过的同一镜像更新稳定组，保留稳定参数和 vhost。回归完成后摘除灰度入口，处理完在途工作再缩容。</li>
+    </ol>
+  </section>
+  <section id="rollback">
+    <h2><span>09</span>故障回退</h2>
+    <p>稳定流量误入灰度、消费错组、迁移失败、全局任务重复或业务异常时停止放量。以实际请求和消息处理恢复为准。</p>
+    <ol class="path">
+      <li><strong>停止新流量</strong>摘除灰度地址，防止自动重注册。平台全局开关需跨服务协调。</li>
+      <li><strong>恢复稳定组</strong>核对网关和直调实例。必要时恢复兼容共享库的稳定镜像及配置。</li>
+      <li><strong>处理存量</strong>保留连接正确的原组消费者。核对队列、未确认消息、死信、导出、扫描和回调。</li>
+      <li><strong>完成回退</strong>核实请求恢复时间和业务结果，确认无在途工作后缩容。</li>
+    </ol>
+  </section>
+  <section id="acceptance">
+    <h2><span>10</span>验收依据</h2>
+    <table>
+      <thead><tr><th>验证对象</th><th>留存证据</th><th>判定标准</th></tr></thead>
+      <tbody>
+        <tr><td>本地选路回归</td><td data-label="留存证据">Feign、LoadBalancer 与 NacosDiscoveryClient 的调用记录</td><td data-label="判定标准">禁止显式直连 URL。模拟注册中心与 HTTP 传输，简化编解码，另做部署验证。</td></tr>
+        <tr><td>入口和调用</td><td data-label="留存证据">账号分组、Pod、镜像、下游地址</td><td data-label="判定标准">受理实例与下游选择符合版本规则</td></tr>
+        <tr><td>导出与隔离</td><td data-label="留存证据">recordId、连接 vhost、消费者、文件</td><td data-label="判定标准">两组互不代消费，结果和权限正确</td></tr>
+        <tr><td>稳定组回归</td><td data-label="留存证据">预处理、流水线启动、告警入库与任务状态</td><td data-label="判定标准">无新增分组写依赖，项目暂缺时沿用原补偿逻辑</td></tr>
+        <tr><td>回退演练</td><td data-label="留存证据">恢复时间、在途记录和共享库读写结果</td><td data-label="判定标准">新请求恢复稳定，存量处理有据可查</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section id="decisions">
+    <h2><span>11</span>关键决策与取舍</h2>
+    <p>评审重点的决策点与设计文档 1.3 节一致。下表给出采用的方案、方案对比中的备选做法以及相应权衡与代价。</p>
+    <table class="compare">
+      <thead><tr><th>决策点</th><th>采用方案与取舍</th><th>权衡与代价</th></tr></thead>
+      <tbody>
+        <tr><td>版本选路</td><td data-label="采用方案与取舍">两组以同一服务名注册，按 Nacos 元数据版本选路；不新建服务名与接口契约</td><td data-label="权衡与代价">上游调用方须先支持版本选路，未接入的直调入口固定稳定地址，否则禁止注册灰度地址</td></tr>
+        <tr><td>消息隔离</td><td data-label="采用方案与取舍">直接投递的业务消息用独立 RabbitMQ vhost 隔离；队列名、路由键和消息字段不变</td><td data-label="权衡与代价">部署侧预建 vhost、凭据、绑定与死信配置；应用不做防误配校验，靠启动前后核验兜底</td></tr>
+        <tr><td>全局任务</td><td data-label="采用方案与取舍">全局任务仅稳定组承担，灰度组保留手动业务入口</td><td data-label="权衡与代价">灰度组不覆盖全局调度链路，相关验收在稳定组回归中完成</td></tr>
+        <tr><td>数据与迁移</td><td data-label="采用方案与取舍">共享原数据库，不新增灰度表、字段、Redis 键或 changeSet</td><td data-label="权衡与代价">新增变更集可能由灰度先执行，发布前须人工核查兼容性；停用灰度不撤销已执行迁移</td></tr>
+        <tr><td>消息归属</td><td data-label="采用方案与取舍">不记录消息归属组别，不提供跨组派发</td><td data-label="权衡与代价">隔离范围取决于当次派发方或回调接收方；灰度入口命中不能作为灰度消费已验证的结论</td></tr>
+        <tr><td>失败回落</td><td data-label="采用方案与取舍">回落仅发生在选址阶段，业务写请求失败后不跨版本重放</td><td data-label="权衡与代价">以少量可用性换取不重复写入与副作用，任一组无可用实例时直接返回无可用实例</td></tr>
+        <tr><td>配置注入</td><td data-label="采用方案与取舍">灰度配置由部署侧整表覆盖与校验，<code>start.sh</code> 仅在 <code>-jar</code> 前注入 <code>-DAPP_VERSION</code></td><td data-label="权衡与代价">应用不内置配置派生和防误配校验，依赖发布流程启动前后核验，保持原代码与配置改动最小</td></tr>
+      </tbody>
+    </table>
+    <p class="note"><strong>备选方案未采用的原因</strong>　新建独立服务名、在共享 vhost 内按路由键区分、为灰度新增数据模型或记录消息归属都会扩大接口契约与改造面，与本次「保持 Controller、扫描执行、流水线启动、告警接收和业务消息格式不变」的目标不符。</p>
+  </section>
+  <footer>
+    <span>openLiBing　/　CodeCheck</span>
+    <div class="links"><a href="design.md">详细设计</a><a href="tasks.md">实施与验收</a><a href="comparison.md">三仓对比</a><a href="https://gitcode.com/openlibing/openlibing-codecheck/issues/460">需求 460</a></div>
+  </footer>
+</main>
+</body>
+</html>

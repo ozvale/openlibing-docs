@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设计串讲：项目成员列表按用户/权限组合并展示</title>
+<style>
+  :root { --ink:#1f2933; --muted:#616e7c; --line:#d9e2ec; --bg:#f7f9fb; --accent:#0b6bcb; --warn:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif; color:var(--ink); background:#fff; line-height:1.6; }
+  header { background:var(--accent); color:#fff; padding:36px 48px; }
+  header h1 { margin:0 0 8px; font-size:26px; }
+  header p { margin:0; opacity:.9; }
+  main { padding:0 48px 48px; max-width:1120px; }
+  section { padding:28px 0; border-bottom:1px solid var(--line); }
+  section:last-child { border-bottom:none; }
+  h2 { font-size:20px; margin:0 0 16px; }
+  h3 { font-size:16px; margin:20px 0 8px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; background:var(--bg); }
+  th, td { border:1px solid var(--line); padding:8px 12px; text-align:left; vertical-align:top; }
+  th { background:#eaf1f8; }
+  .flow { display:flex; flex-wrap:wrap; gap:10px; align-items:stretch; margin:12px 0; }
+  .step { flex:1 1 180px; border:1px solid var(--line); border-radius:8px; padding:12px 14px; background:var(--bg); font-size:14px; }
+  .step b { display:block; margin-bottom:4px; color:var(--accent); }
+  .arrow { align-self:center; color:var(--muted); font-size:18px; }
+  .warn { color:var(--warn); }
+  code { background:#eef2f6; padding:1px 5px; border-radius:4px; font-size:13px; }
+  pre { background:#0f172a; color:#e2e8f0; padding:14px 16px; border-radius:8px; font-size:13px; overflow:auto; }
+  pre code { background:none; padding:0; color:inherit; }
+</style>
+</head>
+<body>
+<header>
+  <h1>设计串讲：项目成员列表按用户/权限组合并展示</h1>
+  <p>openlibing-framework · queryProjectUser 合并展示改造 · Full 模式 · FE 需求：项目成员列表按用户/权限组合并展示</p>
+</header>
+<main>
+
+<section>
+  <h2>一、总体流程设计</h2>
+  <h3>现状：角色行平铺列表</h3>
+  <div class="flow">
+    <div class="step"><b>入口</b><code>POST /project/user/query-project-user</code>（<code>queryProjectUser</code>，L88-140）</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>校验</b>projectId 非空 → <code>verifyPermissions</code> 横向越权</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>条件</b>角色 / 账号筛选 + <code>applySortParams</code> 白名单排序</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>SQL</b><code>countProjectUserByUserId</code>（COUNT(*)）+ <code>queryProjectUserByUserIdLimit</code>（行分页）</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>返回</b><code>{total=行数, data=角色行平铺}</code>：同一用户多角色/多权限组 → 多条记录</div>
+  </div>
+  <h3>本次：两级合并展示（四步）</h3>
+  <div class="flow">
+    <div class="step"><b>① 总数</b><code>countProjectUserByUserId</code> 改 <code>COUNT(DISTINCT user_id)</code> → total=去重用户数</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>② 用户分页</b>新增 <code>queryProjectUserIdsByUserIdLimit</code>：<code>GROUP BY user_id</code> 去重 + 用户级 <code>ORDER BY MAX(create_time)</code> + LIMIT → 当前页用户 id 列表</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>③ 角色行</b>新增 <code>queryProjectUserRolesByUserIds</code>：按 <code>user_id IN (当前页用户)</code> 查全量角色行（复用现有 resultMap）</div>
+    <div class="arrow">→</div>
+    <div class="step"><b>④ 内存分组</b>服务层 <code>LinkedHashMap</code> 两级：用户（key=userId）→ 权限组（key=permGroupId）→ 角色明细</div>
+  </div>
+  <p>查询条件、越权校验、排序白名单均不变；删除旧方法 <code>queryProjectUserByUserIdLimit</code>（Phase 3 删除前向用户确认）。</p>
+</section>
+
+<section>
+  <h2>二、改动范围</h2>
+  <table>
+    <tr><th>模块</th><th>文件</th><th>改动</th></tr>
+    <tr><td>Service</td><td>ProjectUserServiceImpl.queryProjectUser</td><td>两段式查询 + 内存分组；新增私有分组方法</td></tr>
+    <tr><td>Mapper</td><td>ProjectUserRoleInfoMapper + .xml</td><td>改 count 为 COUNT DISTINCT；删除旧分页方法；新增用户分页 + 角色行两个方法</td></tr>
+    <tr><td>新增 VO</td><td>ProjectUserGroupVO、ProjectUserPermGroupVO</td><td>用户节点 + 权限组节点（集合字段防御性拷贝）</td></tr>
+    <tr><td>测试</td><td>ProjectUserServiceImplTest、GithubAccountMapperH2Test</td><td>分组/去重/分页/空页/默认组单测 + H2 用例适配</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>三、决策点</h2>
+  <table>
+    <tr><th>决策</th><th>选择</th><th>备选与不选原因</th></tr>
+    <tr>
+      <td>data 输出结构</td>
+      <td><code>List&lt;用户&gt;</code>，用户节点含 <code>permGroups:[{permGroupId, permGroupName, userRoleList}]</code></td>
+      <td>用户节点直接平铺角色列表：丢失权限组维度，不满足"第二个 key 按 permGroupName 分组"。</td>
+    </tr>
+    <tr>
+      <td>total 口径</td>
+      <td>去重用户数（<code>COUNT(DISTINCT userrole.user_id)</code>）</td>
+      <td>沿用行数：与"分页按用户"语义冲突，页大小无法表达用户数。</td>
+    </tr>
+    <tr>
+      <td>查询方案</td>
+      <td>两段式（用户分页 + 按用户查角色行）+ 服务层内存分组</td>
+      <td>全量查 + 内存分页：数据量不可控；SQL 嵌套 <code>collection</code>：多层嵌套映射复杂，分页语义难保证。</td>
+    </tr>
+    <tr>
+      <td>分组 key</td>
+      <td><code>userId</code>（= SQL 中 user_id 别名）</td>
+      <td><code>userId</code> 属性：resultMap 未映射该列，运行时为 null，不可作 key。</td>
+    </tr>
+    <tr>
+      <td>权限组顺序</td>
+      <td><code>permGroupId</code> 升序，0=默认组在前；默认组 <code>permGroupName=null</code>（现网一致）</td>
+      <td>按组名排序：默认组名为 null，排序不稳定；null 在前/在后语义混乱。</td>
+    </tr>
+    <tr>
+      <td>用户级排序</td>
+      <td><code>ORDER BY MAX(create_time) DESC, user_id DESC</code>（白名单字段，仅 create_time）</td>
+      <td>行级 create_time：同一用户多行会被排序分散，与分组展示冲突。</td>
+    </tr>
+    <tr>
+      <td>旧方法 <code>queryProjectUserByUserIdLimit</code></td>
+      <td>删除（Phase 3 提交前逐条向用户确认）</td>
+      <td>保留：无调用方死代码。</td>
+    </tr>
+    <tr>
+      <td>接口契约</td>
+      <td>破坏性变化，data 元素结构变更；前端 <code>projectUserManage.vue</code>（跨仓）需同步改造</td>
+      <td>新增接口兼容旧结构：双接口并存增加维护成本，且前端仍需改。</td>
+    </tr>
+  </table>
+</section>
+
+<section>
+  <h2>四、API 契约变化</h2>
+  <table>
+    <tr><th scope="col">字段</th><th scope="col">改造前</th><th scope="col">改造后</th></tr>
+    <tr>
+      <td>total</td>
+      <td>角色行数</td>
+      <td><b>去重用户数</b></td>
+    </tr>
+    <tr>
+      <td>data 元素</td>
+      <td>角色行平铺（一个用户可能多行）</td>
+      <td>用户节点：<code>userId/userName/gitcode*/gitee*/openubmc*/github*</code> + <code>permGroups[]</code></td>
+    </tr>
+    <tr>
+      <td>角色明细</td>
+      <td>行内 <code>id/role/permGroupId/createTime</code> 等</td>
+      <td>保留在 <code>userRoleList[]</code>（字段名不变）</td>
+    </tr>
+  </table>
+  <pre><code>{
+  "total": 2,
+  "data": [
+    {
+      "userId": "u1001",
+      "userName": "张三",
+      "gitcodeLogin": "zhangsan", "gitcodeName": "zhangsan",
+      "giteeLogin": null, "giteeName": null,
+      "openubmcLogin": null, "openubmcName": null,
+      "githubLogin": null, "githubName": null,
+      "permGroups": [
+        { "permGroupId": 0, "permGroupName": null,
+          "userRoleList": [ { "id": 1, "role": "项目管理员", "permGroupId": 0, "createTime": "2026-12-01 10:00:00" } ] },
+        { "permGroupId": 3, "permGroupName": "前端组",
+          "userRoleList": [ { "id": 5, "role": "项目成员", "permGroupId": 3, "createTime": "2026-12-10 09:30:00" } ] }
+      ]
+    }
+  ]
+}</code></pre>
+</section>
+
+<section>
+  <h2>五、风险与验证</h2>
+  <table>
+    <tr><th>风险</th><th>应对</th></tr>
+    <tr><td>破坏性契约 → 前端列表需同步改造</td><td>验收标准第 7 条 + Phase 3.5 第 6 步前后端联调（前端不在本工作区，届时说明联调方式）</td></tr>
+    <tr><td>GROUP BY 执行计划 / 耗时未知</td><td>H2 测试验证结构与等价性；部署后真实库 EXPLAIN 复核（设计 §5 未决验证）</td></tr>
+    <tr><td>空页 / 无成员边界</td><td>userIds 为空 → data=[]，total 仍为去重用户数；单测覆盖</td></tr>
+    <tr><td>默认权限组组名</td><td>LEFT JOIN 无匹配 → null，与现网一致；单测固化</td></tr>
+    <tr><td>删除旧方法影响面</td><td><code>git log -S queryProjectUserByUserIdLimit</code> 查调用方，Phase 3 删除前用户确认</td></tr>
+  </table>
+</section>
+
+</main>
+</body>
+</html>
