@@ -10,14 +10,32 @@
 
 **执行约束：** 当前业务分支为 `ms_gary`，docs 分支为 `ms_20261229`。先 RED 后 GREEN；本轮业务实现完成后只产生一个业务 commit，不逐任务 commit，不 amend，不推送。现有 RedisConfig、本地测试 Controller、properties、证书和工具目录始终保持未提交。
 
-## 进度: 0/6 complete
+## 进度: 6/6 complete
 
-- [ ] Task 1: 稳定版条件 TDD
-- [ ] Task 2: 版本 LoadBalancer TDD
-- [ ] Task 3: 9 个定时任务类接入条件并通过契约测试
-- [ ] Task 4: Nacos 元数据与配置导入覆盖
-- [ ] Task 5: 启动脚本传递 APP_VERSION
-- [ ] Task 6: 完整验证、变更自检与一轮业务 commit
+- [x] Task 1: 稳定版条件 TDD（11 个测试通过）
+- [x] Task 2: 版本 LoadBalancer TDD（9 个路由场景通过）
+- [x] Task 3: 9 个定时任务类接入条件并通过契约测试（62 个相关测试通过）
+- [x] Task 4: Nacos 元数据与配置导入覆盖（5 个 YAML 校验通过）
+- [x] Task 5: 启动脚本传递 APP_VERSION，Dockerfile 增加 ENV APP_VERSION=stable（`bash -n` 通过）
+- [x] Task 6: 完整验证、变更自检与一轮业务 commit（`8de0ec9a`，26 文件 +684 −9，13 个 pre-commit 钩子通过）
+
+## 复核修正记录（对照 openlibing-cicd PR #750）
+
+业务 commit 前对照 cicd PR #750 逐项复核，结论与处理：
+
+| #   | 类型 | 内容                                                                                                                    | 处理                                                                                                                        |
+| --- | ---- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 改错 | `VersionLoadBalancer.filterByVersion` 未对实例 `metadata.version` 做 trim/blank 归一，带空白的灰度实例会静默回退 stable | 新增 `GrayReleaseConstants.normalizeVersion` 统一归一；补 3 个 LB 用例（2 个先 RED 后 GREEN，1 个为构造期 trim 的回归守卫） |
+| 2   | 补齐 | stable 快速失败无日志                                                                                                   | 返回 `EmptyResponse` 前记录 WARN（仅 serviceId）                                                                            |
+| 3   | 补齐 | 归一逻辑在 Condition 与 LB 两处重复                                                                                     | 抽取 `GrayReleaseConstants`，两处统一引用                                                                                   |
+| 4   | 补齐 | 缺全局注册关系测试                                                                                                      | 新增 `VersionLoadBalancerRegistrationTest`                                                                                  |
+| 5   | 补齐 | `conditionalBeanPresentWhenAppVersionUnset` 未隔离宿主 env                                                              | 增加 `assumeTrue` 守卫                                                                                                      |
+| 6   | 补齐 | 线上 YAML 缺灰度覆盖说明                                                                                                | `NACOS_CONFIG_IMPORT` 上注明追加 `sca-gray` dataId 的口径                                                                   |
+| 7   | 定夺 | Dockerfile `ENV APP_VERSION=stable`：vulnerability #167 删除、cicd #750 新增，两份参考矛盾                              | 用户确认按 cicd #750 加上                                                                                                   |
+
+不适用于 SCA：XxlJobConfig / XxlJobHandler 短路及测试（SCA 无 xxl-job）；`cicd-gray` dataId（SCA 对应 `sca-gray`，属部署侧 Nacos 配置）。
+
+验证结果：灰度相关 25 个测试与全部 schedule 测试通过；全量 `clean test` 2319 个用例中仅 `OpenPersonDMScanDMServiceImplTest#testGetCopyrightAndLicenseWithDto_WithPrNo_PythonScriptFails` 失败，该用例依赖"本机无 Python 脚本"前提，已在未改动的 HEAD `0c8a6f78` 上复现相同失败，属环境导致的历史问题，与本次改动无关。
 
 ---
 
@@ -360,5 +378,5 @@ Expected: commit 成功并记录 hash；不 push、不创建业务 PR。交付�
 - 灰度设置 `APP_VERSION=canary-v1` 后注册 canary-v1，9 个任务不调度。
 - Feign 同版本路由、stable 回退及无候选行为与参考实现一致。
 - 未设置/设置 `NACOS_CONFIG_IMPORT` 两种场景的配置导入符合预期。
-- RabbitMQ 行为保持原样，其灰度共享队列消费为已接受风险。
+- RabbitMQ 行为保持原样，其灰度共享队列消费为已接受风险；如需隔离，部署侧用 `sca-gray` Nacos dataId 覆盖 MQ 连接并经 `NACOS_CONFIG_IMPORT` 追加（无需改代码）。
 - 用户明确确认自测完成后才讨论后续 PR；当前无业务 Issue，按硬规则不得创建业务 PR。

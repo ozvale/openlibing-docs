@@ -13,18 +13,19 @@
 
 - 灰度架构：`openlibing/openlibing-vulnerability` PR #167，合并提交 `90f60d26ddf04d71f220ef19cbdf497c38116c5f`。
 - Nacos 配置导入覆盖：同仓 PR #172。
+- 二次参考：`openlibing/openlibing-cicd` PR #750（版本归一常量、stable 快速失败日志、Dockerfile 默认版本、灰度 MQ 配置级隔离口径）。
 
 ## 功能描述
 
 ### 本次实现
 
 1. 公共配置新增 `spring.cloud.nacos.discovery.metadata.version: ${APP_VERSION:stable}`。
-2. `start.sh` 增加 `-DAPP_VERSION="${APP_VERSION:-stable}"`，未注入时默认稳定版。
-3. 在 `com.openlibing.sca.common.config` 下实现稳定版条件注解及条件判断。
+2. `start.sh` 增加 `-DAPP_VERSION="${APP_VERSION:-stable}"`，Dockerfile 增加 `ENV APP_VERSION=stable`，未注入时默认稳定版。
+3. 在 `com.openlibing.sca.common.config` 下实现稳定版条件注解、条件判断及 `GrayReleaseConstants` 版本归一常量。
 4. 在 `com.openlibing.sca.common.config.loadbalancer` 下实现全局版本亲和 LoadBalancer。
 5. 为 9 个现有 `@Scheduled` 任务类增加稳定版条件。
 6. beta、gama、prod 的 Nacos 导入配置改为 `NACOS_CONFIG_IMPORT` 占位符，默认值保持 `application,sca`。
-7. 增加条件、路由和 SCA 定时任务契约测试，并执行 YAML、启动脚本和完整 Maven 测试验证。
+7. 增加条件、路由（含 trim/blank 归一）、全局注册和 SCA 定时任务契约测试，并执行 YAML、启动脚本和完整 Maven 测试验证。
 
 ### 明确不做
 

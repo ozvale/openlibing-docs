@@ -41,17 +41,17 @@
 ## 6. 依赖与供应链
 
 - 复用 `openlibing-common` 已传递的 `org.springframework.cloud:spring-cloud-loadbalancer:5.0.3`。
-- 不修改 `pom.xml`，不新增第三方依赖、私有仓库、下载脚本或镜像层。
+- 不修改 `pom.xml`，不新增第三方依赖、私有仓库或下载脚本；Dockerfile 仅新增 `ENV APP_VERSION=stable` 默认值（对齐 cicd PR #750）。
 - 当前依赖检查未包含 Netflix Ribbon，因此不删除旧配置，也不引入 Ribbon 适配代码。
 - **验证**：提交前确认 `pom.xml` 无 diff，编译与完整测试通过。
 
 ## 7. 部署与运行时安全
 
-- `start.sh` 仅增加 `-DAPP_VERSION="${APP_VERSION:-stable}"`，其余 JVM、RASP、证书参数不变。
+- `start.sh` 仅增加 `-DAPP_VERSION="${APP_VERSION:-stable}"`，Dockerfile 仅增加 `ENV APP_VERSION=stable` 默认值；其余 JVM、RASP、证书参数与镜像指令不变。
 - 未注入版本时按 stable，属于安全默认值；灰度部署必须由受控部署系统显式注入非 stable 版本。
 - `NACOS_CONFIG_IMPORT` 默认值与原 dataId 列表一致，不在仓内保存任何新凭证。
 - 容器仍以现有非 root 用户运行，镜像、网络暴露和权限模型不变。
-- 可观测性仅新增必要的灰度降级 WARN，不增加包含敏感信息的审计或调试日志。
+- 可观测性仅新增必要的 stable 快速失败 / 灰度降级 WARN，不增加包含敏感信息的审计或调试日志。
 - **验证**：Bash 语法检查、YAML 解析、资源占位符检查和部署环境用户自测。
 
 ## 8. 失败模式与应急
@@ -59,13 +59,13 @@
 | 场景                        | 设计行为                                     | 验证                               |
 | --------------------------- | -------------------------------------------- | ---------------------------------- |
 | 目标无实例                  | 返回 EmptyResponse                           | VersionLoadBalancerTest            |
-| stable 无同版及 stable 候选 | 快速失败，不进入其他灰度版本                 | VersionLoadBalancerTest            |
+| stable 无同版及 stable 候选 | 快速失败并 WARN，不进入其他灰度版本          | VersionLoadBalancerTest            |
 | 灰度无同版及 stable 候选    | 全量轮询并 WARN                              | VersionLoadBalancerTest + 日志自检 |
 | APP_VERSION 缺失或空白      | 按 stable，任务正常注册                      | 条件与上下文测试                   |
 | 灰度启动                    | 9 个任务 Bean 不创建                         | 条件与任务契约测试                 |
 | 配置回滚                    | 移除灰度 APP_VERSION 或回滚部署即恢复 stable | 用户部署自测                       |
 
-应急回滚不需要数据库回滚或数据迁移。RabbitMQ 不隔离为已接受剩余风险，若后续要求完整后台任务隔离，应作为独立需求重新评估。
+应急回滚不需要数据库回滚或数据迁移。RabbitMQ 不隔离为已接受剩余风险，若后续要求完整后台任务隔离，应作为独立需求重新评估。配置级缓解路径：部署侧可创建 `sca-gray` Nacos dataId 覆盖 `spring.rabbitmq.*` 指向灰度 vhost/队列，并通过 `NACOS_CONFIG_IMPORT` 追加（cicd PR #750 已验证同类做法），无需改代码。
 
 ## 9. 验证计划与闭环
 
