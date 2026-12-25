@@ -37,6 +37,21 @@
 
 验证结果：灰度相关 25 个测试与全部 schedule 测试通过；全量 `clean test` 2319 个用例中仅 `OpenPersonDMScanDMServiceImplTest#testGetCopyrightAndLicenseWithDto_WithPrNo_PythonScriptFails` 失败，该用例依赖"本机无 Python 脚本"前提，已在未改动的 HEAD `0c8a6f78` 上复现相同失败，属环境导致的历史问题，与本次改动无关。
 
+## 复核修正记录（第二轮：PR #435 AI 检视）
+
+PR 创建后 atomgit-bot 检视报 1 个 P1、1 个 P2、1 个 Medium、2 个 Low，逐条核实：
+
+| 级别   | 意见                                                                                                                | 核实                                                             | 处理                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| P1     | `OpenScanController` 以 required `@Autowired` 注入 `VersionScanSchedule` / `PendingCountSchedule`，灰度实例启动崩溃 | 属实（全仓唯一代码级注入点，首轮只查了 `@Scheduled` 漏查消费者） | 改为 `ObjectProvider` 可选注入；`/versionSchedule` 在 Bean 缺失时返回明确失败（commit `261b0e64`） |
+| P2     | 缺少灰度下真实消费者上下文可启动的测试                                                                              | 属实                                                             | 新增全仓静态契约扫描（禁止非条件 Bean 以 required 方式依赖 9 个调度类型）与灰度上下文启动用例      |
+| Medium | 建议将 stable 快速失败做成可配置 / 核查被调服务 version 取值                                                        | 设计取舍而非缺陷                                                 | 用户确认保持快速失败；部署前核查共享 Nacos 的 `metadata.version` 取值                              |
+| Low    | stable 调用方回退分支重复同参扫描                                                                                   | 属实，无行为影响                                                 | 加 `!STABLE.equals(localVersion)` 守卫                                                             |
+| Low    | 请求级降级 WARN 可能洪泛                                                                                            | 属实，两份参考 PR 同为请求级                                     | 用户确认不改                                                                                       |
+| 未上报 | `VersionScanSchedule:40` Logger 误用 `PendingCountSchedule.class`                                                   | 存量问题                                                         | 不在本 PR 范围                                                                                     |
+
+验证：契约 + 控制器 + 路由 + 全部 schedule 测试 153 个通过；全量 `clean test` 2323 个用例仍仅同一环境用例失败。
+
 ---
 
 ### Task 1: 稳定版条件 TDD
