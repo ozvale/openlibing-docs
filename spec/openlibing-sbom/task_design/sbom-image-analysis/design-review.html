@@ -156,13 +156,13 @@
       <div class="verdict">
         <span class="v-tag">D1 工具选型</span>
         <b class="v-title">选 trivy，否决 syft</b>
-        <p>CANN 真实镜像多检 19 个 PyPI（87 vs 68）；license 双字段齐全（syft concluded 大面积为空）；离线可用；复用现有下载与上报链路，集成成本压倒性。<b>R3 决定性实证：mindie-motor（25.85GB arm64）上 trivy 检出 Rust/cargo 9517 个 vs syft 0（真实包 10261 vs 747，13.7 倍代差）。</b></p>
+        <p>CANN 真实镜像多检 19 个 PyPI（87 vs 68）；license 覆盖相对更优（真实包口径 62% vs syft concluded 32%，有 license 元数据的包上双字段齐全；syft concluded 大面积为空）；离线可用；复用现有下载与上报链路，集成成本压倒性。<b>R3 决定性实证：mindie-motor（25.85GB arm64）上 trivy 检出 Rust/cargo 9517 个 vs syft 0（真实包 10261 vs 747，13.7 倍代差）。</b></p>
         <p><small>实证：6 镜像 × 双工具 × 三轮（含 arm64 MindIE 双样本），12 组扫描全部成功</small></p>
       </div>
       <div class="verdict">
         <span class="v-tag">D2 镜像获取</span>
         <b class="v-title">仅本地产物：tar + OCI layout 目录</b>
-        <p><b>2026-12-21 评审拍板：image-ref registry 直拉否决</b>——扫描步骤零网络、零凭据，registry 网络波动/限流/认证三类风险全部消除；镜像获取职责归构建侧。单一 <code>image-path</code> 输入自动探测两种本地产物形态：文件 = docker-save tar；目录 = OCI layout（实测 trivy `--input` 原生支持）。</p>
+        <p><b>2026-12-21 评审拍板：image-ref registry 直拉否决</b>——扫描步骤零网络、零凭据，registry 网络波动/限流/认证三类风险全部消除；镜像获取职责归构建侧。单一 <code>image-path</code> 输入自动探测两种本地产物形态：文件 = docker-save tar；目录 = OCI layout（实测 trivy <code>--input</code> 原生支持）。</p>
         <p><small>否决：image-ref 直拉 / 强制 runner 装 docker / 插件自研 registry 拉取 / OCI archive tar（trivy 不支持，实测）</small></p>
       </div>
       <div class="verdict">
@@ -221,16 +221,25 @@
         <div class="bar-track"><div class="bar-fill syft" style="width:100%"><span class="bar-val">8.4MB（12 倍）</span></div></div>
       </div>
       <div class="bar-row">
-        <div class="bar-label">licenseConcluded 覆盖率</div>
-        <div class="bar-track"><div class="bar-fill trivy" style="width:100%"><span class="bar-val">196/196 = 100%</span></div></div>
+        <div class="bar-label">licenseConcluded 覆盖率<br>（分母 = 真实包总数）</div>
+        <div class="bar-track"><div class="bar-fill trivy" style="width:62%"><span class="bar-val">196/316 ≈ 62%</span></div></div>
       </div>
       <div class="bar-row">
         <div class="bar-label"></div>
-        <div class="bar-track"><div class="bar-fill syft" style="width:32%"><span class="bar-val">99/312 = 32%</span></div></div>
+        <div class="bar-track"><div class="bar-fill syft" style="width:32%"><span class="bar-val">99/312 ≈ 32%</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">licenseDeclared 覆盖率<br>（分母 = 真实包总数）</div>
+        <div class="bar-track"><div class="bar-fill trivy" style="width:62%"><span class="bar-val">196/316 ≈ 62%</span></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label"></div>
+        <div class="bar-track"><div class="bar-fill syft" style="width:44%"><span class="bar-val">136/312 ≈ 44%</span></div></div>
       </div>
     </div>
     <div class="note">
-      <b>license 覆盖是导出需求的硬约束</b>：需求要求报告含 license 列 —— trivy concluded/declared 双字段齐全，任一口径无缺口；
+      <b>license 覆盖是导出需求的硬约束</b>：需求要求报告含 license 列。覆盖率两工具统一按<b>真实包总数</b>计算（CANN：trivy 316、syft 312）——trivy concluded / declared 均为 196/316 ≈ 62%；syft concluded 99/312 ≈ 32%、declared 136/312 ≈ 44%。
+      trivy 在提供 license 元数据的 196 个包上 concluded / declared 双字段齐全（196/196），其余 120 个真实包无 license 元数据（导出报告需容忍空值，同 R3 结论）；
       syft concluded 大面积为空（alpine 0、debian 14、python 5），declared 也不完整（CANN 136/312）。
     </div>
   </div>
@@ -238,7 +247,7 @@
   <div class="card">
     <div class="cols-label">选型五项依据（每项均有两轮实证支撑）</div>
     <span class="pill ok">① 检出能力：trivy 更优（CANN PyPI +19，syft-only 全为残留/噪声）</span>
-    <span class="pill ok">② license 质量：trivy 双字段齐全，syft concluded 空</span>
+    <span class="pill ok">② license 质量：trivy 相对更优（CANN 真实包口径 62% vs syft concluded 32%；有 license 元数据的包上双字段齐全），syft concluded 大面积为空</span>
     <span class="pill ok">③ 离线能力：trivy image --input tar 空缓存断网可用（P0-1 通过）</span>
     <span class="pill ok">④ 集成成本：复用下载链路 + 上报契约，插件仅加 image 子命令</span>
     <span class="pill ok">⑤ 通道可达：gitcode 分发（syft 依赖 github，实测 11~97 KB/s）</span>
@@ -272,7 +281,7 @@
 
   <!-- ===== 镜像获取 ===== -->
   <h2>D2 镜像获取方案 — 评审对齐：仅本地产物（tar / OCI layout）</h2>
-  <div class="desc">评审结论：仅支持本地 tar 模式；且镜像形态不止 tar——OCI layout 目录（buildx/skopeo 产物）实测 trivy `--input` 原生支持，一并纳入。业界 registry 直拉模式不采纳。</div>
+  <div class="desc">评审结论：仅支持本地 tar 模式；且镜像形态不止 tar——OCI layout 目录（buildx/skopeo 产物）实测 trivy <code>--input</code> 原生支持，一并纳入。业界 registry 直拉模式不采纳。</div>
 
   <div class="card">
     <div class="cols-label">业界实践对照</div>
@@ -314,7 +323,7 @@
           <div class="arr">→</div>
           <div class="node"><b>SPDX 2.3 JSON</b><small>与 tar 形态同构</small></div>
         </div>
-        <div class="note">实测矩阵（2026-12-21）：OCI layout 目录 trivy ✅（<b>Windows 绝对路径有盘符冒号 bug</b>——`C:\dir` 被按 `:` 分割，插件传相对路径规避；Linux runner 不受影响）/ syft ✅（包数与 docker-archive 一致）；OCI archive tar trivy ❌（不提供此形态）。<b>buildkit 现网约束</b>：其 obs 模式 tar 传 OBS 后即删本地文件——本地产物来源两条：OBS 下载（不改插件可行）或自备 docker save。</div>
+        <div class="note">实测矩阵（2026-12-21）：OCI layout 目录 trivy ✅（<b>Windows 绝对路径有盘符冒号 bug</b>——<code>C:\dir</code> 被按 <code>:</code> 分割，插件传相对路径规避；Linux runner 不受影响）/ syft ✅（包数与 docker-archive 一致）；OCI archive tar trivy ❌（不提供此形态）。<b>buildkit 现网约束</b>：其 obs 模式 tar 传 OBS 后即删本地文件——本地产物来源两条：OBS 下载（不改插件可行）或自备 docker save。</div>
       </div>
     </div>
     <div class="note">
@@ -371,7 +380,7 @@
       <tr><td><code>image-path</code></td><td>image 模式必填</td><td>本地镜像产物路径，形态自动探测：文件 = docker-save tar（docker save / buildx type=docker，或 OBS 下载产物）；目录 = OCI image layout（buildx --output type=oci,dest=&lt;dir&gt; / skopeo oci:，校验 index.json/oci-layout 标记）；目录形态插件传相对路径给 trivy（规避 Windows 冒号 bug）；零网络依赖</td></tr>
       <tr><td><code>凭据</code></td><td>—</td><td><b>镜像模式零凭据</b>：本地产物解析不接触 registry，无任何 env 透传需求（原 TRIVY_USERNAME/PASSWORD/INSECURE 随 image-ref 一并取消）</td></tr>
     </table>
-    <div class="note">示例 workflow：`scan-mode: image` + `image-path: myapp.tar`（tar 形态）或 `image-path: ./image-oci`（OCI layout 目录形态，buildx --output type=oci 产物）；社区属性照填。完整示例见 design.md §3.3。</div>
+    <div class="note">示例 workflow：<code>scan-mode: image</code> + <code>image-path: myapp.tar</code>（tar 形态）或 <code>image-path: ./image-oci</code>（OCI layout 目录形态，buildx <code>--output type=oci</code> 产物）；社区属性照填。完整示例见 design.md §3.3。</div>
   </div>
 
   <!-- ===== 平台导出 ===== -->
@@ -405,7 +414,7 @@
     <table>
       <tr><th style="width:290px">风险</th><th>缓解</th></tr>
       <tr><td>tar/OCI 产物获取环节的网络与凭据风险（registry/OBS 限流，P0 实证 AscendHub OBS）</td><td>扫描步骤零网络零凭据不受影响；获取环节由构建侧 workflow 编排（docker save / OBS 下载 / artifact），风险与凭据留在构建侧</td></tr>
-      <tr><td>OCI layout 目录的 Windows 路径 bug（trivy 按 `:` 分割绝对路径，2026-12-21 实测）</td><td>插件传相对路径（cwd=目录父级）规避，本机实测通过；Linux runner 路径无盘符不受影响（生产平台 linux-amd）</td></tr>
+      <tr><td>OCI layout 目录的 Windows 路径 bug（trivy 按 <code>:</code> 分割绝对路径，2026-12-21 实测）</td><td>插件传相对路径（cwd=目录父级）规避，本机实测通过；Linux runner 路径无盘符不受影响（生产平台 linux-amd）</td></tr>
       <tr><td>registry/OBS 限流（AscendHub OBS 并发限流实证）</td><td>扫描步骤零网络不受影响；产物获取环节由构建侧 workflow 编排（docker save / OBS 下载），风险与凭据留在构建侧</td></tr>
       <tr><td>大镜像 runner 磁盘 / 耗时</td><td>13GB tar 本机实测 13.8s / 输出 673KB；README 给 runner 资源建议（磁盘 ≥ 2×tar）；大镜像 nightly e2e 先行</td></tr>
       <tr><td>SBOM 上传体积超网关上限（R3 新发现）</td><td>同镜像对比：Rust 生态大镜像 mindie-motor trivy SPDX 达 19.6MB（9517 cargo 条目）/ syft 37.2MB；mindie:3.1.0 trivy 2.35MB / syft 64.3MB（文件级明细）——<code>addAndPublishProduct</code> 网关请求体上限需平台侧确认；缓解：上报前压缩 / 精简文件级明细</td></tr>

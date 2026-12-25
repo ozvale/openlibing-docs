@@ -39,7 +39,7 @@
 
 \* CANN 的 only 差异大部分为已知命名规范化口径差（python 包名下划线 vs hyphen、go 模块伪版本 vs 正式版本），非能力差；真实能力差 = **PyPI 87 vs 68（trivy 多检 19 个发行版）**，与 R1 完全一致。包数口径：全部含 externalRefs 的 SPDX 包（含 dpkg deinstall 残留、binary/generic 分类器条目），两工具同口径对比。syft-only 条目经 R1 抽查均为 dpkg 残留条目与 binary 分类器疑似噪声（`Simple Launcher@1.1.0.14` 等），对「实际安装组件」的业务口径是负担。
 
-**license 字段覆盖（非 NOASSERTION 包数，R2）**：
+**license 字段覆盖（非 NOASSERTION 包数，R2；trivy 单元格为 concluded / declared 各自的非 NOASSERTION 计数，不是比例）**：
 
 | 镜像                 | trivy licenseConcluded | trivy licenseDeclared | syft licenseConcluded | syft licenseDeclared |
 | -------------------- | ---------------------- | --------------------- | --------------------- | -------------------- |
@@ -48,7 +48,7 @@
 | python:3.12-slim     | 84/84                  | 84/84                 | **5**                 | 83                   |
 | CANN 13.06GB         | 196/196                | 196/196               | **99**                | 136                  |
 
-trivy 双字段齐全（任意取数口径无缺口）；syft concluded 大面积为空（导出需求含 license 列，若取 concluded 则 syft 数据不可用；取 declared 则 trivy 同样完整）。
+trivy 双字段同步填充（有 license 元数据的包上 concluded / declared 一致）；按真实包口径 CANN：trivy 62%（196/316，concluded 与 declared 相同）vs syft concluded 32%（99/312）、declared 44%（136/312）——trivy 覆盖相对更优，但其余 120 个真实包同样无 license 元数据，导出报告需容忍空值。syft concluded 大面积为空（导出需求含 license 列，若取 concluded 则 syft 数据不可用；取 declared 则 trivy 同样占优 62% vs 44%）。
 
 **性能与体积（R2）**：
 

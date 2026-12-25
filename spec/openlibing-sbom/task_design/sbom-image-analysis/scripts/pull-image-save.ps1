@@ -1,6 +1,11 @@
 # pull-image-save.ps1 v2 - pull image from registry anonymously, assemble docker-save tar.
 # v2: parallel ranged chunk download (N concurrent curl range requests per blob),
-#     fixed staging dir with layer-level resume (verified layers are reused on rerun).
+#     fixed staging dir with layer-level resume. Only a fully extracted layer.tar is
+#     reused on rerun: each layer is extracted into a .part temp file and renamed to
+#     layer.tar only after the extract completed, so an interrupted run never leaves
+#     a half-written layer behind that a rerun could mistake for a verified one.
+#     -OutTar (relative or absolute) is resolved against the CALLER's current location
+#     before any directory change, so the usage example below works as-is.
 # Usage:
 #   .\pull-image-save.ps1 -Registry swr.cn-south-1.myhuaweicloud.com -Repo ascendhub/cann -Tag 9.3.0-beta.2-310p-ubuntu22.04-py3.12 -WorkDir .\cann-work -OutTar .\images\cann.tar
 param(
@@ -14,6 +19,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+
+# Resolve -OutTar against the caller's current location BEFORE any Push-Location: step 7
+# runs tar from inside $staging, so a relative -OutTar would otherwise be created under
+# the staging dir (or fail when its parent dir does not exist there). The PS provider
+# path API follows Get-Location; [IO.Path]::GetFullPath would use the .NET process
+# CurrentDirectory, which can differ from the PowerShell location.
+$OutTar = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutTar)
 
 New-Item -ItemType Directory -Force -Path $WorkDir, (Split-Path $OutTar -Parent) | Out-Null
 $staging = Join-Path $WorkDir 'docker-save-staging'
@@ -124,7 +136,7 @@ if (-not (Test-Path $cfgFile)) {
   Get-BlobParallel -Url "https://$Registry/v2/$Repo/blobs/$cfgDigest" -Dest $cfgFile -Digest $cfgDigest -Size $cfgSize
 } else { Write-Output "[4] config cached" }
 
-# 5) download layer blobs (skip layers already verified in staging = resume)
+# 5) download layer blobs (skip layers already fully extracted in staging = resume)
 $layerPaths = @()
 $i = 0
 foreach ($l in $layers) {
@@ -140,22 +152,33 @@ foreach ($l in $layers) {
   Write-Output "[5.$i] downloading $d ..."
   Get-BlobParallel -Url "https://$Registry/v2/$Repo/blobs/$d" -Dest $blob -Digest $d -Size $l.size
 
+  # Extract into a .part temp file and rename to layer.tar only after the extract has
+  # completed (Move-Item on the same volume is an atomic rename). The resume check above
+  # keys on layer.tar alone, so a .part left by an interrupted run is never reused: it is
+  # removed here (stale) and in the finally block (fresh failure).
+  $layerPart = "$layerTar.part"
   $fs = [System.IO.File]::OpenRead($blob)
   try {
     $magic = New-Object byte[] 2
     [void]$fs.Read($magic, 0, 2)
     $fs.Dispose()
     New-Item -ItemType Directory -Force -Path $layerDir | Out-Null
-    if ($magic[0] -eq 0x1F -and $magic[1] -eq 0x8B) {
-      $in = [System.IO.File]::OpenRead($blob)
-      $gz = New-Object System.IO.Compression.GzipStream($in, [System.IO.Compression.CompressionMode]::Decompress)
-      $out = [System.IO.File]::Create($layerTar)
-      try { $gz.CopyTo($out) } finally { $out.Dispose(); $gz.Dispose(); $in.Dispose() }
-    } else {
-      Copy-Item $blob $layerTar -Force
+    if (Test-Path $layerPart) { Remove-Item $layerPart -Force }
+    try {
+      if ($magic[0] -eq 0x1F -and $magic[1] -eq 0x8B) {
+        $in = [System.IO.File]::OpenRead($blob)
+        $gz = New-Object System.IO.Compression.GzipStream($in, [System.IO.Compression.CompressionMode]::Decompress)
+        $out = [System.IO.File]::Create($layerPart)
+        try { $gz.CopyTo($out) } finally { $out.Dispose(); $gz.Dispose(); $in.Dispose() }
+      } else {
+        Copy-Item $blob $layerPart -Force
+      }
+      Move-Item $layerPart $layerTar -Force
+    } finally {
+      if (Test-Path $layerPart) { Remove-Item $layerPart -Force }
     }
     $layerPaths += "$short/layer.tar"
-    Write-Output "[5.$i] OK -> $short/layer.tar ($(Get-Item $layerTar | ForEach-Object {[math]::Round($_.Length/1MB,1)}) MB)"
+    Write-Output "[5.$i] OK -> $short/layer.tar ($([math]::Round((Get-Item $layerTar).Length/1MB,1)) MB)"
     Remove-Item $blob -Force
   } catch { throw }
 }
