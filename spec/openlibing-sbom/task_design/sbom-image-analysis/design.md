@@ -10,7 +10,7 @@
 
 当前 sbom-action（v1.1.0）仅支持源码/制品目录扫描（`trivy fs`），openlibing-sbom 平台暂不支持容器镜像成分分析。本特性为插件新增**镜像扫描模式**，复用既有 SPDX → OIDC → `addAndPublishProduct` 上报链路，使镜像制品与源码制品归一到 openlibing-sbom 页面展示，并支持导出含三方工具名称、license、version、purl 的镜像成分分析报告。
 
-### 1.2 方案概述
+### 1.2 总体方案
 
 在 sbom-action 内新增 `scan-mode` 输入（`source` 默认 / `image`），image 模式调用 `trivy image` 子命令，**仅支持本地产物输入**（2026-12-21 领导评审对齐）：单一 **`image-path`** 输入自动探测两种形态——**docker-save tar 文件**与 **OCI image layout 目录**（file/dir 判定 + OCI 标记校验）；不提供 registry 引用模式——扫描步骤零网络、零凭据，镜像获取职责完全由构建侧/上游承担。SPDX 输出、上报契约、输出参数零变化。平台侧导出功能在既有数据链路上扩展报告列（SbomCreator / license / version / purl 均已落库）。
 
