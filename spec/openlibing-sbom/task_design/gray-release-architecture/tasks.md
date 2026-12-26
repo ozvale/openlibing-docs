@@ -2,7 +2,7 @@
 
 > 本清单与同目录 [design.md](./design.md) 一一对应；执行过程中不得偏离设计，如设计发生实质变化按工作流回写 SPEC 后重新归档。
 
-## 进度: 0/6 complete
+## 进度: 6/6 complete
 
 ### Task 1: utils 模块 LB 依赖与稳定版本条件组件
 
@@ -15,11 +15,11 @@
 
 **Steps:**
 
-- [ ] 1.1 先写失败测试 `OnStableVersionConditionTest`：覆盖 `APP_VERSION` 未设置 / `stable` / 空串 / 空白返回 `true`，`canary-v1`、`beta-20261026` 返回 `false`，`context` 或 `Environment` 为 `null` 时兼容放行；未设置用例移除宿主 `systemEnvironment` 与 `systemProperties` 属性源（使用 `StandardEnvironment`）
-- [ ] 1.2 在 `repos/openlibing-sbom` 执行 `mvn test -pl sbom-web -Dtest=OnStableVersionConditionTest`，确认因类不存在而 FAIL
-- [ ] 1.3 在 `utils/pom.xml` 增加 `spring-cloud-starter-loadbalancer` 依赖；实现 `ConditionalOnStableVersion`（`@Target(ElementType.TYPE)`、`@Retention(RetentionPolicy.RUNTIME)`、`@Conditional(OnStableVersionCondition.class)`）与 `OnStableVersionCondition`（`APP_VERSION` 缺省 `stable`，`null`/空串/空白/`stable`（trim 后）匹配，其余不匹配）
-- [ ] 1.4 重跑 `mvn test -pl sbom-web -Dtest=OnStableVersionConditionTest`，确认 PASS
-- [ ] 1.5 补充 `ConditionalOnStableVersionTest`（`ApplicationContextRunner` + 标注 `@ConditionalOnStableVersion` 的测试 Bean）：未设置 / `APP_VERSION=stable` 时 Bean 存在，`APP_VERSION=canary-v1` 时不存在；运行 `mvn test -pl sbom-web -Dtest=ConditionalOnStableVersionTest` 确认 PASS
+- [x] 1.1 先写失败测试 `OnStableVersionConditionTest`：覆盖 `APP_VERSION` 未设置 / `stable` / 空串 / 空白返回 `true`，`canary-v1`、`beta-20261026` 返回 `false`，`context` 或 `Environment` 为 `null` 时兼容放行；未设置用例移除宿主 `systemEnvironment` 与 `systemProperties` 属性源（使用 `StandardEnvironment`）
+- [x] 1.2 在 `repos/openlibing-sbom` 执行 `mvn test -pl sbom-web -Dtest=OnStableVersionConditionTest`，确认因类不存在而 FAIL
+- [x] 1.3 在 `utils/pom.xml` 增加 `spring-cloud-starter-loadbalancer` 依赖；实现 `ConditionalOnStableVersion`（`@Target(ElementType.TYPE)`、`@Retention(RetentionPolicy.RUNTIME)`、`@Conditional(OnStableVersionCondition.class)`）与 `OnStableVersionCondition`（`APP_VERSION` 缺省 `stable`，`null`/空串/空白/`stable`（trim 后）匹配，其余不匹配）
+- [x] 1.4 重跑 `mvn test -pl sbom-web -Dtest=OnStableVersionConditionTest`，确认 PASS
+- [x] 1.5 补充 `ConditionalOnStableVersionTest`（`ApplicationContextRunner` + 标注 `@ConditionalOnStableVersion` 的测试 Bean）：未设置 / `APP_VERSION=stable` 时 Bean 存在，`APP_VERSION=canary-v1` 时不存在；运行 `mvn test -pl sbom-web -Dtest=ConditionalOnStableVersionTest` 确认 PASS
 
 ### Task 2: 版本亲和负载均衡器与全局注册
 
@@ -32,11 +32,11 @@
 
 **Steps:**
 
-- [ ] 2.1 先写失败测试 `VersionLoadBalancerTest`（Mockito 单测，不启动 Spring 上下文）：同版本亲和；无同版本回退 `stable`；未配置 / 空 `metadata.version` 视为 `stable`；灰度调用方（如 `canary-v1`）无匹配时降级全量 Round-Robin；稳定调用方无匹配返回 `EmptyResponse`；实例列表为空返回 `EmptyResponse`；`APP_VERSION` 空串按 `stable` 调用方行为处理；Round-Robin 连续调用轮转
-- [ ] 2.2 执行 `mvn test -pl sbom-web -Dtest=VersionLoadBalancerTest` 确认 FAIL
-- [ ] 2.3 实现 `VersionLoadBalancer`（构造时读取一次 `APP_VERSION` 并归一为 `localVersion`；`choose(Request)` 取 `ServiceInstanceListSupplier`，缺省 `NoopServiceInstanceListSupplier`；`selectInstance` 按同版本 → `stable` → 灰度降级全量并 WARN / 稳定返回 `EmptyResponse`；`filterByVersion` 将未配置或空 `metadata.version` 视为 `stable`；`AtomicInteger` CAS 递增 Round-Robin）
-- [ ] 2.4 实现 `VersionLoadBalancerConfig`（不标注 `@Configuration`，`@Bean reactorServiceInstanceLoadBalancer` 通过 `LoadBalancerClientFactory.getName(environment)` 解析服务名构造 LB）与 `VersionLoadBalancerRegistration`（`@Configuration` + `@LoadBalancerClients(defaultConfiguration = VersionLoadBalancerConfig.class)`）
-- [ ] 2.5 重跑 `mvn test -pl sbom-web -Dtest=VersionLoadBalancerTest` 确认 PASS
+- [x] 2.1 先写失败测试 `VersionLoadBalancerTest`（Mockito 单测，不启动 Spring 上下文）：同版本亲和；无同版本回退 `stable`；未配置 / 空 `metadata.version` 视为 `stable`；灰度调用方（如 `canary-v1`）无匹配时降级全量 Round-Robin；稳定调用方无匹配返回 `EmptyResponse`；实例列表为空返回 `EmptyResponse`；`APP_VERSION` 空串按 `stable` 调用方行为处理；Round-Robin 连续调用轮转
+- [x] 2.2 执行 `mvn test -pl sbom-web -Dtest=VersionLoadBalancerTest` 确认 FAIL
+- [x] 2.3 实现 `VersionLoadBalancer`（构造时读取一次 `APP_VERSION` 并归一为 `localVersion`；`choose(Request)` 取 `ServiceInstanceListSupplier`，缺省 `NoopServiceInstanceListSupplier`；`selectInstance` 按同版本 → `stable` → 灰度降级全量并 WARN / 稳定返回 `EmptyResponse`；`filterByVersion` 将未配置或空 `metadata.version` 视为 `stable`；`AtomicInteger` CAS 递增 Round-Robin）
+- [x] 2.4 实现 `VersionLoadBalancerConfig`（不标注 `@Configuration`，`@Bean reactorServiceInstanceLoadBalancer` 通过 `LoadBalancerClientFactory.getName(environment)` 解析服务名构造 LB）与 `VersionLoadBalancerRegistration`（`@Configuration` + `@LoadBalancerClients(defaultConfiguration = VersionLoadBalancerConfig.class)`）
+- [x] 2.5 重跑 `mvn test -pl sbom-web -Dtest=VersionLoadBalancerTest` 确认 PASS
 
 ### Task 3: Quartz 调度灰度禁用
 
@@ -48,10 +48,10 @@
 
 **Steps:**
 
-- [ ] 3.1 先写失败测试 `ScheduleBatchJobConfigTest`（`ApplicationContextRunner` 加载 `ScheduleBatchJobConfig`）：`APP_VERSION` 未设置与 `stable` 时存在 5 个 `JobDetail` 与 5 个 `Trigger` Bean；`APP_VERSION=canary-v1` 时 10 个 Bean 均不存在
-- [ ] 3.2 执行 `mvn test -pl sbom-web -Dtest=ScheduleBatchJobConfigTest` 确认灰度用例 FAIL（条件未生效）
-- [ ] 3.3 在 `quartz/pom.xml` 增加 `utils` 依赖，在 `ScheduleBatchJobConfig` 类上添加 `@ConditionalOnStableVersion`
-- [ ] 3.4 重跑 `mvn test -pl sbom-web -Dtest=ScheduleBatchJobConfigTest` 确认 PASS
+- [x] 3.1 先写失败测试 `ScheduleBatchJobConfigTest`（`ApplicationContextRunner` 加载 `ScheduleBatchJobConfig`）：`APP_VERSION` 未设置与 `stable` 时存在 5 个 `JobDetail` 与 5 个 `Trigger` Bean；`APP_VERSION=canary-v1` 时 10 个 Bean 均不存在
+- [x] 3.2 执行 `mvn test -pl sbom-web -Dtest=ScheduleBatchJobConfigTest` 确认灰度用例 FAIL（条件未生效）
+- [x] 3.3 在 `quartz/pom.xml` 增加 `utils` 依赖，在 `ScheduleBatchJobConfig` 类上添加 `@ConditionalOnStableVersion`
+- [x] 3.4 重跑 `mvn test -pl sbom-web -Dtest=ScheduleBatchJobConfigTest` 确认 PASS
 
 ### Task 4: XXL-Job 执行器灰度禁用
 
@@ -62,10 +62,10 @@
 
 **Steps:**
 
-- [ ] 4.1 先写失败测试 `XxlJobConfigTest`（`ApplicationContextRunner` 加载 `XxlJobConfig`，静态 mock `SecurityUtil` 与执行器构造，避免执行器网络注册副作用）：`APP_VERSION` 未设置与 `stable` 时创建 `XxlJobSpringExecutor` Bean；`APP_VERSION=canary-v1` 时不创建
-- [ ] 4.2 执行 `mvn test -pl sbom-web -Dtest=XxlJobConfigTest` 确认灰度用例 FAIL
-- [ ] 4.3 在 `XxlJobConfig` 类上添加 `@ConditionalOnStableVersion`
-- [ ] 4.4 重跑 `mvn test -pl sbom-web -Dtest=XxlJobConfigTest` 确认 PASS
+- [x] 4.1 先写失败测试 `XxlJobConfigTest`（`ApplicationContextRunner` 加载 `XxlJobConfig`，静态 mock `SecurityUtil` 与执行器构造，避免执行器网络注册副作用）：`APP_VERSION` 未设置与 `stable` 时创建 `XxlJobSpringExecutor` Bean；`APP_VERSION=canary-v1` 时不创建
+- [x] 4.2 执行 `mvn test -pl sbom-web -Dtest=XxlJobConfigTest` 确认灰度用例 FAIL
+- [x] 4.3 在 `XxlJobConfig` 类上添加 `@ConditionalOnStableVersion`
+- [x] 4.4 重跑 `mvn test -pl sbom-web -Dtest=XxlJobConfigTest` 确认 PASS
 
 ### Task 5: Nacos 配置、版本 metadata 与启动脚本
 
@@ -79,21 +79,21 @@
 
 **Steps:**
 
-- [ ] 5.1 在 `application.properties` 增加 Nacos discovery metadata version 配置
-- [ ] 5.2 将 `application-beta.properties`、`application-gama.properties`、`application-prod.properties` 的 `spring.config.import` 改为 `${NACOS_CONFIG_IMPORT:optional:nacos:application,optional:nacos:framework,optional:nacos:sbom,optional:nacos:xxl-job}`；不改基础 `application.properties` 的 classpath 导入
-- [ ] 5.3 在 `start-openlibing-sbom.sh` 的 `exec java` 参数中增加 `-DAPP_VERSION="${APP_VERSION:-stable}" \`；`Dockerfile` 不改
-- [ ] 5.4 验证：`bash -n start-openlibing-sbom.sh` 通过；核对三环境 profile 的默认导入顺序与现状一致；核对 `SbomMqConfig` 仍读取 `spring.rabbitmq.vhost` 且无代码改动
+- [x] 5.1 在 `application.properties` 增加 Nacos discovery metadata version 配置
+- [x] 5.2 将 `application-beta.properties`、`application-gama.properties`、`application-prod.properties` 的 `spring.config.import` 改为 `${NACOS_CONFIG_IMPORT:optional:nacos:application,optional:nacos:framework,optional:nacos:sbom,optional:nacos:xxl-job}`；不改基础 `application.properties` 的 classpath 导入
+- [x] 5.3 在 `start-openlibing-sbom.sh` 的 `exec java` 参数中增加 `-DAPP_VERSION="${APP_VERSION:-stable}" \`；`Dockerfile` 不改
+- [x] 5.4 验证：`bash -n start-openlibing-sbom.sh` 通过；核对三环境 profile 的默认导入顺序与现状一致；核对 `SbomMqConfig` 仍读取 `spring.rabbitmq.vhost` 且无代码改动
 
 ### Task 6: 集成验证与交付
 
 **Steps:**
 
-- [ ] 6.1 运行新增单测全集：`mvn test -pl sbom-web -Dtest='OnStableVersionConditionTest,ConditionalOnStableVersionTest,VersionLoadBalancerTest,ScheduleBatchJobConfigTest,XxlJobConfigTest'`
-- [ ] 6.2 运行 `pre-commit run --files <本轮变更文件...>`，全部 Passed（钩子自动修复的格式改动一并纳入提交）
-- [ ] 6.3 `python .agents/scripts/incremental_coverage.py --repo repos/openlibing-sbom` 实测增量行覆盖率 ≥80%
-- [ ] 6.4 按 `atomgit-pr-review` 本地预检视模式对 `<base>...HEAD` 全量 diff 多轮检视至末轮零新增意见，并逐条修复
-- [ ] 6.5 全部 SPEC 文档（`proposal.md` / `design.md` / `design-review.html` / `tasks.md`）覆盖度比对通过
-- [ ] 6.6 按 Commit 规范提交一个本轮交付 commit（引用 `Refs #214`，含 AI trailers），等待用户自测
+- [x] 6.1 运行新增单测全集：`mvn test -pl sbom-web -Dtest='OnStableVersionConditionTest,ConditionalOnStableVersionTest,VersionLoadBalancerTest,ScheduleBatchJobConfigTest,XxlJobConfigTest'`
+- [x] 6.2 运行 `pre-commit run --files <本轮变更文件...>`，全部 Passed（钩子自动修复的格式改动一并纳入提交）
+- [x] 6.3 `python .agents/scripts/incremental_coverage.py --repo repos/openlibing-sbom` 实测增量行覆盖率 ≥80%
+- [x] 6.4 按 `atomgit-pr-review` 本地预检视模式对 `<base>...HEAD` 全量 diff 多轮检视至末轮零新增意见，并逐条修复
+- [x] 6.5 全部 SPEC 文档（`proposal.md` / `design.md` / `design-review.html` / `tasks.md`）覆盖度比对通过
+- [x] 6.6 按 Commit 规范提交一个本轮交付 commit（引用 `Refs #214`，含 AI trailers），已合入 master（PR #231，2026-12-22）
 
 ## 验证方式
 
