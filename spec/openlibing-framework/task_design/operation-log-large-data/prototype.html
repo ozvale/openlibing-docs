@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>操作日志 · 详情交互原型</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#202939;font:14px/1.65 "Microsoft YaHei",system-ui,sans-serif}
+    [hidden]{display:none!important}header{display:flex;gap:30px;background:white;align-items:center;padding:12px 5%;border-bottom:1px solid #dee4ec}
+    header b{font-size:22px;color:#365edc}a,button{color:#2956d6}a{margin-left:auto}main{width:min(94%,1240px);margin:26px auto}
+    h1{font-size:21px;margin:6px 0}main p,#meta,footer span{color:#526277}
+    .sheet{background:white;padding:16px;overflow:auto;border-radius:5px}table{width:100%;text-align:left;border-collapse:collapse;white-space:nowrap}
+    th,td{padding:12px 14px;border-bottom:1px solid #e3e7ee}th{background:#f4f6fa}
+    button{cursor:pointer;font:inherit;border:1px solid #cbd3df;border-radius:4px;background:white;padding:5px 11px}
+    button:hover:enabled{background:#eef3ff}button:disabled{cursor:default;color:#a8afbc}button:focus-visible{outline:2px solid #315ddd}
+    td button,#exit{border:0;padding:3px 5px}#exit{font-size:22px;color:#46526a}
+    dialog{color:inherit;width:min(96%,1180px);max-height:94vh;overflow:auto;padding:0;border:0;border-radius:5px;box-shadow:0 18px 60px #0b19293b}
+    dialog::backdrop{background:#131a2a80}.head{padding:13px 20px;border-bottom:1px solid #e3e7ee}
+    h2{margin:0;font-size:18px;font-weight:500}.head-title{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px}
+    #meta{display:flex;gap:12px 40px;flex-wrap:wrap}#content{display:flex;height:min(59vh,540px);min-height:290px}
+    aside{display:flex;flex-direction:column;width:230px;border-right:1px solid #e3e7ee;padding:12px}
+    nav{overflow:auto;flex:1;margin:6px -4px}nav button{width:100%;text-align:left;overflow-wrap:anywhere;border:0;color:#38465c;padding:9px}
+    nav button[aria-current=true]{background:#e7eeff;color:#2956d6;box-shadow:inset 3px 0 #416aff}
+    #pager,footer{display:flex;align-items:center;justify-content:space-between;gap:6px}#pager{padding-top:10px;border-top:1px solid #e3e7ee}
+    article{min-width:0;padding:16px 20px;display:flex;flex:1;flex-direction:column}#title{overflow-wrap:anywhere}
+    #pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px;min-height:0;flex:1;border:1px solid #d2dae8}
+    section{display:flex;flex-direction:column;min-height:0}section+section{border-left:1px solid #d2dae8}
+    h3{margin:0;font-size:14px;font-weight:500;text-align:center;padding:9px;background:#e6ebf6;color:#324666}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;margin:0;overflow:auto;font:13px/1.9 Consolas,monospace}
+    #notice{margin:auto;text-align:center;color:#576477}footer{padding:12px 20px;border-top:1px solid #e3e7ee}
+    @media(max-width:680px){#content{flex-direction:column;height:auto}aside{width:auto;height:175px;border-bottom:1px solid #e3e7ee}
+    #pair{grid-template-columns:100%}pre{max-height:170px}#meta{gap:4px 12px}article{min-height:180px}section+section{border:0}header{gap:12px}}
+  </style>
+</head>
+<body>
+<header><b>openLiBing</b><span>管理中心</span><a href="design-review.html">返回设计评审</a></header>
+<main>
+  <h1>操作日志</h1><p>交互原型 · 全部为模拟数据。展开批量操作，切换到第 6 页可核对第 101 项。</p>
+  <div class="sheet"><table>
+    <thead><tr><th>触发人员</th><th>操作</th><th>资源名称</th><th>开始时间</th><th>执行结果</th><th>数据详情</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</main>
+<dialog id="details" aria-labelledby="heading">
+  <div class="head"><div class="head-title"><h2 id="heading">数据详情对比</h2><button id="exit" aria-label="关闭弹窗">×</button></div><div id="meta"></div></div>
+  <div id="content">
+    <aside id="catalog">
+      <b>资源列表</b><nav id="list" aria-label="选择资源"></nav>
+      <div id="pager"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+    </aside>
+    <article>
+      <b id="title"></b>
+      <div id="pair">
+        <section><h3>操作前数据</h3><pre id="before"></pre></section>
+        <section><h3>操作后数据</h3><pre id="after"></pre></section>
+      </div>
+      <div id="notice" hidden><p id="message" role="alert"></p><button id="retry">重新加载</button></div>
+    </article>
+  </div>
+  <footer><span id="status" role="status"></span><button id="close">关闭</button></footer>
+</dialog>
+<script>
+  const byId = id => document.getElementById(id);
+  const samples = [
+    ['批量修改仓库信息', '101 个仓库', 'batch'],
+    ['修改仓库信息', 'demo/history', 'history'],
+    ['新增仓库', 'demo/new', 'add'],
+    ['删除仓库', 'demo/old', 'remove'],
+    ['查询仓库列表', '—', 'none'],
+    ['更新仓库描述', 'demo/retry', 'failure']
+  ];
+  const modal = byId('details');
+  let selected, page, version = 0, currentIndex = 1;
+  function button(label, action) {
+    const el = document.createElement('button');
+    el.textContent = label;
+    el.onclick = action;
+    return el;
+  }
+  function nameOf(index) {
+    return selected[2] === 'batch' ? 'demo/repo-' + String(index).padStart(3, '0') : selected[1];
+  }
+  function show(index, retry = false) {
+    const current = ++version;
+    currentIndex = index;
+    const kind = selected[2];
+    for (const el of byId('list').children) el.setAttribute('aria-current', String(Number(el.value) === index));
+    byId('title').textContent = kind === 'none' ? '' : nameOf(index);
+    byId('before').textContent = byId('after').textContent = '';
+    byId('pair').hidden = byId('notice').hidden = true;
+    byId('status').textContent = '正在加载…';
+    setTimeout(() => {
+      if (version !== current || !modal.open) return;
+      if (kind === 'none' || (kind === 'failure' && !retry)) {
+        byId('notice').hidden = false;
+        byId('retry').hidden = kind === 'none';
+        byId('message').textContent = kind === 'none' ? '未记录资源变更详情' : '加载失败，请稍后重试';
+        byId('status').textContent = '';
+        return;
+      }
+      function value(description) {
+        return JSON.stringify({repoId:String(index), name:nameOf(index), description:description+' '+index, defaultBranch:'main'}, null, 2);
+      }
+      byId('before').textContent = kind === 'add' ? '—' : value('项目仓库');
+      byId('after').textContent = kind === 'remove' ? '—' : value('团队协作仓库');
+      byId('pair').hidden = false;
+      byId('status').textContent = '已加载当前资源';
+    }, 110);
+  }
+  function selectPage(number) {
+    page = number;
+    const batch = selected[2] === 'batch';
+    byId('catalog').hidden = !batch;
+    byId('list').replaceChildren();
+    const start = 20 * (page - 1) + 1;
+    if (batch) {
+      for(let i = start; i <= Math.min(101, start+19); i++) {
+        const item = button(nameOf(i), () => show(i));
+        item.value = String(i);
+        byId('list').append(item);
+      }
+      byId('list').scrollTop = 0;
+      byId('prev').disabled = page === 1;
+      byId('next').disabled = page === 6;
+      byId('page').textContent = '第 '+page+' 页';
+    }
+    show(start);
+  }
+  samples.forEach((sample, index) => {
+    const row = byId('rows').insertRow();
+    const time = '2026-12-22 10:3'+(6-index)+':00';
+    for(const value of ['演示用户',sample[0],sample[1],time,'成功']) row.insertCell().textContent = value;
+    row.insertCell().append(button('展示详情', () => {
+      selected = sample;
+      byId('meta').replaceChildren();
+      for(const text of ['操作　'+sample[0], '触发人员　演示用户', '开始时间　'+time, '结束时间　'+time.slice(0,-2)+'02']) {
+        const span = document.createElement('span');
+        span.textContent = text;
+        byId('meta').append(span);
+      }
+      selectPage(1);
+      modal.showModal();
+    }));
+  });
+  byId('prev').onclick = () => selectPage(page-1);
+  byId('next').onclick = () => selectPage(page+1);
+  byId('retry').onclick = () => show(currentIndex, true);
+  byId('close').onclick = byId('exit').onclick = () => modal.close();
+  modal.onclose = () => { if (!modal.open) ++version; };
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  <title>操作日志 · 批量详情与异步补数评审</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;color:#142f42;background:#f5f7fa;font:16px/1.72 system-ui,"Microsoft YaHei",sans-serif}
+    header{background:#122c40;color:#fff;border-bottom:5px solid #1db59c}main,header div{max-width:1110px;margin:auto;padding:36px 5%}
+    header small{color:#90e3d4;letter-spacing:.08em}h1{font-size:clamp(26px,4vw,39px);margin:8px 0 12px;line-height:1.4}
+    p{margin:6px 0 12px}header p{color:#d7e2ed}a{color:#1657a5;text-underline-offset:4px}header a{color:#fff;margin-right:24px}
+    section{margin:0 0 34px}h2{display:flex;gap:14px;align-items:baseline;font-size:22px;line-height:1.45;margin:0 0 15px}b{color:#097466}
+    ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}li{background:white;padding:16px;border-top:3px solid #277aa7}
+    li:nth-child(n+3){border-color:#128772}strong{display:block;font-size:17px}li small{color:#496679}
+    table{border-collapse:collapse;width:100%;background:white}th,td{text-align:left;border-bottom:1px solid #d8e2eb;padding:11px 14px;vertical-align:top}
+    th{color:#264960;background:#e6eef5}td:first-child{width:23%;font-weight:600}
+    aside{margin:14px 0;border-left:3px solid #cc8b27;background:#fff7e5;padding:12px 16px}article{background:#e1f4ef;padding:16px 20px}
+    @media(max-width:760px){ol{grid-template-columns:1fr 1fr}body{font-size:14px}th,td{padding:8px}}
+    @media print{body{background:#fff}header,section,tr{break-inside:avoid}header,header p,header a,header small{color:#142f42}main,header div{padding:15px}}
+  </style>
+</head>
+<body>
+<header><div>
+  <small>openLiBing　/　操作日志　·　本地设计评审</small>
+  <h1>批量修改 101 个仓库，如何核对最后一个？</h1>
+  <p>列表保留 1 条操作，明细按资源保存 101 对前后值。展开时只读取当前项。</p>
+  <nav><a href="prototype.html">打开交互原型 ↗</a><a href="design.md">逐仓设计</a><a href="tasks.md">实现进度</a><a href="self-test.md">自测结果</a></nav>
+</div></header>
+<main>
+  <section><h2><b>01</b> 哪些值必须在操作现场确定</h2>
+    <ol>
+      <li><small>请求线程</small><strong>确认写入口</strong>菜单决定留痕。根据 Controller、方法和签名选择唯一处理器。</li>
+      <li><small>请求线程</small><strong>固定当次事实</strong>复用已授权结果，确认项目、资源、成功范围和必要的前后值。</li>
+      <li><small>受限后台</small><strong>补名并处理大正文</strong>工具申请补项目名，镜像构建或停止补同项目的名称。深度脱敏、计量报文、生成明细 ID。</li>
+      <li><small>原有异步写入</small><strong>提交父子事务</strong>传输一份脱敏请求。重复请求核对完整内容，冲突回滚。</li>
+    </ol>
+    <aside>查询与写入可能同时只传 projectId 和 userId。用 Codecheck 规则同步与两条敏感规则查询做对照。查询不取写快照，两列保持空且不产生明细。</aside>
+  </section>
+  <section><h2><b>02</b> 总体流程与时序链路</h2>
+    <p>按 design.md §1、§2.2、§2.3、§6、§7 提炼端到端主链路：写入口确认 → 当次取值 → 后台准备 → 父子事务落库 → 列表摘要 → 按需展开，时序上依次经过请求线程、受限后台、原有异步写入与读取路径。</p>
+    <table><thead><tr><th>阶段</th><th>动作与取值</th><th>约束与失败处理</th></tr></thead><tbody>
+      <tr><td>1. 写入口确认</td><td>请求线程。菜单标记只决定是否留痕；公共切面传入真实 Controller 和方法，按方法名与重载签名选唯一处理器，<code>OperationLogContext</code> 绑定实际方法。RuleController.syncRuleAndSet 等只传 projectId 和 userId 的查询不误补数。</td><td>零个或多个候选直接跳过；只读请求可有基础日志，old_data、new_data 为 NULL、明细数为零；写处理器异常、校验或鉴权失败不发前后值。</td></tr>
+      <tr><td>2. 固定当次事实</td><td>请求线程。业务调用前后复用已授权结果，固定可信身份、项目、资源 ID、必要旧值和实际新值；必要的回读限定字段、分组和权限。</td><td>业务异常按原逻辑返回；不能确认的对象不拼凑前后值。</td></tr>
+      <tr><td>3. 后台准备</td><td>受限后台。成功后的辅助查询只用已确定标识补展示名（项目名、镜像名）；大正文交独立准备池，只转交独立字段副本和不可变字符串，负责深度脱敏、序列化计量、固定明细 ID。<code>OperationLogResourceItems</code> 负责标识唯一、单对象兼容分流、整包校验与报文计量。</td><td>并发按堆每 256 MiB 一名额，共 1 至 4 个；已脱敏明细在途上限每名额 16 MiB。忙时跳过补名；无名额、超限或无法安全脱敏时放弃整组正文，尝试一条基础日志并统计拒绝。</td></tr>
+      <tr><td>4. 父子事务落库</td><td>原有异步写入。脱敏且受在途字节约束的请求进入原有有界队列，一次操作一个包；framework 校验身份、标识、容量及正文互斥后，在一笔独立日志事务内插入父行，按行数和字节分批写入 <code>log_operation_detail</code>。重试复用同一请求。</td><td>失败或数量不符整笔回滚；父 ID 冲突先退出事务，再核对固定父字段和全部明细；队列也满或写入持续失败时可能丢整条日志。</td></tr>
+      <tr><td>5. 列表只读摘要</td><td>读取路径。列表只取主记录摘要，compact=true 只控制传输，详情仍加载完整前后值。</td><td>主表旧 hasDetail 不作为展示详情门槛；历史已省略的内容无法恢复。</td></tr>
+      <tr><td>6. 按需展开</td><td>展开后按父 ID 授权先读资源目录（GET /manage/operation-logs/{id}/items，cursor 固定取 20 项），再按父 ID 和明细 ID 取一对前后值（GET /manage/operation-logs/{id}/items/{detailId}）；每次复核父记录权限。</td><td>跨父游标、拼接 ID、越权或撤权不返回摘要、名称或正文；仅在整条记录没有明细时兼容历史主表，空页、越权、失败均不回退；切换与关闭忽略迟到响应。</td></tr>
+    </tbody></table>
+  </section>
+  <section><h2><b>03</b> 设计决策与代价</h2>
+    <table><thead><tr><th>决定</th><th>解决的问题</th><th>需要控制的成本</th></tr></thead><tbody>
+      <tr><td>新增明细表</td><td>避开主表扩列和旧列表读取放大，保持历史与统计。</td><td>父子同事务。payload_bytes 让清理按量分批。</td></tr>
+      <tr><td>按取值时间拆分</td><td>删除后查不到旧值，后续编辑也可能覆盖当次新值。先复用已有结果。</td><td>有时点要求的采集仍同步。后台不得携带请求或可变实体。</td></tr>
+      <tr><td>如何核对本次写入</td><td>仓库和流水线复用成功写入字段，文档删除复用授权后确认的行，权限关联每份列表只读一次。</td><td>未提交的字段沿用原值。并发编辑时不会追溯其他事务的版本。</td></tr>
+      <tr><td>大正文直接交给后台</td><td>敏感原文不积压，业务线程不代为执行后台任务。</td><td>繁忙时降级并计数。原写队列也满时可能丢整条日志。</td></tr>
+      <tr><td>目录与单项分开读取</td><td>展开时不必传回整批大正文，两次都复核父记录权限。</td><td>每页 20 项。切换时忽略迟到响应。读取失败不回退历史。</td></tr>
+    </tbody></table>
+  </section>
+  <section><h2><b>04</b> 五个入口沿用原来的两栏详情</h2>
+    <article>管理中心、主站仓库、独立仓库、流水线、工具评审历史 → 展示详情 → 自动加载首项 → 按需翻页和切换资源 → 核对操作前、操作后。</article>
+    <p>单项和历史记录直接打开。新增只显示后值，删除只显示前值，无数据和加载失败分别提示。大文本跳过高成本比较，安全显示到末尾。</p>
+    <a href="prototype.html">用模拟数据检查第 1、100、101 个资源与失败状态 ↗</a>
+  </section>
+  <section><h2><b>05</b> 上线前要看什么</h2>
+    <table><tbody>
+      <tr><td>容量与并发</td><td>单侧 4 MiB，整包 16 MiB，最多 10,000 项。按堆分配 1 至 4 个大包名额。清理每批最多 500 个父项、1,000 行或 16 MiB，单条超行数预算时独批推进。</td></tr>
+      <tr><td>本地验证</td><td>101 个仓库对应 1 条主日志、101 条明细。Feign 本机回环验证 16 MiB 可写，多 1 字节拒绝，扩展汉字和表情读回一致。4 笔大写入同时阻塞时，小日志仍可完成。</td></tr>
+      <tr><td>审核状态</td><td>第二轮异步调整涉及 common、framework、coderepo、cicd、codecheck 五仓，限量清理另涉及 platform-release、ai、gateway 三仓。设计第 3.5 节列出各仓净差异范围，第 3.4 节列出三仓限量清理内容。默认增量覆盖率未达 80%，实际网关、授权和峰值仍需联调。</td></tr>
+      <tr><td>验收与观察</td><td>正常容量逐项核对，检查查询次数、并发修改、脱敏、越权、重放和慢库。分别看业务返回和日志完成耗时、网关、GC、连接池和拒绝计数。</td></tr>
+      <tr><td>发布与回退</td><td>先确认迁移、接收、读取与清理兼容，再启用发送。异常时停发新明细并排空，保留已写数据和读取能力。异步代码异常则回退对应服务。</td></tr>
+    </tbody></table>
+  </section>
+</main>
+</body>
+</html>
