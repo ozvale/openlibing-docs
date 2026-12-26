@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>clean-process-comments 设计串讲材料</title>
+<style>
+  body { font-family: "Microsoft YaHei", sans-serif; max-width: 960px; margin: 0 auto; padding: 32px; color: #1f2328; line-height: 1.7; }
+  h1 { border-bottom: 2px solid #4662d9; padding-bottom: 8px; }
+  h2 { color: #4662d9; margin-top: 40px; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; }
+  th, td { border: 1px solid #d0d7de; padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: #f1f3f8; }
+  code { background: #f0f1f3; padding: 2px 6px; border-radius: 4px; font-family: Consolas, monospace; }
+  .flow { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+  .flow span { background: #eef1fb; border: 1px solid #4662d9; border-radius: 6px; padding: 6px 14px; font-size: 14px; }
+  .arrow { color: #4662d9; font-weight: bold; align-self: center; }
+  .decision { background: #fff8e6; border-left: 4px solid #e3a008; padding: 12px 16px; margin: 16px 0; }
+  .decision b { color: #9a6700; }
+</style>
+</head>
+<body>
+
+<h1>统一清理过程性注释 — 设计串讲</h1>
+<p>关联 Issue：<a href="https://gitcode.com/openlibing/openlibing-cicd/issues/604">openlibing-cicd #604</a> ｜ 模式：Standard ｜ 涉及仓：openlibing-cicd（单仓）</p>
+
+<h2>1. 需求背景</h2>
+<p>安全整改期间，大量 Java 注释写入 issue 编号与整改过程说明（如 <code>// 安全整改(#437 A档)：...</code>、<code>// 检视 #667-048：...</code>），存量约 150+ 处（src/main 28 文件 91 处 + src/test 60+ 处）。整改溯源已在当时 commit / PR 描述中留痕，代码注释承载溯源职责属信息双维护。按注释规范（注释只留最小化意图说明，决策过程、issue 编号落 commit message 或 spec），本次统一清理。</p>
+
+<h2>2. 总体流程</h2>
+<div class="flow">
+  <span>worktree 内重扫描（最新 master）</span><span class="arrow">→</span>
+  <span>按 R1/R2/R3 分类</span><span class="arrow">→</span>
+  <span>串行逐条修改（只动注释行）</span><span class="arrow">→</span>
+  <span>diff 逐行审查</span><span class="arrow">→</span>
+  <span>溯源模式复扫（零残留）</span><span class="arrow">→</span>
+  <span>编译</span><span class="arrow">→</span>
+  <span>全量单测</span><span class="arrow">→</span>
+  <span>pre-commit + commit</span>
+</div>
+
+<h2>3. 决策点</h2>
+
+<div class="decision">
+  <b>决策 1：三类清理规则，而非一刀切全删</b>
+  <table>
+    <tr><th>类别</th><th>形态</th><th>处理</th></tr>
+    <tr><td>R1</td><td>溯源标记挂在功能性注释上</td><td>只删括号内标记，保留功能正文</td></tr>
+    <tr><td>R2</td><td>过程性前缀 + 功能正文</td><td>删前缀，保留正文</td></tr>
+    <tr><td>R3</td><td>整行只剩过程信息</td><td>整行删除（列出清单供确认）</td></tr>
+  </table>
+  <p>理由：注释中「为什么这样写」的功能性说明是有效资产（如幂等锁语义、防重放窗口依据），全部删除会丢失这些设计意图；只清溯源标记。</p>
+</div>
+
+<div class="decision">
+  <b>决策 2：排除字符串字面量误命中</b>
+  <p>HTML/CSS 颜色码（<code>#999</code>）与 HTML 实体（<code>&amp;#39;</code>）等字符串字面量中的 <code>#</code> + 数字不改——只处理 Java 注释（<code>//</code>、<code>/* */</code>、<code>/** */</code>）内的标记。</p>
+</div>
+
+<div class="decision">
+  <b>决策 3：验证策略 = 零行为变化证明链</b>
+  <p>纯注释改动无行为可验，用四层证据替代：① diff 逐行审查（只含注释变化）→ ② 溯源模式复扫零命中 → ③ <code>mvn compile</code> 编译通过 → ④ <code>mvn test</code> 全量单测通过（跑前从 <code>config\keys-backup\</code> 拷回一次性密钥）。本地多服务联调不适用（无接口/数据/页面变化）。</p>
+</div>
+
+<div class="decision">
+  <b>决策 4：与功能改动严格隔离</b>
+  <p>单分支 <code>chore-clean-process-comments</code>、单 Issue、单 PR；不夹带任何格式化之外的代码改动（spotless 自动修复除外，随 commit 落库）；R3 整行删除清单先经用户确认。</p>
+</div>
+
+<h2>4. 风险与回滚</h2>
+<table>
+  <tr><th>风险</th><th>缓解</th></tr>
+  <tr><td>误删仍有价值的安全语义说明</td><td>R1/R2 保留正文原则 + diff 逐行审查 + 本地预检视多轮收敛</td></tr>
+  <tr><td>误改代码行（删注释划伤代码）</td><td>diff 逐行核对；编译 + 全量测试兜底</td></tr>
+  <tr><td>回滚</td><td>单 commit 交付，<code>git revert</code> 即整体回滚</td></tr>
+</table>
+
+<h2>5. 范围外（明确不做）</h2>
+<ul>
+  <li>codecheck / coderepo 仓零星 3 处（另行处理）</li>
+  <li>任何代码逻辑、接口、配置改动</li>
+  <li>设计文档、README 的 issue 引用（正文引用是文档职责，不在代码注释规范范围）</li>
+</ul>
+
+</body>
+</html>
