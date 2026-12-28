@@ -70,6 +70,35 @@
 | 创建条目交互       | ↑ ↓ 可达；`default-first-option` 为 true 时查询 / 选项变化后始终高亮首个可选项（创建条目优先），Enter 直接选中                            | 对齐 ElSelect `checkDefaultFirstOption`                                                                                                                                                |
 | 与 ElSelect 的差异 | 多选达到 `multiple-limit` 时创建条目标记 disabled（ElSelect 静默忽略）；创建条目无“新建”图标                                              | 视觉待设计确认                                                                                                                                                                         |
 
+## 检视修订（2026-12-28，对照 ElSelect 2.13.0 useSelect 源码）
+
+### 本轮已修复
+
+| 问题                                                                                                                                  | 修复                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Enter 在「面板展开但无激活项」时不 preventDefault，过滤无匹配时按 Enter 会冒泡触发外层 `<form>` 提交                                  | 展开态一律 preventDefault，无激活项时仅阻止默认行为不选中（与 ElSelect 一致）                    |
+| `options` 数组渲染用 index 作 key，远程搜索整批替换时实例就地复用，`active` 按对象引用记录导致键盘高亮 / `aria-activedescendant` 错位 | key 改用 value（`keyOf()`，对象值取 `value-key` 路径字面量），与 ElSelect 约定一致；value 需唯一 |
+| 面板不跟随容器级布局变化（侧栏折叠、tab 切换、字体加载），只监听 window scroll/resize                                                 | 展开期间对触发器加 `ResizeObserver`，收起时断开；与库内 ECharts 组件惯例一致                     |
+
+### 待设计确认的差异（暂不动）
+
+- `automatic-dropdown` 在 `filterable` 下不生效：ElSelect 的 `afterFocus` 不排除 filterable，本组件写的是 `automaticDropdown && !filterable`。确认是刻意收敛则保留并作为契约差异对外说明。
+- 非 filterable 多选不支持 Backspace 删除末位标签：ElSelect `deletePrevTag` 无 filterable 限制。确认后决定是否对齐。
+- Enter / 方向键无 stopPropagation（ElSelect 对处理过的键统一 stopPropagation）：仅在外层有自己的键盘处理时才会互相干扰。
+
+### Wujie 回归清单（验证项，非确定 bug）
+
+- `handleBlur` 的 `relatedTarget` 在「JS 跑沙箱 iframe、DOM 在主文档 Shadow DOM」下跨文档可能为 null，内部移动焦点（如点标签删除按钮）可能被误判为离开而提前收起面板，需真机回归 focus/blur 链路。
+- `Teleport to="body"` 的落点：事件 / 主题 / 定位已做 `resolveTreeRoots` 真实根解析，但 Teleport target 用的是 Vue app 的 `document.body`，需确认 wujie 代理下未落入隐藏 iframe。
+
+### 已知小问题（记录，暂不处理）
+
+- `types.ts` 的 `ObSelectProps` / `ObSelectEmits` 与 `defineProps` / `defineEmits` 双份手写，会漂移；至少需标注契约来源。
+- `watch([query, registrations])` 不含 `filter-method` 引用，调用方运行时替换 filterMethod 后要等下一次输入才刷新。
+- `restPopperWidth` 仅在 tooltip show 时测量一次，气泡展开期间窗口 resize 宽度过期。
+- `labelCache` 无上界，远程搜索场景缓慢增长，影响可忽略。
+- 对象值缺 `value-key` 字段时 key 为 `'undefined'` 可能撞车（多选多对象值 + valueKey 未配置的组合）。
+
 ## 跨仓影响
 
 无外部接口契约变化；openlibing-web 可开始迁移到 `ObSelect`。API 报告新增三个入口属于新增公开 API（minor）。
