@@ -51,4 +51,4 @@
 ## 6. 经验沉淀（候选池）
 
 - 覆盖率未采集行的结构性披露启发式已记入自进化候选池（覆盖率口径：cobertura 未采集 ≠ 未覆盖，需逐行核实披露）
-- 本机联调环境兜底配置（coderepo `config-local.properties` 三处：ssl/nacos discovery/rabbit exclude）已留痕 self-test.md 环境节，复用见 `openlibing-local-env` skill
+- 本机联调环境兜底配置（coderepo `config-local.properties` 三处：ssl/nacos discovery/rabbit exclude）已留痕 self-test.md 环境节，仅作本机联调故障定位参考：仅限本机 profile 使用，禁止提交到仓库配置或用于 BETA/生产/共享联调环境，详见 `openlibing-local-env` skill

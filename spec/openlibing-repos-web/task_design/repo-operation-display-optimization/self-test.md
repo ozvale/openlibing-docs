@@ -55,6 +55,8 @@
 
 **环境留痕**：本地联调曾修复三处本地配置（均 gitignored，不入库）：① `config-local.properties` `server.ssl.enabled=false`（容器内 keystore 路径本机不存在）；② `application-local.yaml` `spring.cloud.nacos.discovery.enabled=false`（公网 Nacos 注册失败打断启动）；③ `config-local.properties` 追加 `spring.autoconfigure.exclude=org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration` + `management.health.rabbit.enabled=false`（beta MQ 账号密文过期认证被拒；本次联调纯只读查询不依赖 MQ，恢复 MQ 联调时删除这三处）。
 
+**适用边界**：以上三处兜底仅限本机联调 profile，禁止提交到仓库配置，禁止复制到 BETA/生产或任何共享联调环境（关闭 SSL 会引入明文传输、屏蔽 Rabbit 自动配置会使 MQ 消息静默丢弃、关闭 rabbit 健康检查会使健康状态失真）；恢复方式为逐项删除对应配置行——① 删 `server.ssl.enabled=false`、② 删 `spring.cloud.nacos.discovery.enabled=false`、③ 删 `spring.autoconfigure.exclude=...RabbitAutoConfiguration` 与 `management.health.rabbit.enabled=false`——即恢复仓库默认行为。
+
 #### 5.2.2 B 部分：前端页面验证（本地多服务联调，同环境）
 
 | 页面 / 路由                            | 操作步骤                     | 期望表现                                                                                                  | 所需权限点     | 前端实现状态 | 联调方式                              | 结论                                                  |
@@ -72,7 +74,7 @@
 
 ### 5.3 自验证结论
 
-**提测结论**：通过（2026-12-28 交付——后端 PR !429 与前端 PR !76 均已合入主干，全部功能点验证通过，无阻塞/重要遗留）
+**提测结论**：通过（2026-12-28 交付——后端 PR !429 与前端 PR !76 均已合入主干，已执行自测的功能点全部通过，无阻塞/重要遗留）。证据边界（与 §5.1、§5.2.2 披露一致）：`-1`/`not_applicable` 归一化在 beta 数据范围内无对应数据行（数据现状），展示层归一仅由前后端单测锁定，无真实 `-1` 数据的端到端留证；B 部分页面验证未逐条截图留存，验收以 PR !76 合入为准。
 
 - 遗留风险：`-1` 归一在展示层实现（运营 API 保留快照原值，设计决策 D2/R1）；`dealRepoUrl` 对尾斜杠 URL 不解析，该类行回退仓库别名展示（不展示完整 URL，符合设计 §2.5）
-- 移交测试注意事项：发布顺序先 coderepo（已合入 2026-12-26）后 repos-web（已合入 2026-12-28）；旧后端 + 新前端时 `metricUpdateTimes`/`serverTime` 缺失 → 时间不展示但不阻断列表（可接受降级）；BETA 部署后按 §5.2.2 表格复验页面
+- 移交测试注意事项：发布顺序先 coderepo（已合入 2026-12-26）后 repos-web（已合入 2026-12-28）；旧后端 + 新前端时 `metricUpdateTimes`/`serverTime` 缺失 → 时间不展示但不阻断列表（可接受降级）；BETA 部署后按 §5.2.2 表格复验页面；**BETA 数据出现 `-1` 或 `not_applicable` 行时必测其归一化端到端链路**（展示「不适用」、不提供下钻、更新时间仍展示）
