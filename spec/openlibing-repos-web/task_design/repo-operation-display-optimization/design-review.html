@@ -13,9 +13,7 @@
         --muted: #5c6475;
         --primary: #1677ff;
         --primary-soft: #eaf3ff;
-        --green: #3f9f5a;
         --orange: #c77a12;
-        --red: #c43d3d;
       }
       * {
         box-sizing: border-box;
@@ -186,23 +184,6 @@
         white-space: nowrap;
         font-weight: 700;
         color: var(--primary);
-      }
-      .tag {
-        display: inline-block;
-        padding: 1px 8px;
-        border-radius: 999px;
-        background: #eef4ff;
-        color: #1f5fbf;
-        font-size: 12px;
-        white-space: nowrap;
-      }
-      .tag.green {
-        background: #eaf8ee;
-        color: var(--green);
-      }
-      .tag.orange {
-        background: #fff5e6;
-        color: var(--orange);
       }
       .mock {
         border: 1px solid var(--line);
@@ -397,6 +378,20 @@
           <code>serverTime</code> 为基准，规则与管理页分支列表一致（1分钟内 / N分钟前 / N小时前 / N天前；超过 30
           天展示具体日期）。
         </div>
+        <h3>总体流程（时序链路）</h3>
+        <ol class="steps">
+          <li>用户在运营页仓库 / 分支 / Tag 页签发起查询，前端调用既有
+            <code>repo-operation/branch-list</code> / <code>tag-list</code> 接口（路径、权限、分页不变）。</li>
+          <li>coderepo 解析既有 <code>repo_branch.metrics_snapshot_meta</code>：branch-list 行内下发
+            <code>metricUpdateTimes</code>（7 个指标）、data 顶层下发 <code>serverTime</code>；tag-list 支持
+            <code>repoUrlLike</code> 筛选与 <code>repoUrl</code> 排序。</li>
+          <li>前端以 <code>serverTime</code> 为基准计算相对时间，指标单元格展示「值 + 时钟图标 + 相对时间」；
+            <code>-1</code> 与 <code>not_applicable</code> 由共享 <code>isNotApplicable</code>
+            归一展示为「不适用」。</li>
+          <li>三个页签的代码仓列统一经 <code>formatRepoPath</code> 输出 owner/repo
+            短路径；链接仍指向 repoUrl 完整地址。</li>
+          <li>发布时序：先 coderepo 后 repos-web；回滚顺序相反（详见第 06 节）。</li>
+        </ol>
       </section>
 
       <section>
@@ -563,12 +558,14 @@
 
         <h3>tag-list 请求新增 / 扩展</h3>
         <pre>{
-  "repoUrlLike": "openlibing/openlibing-ui",   // 可选，最长 255，转义后参数化 LIKE
-  "sortField": "repoUrl",                     // 新增可选值；仍支持 repoName / tagName / platformCreateTime
+  "repoUrlLike": "openlibing/openlibing-ui",
+  "sortField": "repoUrl",
   "sortOrder": "asc"
 }</pre>
         <p class="muted">
-          repo-list / repo-filter-meta / branch-filter-meta / tag-filter-meta 无变更；不新增错误码。
+          repoUrlLike 可选、最长 255、转义后参数化 LIKE；sortField 新增可选值 repoUrl，仍支持
+          repoName / tagName / platformCreateTime。repo-list / repo-filter-meta / branch-filter-meta /
+          tag-filter-meta 无变更；不新增错误码。
         </p>
       </section>
 
