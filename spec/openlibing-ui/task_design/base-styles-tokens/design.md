@@ -26,8 +26,8 @@
 
 ## 风险 & 缓解
 
-- 状态色对比度：视觉稿 success/6 `#41CF79`、warning/6 `#FFB85C`、danger/6 `#F5485F` 作为实底按钮填充时，白色文字对比度约为 2.0 : 1、1.9 : 1、3.5 : 1，不满足 WCAG AA（4.5 : 1）。按用户决策严格采用视觉稿且不改动按钮；`test:accessibility` 可能报 color-contrast，需设计侧确认或后续单独处理。
-- 视觉基线：token 换色后 `tests/browser/**/button-gallery*.png` 基线需重新生成（`playwright test --update-snapshots`）。
+- 状态色对比度（显式 waiver，需跟踪）：视觉稿 success/6 `#41CF79`、warning/6 `#FFB85C`、danger/6 `#F5485F` 作为实底按钮填充时，白色文字对比度约为 2.0 : 1、1.9 : 1、3.5 : 1，不满足 WCAG AA（4.5 : 1）。按用户决策严格采用视觉稿且不改动按钮；验收时 `test:accessibility` 仅对视觉稿规定的状态色节点按节点豁免 `color-contrast`（其余节点对比度检查保留），豁免即本 waiver 的落地形式；需另开 Issue 跟踪设计侧确认或后续调色（见 tasks.md follow-up），不得静默放宽 axe 断言。
+- 视觉基线：token 换色后 `tests/browser/**/button-gallery*.png` 基线需重新生成（`npx playwright test tests/browser/**/button-gallery* --update-snapshots`）；只提交 button-gallery 基线变更，其余快照变化按回归排查后单独处理。
 - 暗色主题：新增语义 token 在暗色下为亮色值，暗色场景使用这些 token 前需设计稿补充。
 
 ## 跨仓影响

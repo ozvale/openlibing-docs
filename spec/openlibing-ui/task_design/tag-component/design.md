@@ -20,30 +20,31 @@
 
 ## 涉及文件
 
-| 文件                                                                 | 操作 | 说明                                                                                                                                  |
-| -------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/components/tag/index.ts`                                        | 新增 | 导出 `ObTag` 与类型（与 Button 入口同款写法）                                                                                         |
-| `src/components/tag/src/tag.vue`                                     | 新增 | 组件实现（props / emits / 修饰类 / 关闭按钮 / 过渡）                                                                                  |
-| `src/components/tag/src/types.ts`                                    | 新增 | `ObTagType` / `ObTagEffect` / `ObTagSize` / `ObTagProps` 等类型                                                                       |
-| `src/styles/components/tag.less`                                     | 新增 | BEM 样式：基础、type × effect 配色、closable 三态、size、round / hit、过渡、a11y 媒体查询                                             |
-| `src/styles/tokens/component.less`                                   | 修改 | 新增 `.ob-tag-tokens()`                                                                                                               |
-| `src/styles/tokens/map.less`                                         | 修改 | `.ob-compact-token-map()` 中把未显式设置 size 的标签收紧到 small 档（CSS 级密度 `data-ob-density` 与 JS 密度 `ob-tag--compact` 同值） |
-| `src/styles/index.less`                                              | 修改 | 引入 `components/tag.less`                                                                                                            |
-| `src/index.ts` / `src/install.ts`                                    | 修改 | 导出与全局注册 `ObTag`                                                                                                                |
-| `src/locale/zh-cn.ts` / `en.ts` / `types.ts`                         | 修改 | 新增 `tag.close`                                                                                                                      |
-| `package.json`                                                       | 修改 | `exports["./tag"]`                                                                                                                    |
-| `rollup.config.mjs` / `build/build.mjs` / `build/verify-package.mjs` | 修改 | 入口 / 样式产物拷贝 / 校验清单补 tag                                                                                                  |
-| `etc/openlibing-ui.api.md`                                           | 修改 | `pnpm check:api` 重新生成                                                                                                             |
-| `tests/unit/tag.test.ts`                                             | 新增 | 渲染、修饰类、事件、关闭按钮、color、过渡、size / density                                                                             |
-| `tests/contract/tag.contract.test.ts`                                | 新增 | 对照 ElTag：默认值、修饰类、事件、关闭按钮行为                                                                                        |
-| `tests/unit/styles.test.ts` / `install.test.ts` / `tests/ssr/*.ts`   | 修改 | 补 tag 样式编译、注册、SSR 用例                                                                                                       |
-| `tests/browser/tag.spec.ts`                                          | 新增 | closable 交互、close 事件、布局断言                                                                                                   |
-| `tests/browser/accessibility.spec.ts`                                | 修改 | 补 tag 页 axe 扫描（配色由视觉稿规定，跳过 `color-contrast` 规则）                                                                    |
-| `tests/browser/layout.spec.ts`                                       | 修改 | 侧边栏图标数 5 → 6                                                                                                                    |
-| `playground/pages/TagPage.vue` + `playground/demos/tag/*.vue`        | 新增 | 演示页                                                                                                                                |
-| `playground/App.vue`                                                 | 修改 | 侧边栏「Tag 标签」入口                                                                                                                |
-| `README.md`                                                          | 修改 | 组件文档                                                                                                                              |
-| `.changeset/add-tag-component.md`                                    | 新增 | minor                                                                                                                                 |
+| 文件                                                                 | 操作 | 说明                                                                                                                                                                |
+| -------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/components/tag/index.ts`                                        | 新增 | 导出 `ObTag` 与类型（与 Button 入口同款写法）                                                                                                                       |
+| `src/components/tag/src/tag.vue`                                     | 新增 | 组件实现（props / emits / 修饰类 / 关闭按钮 / 过渡）                                                                                                                |
+| `src/components/tag/src/types.ts`                                    | 新增 | `ObTagType` / `ObTagEffect` / `ObTagSize` / `ObTagProps` 等类型                                                                                                     |
+| `src/styles/components/tag.less`                                     | 新增 | BEM 样式：基础、type × effect 配色、closable 三态、size、round / hit、过渡、a11y 媒体查询                                                                           |
+| `src/styles/tokens/component.less`                                   | 修改 | 新增 `.ob-tag-tokens()`                                                                                                                                             |
+| `src/styles/tokens/map.less`                                         | 修改 | `.ob-compact-token-map()` 中把未显式设置 size 的标签收紧到 small 档（CSS 级密度 `data-ob-density` 与 JS 密度 `ob-tag--compact` 同值）                               |
+| `src/styles/index.less`                                              | 修改 | 引入 `components/tag.less`                                                                                                                                          |
+| `src/styles/components/button.less`                                  | 修改 | 暗色主题实心 Button 文字色改用新增语义 token `--ob-color-text-on-solid`（消费者可见的暗色视觉变化，见下方 token 说明）                                              |
+| `src/index.ts` / `src/install.ts`                                    | 修改 | 导出与全局注册 `ObTag`                                                                                                                                              |
+| `src/locale/zh-cn.ts` / `en.ts` / `types.ts`                         | 修改 | 新增 `tag.close`                                                                                                                                                    |
+| `package.json`                                                       | 修改 | `exports["./tag"]`                                                                                                                                                  |
+| `rollup.config.mjs` / `build/build.mjs` / `build/verify-package.mjs` | 修改 | 入口 / 样式产物拷贝 / 校验清单补 tag                                                                                                                                |
+| `etc/openlibing-ui.api.md`                                           | 修改 | `pnpm check:api` 重新生成                                                                                                                                           |
+| `tests/unit/tag.test.ts`                                             | 新增 | 渲染、修饰类、事件、关闭按钮、color、过渡、size / density                                                                                                           |
+| `tests/contract/tag.contract.test.ts`                                | 新增 | 对照 ElTag：默认值、修饰类、事件、关闭按钮行为                                                                                                                      |
+| `tests/unit/styles.test.ts` / `install.test.ts` / `tests/ssr/*.ts`   | 修改 | 补 tag 样式编译、注册、SSR 用例                                                                                                                                     |
+| `tests/browser/tag.spec.ts`                                          | 新增 | closable 交互、close 事件、布局断言                                                                                                                                 |
+| `tests/browser/accessibility.spec.ts`                                | 修改 | 补 tag 页 axe 扫描（仅对视觉稿规定的状态色节点按节点豁免 `color-contrast`，其余节点对比度检查保留；豁免范围与亮色对比度挂账见 base-styles-tokens design.md 风险项） |
+| `tests/browser/layout.spec.ts`                                       | 修改 | 侧边栏图标数 5 → 6                                                                                                                                                  |
+| `playground/pages/TagPage.vue` + `playground/demos/tag/*.vue`        | 新增 | 演示页                                                                                                                                                              |
+| `playground/App.vue`                                                 | 修改 | 侧边栏「Tag 标签」入口                                                                                                                                              |
+| `README.md`                                                          | 修改 | 组件文档                                                                                                                                                            |
+| `.changeset/add-tag-component.md`                                    | 新增 | minor                                                                                                                                                               |
 
 ## 样式 token（浅色主题，均映射到已有设计 token）
 
@@ -66,7 +67,7 @@ type 配色（`--ob-tag-{type}-bg` / `-text` / `-border`，closable 时 bg 取 `
 | warning | `warning-3` #FFF1D6 | `warning-7` #FFA034   | `warning-7`       | `warning-4` | `warning-1` / `warning-4` | `warning-3` / `warning-4` / `warning-7` / `warning-7` |
 | danger  | `danger-2` #FFEDED  | `danger-6` #F5485F    | `danger-6`        | `danger-3`  | `danger-1` / `danger-3`   | `danger-2` / `danger-3` / `danger-7` / `danger-6`     |
 
-dark effect 下关闭按钮：底色与实色填充上的文字同色（`--ob-tag-close-bg-on-solid`，浅色为白 20%、暗色为黑 12%，悬浮 30% / 18%），按下为文字色底 + 实色叉；plain effect 配色与「表单」相同（`*-1` 浅底 + `*-3` 浅描边），因此 plain + closable 无需额外覆盖。暗色主题：品牌 / 状态色阶翻转为浅色，`.ob-dark-token-map()` 新增 `--ob-color-text-on-solid: var(--ob-color-bg-1)` 并重映射关闭圆钮底色；实心 Button 同步改用该 token。自定义 `color` 不随主题翻转，组件内联 `--ob-tag-type-solid-text: var(--ob-color-text-inverse)` 保持白字。半透明色使用 Less `fade()` 而非 `rgb(r g b / a)`：`build.mjs` 以 `math: 'always'` 编译，斜杠写法会被当作除法计算出错误颜色。浏览器用例在暗色主题下断言各实心标签对比度 ≥ 4.5:1。
+dark effect 下关闭按钮：底色与实色填充上的文字同色（`--ob-tag-close-bg-on-solid`，浅色为白 20%、暗色为黑 12%，悬浮 30% / 18%），按下为文字色底 + 实色叉；plain effect 配色与「表单」相同（`*-1` 浅底 + `*-3` 浅描边），因此 plain + closable 无需额外覆盖。暗色主题：品牌 / 状态色阶翻转为浅色，`.ob-dark-token-map()` 新增 `--ob-color-text-on-solid: var(--ob-color-bg-1)` 并重映射关闭圆钮底色；实心 Button 同步改用该 token。自定义 `color` 不随主题翻转，组件内联 `--ob-tag-type-solid-text: var(--ob-color-text-inverse)` 保持白字。半透明色使用 Less `fade()` 而非 `rgb(r g b / a)`：`build.mjs` 以 `math: 'always'` 编译，斜杠写法会被当作除法计算出错误颜色。浏览器用例在暗色主题下断言各实心标签对比度 ≥ 4.5:1；亮色主题下视觉稿状态色实底白字对比度不达 AA 已在 base-styles-tokens design.md 显式挂账（用户决策保留视觉稿色值），axe 用例仅按节点豁免该范围。
 
 ## 测试策略
 
@@ -80,11 +81,11 @@ dark effect 下关闭按钮：底色与实色填充上的文字同色（`--ob-ta
 
 ## 风险 & 缓解
 
-| 风险                                            | 缓解                                               |
-| ----------------------------------------------- | -------------------------------------------------- |
-| 过渡期间父级同步卸载报错                        | 复刻 EP 的 `bum` 清空处理；单测覆盖带过渡卸载      |
-| `closable` 与非 closable 字号不同导致业务侧困惑 | README 文档说明「closable 采用视觉稿表单标签样式」 |
-| 视觉稿禁用态 / 筛选标签无法通过 props 表达      | README 说明用 `class` 自定义；后续需求再评估扩展   |
+| 风险                                                                         | 缓解                                                                                                                                              |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 过渡期间父级同步卸载报错                                                     | 复刻 EP 的 `bum` 清空处理；单测覆盖带过渡卸载                                                                                                     |
+| closable 字号 / 间距与视觉稿不一致的困惑风险（视觉稿 12px / 400 / 间距 2px） | 已按 2026-12-23 决策消除：closable 与普通标签统一为 14px / 500、间距 6px；README 说明内容为关闭按钮尺寸（14px）与关闭三态色，不再描述独立字号样式 |
+| 视觉稿禁用态 / 筛选标签无法通过 props 表达                                   | README 说明用 `class` 自定义；后续需求再评估扩展                                                                                                  |
 
 ## 跨仓影响
 

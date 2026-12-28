@@ -15,5 +15,5 @@
 ## 待办（Phase 3 之后）
 
 - [ ] 用户自测确认后 commit
-- [ ] Phase 4：业务 PR（确认 Issue 关联方式、源分支 `feat-tooltip`、`ai-assisted` 标签）
+- [ ] Phase 4：业务 PR（确认 Issue 关联方式、源分支 `feat-tooltip`——Tag 与 Tooltip 组件在该分支同批交付、`ai-assisted` 标签）
 - [ ] Phase 5：docs PR 归档（`spec-openlibing-ui-tag-component`）

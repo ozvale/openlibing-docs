@@ -26,7 +26,7 @@
 
 ## 实现阶段确认的有意偏差（相对 element-plus 2.13，2026-12-22 复核）
 
-- 空内容（`content` 为空且无默认插槽）时不显示，与设计稿"无内容不展示"一致；EP 会显示空气泡。
+- 空内容（`content` / `rawContent` 为空且无 `content` 插槽）时不显示，与设计稿"无内容不展示"一致；EP 会显示空气泡。
 - `appendTo` prop 默认值声明为 `'body'`；EP 声明为 `undefined` 并在内部回退 body，运行时行为一致。
 - `transition` prop 默认值声明为 `'ob-tooltip-fade'`；EP 声明为 `undefined` 并在内部回退 `el-fade-in-linear`。
 - `persistent` 默认 `false`（与 EP 一致），`persistent=true` 时挂载即渲染隐藏浮层，SSR 输出到 teleport 缓冲区。
