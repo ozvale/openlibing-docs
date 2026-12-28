@@ -380,8 +380,9 @@
         </div>
         <h3>总体流程（时序链路）</h3>
         <ol class="steps">
-          <li>用户在运营页仓库 / 分支 / Tag 页签发起查询，前端调用既有
-            <code>repo-operation/branch-list</code> / <code>tag-list</code> 接口（路径、权限、分页不变）。</li>
+          <li>用户在运营页发起查询：仓库页签调用既有 <code>repo-list</code>（本次无变更）；
+            分支 / Tag 页签分别调用既有 <code>repo-operation/branch-list</code> /
+            <code>tag-list</code> 接口（路径、权限、分页不变）。</li>
           <li>coderepo 解析既有 <code>repo_branch.metrics_snapshot_meta</code>：branch-list 行内下发
             <code>metricUpdateTimes</code>（7 个指标）、data 顶层下发 <code>serverTime</code>；tag-list 支持
             <code>repoUrlLike</code> 筛选与 <code>repoUrl</code> 排序。</li>
