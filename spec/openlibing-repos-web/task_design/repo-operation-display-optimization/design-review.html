@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>代码仓运营指标与代码仓展示优化 — 设计评审</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --card: #ffffff;
+        --line: #e4e9f2;
+        --text: #1d2129;
+        --muted: #5c6475;
+        --primary: #1677ff;
+        --primary-soft: #eaf3ff;
+        --orange: #c77a12;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        line-height: 1.6;
+      }
+      .page {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 32px 24px 64px;
+      }
+      .hero {
+        background: linear-gradient(135deg, #0e2a57, #164a8a 58%, #1b6cc7);
+        color: #fff;
+        border-radius: 18px;
+        padding: 34px 38px;
+        box-shadow: 0 12px 30px rgba(18, 56, 110, 0.2);
+      }
+      .hero .eyebrow {
+        font-size: 12px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        opacity: 0.78;
+      }
+      .hero h1 {
+        margin: 10px 0 8px;
+        font-size: 32px;
+        line-height: 1.25;
+      }
+      .hero p {
+        margin: 6px 0;
+        color: #d7e6fb;
+        font-size: 14px;
+      }
+      .hero .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 24px;
+        margin-top: 16px;
+        font-size: 13px;
+        color: #e7f1ff;
+      }
+      .hero a {
+        color: #fff;
+        text-decoration: underline;
+      }
+      section {
+        margin-top: 24px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 24px 28px;
+        box-shadow: 0 4px 16px rgba(22, 40, 70, 0.04);
+      }
+      h2 {
+        margin: 0 0 16px;
+        font-size: 20px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      h2 .no {
+        display: inline-flex;
+        width: 28px;
+        height: 28px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        background: var(--primary-soft);
+        color: var(--primary);
+        font-size: 14px;
+        font-weight: 700;
+      }
+      h3 {
+        margin: 18px 0 8px;
+        font-size: 15px;
+      }
+      p {
+        margin: 8px 0;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px 18px;
+        background: #fbfcfe;
+      }
+      .card h3 {
+        margin: 0 0 6px;
+        font-size: 14px;
+        color: var(--primary);
+      }
+      .card p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .flow {
+        display: grid;
+        grid-template-columns: 1fr 44px 1fr;
+        gap: 10px;
+        align-items: stretch;
+      }
+      .flow-box {
+        border: 1px solid #cddffb;
+        background: #f6faff;
+        border-radius: 12px;
+        padding: 16px;
+        font-size: 13px;
+      }
+      .flow-box h3 {
+        margin: 0 0 8px;
+        font-size: 14px;
+      }
+      .flow-box ul {
+        margin: 0;
+        padding-left: 18px;
+      }
+      .flow-arrow {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--primary);
+        font-size: 26px;
+        font-weight: 700;
+      }
+      .flow-bottom {
+        margin-top: 12px;
+        border: 1px dashed #bfd5f5;
+        border-radius: 12px;
+        padding: 14px 16px;
+        background: #fbfdff;
+        font-size: 13px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 9px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #f4f6fa;
+        color: #303845;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .decision td:first-child {
+        white-space: nowrap;
+        font-weight: 700;
+        color: var(--primary);
+      }
+      .mock {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: auto;
+      }
+      .mock table {
+        min-width: 980px;
+      }
+      .mock th,
+      .mock td {
+        font-size: 12px;
+        padding: 8px 9px;
+        white-space: nowrap;
+      }
+      .mock .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .metric-cell {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .metric-time {
+        color: #8b93a3;
+        font-size: 11px;
+      }
+      .clock {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border: 1.5px solid #7ab88f;
+        border-radius: 50%;
+        position: relative;
+        vertical-align: -1px;
+        margin-right: 3px;
+      }
+      .clock::after {
+        content: '';
+        position: absolute;
+        left: 4px;
+        top: 1px;
+        width: 1.5px;
+        height: 4px;
+        background: #7ab88f;
+        transform-origin: bottom;
+      }
+      .na {
+        color: #7c8595;
+      }
+      .repo-path {
+        color: #1677ff;
+        text-decoration: none;
+      }
+      code {
+        font-family: Consolas, 'SFMono-Regular', Menlo, monospace;
+        font-size: 12px;
+        background: #f1f4f9;
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+      pre {
+        margin: 10px 0 0;
+        padding: 14px 16px;
+        background: #0f1c2e;
+        color: #dce9fb;
+        border-radius: 10px;
+        overflow: auto;
+        font-size: 12px;
+        line-height: 1.55;
+      }
+      ol.steps {
+        margin: 8px 0;
+        padding-left: 22px;
+        font-size: 13px;
+      }
+      ol.steps li {
+        margin: 5px 0;
+      }
+      .checklist {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        font-size: 13px;
+      }
+      .checklist li {
+        margin: 8px 0;
+        padding-left: 24px;
+        position: relative;
+      }
+      .checklist li::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 4px;
+        width: 14px;
+        height: 14px;
+        border: 1.5px solid #9db4d4;
+        border-radius: 4px;
+      }
+      .callout {
+        border-left: 4px solid var(--orange);
+        background: #fff9ef;
+        border-radius: 8px;
+        padding: 12px 16px;
+        font-size: 13px;
+        margin-top: 14px;
+      }
+      .footer {
+        margin-top: 28px;
+        text-align: center;
+        color: #8a93a3;
+        font-size: 12px;
+      }
+      @media (max-width: 860px) {
+        .cards {
+          grid-template-columns: 1fr;
+        }
+        .flow {
+          grid-template-columns: 1fr;
+        }
+        .flow-arrow {
+          transform: rotate(90deg);
+          height: 30px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="hero">
+        <div class="eyebrow">Design Review · openLiBing 代码仓运营</div>
+        <h1>代码仓运营指标与代码仓展示优化</h1>
+        <p>分支指标补充更新时间 · 负哨兵展示「不适用」 · 三个页签代码仓列统一短路径</p>
+        <div class="meta">
+          <span>FE 需求名称：代码仓运营指标与代码仓展示优化</span>
+          <span>关联 Issue：<a href="https://gitcode.com/openlibing/openlibing-repos-web/issues/14" target="_blank" rel="noopener noreferrer">openlibing-repos-web #14</a></span>
+          <span>设计版本：v1.0（2026-12-25）</span>
+          <span>状态：设计评审稿，未进入开发</span>
+        </div>
+      </header>
+
+      <section>
+        <h2><span class="no">01</span>问题与目标</h2>
+        <div class="cards">
+          <div class="card">
+            <h3>指标缺少更新时间</h3>
+            <p>分支视图 7 个指标列只有数值；管理页分支列表已在值旁展示更新时间。</p>
+          </div>
+          <div class="card">
+            <h3>出现 -1 哨兵值</h3>
+            <p>函数总数为 0 等场景，运营分支视图直接展示快照 -1；管理页展示「不适用」。</p>
+          </div>
+          <div class="card">
+            <h3>代码仓列口径不一致</h3>
+            <p>仓库 / 分支页签展示带 host 的完整 URL，Tag 页签展示仓库别名；管理页为 owner/repo 短路径。</p>
+          </div>
+        </div>
+        <p class="muted" style="margin-top: 14px">
+          目标：分支指标时间与管理页一致；-1 展示为「不适用」；仓库 / 分支 / Tag 三页签代码仓列统一为
+          owner/repo 短路径，链接仍指向原仓库地址。
+        </p>
+      </section>
+
+      <section>
+        <h2><span class="no">02</span>总体方案</h2>
+        <div class="flow">
+          <div class="flow-box">
+            <h3>openlibing-coderepo（先发布）</h3>
+            <ul>
+              <li>branch-list 行新增 <code>metricUpdateTimes</code>（7 个指标）</li>
+              <li>branch-list data 新增 <code>serverTime</code></li>
+              <li>tag-list 新增 <code>repoUrlLike</code> 与 <code>sortField=repoUrl</code></li>
+              <li>不新增数据库字段 / 接口 / 权限</li>
+            </ul>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-box">
+            <h3>openlibing-repos-web（后发布）</h3>
+            <ul>
+              <li>分支指标单元格：值 + 时钟图标 + 相对时间</li>
+              <li><code>isNotApplicable</code> 识别 -1 与 not_applicable</li>
+              <li><code>formatRepoPath</code> 输出 owner/repo</li>
+              <li>Tag 代码仓列按 repoUrl 排序 / 筛选</li>
+            </ul>
+          </div>
+        </div>
+        <div class="flow-bottom">
+          <strong>核心数据来源：</strong>指标时间来自既有
+          <code>repo_branch.metrics_snapshot_meta</code> 中每个指标的 <code>updateTime</code>；相对时间以
+          <code>serverTime</code> 为基准，规则与管理页分支列表一致（1分钟内 / N分钟前 / N小时前 / N天前；超过 30
+          天展示具体日期）。
+        </div>
+        <h3>总体流程（时序链路）</h3>
+        <ol class="steps">
+          <li>用户在运营页发起查询：仓库页签调用既有 <code>repo-list</code>（本次无变更）；
+            分支 / Tag 页签分别调用既有 <code>repo-operation/branch-list</code> /
+            <code>tag-list</code> 接口（路径、权限、分页不变）。</li>
+          <li>coderepo 解析既有 <code>repo_branch.metrics_snapshot_meta</code>：branch-list 行内下发
+            <code>metricUpdateTimes</code>（7 个指标）、data 顶层下发 <code>serverTime</code>；tag-list 支持
+            <code>repoUrlLike</code> 筛选与 <code>repoUrl</code> 排序。</li>
+          <li>前端以 <code>serverTime</code> 为基准计算相对时间，指标单元格展示「值 + 时钟图标 + 相对时间」；
+            <code>-1</code> 与 <code>not_applicable</code> 由共享 <code>isNotApplicable</code>
+            归一展示为「不适用」。</li>
+          <li>三个页签的代码仓列统一经 <code>formatRepoPath</code> 输出 owner/repo
+            短路径；链接仍指向 repoUrl 完整地址。</li>
+          <li>发布时序：先 coderepo 后 repos-web；回滚顺序相反（详见第 06 节）。</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2><span class="no">03</span>UI 变化摘要</h2>
+        <h3>分支视图：指标更新时间 + 不适用 + 代码仓短路径</h3>
+        <div class="mock">
+          <table>
+            <thead>
+              <tr>
+                <th>项目</th>
+                <th>代码仓</th>
+                <th>分支名称</th>
+                <th>代码规模（行）</th>
+                <th>平均函数行数</th>
+                <th>平均圈复杂度</th>
+                <th>UT代码行覆盖率</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>MindSpeed</td>
+                <td><a class="repo-path" href="#">Ascend/MindSpeed</a></td>
+                <td>master</td>
+                <td class="num">
+                  <span class="metric-cell">970 <span class="metric-time"><i class="clock"></i>14分钟前</span></span>
+                </td>
+                <td class="num">
+                  <span class="metric-cell"><span class="na">不适用</span> <span class="metric-time"><i class="clock"></i>14分钟前</span></span>
+                </td>
+                <td class="num">
+                  <span class="metric-cell"><span class="na">不适用</span> <span class="metric-time"><i class="clock"></i>14分钟前</span></span>
+                </td>
+                <td class="num">
+                  <span class="metric-cell">0.00% <span class="metric-time"><i class="clock"></i>14分钟前</span></span>
+                </td>
+              </tr>
+              <tr>
+                <td>openEuler</td>
+                <td><a class="repo-path" href="#">openlibing/openlibing-cicd</a></td>
+                <td>master</td>
+                <td class="num">
+                  <span class="metric-cell">117,277 <span class="metric-time"><i class="clock"></i>14分钟前</span></span>
+                </td>
+                <td class="num">
+                  <span class="metric-cell">14.63 <span class="metric-time"><i class="clock"></i>14分钟前</span></span>
+                </td>
+                <td class="num">
+                  <span class="metric-cell">2.33 <span class="metric-time"><i class="clock"></i>14分钟前</span></span>
+                </td>
+                <td class="num">
+                  <span class="metric-cell">69.33% <span class="metric-time"><i class="clock"></i>14分钟前</span></span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">模拟数据；原型见同目录 prototype.html。列顺序、列设置分组保持不变。</p>
+
+        <h3>三个页签：代码仓列统一短路径</h3>
+        <div class="mock">
+          <table>
+            <thead>
+              <tr>
+                <th>页签</th>
+                <th>代码仓列展示</th>
+                <th>链接目标</th>
+                <th>排序 / 筛选</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>仓库</td>
+                <td><span class="repo-path">openlibing/openlibing-ui</span></td>
+                <td>repoUrl（完整地址）</td>
+                <td>既有 repoUrl 排序；既有 repoUrlLike 筛选</td>
+              </tr>
+              <tr>
+                <td>分支</td>
+                <td><span class="repo-path">openlibing/openlibing-cicd</span></td>
+                <td>repoUrl（完整地址）</td>
+                <td>既有 repoUrlLike 筛选（分支代码仓列原无排序）</td>
+              </tr>
+              <tr>
+                <td>Tag</td>
+                <td><span class="repo-path">openlibing/openlibing-ui</span></td>
+                <td>repoUrl（完整地址）</td>
+                <td>新增 repoUrl 排序 + repoUrlLike「代码仓」筛选；原「代码仓别名」筛选保留</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          <strong>Tag 页签口径说明：</strong>Tag 原「代码仓」列展示仓库别名（repoName），本次改为 repoUrl 短路径；
+          列排序字段同步切换为 repoUrl，并新增「代码仓」路径筛选，避免展示与排序 / 筛选口径不一致。
+        </div>
+      </section>
+
+      <section>
+        <h2><span class="no">04</span>关键决策</h2>
+        <table class="decision">
+          <thead>
+            <tr>
+              <th>编号</th>
+              <th>决策</th>
+              <th>理由</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>D1</td>
+              <td>branch-list 新增 <code>metricUpdateTimes</code>（7 个 key）+ <code>serverTime</code>，不新增数据库字段</td>
+              <td>复用已解析的 metrics_snapshot_meta；响应只增不改；管理页已有 serverTime 先例</td>
+            </tr>
+            <tr>
+              <td>D2</td>
+              <td>-1 在前端展示层归一为「不适用」；扩展共享 <code>isNotApplicable</code>，API 保持快照原值</td>
+              <td>不改变运营分支 API 既有值语义；前端同时兼容 -1 与 not_applicable</td>
+            </tr>
+            <tr>
+              <td>D3</td>
+              <td>三个页签统一 <code>formatRepoPath</code> 输出 owner/repo；链接仍使用 repoUrl；解析失败回退别名 / --</td>
+              <td>对齐代码仓管理页；复用 dealRepoUrl；不改变链接与筛选的完整 URL 语义</td>
+            </tr>
+            <tr>
+              <td>D4</td>
+              <td>Tag「代码仓」列从 repoName 改为 repoUrl；排序字段切换 repoUrl；新增 repoUrlLike 筛选</td>
+              <td>展示、排序、筛选口径一致；与仓库 / 分支页签的代码仓筛选对齐</td>
+            </tr>
+            <tr>
+              <td>D5</td>
+              <td>不新增接口 / 权限 / 菜单 / 路由；不改 DB、Nacos、MQ、Redis、OBS</td>
+              <td>本次为展示层与只读查询增量，复用现有能力</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2><span class="no">05</span>接口变化</h2>
+        <h3>branch-list 响应新增（请求不变）</h3>
+        <pre>{
+  "data": {
+    "syncTime": "2026-12-25 10:00:00",
+    "serverTime": "2026-12-25 17:00:00",
+    "list": [
+      {
+        "avgFunctionLoc": "-1",
+        "metricUpdateTimes": {
+          "staticAlertCount": "2026-12-25 16:50:00",
+          "codeScale": "2026-12-25 16:45:00",
+          "avgFunctionLoc": "2026-12-25 16:45:00",
+          "avgCyclomaticComplexity": "2026-12-25 16:45:00",
+          "totalCodeDuplicationRate": "2026-12-25 16:45:00",
+          "totalFileDuplicationRate": "2026-12-25 16:45:00",
+          "utLineCoverage": "2026-12-25 16:45:00"
+        }
+      }
+    ]
+  }
+}</pre>
+        <p class="muted">
+          新增字段均为可选；旧前端忽略。metricRecordIds / utRecordId / utPipelineRunId 既有字段不变。
+        </p>
+
+        <h3>tag-list 请求新增 / 扩展</h3>
+        <pre>{
+  "repoUrlLike": "openlibing/openlibing-ui",
+  "sortField": "repoUrl",
+  "sortOrder": "asc"
+}</pre>
+        <p class="muted">
+          repoUrlLike 可选、最长 255、转义后参数化 LIKE；sortField 新增可选值 repoUrl，仍支持
+          repoName / tagName / platformCreateTime。repo-list / repo-filter-meta / branch-filter-meta /
+          tag-filter-meta 无变更；不新增错误码。
+        </p>
+      </section>
+
+      <section>
+        <h2><span class="no">06</span>发布与回滚</h2>
+        <ol class="steps">
+          <li><strong>先发布 openlibing-coderepo</strong>：新增字段 / 参数 / 排序白名单均为向后兼容的增量。</li>
+          <li><strong>后发布 openlibing-repos-web</strong>：读取新增字段并启用 Tag repoUrl 排序 / 筛选。</li>
+          <li><strong>回滚顺序相反</strong>：先回滚 repos-web，再回滚 coderepo；避免旧后端收到 sortField=repoUrl。</li>
+          <li>不涉及 SQL / Liquibase / MongoDB / Nacos / XXL-JOB / CCE / MQ / Redis / APIG / gateway 路由 / Nginx / OBS。</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2><span class="no">07</span>验证与验收</h2>
+        <ul class="checklist">
+          <li>分支视图 7 个指标列在值旁展示各自更新时间；相对时间规则与管理页一致；无值 / 无时间时不展示占位。</li>
+          <li>分支视图快照 -1 展示「不适用」，不显示 -1，不提供下钻；更新时间仍展示。</li>
+          <li>仓库 / 分支 / Tag 三页签「代码仓」列展示 owner/repo 短路径，不出现带 host 的完整地址；链接指向仓库地址。</li>
+          <li>Tag 页签「代码仓」列按 repoUrl 排序；新增 repoUrlLike「代码仓」筛选，原「代码仓别名」筛选保留。</li>
+          <li>现有筛选、排序、分页、下钻、列设置、权限范围不受影响；前后端单测与构建通过。</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2><span class="no">08</span>待评审确认</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>编号</th>
+              <th>事项</th>
+              <th>当前设计</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>R1</td>
+              <td>-1 是否需要在 API 层也归一为 not_applicable</td>
+              <td>建议前端展示层归一，保持运营 API 原值</td>
+            </tr>
+            <tr>
+              <td>R2</td>
+              <td>Tag 页签「代码仓」列是否新增 repoUrlLike 文本筛选</td>
+              <td>新增，标签「代码仓」；原「代码仓别名」筛选保留</td>
+            </tr>
+            <tr>
+              <td>R3</td>
+              <td>已有 Issue #13 的期望口径</td>
+              <td>本需求统一 owner/repo 短路径，覆盖 #13 原「对齐完整 URL」期望</td>
+            </tr>
+            <tr>
+              <td>R4</td>
+              <td>发布 / 回滚顺序</td>
+              <td>先 coderepo 后 repos-web；回滚先 repos-web 后 coderepo</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <div class="footer">
+        设计评审材料 · 代码仓运营指标与代码仓展示优化 · 2026-12-25
+      </div>
+    </div>
+  </body>
+</html>
