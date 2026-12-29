@@ -13,4 +13,3 @@
 - [x] Task 9: 措施闭环同步接入质量评估定时任务编排（QaActionClosureSyncTask + QaActionClosureService.syncAsSystem，未关联里程碑跳过）+ 单测（2 个用例）+ 文档更新
 - [x] Task 10: 里程碑实际结束时间非空跳过同步：ProductQualityMilestoneDomainService.isFinished 判断（actual_time 非空），接入 productquality（措施跟踪/度量指标策划的 sync 与分页惰性初始化）、qualityassessment（质量目标/质量要求/度量指标/交付件共享 sync 入口 + 措施闭环 sync/syncAsSystem），编排侧经各任务 syncAsSystem 自动生效；新增 5 个跳过单测并回归通过，更新 4 份 API 文档
 - [x] Task 11: pq_metric_plan 新增状态修改原因字段（V20261222__pq_metric_plan_status_reason.sql，默认 null）：实体/Mapper XML（查询列/插入/单条更新/恢复状态默认值时清空）/MetricPlanSaveReq/MetricPlanResp 适配；修改接口人工改状态（请求状态与原值不同）时原因必填，未改状态时保留原值；新增 2 个单测并调整既有 2 个用例，回归通过；更新 metric-plan-api.md
-

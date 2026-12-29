@@ -21,22 +21,22 @@
 
 ## 涉及文件
 
-| 文件 | 操作 | 说明 |
-|------|------|------|
-| src/main/resources/sql/V20261221__quality_action_tracking.sql | 新增 | pq_action_tracking 建表 + qa_action_closure 加列 |
-| domain/model/productquality/PqActionTracking.java | 新增 | 实体 |
-| domain/mapper/productquality/PqActionTrackingMapper.java + resources/mapper/productquality/PqActionTrackingMapper.xml | 新增 | 显式 SQL |
-| app/service/productquality/ProductQualityActionTrackingService.java | 新增 | 编排 + 权限 + 联动 |
-| domain/service/productquality/ProductQualityActionTrackingDomainService.java | 新增 | 同步/联动/CRUD |
-| api/request/productquality/ActionTrackingSaveReq.java、api/response/productquality/ActionTrackingResp.java | 新增 | 请求/响应 |
-| api/controller/productquality/ProductQualityActionTrackingController.java | 新增 | /projects/product-quality/action-trackings |
-| app/service/productquality/ProductQualityHistoricalExperienceService.java | 修改 | update/delete/batchDelete 联动 |
-| app/service/productquality/ProductQualityObjectiveService.java | 修改 | update/delete/batchDelete 联动 |
-| domain/model/qualityassessment/QaActionClosure.java + api/request/response | 修改 | customFlag/sourceId |
-| domain/mapper/qualityassessment/QaActionClosureMapper.java + XML | 修改 | 加列 SQL |
-| app/service/qualityassessment/QaActionClosureService.java + DomainService | 修改 | 同步行编辑/删除规则 + sync + 统计 |
-| api/controller/qualityassessment/QaActionClosureController.java | 修改 | /sync、/closure-stats |
-| 相关单测（src/test） | 新增/修改 | 同步与联动规则测试 |
+| 文件                                                                                                                  | 操作      | 说明                                             |
+| --------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |
+| src/main/resources/sql/V20261221__quality_action_tracking.sql                                                         | 新增      | pq_action_tracking 建表 + qa_action_closure 加列 |
+| domain/model/productquality/PqActionTracking.java                                                                     | 新增      | 实体                                             |
+| domain/mapper/productquality/PqActionTrackingMapper.java + resources/mapper/productquality/PqActionTrackingMapper.xml | 新增      | 显式 SQL                                         |
+| app/service/productquality/ProductQualityActionTrackingService.java                                                   | 新增      | 编排 + 权限 + 联动                               |
+| domain/service/productquality/ProductQualityActionTrackingDomainService.java                                          | 新增      | 同步/联动/CRUD                                   |
+| api/request/productquality/ActionTrackingSaveReq.java、api/response/productquality/ActionTrackingResp.java            | 新增      | 请求/响应                                        |
+| api/controller/productquality/ProductQualityActionTrackingController.java                                             | 新增      | /projects/product-quality/action-trackings       |
+| app/service/productquality/ProductQualityHistoricalExperienceService.java                                             | 修改      | update/delete/batchDelete 联动                   |
+| app/service/productquality/ProductQualityObjectiveService.java                                                        | 修改      | update/delete/batchDelete 联动                   |
+| domain/model/qualityassessment/QaActionClosure.java + api/request/response                                            | 修改      | customFlag/sourceId                              |
+| domain/mapper/qualityassessment/QaActionClosureMapper.java + XML                                                      | 修改      | 加列 SQL                                         |
+| app/service/qualityassessment/QaActionClosureService.java + DomainService                                             | 修改      | 同步行编辑/删除规则 + sync + 统计                |
+| api/controller/qualityassessment/QaActionClosureController.java                                                       | 修改      | /sync、/closure-stats                            |
+| 相关单测（src/test）                                                                                                  | 新增/修改 | 同步与联动规则测试                               |
 
 ## 风险 & 缓解
 
