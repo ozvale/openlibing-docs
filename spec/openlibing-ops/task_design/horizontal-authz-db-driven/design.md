@@ -27,16 +27,16 @@
 
 ## 3. 权限数据来源
 
-| 数据 | 用途 | 访问方式 |
-| --- | --- | --- |
-| `menu_url_info` | URL、请求方法、所属菜单及动态参数配置 | `ResourcePermissionMapper.selectUrlPermissions` 只读查询 MySQL 权限库 |
-| `menu_info` | 菜单级别（`menu_level`，如 `menu_system`/`menu_product`/`menu_project`/`menu_repo`/`menu_general`） | 同上（关联查询） |
-| `role_permission_manager` | 菜单与角色绑定 | 同上（关联查询） |
-| `role_type_info` | 角色及角色类型（`system`/`product`/`project`/`repo`/`general`） | 同上（关联查询） |
-| `user_role_info` | 用户角色及所属 `product_id`/`project_id`（`perm_group_id = 0`） | `FrameworkUserRoleService` 调用 framework `/internal-server/get-user-role`，分页拉取全部角色 |
-| `sdi_repo_info` | `repo_id` → `project_id` | Doris，`SdiRepoInfoMapper`（MyBatis-Plus） |
-| `sdi_project_info` | `project_id` → `product_id` | Doris，`SdiProjectInfoMapper`（MyBatis-Plus） |
-| `dm_rd_efc_project_pipeline_relation` | `pipeline_id` → 关联项目（一个流水线可关联多个项目） | Doris，`DmRdEfcProjectPipelineRelationMapper`（MyBatis-Plus） |
+| 数据                                  | 用途                                                                                                | 访问方式                                                                                     |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `menu_url_info`                       | URL、请求方法、所属菜单及动态参数配置                                                               | `ResourcePermissionMapper.selectUrlPermissions` 只读查询 MySQL 权限库                        |
+| `menu_info`                           | 菜单级别（`menu_level`，如 `menu_system`/`menu_product`/`menu_project`/`menu_repo`/`menu_general`） | 同上（关联查询）                                                                             |
+| `role_permission_manager`             | 菜单与角色绑定                                                                                      | 同上（关联查询）                                                                             |
+| `role_type_info`                      | 角色及角色类型（`system`/`product`/`project`/`repo`/`general`）                                     | 同上（关联查询）                                                                             |
+| `user_role_info`                      | 用户角色及所属 `product_id`/`project_id`（`perm_group_id = 0`）                                     | `FrameworkUserRoleService` 调用 framework `/internal-server/get-user-role`，分页拉取全部角色 |
+| `sdi_repo_info`                       | `repo_id` → `project_id`                                                                            | Doris，`SdiRepoInfoMapper`（MyBatis-Plus）                                                   |
+| `sdi_project_info`                    | `project_id` → `product_id`                                                                         | Doris，`SdiProjectInfoMapper`（MyBatis-Plus）                                                |
+| `dm_rd_efc_project_pipeline_relation` | `pipeline_id` → 关联项目（一个流水线可关联多个项目）                                                | Doris，`DmRdEfcProjectPipelineRelationMapper`（MyBatis-Plus）                                |
 
 实际实现只读上述数据，不新增表，也不修改表结构。
 
@@ -140,15 +140,15 @@
 
 `CommonController` 保留以下接口；`category` 由请求体移到 path：
 
-| 原接口 | 新接口 |
-| --- | --- |
-| `POST /common/remark` | `POST /common/remark/{category}` |
-| `POST /common/export` | `POST /common/export/{category}` |
-| `POST /common/detail` | `POST /common/detail/{category}` |
-| `POST /common/card` | `POST /common/card/{category}` |
-| `POST /common/chart` | `POST /common/chart/{category}` |
+| 原接口                      | 新接口                                 |
+| --------------------------- | -------------------------------------- |
+| `POST /common/remark`       | `POST /common/remark/{category}`       |
+| `POST /common/export`       | `POST /common/export/{category}`       |
+| `POST /common/detail`       | `POST /common/detail/{category}`       |
+| `POST /common/card`         | `POST /common/card/{category}`         |
+| `POST /common/chart`        | `POST /common/chart/{category}`        |
 | `POST /common/chart/export` | `POST /common/chart/export/{category}` |
-| `POST /common/refresh-time` | 不变 |
+| `POST /common/refresh-time` | 不变                                   |
 
 - 请求体解析已内联在 `CommonController`（原独立解析器类已移除）：`category` 来自 path，请求体按 JSON 树解析后写入 `category`，再进行多态反序列化和 Bean Validation；格式/校验错误抛 `BizException(BAD_REQUEST_PARAM)`；
 - `/common/export/filing-*` 被拦截并提示通过备案导出接口导出；
@@ -190,18 +190,18 @@
 
 ## 9. 已知限制与待确认
 
-| 项 | 说明 | 状态 |
-| --- | --- | --- |
-| 未配置 URL 放行 | 与框架「未配置即拒绝」语义不同，依赖网关纵向鉴权兜底；直接访问 ops 服务端口会绕过网关认证 | 已知差异 |
-| 平台类型放行 | ops 不校验平台类权限的登录/角色，由 gateway 校验 | 按设计（用户确认） |
-| 用户角色查询 | 每次命中组织/项目规则通过 framework 接口分页查询用户角色，ops 侧无进程内缓存，高并发下需关注接口压力 | 已知性能事项 |
-| 动态参数可用值 | 未读取 `menu_url_info.available_value/unavailable_value`，与网关 `comparePath` 的动态段校验存在差异 | 已知差异 |
-| 规则刷新周期 | 定时每小时刷新一次，不是实时生效；刷新失败保留旧规则 | 设计取舍 |
-| URL 权限配置来源 | 当前 ops 仍通过 `ResourcePermissionMapper` 直接只读查询 MySQL 权限库的 `menu_url_info` 等表 | 当前实现 |
-| 内部 Feign 自调用 | `QualityPlanningDetailFeignClient` 调 `/common/detail/{category}` 无用户 Cookie；若该 URL 配置为受限角色会被 403 | 待验证 |
-| `@ResourceId` 使用 | 已覆盖 13 个生产 Controller 方法，其他接口按默认四字段提取；后续按需补充 | 已部分落地 |
-| 旧数据库配置 | 公共接口旧 `menu_url` 不带 `{category}`，需管理员更新数据库配置（只读约束下由用户操作） | 待配合 |
-| 前端改造 | ops-web 已同步；其他调用方需按新 path/请求体契约适配并传资源 ID | 已完成主要接口 |
+| 项                 | 说明                                                                                                             | 状态               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 未配置 URL 放行    | 与框架「未配置即拒绝」语义不同，依赖网关纵向鉴权兜底；直接访问 ops 服务端口会绕过网关认证                        | 已知差异           |
+| 平台类型放行       | ops 不校验平台类权限的登录/角色，由 gateway 校验                                                                 | 按设计（用户确认） |
+| 用户角色查询       | 每次命中组织/项目规则通过 framework 接口分页查询用户角色，ops 侧无进程内缓存，高并发下需关注接口压力             | 已知性能事项       |
+| 动态参数可用值     | 未读取 `menu_url_info.available_value/unavailable_value`，与网关 `comparePath` 的动态段校验存在差异              | 已知差异           |
+| 规则刷新周期       | 定时每小时刷新一次，不是实时生效；刷新失败保留旧规则                                                             | 设计取舍           |
+| URL 权限配置来源   | 当前 ops 仍通过 `ResourcePermissionMapper` 直接只读查询 MySQL 权限库的 `menu_url_info` 等表                      | 当前实现           |
+| 内部 Feign 自调用  | `QualityPlanningDetailFeignClient` 调 `/common/detail/{category}` 无用户 Cookie；若该 URL 配置为受限角色会被 403 | 待验证             |
+| `@ResourceId` 使用 | 已覆盖 13 个生产 Controller 方法，其他接口按默认四字段提取；后续按需补充                                         | 已部分落地         |
+| 旧数据库配置       | 公共接口旧 `menu_url` 不带 `{category}`，需管理员更新数据库配置（只读约束下由用户操作）                          | 待配合             |
+| 前端改造           | ops-web 已同步；其他调用方需按新 path/请求体契约适配并传资源 ID                                                  | 已完成主要接口     |
 
 ## 10. 文件清单（本次相关）
 
