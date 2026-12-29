@@ -5,7 +5,7 @@
 - 业务 Issue：<https://gitcode.com/openlibing/openlibing-ops/issues/433>（保持 open，本需求只覆盖其中 GitHub PR 门禁散点图与 Attempt 抽屉部分）
 - 业务 PR：<https://gitcode.com/openlibing/openlibing-ops-web/merge_requests/273>（已合入 `main`，3 个 commit，15 个文件，+1082/-23）
 - 后续集成 PR：<https://gitcode.com/openlibing/openlibing-ops-web/merge_requests/283>（阈值配置成功后的散点图与 Job 表刷新联动）
-- docs PR：待创建，合入后补充 permalink
+- docs PR：<https://gitcode.com/openlibing/openlibing-docs/merge_requests/1672>（待合入）
 
 ## 交付历程
 

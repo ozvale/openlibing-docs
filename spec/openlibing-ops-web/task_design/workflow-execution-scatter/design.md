@@ -25,7 +25,10 @@
 - 请求前门控：
 
 ```ts
-!startDate || !endDate || (repoIds && repoIds.length === 0) || workflowNames.length === 0;
+!startDate ||
+  !endDate ||
+  (repoIds && repoIds.length === 0) ||
+  workflowNames.length === 0;
 ```
 
 命中时调用 `resetScatter()`清空 points、truncated 和 loading，不请求接口。`repoIds === undefined` 不阻止请求，也不会写入请求参数；实际看板未选择仓库时父级会清空 workflow 选择。`status` 为 `undefined`、`null`、`''` 或 `'all'` 时不传。

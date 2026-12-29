@@ -58,4 +58,4 @@
 - [x] `src/views/dashboard/github/components/__tests__/github-chart.test.ts`：超过 50 项选择截断、父级 refresh 与散点刷新联动测试。
 - [x] `src/views/dashboard/github/__tests__/github-dashboard.test.ts`：阈值配置成功触发散点图和 Job 表刷新。
 - [x] 相关 Vitest 测试通过，`npm run type-check` 通过。
-- [ ] Phase 5 归档：`archive.md` 已创建，待 docs PR 合入后勾选。
+- [x] Phase 5 归档：`archive.md` 已创建（docs PR !1672）。
