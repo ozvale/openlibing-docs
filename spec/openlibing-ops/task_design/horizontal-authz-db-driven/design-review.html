@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>openLiBing-ops 横向越权控制设计串讲</title>
+  <style>
+    :root {
+      --primary: #1f6feb;
+      --primary-dark: #0b3d91;
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #59636e;
+      --ok: #1a7f37;
+      --warn: #9a6700;
+      --danger: #cf222e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+      line-height: 1.65;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    h1 { font-size: 30px; margin: 0 0 8px; color: var(--primary-dark); }
+    h2 {
+      font-size: 21px;
+      margin: 36px 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--border);
+    }
+    h3 { font-size: 17px; margin: 20px 0 10px; }
+    .subtitle { color: var(--muted); margin-bottom: 24px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 22px;
+      margin: 14px 0;
+      box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04);
+    }
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; background: var(--card); }
+    th, td { border: 1px solid var(--border); padding: 9px 11px; text-align: left; vertical-align: top; font-size: 14px; }
+    th { background: #eef3f8; font-weight: 600; }
+    code {
+      background: #eef1f4;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 13px;
+    }
+    pre {
+      background: #0d1117;
+      color: #e6edf3;
+      padding: 16px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+    .node {
+      background: #eef3f8;
+      border: 1px solid #b6c2cf;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+    .arrow { color: var(--primary); font-weight: bold; }
+    .tag {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-right: 6px;
+    }
+    .tag-ok { background: #dafbe1; color: var(--ok); }
+    .tag-warn { background: #fff8c5; color: var(--warn); }
+    .tag-danger { background: #ffebe9; color: var(--danger); }
+    ul { margin: 8px 0 8px 20px; padding: 0; }
+    li { margin: 4px 0; }
+    .note { color: var(--muted); font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>openLiBing-ops 横向越权控制设计串讲</h1>
+    <div class="subtitle">
+      方案：复用框架「URL → 菜单 → 角色 → 用户」权限配置 + 启动加载与每小时刷新内存规则 + AOP 切面横向鉴权 + 公共接口 category 路径化
+    </div>
+
+    <div class="card">
+      <strong>文档基线</strong>
+      <ul>
+        <li>业务仓：<code>openlibing-ops</code>，开发分支 <code>feat-horizontal-authz-v2</code>（PR #425）</li>
+        <li>前端配套仓：<code>openlibing-ops-web</code>，同名分支（PR #269）</li>
+        <li>文档仓：<code>openlibing-docs</code>，分支 <code>spec-openlibing-ops-horizontal-authz-db-driven</code></li>
+        <li>关联 Issue：<code>openlibing-ops#431</code>；页面原型：不适用（纯后端 + 前端 API 适配）</li>
+      </ul>
+    </div>
+
+    <h2>一、背景与目标</h2>
+    <div class="card">
+      <ul>
+        <li><strong>旧方案问题</strong>：独立 TSV 策略表维护成本高、与框架权限配置脱节；公共接口用请求体 <code>category</code> 区分类型，URL 级权限无法按类别区分。</li>
+        <li><strong>新方案目标</strong>：复用框架权限数据（<code>menu_url_info</code>、<code>menu_info</code>、<code>role_permission_manager</code>、<code>role_type_info</code>），启动加载并每小时刷新内存规则；AOP 切面负责横向资源归属校验，网关负责纵向 URL 权限；用户角色通过 framework 内部接口分页获取，资源归属通过 Doris 表查询；公共接口 <code>category</code> 移入 path。</li>
+        <li><strong>本次范围</strong>：ops 新鉴权实现、公共接口路径化、旧横向权限清理、备案模块接入、质量模块白名单排除、前端 API 配套、<code>@ResourceId</code> 在多资源接口的标注。</li>
+      </ul>
+    </div>
+
+    <h2>二、总体流程</h2>
+    <div class="card">
+      <h3>启动阶段</h3>
+      <div class="flow">
+        <span class="node">AuthzService.run（ApplicationRunner）</span>
+        <span class="arrow">→</span>
+        <span class="node">ResourcePermissionMapper.selectUrlPermissions("/openlibing-ops")</span>
+        <span class="arrow">→</span>
+        <span class="node">去前缀、按「HTTP方法 + 路径」聚合角色</span>
+        <span class="arrow">→</span>
+        <span class="node">精确规则 rules / 动态规则 patterns（PathPattern 按精确度排序）</span>
+      </div>
+      <p class="note">规则数据仅来自数据库配置；不再收集 Spring MVC handler 映射。启动加载后由 <code>@Scheduled</code> 每小时定时刷新，刷新失败保留旧规则并记录 ERROR 日志，加载数量记录 INFO 日志（exact/patterns/rows）。</p>
+
+      <h3>请求阶段</h3>
+      <div class="flow">
+        <span class="node">Controller 调用</span>
+        <span class="arrow">→</span>
+        <span class="node">AuthzService @Around guard</span>
+        <span class="arrow">→</span>
+        <span class="node">check(request, method, args)</span>
+        <span class="arrow">→</span>
+        <span class="node">proceed → Controller 方法</span>
+      </div>
+      <pre>AuthzService.check(req, method, args)
+  ├─ 路径命中 whitelist（PathPattern） → 放行
+  ├─ match(verb, path) 为 null（未配置） → 放行
+  ├─ 含 visitor 角色 → 放行（允许匿名）
+  ├─ 规则集合为空 → 403
+  ├─ 全部授权类型为 PLATFORM → 放行（网关已校验纵向权限）
+  ├─ 取 userId → framework 接口分页查询用户角色（perm_group_id=0）
+  ├─ 按规则逐个匹配角色：
+  │    ├─ PLATFORM → 放行
+  │    ├─ ORGANIZATION → productId 归属校验（按角色匹配）
+  │    └─ PROJECT → projectId / repoId / pipelineId 解析后的项目归属校验
+  └─ 全部不通过 → 403（PermissionDeniedException）</pre>
+    </div>
+
+    <h2>三、关键决策</h2>
+    <table>
+      <thead>
+        <tr><th>决策</th><th>内容</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>配置来源</td><td>URL 权限复用框架权限表，不新增表；URL 规则只从 <code>menu_url_info</code> 加载；资源归属使用 Doris 表（<code>sdi_repo_info</code>、<code>sdi_project_info</code>、<code>dm_rd_efc_project_pipeline_relation</code>）；用户角色使用 framework 内部接口</td></tr>
+        <tr><td>URL 清单</td><td>数据库 <code>menu_url_info.menu_url</code>（前缀固定 <code>/openlibing-ops</code>，去掉前缀后作为规则路径）</td></tr>
+        <tr><td>匹配方式</td><td>先精确规则，再按 HTTP 方法匹配动态规则（<code>PathPattern</code>，按精确度排序）；方法无匹配时回退到无方法限制规则</td></tr>
+        <tr><td>未配置 URL</td><td>放行（依赖网关纵向鉴权兜底）</td></tr>
+        <tr><td>配置了 URL 但无角色</td><td>403 拒绝</td></tr>
+        <tr><td><code>visitor</code> 角色</td><td>放行（允许未登录访问公共接口）</td></tr>
+        <tr><td>平台权限</td><td>规则全部授权为平台类型时直接放行，ops 不重复校验登录/角色</td></tr>
+        <tr><td>权限类型解析</td><td>优先 <code>role_type_info.type</code>（system/general→平台，product→组织，project/repo→项目），为空回退 <code>menu_info.menu_level</code></td></tr>
+        <tr><td>资源字段</td><td>默认读取 <code>productId</code>、<code>projectId</code>、<code>repoId</code>、<code>pipelineId</code>；接口可用 <code>@ResourceId(field={...}, type=...)</code> 追加指定字段（同名字段以注解类型为准）；已用于 13 个生产接口方法，另支持 <code>X-Project-Id</code> 请求头</td></tr>
+        <tr><td>资源解析</td><td><code>repoId</code> 经 Doris <code>sdi_repo_info</code> 得项目；<code>pipelineId</code> 经 Doris 关系表得项目；项目再经 Doris <code>sdi_project_info</code> 得产业；显式 projectId/productId 必须与推导结果一致；多项目要求全部匹配</td></tr>
+        <tr><td>错误语义</td><td>鉴权失败/参数非法/冲突/资源不存在/角色查询失败统一抛 <code>PermissionDeniedException</code>（403）；公共接口缺少或校验失败的 <code>category</code> 仍由 Controller 返回 400</td></tr>
+        <tr><td>用户角色查询</td><td>ops 无进程内缓存，命中需要资源校验时通过 framework 接口分页查询全部角色（pageSize=100）</td></tr>
+        <tr><td>规则刷新</td><td>启动加载一次，之后每小时定时刷新；刷新失败保留旧规则并记录 ERROR 日志</td></tr>
+        <tr><td>拦截位置</td><td>AOP <code>@Around</code>（Controller 包方法执行前）；不使用 Filter/HandlerInterceptor 或请求体缓存</td></tr>
+      </tbody>
+    </table>
+
+    <h2>四、鉴权判定</h2>
+    <table>
+      <thead>
+        <tr><th>权限类型</th><th>判定规则</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>平台 PLATFORM</td><td>规则全部授权为平台类型时直接放行（网关负责纵向权限）</td></tr>
+        <tr><td>组织 ORGANIZATION</td><td>从请求提取的产业集合非空，且每个产业 ID 都能在匹配角色中找到 <code>productId</code> 相等的角色</td></tr>
+        <tr><td>项目 PROJECT</td><td>从请求提取并经 repo/pipeline 解析后的项目集合非空，且每个项目 ID 都能在匹配角色中找到 <code>projectId</code> 相等的角色</td></tr>
+      </tbody>
+    </table>
+    <div class="card">
+      <h3>资源参数提取</h3>
+      <ul>
+        <li>来源：query/form 参数、路径变量（<code>HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE</code>）、当前 Controller 方法参数（支持对象字段、集合、<code>JsonNode</code>，以及以 <code>{</code>/<code>[</code> 开头的原始 JSON 字符串解析后扫描）、<code>X-Project-Id</code> 请求头；字段值仅接受整数或字符串；</li>
+        <li>空白忽略；普通字段同一字段冲突抛 403；<code>@ResourceId</code> 字段和 <code>X-Project-Id</code> 支持多值（逗号分隔/重复值）；非数字或超 int 抛 403；</li>
+        <li><code>repoId</code> 查不到项目、<code>pipelineId</code> 查不到关系、显式 <code>projectId</code> 与 repo/pipeline 推导结果不一致、显式 <code>productId</code> 与项目所属产业不一致均抛 403；</li>
+        <li>路径计算：取请求 URI 并补前导 <code>/</code>。</li>
+      </ul>
+    </div>
+
+    <h2>五、白名单与模块边界</h2>
+    <div class="card">
+      <ul>
+        <li>配置项：<code>ops.authz.whitelist</code>（PathPattern 列表），在规则匹配前判定；<code>ops.authz.admin-roles</code> 配置备案管理员角色列表；</li>
+        <li>默认包含健康检查路径和质量模块路径：<code>/projects/product-quality/**</code>、<code>/projects/quality-assessment/**</code>、<code>/schedule/quality-assessment/**</code>（质量模块使用自有鉴权）；</li>
+        <li>备案模块已移除旧的 <code>AdminOnly</code>/<code>AnyLoggedInUser</code>/<code>requireAdmin</code> 校验并接入统一 URL 鉴权；业务层保留登录校验与 <code>includeDeleted</code>/已删除数据的管理员可见性判断（<code>FrameworkUserRoleService.hasAdminRole</code>）；</li>
+        <li>清理旧 <code>ResourcePermission*</code>、<code>AdminOnly*</code>、<code>ResourceIdEnum</code>、旧 TSV 与 <code>CommonRequestParser</code>；<code>ResourcePermissionMapper</code> 保留 URL 权限查询方法。</li>
+      </ul>
+    </div>
+
+    <h2>六、公共接口 category 路径化</h2>
+    <table>
+      <thead>
+        <tr><th>原接口</th><th>新接口</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>POST /common/remark</code></td><td><code>POST /common/remark/{category}</code></td></tr>
+        <tr><td><code>POST /common/export</code></td><td><code>POST /common/export/{category}</code></td></tr>
+        <tr><td><code>POST /common/detail</code></td><td><code>POST /common/detail/{category}</code></td></tr>
+        <tr><td><code>POST /common/card</code></td><td><code>POST /common/card/{category}</code></td></tr>
+        <tr><td><code>POST /common/chart</code></td><td><code>POST /common/chart/{category}</code></td></tr>
+        <tr><td><code>POST /common/chart/export</code></td><td><code>POST /common/chart/export/{category}</code></td></tr>
+        <tr><td><code>POST /common/refresh-time</code></td><td>不变</td></tr>
+      </tbody>
+    </table>
+    <div class="card">
+      <ul>
+        <li>解析逻辑内联在 <code>CommonController</code>：path 的 <code>category</code> 写入 JSON 再反序列化多态 DTO 并做 Bean Validation；</li>
+        <li>Feign 客户端改为 <code>/common/detail/{category}</code>，调用方传类别常量，<code>SecurityDetailQueryReq</code> 移除 <code>category</code>；</li>
+        <li>前端 <code>openlibing-ops-web</code> 已同步：<code>common.ts</code> 的 detail/card/chart/chart-export 与 <code>open-source-project.ts</code> 的 remark/export 改为 path 携带 category、请求体移除 category，并补充测试。</li>
+      </ul>
+    </div>
+
+    <h2>七、配置与部署</h2>
+    <table>
+      <thead>
+        <tr><th>项</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>ops.authz.whitelist</code></td><td>本套鉴权白名单（PathPattern 列表）；默认健康检查和质量模块路径</td></tr>
+        <tr><td><code>ops.authz.admin-roles</code></td><td>备案管理员可见性判断使用的管理员角色列表（默认 <code>super_admin,admin,platform_operater,数字化运营看板管理员</code>）</td></tr>
+        <tr><td>URL 权限配置来源</td><td>当前通过 <code>ResourcePermissionMapper</code> 只读查询 MySQL 权限库的 <code>menu_url_info</code>、<code>menu_info</code>、<code>role_permission_manager</code>、<code>role_type_info</code></td></tr>
+        <tr><td>服务前缀</td><td>代码常量 <code>/openlibing-ops</code>，用于过滤和剥离数据库 <code>menu_url</code></td></tr>
+        <tr><td>数据库配置</td><td>启动加载一次，之后每小时定时刷新；修改 <code>menu_url_info</code> 后无需重启，最长约 1 小时生效；刷新失败保留旧规则并记录 ERROR 日志；首次启动加载失败会启动失败；公共接口需配置带 <code>{category}</code> 的新路径（如 <code>/openlibing-ops/common/detail/{category}</code>）</td></tr>
+        <tr><td>网关缓存</td><td>网关用户菜单 URL Redis 缓存 <code>userIdMenuUrls:&lt;userId&gt;</code> 默认 24h；改库后需清理缓存或等待过期</td></tr>
+      </tbody>
+    </table>
+
+    <h2>八、验证与风险</h2>
+    <div class="grid">
+      <div class="card">
+        <span class="tag tag-ok">单元测试</span>
+        <code>AuthzServiceTest</code>、<code>FrameworkUserRoleServiceTest</code>、<code>CommonControllerTest</code>、<code>FilingPathAppServiceTest</code> 及受影响既有测试已适配。
+      </div>
+      <div class="card">
+        <span class="tag tag-warn">待确认</span>
+        未配置 URL 放行依赖网关兜底；平台类型直接放行依赖网关；直接访问 ops 端口会绕过网关。
+      </div>
+      <div class="card">
+        <span class="tag tag-warn">待验证</span>
+        内部 Feign 自调用无用户 Cookie 时的鉴权兼容；数据库旧 <code>menu_url</code> 需更新；用户角色每次通过 framework 接口分页查询的性能影响；<code>@ResourceId</code> 已覆盖 13 个方法，其余接口按需补充。
+      </div>
+      <div class="card">
+        <span class="tag tag-warn">已知差异</span>
+        未读取 <code>available_value/unavailable_value</code> 动态参数语义；规则每小时定时刷新而非实时生效；URL 权限配置仍由 ops 直接只读查询 MySQL 权限库。
+      </div>
+    </div>
+
+    <p class="note">
+      详细设计见同目录 <code>design.md</code>；需求背景见 <code>proposal.md</code>；实现步骤见 <code>tasks.md</code>。本串讲材料内容均来自 <code>design.md</code>。
+    </p>
+  </div>
+</body>
+</html>
