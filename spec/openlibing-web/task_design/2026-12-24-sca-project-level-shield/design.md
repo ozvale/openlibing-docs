@@ -4,6 +4,7 @@
 > 现状调研基线：openlibing-web 分支 `feat-0day`（本地，只读调研，未改动）。
 > **2026-12-26 刷新**：C1 项目级生效已由后端落地（异步受理）；C4 email/review 读写链路已落地（项目级用户数据源仍缺）；邮件抽屉选人交互按新设计稿 2701-23023 重构——详见 1.7 / 3.1 / 3.3 / 3.5。
 > **2026-12-28 变更**：项目级「屏蔽邮件发送」按钮移除，邮件抽屉仅保留仓库级形态（详见 1.7 / 3.3 / 3.5 C4）。
+> **2026-12-29 刷新**：同步 PR !1056 交付状态与增量交互（未保存表单关闭二次确认、遮罩点击关闭、表头 tooltip 精简、未选仓库「全部生效」下拉高亮、MergedWorkspace 导出查询高亮），修正 3.4 userId 传参口径——详见 1.2 / 1.6 / 1.7 / 3.4 / 六。
 
 ## 方案总览
 
@@ -50,6 +51,8 @@
 | 搜索框                   | 宽 277×32，padding `5px 12px`，border `#E4E7ED` radius 4，placeholder「搜索供应商/组件名称」14px `#A8ABB2`，左侧 search icon 14×14                                                                                                                                                                                                                                                                                                                                 |
 | 按钮组                   | 行排 gap 8px，高 32：①「SCANOSS规则」（`settings-2` icon 16px + 文字 14px Medium `#575D6C`，白底 border `#DCDFE6` radius 4，padding `4px 16px`）②「屏蔽邮件发送」（`mail-x` icon，同款样式）③「全部生效」（`zap` icon，bg `#FAFAFA` border `#006BE6`，icon/文字 `#006BE6`；2026-12-24 复核帧 2647:1139 确认 icon 由早期 `lightning_light` 调整为 `zap`，`lightning_light` 仅保留于批量浮层「批量生效」）④「添加规则」（`plus` icon + 白字，bg `#006BE6` radius 4） |
 | 布局                     | 左侧（下拉+搜索）与右侧按钮组 space-between                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+> 工具栏增量（2026-12-28 !1056）：仓库级 tab 未选具体仓库时点击「全部生效」不发起请求，改为提示「请先选择要生效的代码仓」+ 仓库下拉红色边框高亮（`--el-color-danger`）并自动聚焦，3 秒自动消除；切换/选择仓库时清除高亮。
 
 ### 1.3 主表格（两 tab 列配置）
 
@@ -126,12 +129,15 @@
     - footer：「取消」（白底 border `#DCDFE6`、80×32、文字 `#575D6C`）+「保存规则」（primary `#006BE6`）；表单展开态工具行按钮变为「收起表单」（`arrow-up` icon，bg `#FAFAFA`、border `#006BE6`、文字 `#006BE6`）
   - 规则表格：复选框 48 / 屏蔽扫描目录 125 / 屏蔽开源软件路径 150 / 屏蔽开源软件文件名 85 / 备注 128 / 创建者 145 / 创建时间 146 / 操作 110（删除图标）；行高 80（内容长文本换行）
 - 已确认（2026-12-24）：表头第三列统一为「屏蔽开源软件文件名」（对应现有字段 `path`；设计稿原文「文件夹」不采用）。
+- 关闭交互（2026-12-28 !1056 增量）：抽屉开启 `close-on-click-modal`（点击遮罩可关闭）；内联表单存在已填写内容（屏蔽扫描目录/路径/文件名/备注任一非空）时关闭抽屉——点遮罩或关闭按钮均触发——走公共 ConfirmDialog 二次确认（「有未提交的屏蔽规则，关闭后填写内容将丢失。」），确认后重置表单再关闭；loading 防误关保留
+- 表头 tooltip（2026-12-28 !1056 增量）：仅「屏蔽开源软件文件名」列保留表头 tooltip（文案与列名不同）；屏蔽扫描目录/屏蔽开源软件路径/备注等 tooltip 文案与列名相同的列不再挂 tooltip
 
 ### 1.7 屏蔽邮件发送抽屉（右侧 Drawer，宽 600）
 
 > 2026-12-26 交互刷新：选人交互按新设计稿 **2701-23023** 由「下拉直加」重构为「标签多选 + 面板」；名单表格新增**选中横幅批量删除**（2793:2057）。
 
 - 头部：标题「屏蔽邮件发送」18px Medium `#191919` + **仓库下拉 231×32**（默认排序第一的代码仓）；右上 close（2026-12-28 变更：项目级「全部仓库生效」tag 形态移除，仅保留仓库级形态）
+- 抽屉开启 `close-on-click-modal`（点击遮罩可关闭，2026-12-28 !1056 增量）
 - body：padding 20、纵向 gap 16：
   - 蓝色提示条：bg `#F1F7FE`、radius 2px、高 38、padding `9px 0 9px 20px`、提示 icon 20×20：「添加至下方名单的用户，将不再接收当前范围的合规屏蔽邮件通知。」13px Medium `#006BE6`
   - 选人行：**标签多选下拉**（433×32，设计稿 2701:23023）：
@@ -205,7 +211,7 @@ managerConfiguration/
 ### 3.4 前端对接要点
 
 1. 两套规则接口统一传 `ruleScope`：项目级 tab 固定 `PROJECT`（不传 repository），仓库级 tab 缺省/`REPO`
-2. 所有请求带 `userId`（query）与 `projectId`；add 需带 `userName`（后端写 creator）
+2. 所有请求带 `projectId`；add 需带 `userName`（后端写 creator）。`userId` 由登录态注入，前端不显式传参（2026-12-28 已清理 managerConfiguration 5 文件 15 处 2026-11-26 联调临时传参，保留 `userName` 与业务 `item.userId`）；本地联调由 vite 代理 `withDebugUserId` 统一补传（含 GET query 与 POST URL query，请求自带时不覆盖）
 3. 批量删除后端原生支持（`ids[]`，两套规则与邮件名单均适用）；批量生效后端无批量接口，由前端循环逐条调用 `effective`（项目级单条为异步受理，受理文案透出，见 3.1/C1）
 4. 权限：后端仅做 `verifyCommunityPermission(userId, projectId)` 项目归属校验，**无新增按钮权限码**——前端沿用现有权限码集合
 5. 业务错误统一 40052（adviceMsg 为中文提示），前端错误提示与后端 adviceMsg 口径对齐
@@ -234,7 +240,7 @@ managerConfiguration/
 
 ### 3. SCANOSS/邮件弹窗升级为抽屉，合并二级弹窗
 
-设计稿将两类配置收纳进右侧抽屉（宽 978/600），新增表单以「展开式面板」内嵌（添加规则 ↔ 收起表单 切换），替代现有 1080px Dialog + 二级新增 Dialog 的三层结构；名单添加从 committer 多选二级弹窗改为抽屉内标签多选面板（2026-12-26 按 Figma 2701-23023 刷新，见 1.7）。重构时保留 `destroy-on-close`、loading 防误关（`:before-close`）等现有防护。
+设计稿将两类配置收纳进右侧抽屉（宽 978/600），新增表单以「展开式面板」内嵌（添加规则 ↔ 收起表单 切换），替代现有 1080px Dialog + 二级新增 Dialog 的三层结构；名单添加从 committer 多选二级弹窗改为抽屉内标签多选面板（2026-12-26 按 Figma 2701-23023 刷新，见 1.7）。重构时保留 `destroy-on-close`、loading 防误关（`:before-close`）等现有防护；2026-12-28 !1056 增量：抽屉支持点遮罩关闭，且 SCANOSS 内联表单有未保存内容时关抽屉走公共 ConfirmDialog 二次确认（见 1.6）。
 
 ### 4. 告警条承载屏蔽规范，完整说明展开收起
 
@@ -266,7 +272,8 @@ managerConfiguration/
 
 ## 六、影响范围
 
-- **仓**：openlibing-web 单仓（`apps/web-openlibing/src/views/sca/managerConfiguration/` + `src/api/`）；分支：feat-0day（用户指定当前分支）本地修改，不 commit/push，提 PR 时用户自行切换正确分支
+- **仓**：openlibing-web 单仓（`apps/web-openlibing/src/views/sca/managerConfiguration/` + `src/api/`）；交付：feat-community-manage 分支提交 14b399b6e / 93c1acd7d，经 fork（www_321）PR !1056（base master）2026-12-28 合入（开发期 feat-0day 本地修改约束随交付解除）
+- **同 PR 捎带**（非本 spec 模块）：`src/views/MergedWorkspace/index.vue` 工具栏「导出查询」激活态 `isActiveTool`（弹窗打开或深链 queryExportRecord 高亮、disabled 不高亮）+ `__tests__/index.spec.ts` tab 切换用例
 - **模块**：仅社区管理页面及屏蔽相关 API 定义；不触碰 `src/sca/src/` 旧子系统
 - **接口**：按 ms_scan 分支已实现契约对接（ruleScope 维度，见第三节）；后端 fork 分支合入主仓节奏独立跟进
 - **权限**：沿用页面级 `shield_config` + 按钮级权限码（`scanoss_shield_list`/`add_scanoss_shiled_rule`/`delete_scanoss_shield_rule` 等），后端无新增权限码（已确认）
