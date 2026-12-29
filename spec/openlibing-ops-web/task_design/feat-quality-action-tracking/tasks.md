@@ -7,6 +7,6 @@
 - [x] 新增 `pages/action-tracking.vue`：分页列表、手动同步确认、编辑弹窗
 - [x] `planning-pages.ts` 注册英文名与中文名映射
 - [x] 补充页面注册、字段配置、CRUD 适配与同步按钮单测
-- [ ] 本地联调后端 `172.192.168.137:8098` 验证同步与回写
+- [ ] 本地联调后端（内网地址，见联调备忘）验证同步与回写
 - [ ] Phase 4 提交业务 PR 并打 `ai-assisted` 标签
-- [ ] Phase 5 docs 归档 PR
+- [x] Phase 5 docs 归档 PR

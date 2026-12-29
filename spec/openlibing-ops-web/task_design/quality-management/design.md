@@ -4,28 +4,28 @@
 
 ### 模块框架（第一阶段）
 
-沿用仓库既有模块组织模式（与 `management` 模块一致）：`src/views/quality/quality-index.vue` tab 容器（`route.name` 高亮 + `router.push`），路由模块 `src/router/routes/modules/quality.ts` 由 `routes/index.ts` glob 自动合并。背景色使用 Tailwind 任意值类 `bg-[#e2e5f1]`，不复制 `management-index.vue` 的 scoped `.bg` 类（避免样式重复违反铁律）。
+采用独立整页路由（无 tab 容器，`quality-index.vue` 已删除）：两页面后续通过 iframe 集成到其他平台，不依赖站内导航壳；`/quality` 仅作重定向默认入口（与 `management.ts` 中 `DataConfiguration`/`MetricDetail` 路由先例一致）。路由模块 `src/router/routes/modules/quality.ts` 由 `routes/index.ts` glob 自动合并。背景色使用 Tailwind 任意值类 `bg-[#e2e5f1]`，不复制 `management-index.vue` 的 scoped `.bg` 类（避免样式重复违反铁律）。
 
 ### 质量策划页面（第二阶段）
 
 ```text
 quality-planning.vue          页面布局：上下结构，上=里程碑面板，下=目录面板
-├── milestone-panel.vue       顶部：里程碑表格 + 新增按钮
+├── milestone-panel.vue       顶部：自绘横向里程碑时间轴 + 新增按钮
 │   └── milestone-create-dialog.vue  新增弹窗（defineModel 双向绑定可见性）
-└── planning-directory-panel.vue     下部：左侧 el-tree 目录 + 右侧 el-empty 占位
+└── planning-directory-panel.vue     下部：左树（四大分类）+ 右侧三层 el-tabs 内容区
 ```
 
-- **数据层**：类型 `src/types/quality-planning.ts`（`QualityMilestoneItem` / `MilestoneCreateParams` / `PlanningDirectoryNode`），API `src/api/quality/quality-planning.ts`（ops 网关 `/openlibing-ops/quality/*`，命名遵循 `getMilestoneList`/`createMilestone`/`getPlanningDirectory` 规范）。
+- **数据层**：类型 `src/types/quality-planning.ts`（`QualityMilestoneItem` / `MilestoneCreateParams` / `PlanningDirectoryNode`），API `src/api/quality/quality-planning.ts`（ops 网关 `/openlibing-ops/quality/*`，命名遵循 `getMilestoneList`/`createMilestone`/`getPlanningDirectory`/`getPlanningData` 规范）。
 - **请求处理**：业务代码统一用 `to` 元组解构，失败提示由 HTTP 拦截器统一处理，组件内不做重复错误提示。
 - **mock**：`/mock/quality-planning.mock.ts`（`vite-plugin-mock-dev-server`，`defineMock` + `body` 字段，URL 前缀 `/gateway` 与 `server.proxy` 一致；`/mock` 在 gitignore 中不提交）。新增接口用函数体 `body` 实现 mock 内存追加，便于自测验证列表刷新。
 - **表单校验**：`el-form` rules，仅 `milestoneName` required（blur 触发）；日期字段 `value-format="YYYY-MM-DD"`，可清空。
-- **目录树**：`el-tree` + `node-key="id"` + `default-expand-all`，`label` 映射 `name`；节点点击仅更新右侧空态文案，不触发路由跳转。
+- **目录树**：左树仅渲染四大分类的名称（children 剥离，不展示下层目录、无展开箭头）；点击分类后右侧按层级渲染最多三排 `el-tabs`（有子级才渲染该排），内容区空态跟随最深选中节点；切换上层 tab 时下两层自动重置为首个子项。数据由接口单次下发，前端按 id 逐层查找。
 
 ## 影响范围
 
 | 层   | 文件                                                       | 影响                |
 | ---- | ---------------------------------------------------------- | ------------------- |
-| 新增 | `src/views/quality/*`（第一阶段 4 文件 + 第二阶段 3 组件） | 页面与路由          |
+| 新增 | `src/views/quality/*`（第一阶段 3 文件 + 第二阶段 3 组件） | 页面与路由          |
 | 新增 | `src/types/quality-planning.ts`                            | 接口类型            |
 | 新增 | `src/api/quality/quality-planning.ts`                      | 接口函数            |
 | 新增 | `mock/quality-planning.mock.ts`                            | 本地 mock（不提交） |

@@ -10,9 +10,9 @@
 ## 第二阶段：质量策划页面
 
 - [x] 6. 新增 `src/types/quality-planning.ts`（里程碑/目录树类型）
-- [x] 7. 新增 `src/api/quality/quality-planning.ts`（getMilestoneList / createMilestone / getPlanningDirectory）
+- [x] 7. 新增 `src/api/quality/quality-planning.ts`（getMilestoneList / createMilestone / getPlanningDirectory / getPlanningData）
 - [x] 8. 新增 `mock/quality-planning.mock.ts`（列表/新增内存态/目录树，gitignore 不提交）
-- [x] 9. `milestone-panel.vue`：里程碑时间轴（el-timeline）+ 新增按钮
+- [x] 9. `milestone-panel.vue`：自绘横向里程碑时间轴（`overflow-x-auto` + `min-w-max`）+ 新增按钮
 - [x] 10. `milestone-create-dialog.vue`：新增弹窗（名字必填，计划/实际完成时间选填）
 - [x] 11. `planning-directory-panel.vue`：左侧目录树 + 右侧空态占位
 - [x] 12. 质量门禁：`npm run type-check` 通过（占位交互无对应测试文件，跳过单测）
