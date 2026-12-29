@@ -175,6 +175,7 @@ private Response<ServiceInstance> selectInstance(List<ServiceInstance> instances
   }
   if (matched.isEmpty()) {
     if (STABLE.equals(localVersion)) {
+      LOGGER.warn("no stable instance for service {}; failing fast with empty response", serviceId);
       return new EmptyResponse();
     }
     LOGGER.warn(
@@ -190,7 +191,7 @@ private Response<ServiceInstance> selectInstance(List<ServiceInstance> instances
 }
 ```
 
-`filterByVersion` 对缺少 metadata 或 version 为空串的实例使用 stable；轮询下标使用 `AtomicInteger` CAS。`choose` 从 `ServiceInstanceListSupplier` 获取列表，不访问外部服务。
+`filterByVersion` 先用 `GrayReleaseConstants.normalizeVersion` 对本实例版本与实例 `metadata.version` 归一（null / 空白 → stable，其余 trim），对缺少 metadata 或归一后为空的实例使用 stable；轮询下标使用 `AtomicInteger` CAS。`choose` 从 `ServiceInstanceListSupplier` 获取列表，不访问外部服务。
 
 `VersionLoadBalancerConfig` 不标注 `@Configuration`，通过 `LoadBalancerClientFactory#getName(environment)` 获取 serviceId。`VersionLoadBalancerRegistration` 使用：
 

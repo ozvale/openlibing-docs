@@ -87,40 +87,42 @@ spring:
 
 ### 修改主代码与配置
 
-| 文件                                              | 操作                        |
-| ------------------------------------------------- | --------------------------- |
-| `common/schedule/PRCombinedListenerSchedule.java` | 增加稳定版条件              |
-| `common/schedule/MindClusterLicenseSchedule.java` | 增加稳定版条件              |
-| `common/schedule/LicenseCacheSchedule.java`       | 增加稳定版条件              |
-| `common/schedule/AutoBinaryLicenseSchedule.java`  | 增加稳定版条件              |
-| `common/schedule/PendingCountSchedule.java`       | 增加稳定版条件              |
-| `common/schedule/DashboardReportSchedule.java`    | 增加稳定版条件              |
-| `common/schedule/ManualVersionScanSchedule.java`  | 增加稳定版条件              |
-| `common/schedule/MongoCompensationSchedule.java`  | 增加稳定版条件              |
-| `common/schedule/VersionScanSchedule.java`        | 增加稳定版条件              |
-| `src/main/resources/application.yaml`             | 注册版本元数据              |
-| `src/main/resources/application-beta.yaml`        | 支持 NACOS_CONFIG_IMPORT    |
-| `src/main/resources/application-gama.yaml`        | 支持 NACOS_CONFIG_IMPORT    |
-| `src/main/resources/application-prod.yaml`        | 支持 NACOS_CONFIG_IMPORT    |
-| `start.sh`                                        | 传递 APP_VERSION            |
-| `Dockerfile`                                      | 增加 ENV APP_VERSION=stable |
+| 文件                                              | 操作                                                                                                                              |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `common/schedule/PRCombinedListenerSchedule.java` | 增加稳定版条件                                                                                                                    |
+| `common/schedule/MindClusterLicenseSchedule.java` | 增加稳定版条件                                                                                                                    |
+| `common/schedule/LicenseCacheSchedule.java`       | 增加稳定版条件                                                                                                                    |
+| `common/schedule/AutoBinaryLicenseSchedule.java`  | 增加稳定版条件                                                                                                                    |
+| `common/schedule/PendingCountSchedule.java`       | 增加稳定版条件                                                                                                                    |
+| `common/schedule/DashboardReportSchedule.java`    | 增加稳定版条件                                                                                                                    |
+| `common/schedule/ManualVersionScanSchedule.java`  | 增加稳定版条件                                                                                                                    |
+| `common/schedule/MongoCompensationSchedule.java`  | 增加稳定版条件                                                                                                                    |
+| `common/schedule/VersionScanSchedule.java`        | 增加稳定版条件                                                                                                                    |
+| `src/main/resources/application.yaml`             | 注册版本元数据                                                                                                                    |
+| `src/main/resources/application-beta.yaml`        | 支持 NACOS_CONFIG_IMPORT                                                                                                          |
+| `src/main/resources/application-gama.yaml`        | 支持 NACOS_CONFIG_IMPORT                                                                                                          |
+| `src/main/resources/application-prod.yaml`        | 支持 NACOS_CONFIG_IMPORT                                                                                                          |
+| `start.sh`                                        | 传递 APP_VERSION                                                                                                                  |
+| `Dockerfile`                                      | 增加 ENV APP_VERSION=stable                                                                                                       |
+| `analysis/controller/OpenScanController.java`     | 调度 Bean 改为 `ObjectProvider` 可选注入；`/versionSchedule` 在 Bean 缺失时返回明确失败（第二轮检视修正，业务 commit `261b0e64`） |
 
 ### 新增测试
 
-| 文件                                                    | 覆盖点                                                 |
-| ------------------------------------------------------- | ------------------------------------------------------ |
-| `OnStableVersionConditionTest.java`                     | 默认、空白、stable、非 stable 与兼容分支               |
-| `ConditionalSchedulingTest.java`                        | Spring 上下文中条件 Bean 的创建与缺席                  |
-| `ScheduledStableVersionContractTest.java`               | 9 个 SCA 任务类均应用稳定版条件                        |
-| `loadbalancer/VersionLoadBalancerTest.java`             | 同版本、回退、降级、空实例、快速失败及 trim/blank 归一 |
-| `loadbalancer/VersionLoadBalancerRegistrationTest.java` | 全局 defaultConfiguration 注册关系                     |
+| 文件                                                    | 覆盖点                                                              |
+| ------------------------------------------------------- | ------------------------------------------------------------------- |
+| `OnStableVersionConditionTest.java`                     | 默认、空白、stable、非 stable 与兼容分支                            |
+| `ConditionalSchedulingTest.java`                        | Spring 上下文中条件 Bean 的创建与缺席                               |
+| `ScheduledStableVersionContractTest.java`               | 9 个 SCA 任务类均应用稳定版条件                                     |
+| `loadbalancer/VersionLoadBalancerTest.java`             | 同版本、回退、降级、空实例、快速失败及 trim/blank 归一              |
+| `loadbalancer/VersionLoadBalancerRegistrationTest.java` | 全局 defaultConfiguration 注册关系                                  |
+| 灰度上下文启动与全仓静态契约扫描用例                    | 灰度上下文可启动；禁止非条件 Bean 以 required 方式依赖 9 个调度类型 |
 
 以上测试位于 `src/test/java/com/openlibing/sca/common/config/` 对应包下。
 
 ## 错误处理与可观测性
 
 - 无实例沿用 LoadBalancer 的空响应语义，不自定义业务异常。
-- stable 快速失败与灰度全量降级均记录 WARN，仅含 serviceId、localVersion、实例数量，不记录请求体、凭证或完整实例地址。
+- stable 快速失败与灰度全量降级均记录 WARN：灰度全量降级含 serviceId、localVersion、实例数量，stable 快速失败仅含 serviceId（第二轮复核口径）；均不记录请求体、凭证或完整实例地址。
 - stable 快速失败由现有 Feign 调用链向上传递，便于发现目标服务版本配置异常。
 - 不新增 metrics 或审计链路，避免超出参考实现范围。
 

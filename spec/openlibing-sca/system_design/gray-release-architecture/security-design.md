@@ -73,4 +73,4 @@
 - **配置验证**：3 个线上 YAML 可解析，默认导入项不变，占位符在资源处理后保留，启动脚本语法正确。
 - **构建验证**：执行 `python scripts/run-mvn.py clean test`，确认未引入新依赖。
 - **人工联调**：用户在目标环境验证 Nacos 元数据、Feign 实际路由和 stable/灰度任务行为；AI 不将本地结果声明为部署联调通过。
-- **事后审查**：如用户触发 `gitcode-security-check`，重点核对 stable 失败策略、日志最小化、无敏感配置和变更范围；该审查不是本次默认强制步骤。
+- **事后审查**：本需求改动面涉及全局路由与 9 个调度任务隔离，进入业务 PR 前执行 `gitcode-security-check`，重点核对 stable 失败策略、日志最小化（灰度降级含 serviceId/localVersion/实例数量，stable 快速失败仅 serviceId）、无敏感配置和变更范围；与同批 github-scan-support 安全设计的门禁口径保持一致。

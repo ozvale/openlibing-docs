@@ -209,13 +209,13 @@ API 返回完整空数组才表示真实空结果；HTTP 失败、解析失败�
 
 ## 10. 配置与数据模型
 
-| 配置/字段                          | 设计                                                                              |
-| ---------------------------------- | --------------------------------------------------------------------------------- |
-| `sca.github.token`                 | 全局 PAT，jasypt 加密；默认空表示允许公仓匿名                                     |
-| `github.api.url`                   | 默认 `https://api.github.com`，仅测试环境可指向受控 mock；生产校验 host allowlist |
-| `github_login/github_token`        | 项目级覆盖，framework 账号表和 SCA 实体/Mapper 联动，token 加密                   |
-| `repo_info.platform`               | 写入 `github`，本仓字符串字段无需 schema 变更                                     |
-| `tbl_manual_version_scan.platform` | 从 repo_info 复制 `github`，本仓无 schema 变更                                    |
+| 配置/字段                          | 设计                                                                                                                                                                                                       |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sca.github.token`                 | 全局 PAT，经既有配置加密机制加密存储（openlibing-common SecurityUtil 密钥解密 + 配置中心加密下发）；jasypt-spring-boot-starter 已按 Issue #174 因 CVE-2026-9370 移除，禁止重新引入；默认空表示允许公仓匿名 |
+| `github.api.url`                   | 默认 `https://api.github.com`，仅测试环境可指向受控 mock；生产校验 host allowlist                                                                                                                          |
+| `github_login/github_token`        | 项目级覆盖，framework 账号表和 SCA 实体/Mapper 联动，token 加密                                                                                                                                            |
+| `repo_info.platform`               | 写入 `github`，本仓字符串字段无需 schema 变更                                                                                                                                                              |
+| `tbl_manual_version_scan.platform` | 从 repo_info 复制 `github`，本仓无 schema 变更                                                                                                                                                             |
 
 不增加 GitHub Enterprise 域名列表、多域 API 映射或每域凭证配置。
 

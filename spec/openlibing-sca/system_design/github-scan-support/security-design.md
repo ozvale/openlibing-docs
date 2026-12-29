@@ -75,7 +75,7 @@ GitHub PAT、私有仓源码/diff、项目与仓库映射、PR 作者标识、�
 - PR detail 只保留扫描所需 login、owner/repo、ref、SHA 和 clone URL；不采集 email、profile、bio 等额外个人数据。
 - 私有源码/diff 只进入受控工作区和既有扫描存储，不写入普通日志；临时文件和 Git 配置在成功/失败后均清理。
 - 结果查询沿用既有项目权限和字段，不因 GitHub 扩展新增公开数据。
-- 全局和项目 PAT 使用 jasypt/既有配置加密，文档和测试只使用占位符。
+- 全局和项目 PAT 使用既有配置加密机制加密存储（openlibing-common SecurityUtil 密钥解密 + 配置中心加密下发）；jasypt-spring-boot-starter 已按 Issue #174 因 CVE-2026-9370 移除，禁止重新引入。文档和测试只使用占位符。
 
 验证：实体/Mapper 字段审查、数据库与日志抽样、清理测试。对应 Task 3/6/9/11/12。
 

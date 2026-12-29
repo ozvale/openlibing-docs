@@ -32,7 +32,7 @@
 - 不修改 RabbitMQ Listener 或其消费容器；灰度实例仍可能消费共享队列，作为已接受的剩余风险记录。
 - 不修改 HTTP 主动请求触发的异步任务。
 - 不修改固定 URL 的 `OpenlibingSbomClient` 调用方式。
-- 不修改业务接口、数据库模型、部署仓或其他业务仓。
+- 不修改业务接口语义、数据库模型、部署仓或其他业务仓（例外：`OpenScanController` 调度 Bean 改为 `ObjectProvider` 可选注入，灰度实例上 `/versionSchedule` 在 Bean 缺失时返回明确失败，见复核修正记录第二轮）。
 - 不将灰度版本标签用于认证或授权。
 - 不清理现有无效 Ribbon 配置，避免无关变更。
 
@@ -43,7 +43,7 @@
 - [ ] 无同版本实例时回退 stable；无版本元数据的目标实例按 stable 处理。
 - [ ] stable 调用方在无同版本及 stable 实例时快速失败，不路由到其他灰度版本。
 - [ ] 灰度调用方在无同版本及 stable 实例时降级全量轮询并记录 WARN。
-- [ ] 9 个 `@Scheduled` 任务类仅在 stable 实例创建，HTTP 与 RabbitMQ 行为不在本次改变。
+- [ ] 9 个 `@Scheduled` 任务类仅在 stable 实例创建；除 `OpenScanController` 在灰度实例 Bean 缺失时对 `/versionSchedule` 返回明确失败外，其余 HTTP 与 RabbitMQ 行为不变。
 - [ ] beta、gama、prod 未设置 `NACOS_CONFIG_IMPORT` 时仍导入 `application` 和 `sca`，设置后可覆盖。
 - [ ] 相关单元测试、YAML/脚本检查及 `python scripts/run-mvn.py clean test` 通过。
 - [ ] 真实 Nacos 路由和灰度任务行为由用户在部署环境自测确认。
@@ -51,7 +51,7 @@
 ## 影响范围
 
 - 业务仓：仅 `openlibing-sca`。
-- 模块：`common.config`、`common.config.loadbalancer`、`common.schedule`、环境配置和启动脚本。
+- 模块：`common.config`、`common.config.loadbalancer`、`common.schedule`、`analysis.controller`（`OpenScanController` 可选注入与降级响应）、环境配置和启动脚本。
 - 跨服务契约：被调服务需注册 `metadata.version` 才能获得完整同版本路由；未接入时按 stable 兼容。
 - 部署前置：灰度实例由部署系统注入非 stable 的 `APP_VERSION`；部署仓修改不在本次范围。
 
