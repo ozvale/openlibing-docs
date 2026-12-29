@@ -1,0 +1,9 @@
+| issueID                                                                                                  | issue名称                                                                  | 责任人      | 评审结果 | 发布日期   |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------- | -------- | ---------- |
+| [vulnerability-hunting-action#15](https://gitcode.com/openlibing/vulnerability-hunting-action/issues/15) | [缺陷]: 从nightly的argus扫描结果跳转到openlibing，跳转不到具体的漏洞详情页 | LinYP300    | 通过     | 2026-12-29 |
+| [openlibing-metric#23](https://gitcode.com/openlibing/openlibing-metric/issues/23)                       | 统一接入 SpotBugs include 白名单并停用 spotbugs:check hook                 | LinYP300    | 通过     | 2026-12-29 |
+| [openlibing-common#85](https://gitcode.com/openlibing/openlibing-common/issues/85)                       | [需求]: 各业务仓库 openlibing-common 升级至正式版本 1.0.21.9               | xiezhiqiang | 通过     | 2026-12-29 |
+| [code-metrics-action#93](https://gitcode.com/openlibing/code-metrics-action/issues/93)                   | 工作流统一升级 code-metrics-action 引用至 v1.1.0                           | yanzhaohong | 通过     | 2026-12-29 |
+| [openlibing-framework#235](https://gitcode.com/openlibing/openlibing-framework/issues/235)               | fix(operation-log): 优化资源变更日志的采集与批量记录能力                   | xiezhiqiang | 通过     | 2026-12-29 |
+| [openlibing-framework#241](https://gitcode.com/openlibing/openlibing-framework/issues/241)               | [CI] 镜像构建与扫描接入 nightly-schedule-scan 流水线                       | LinYP300    | 通过     | 2026-12-29 |
+| [openlibing-ops#431](https://gitcode.com/openlibing/openlibing-ops/issues/431)                           | 【蓝区】【运营看板】公共能力建设：github/gitcode 流水线重试次数采集        | nane        | 通过     | 2026-12-29 |
