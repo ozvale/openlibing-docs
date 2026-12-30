@@ -8,19 +8,20 @@
 
 统一基础路径：`/projects/product-quality/metric-plans`
 
-| 功能           | 请求方式 | 相对路径          | 成功时 `data` 类型           |
-| -------------- | -------- | ----------------- | ---------------------------- |
-| 新增           | POST     | `/add`            | `MetricPlanResp`             |
-| 分页查询       | GET      | `/getPage`        | `PageResult<MetricPlanResp>` |
-| 单条详情       | GET      | `/detail`         | `MetricPlanResp`             |
-| 修改           | POST     | `/update`         | `MetricPlanResp`             |
-| 手动同步       | POST     | `/sync`           | `Integer`                    |
-| 裁剪           | POST     | `/trim`           | `MetricPlanResp`             |
-| 恢复           | POST     | `/restore`        | `MetricPlanResp`             |
-| 恢复状态默认值 | POST     | `/restore-status` | `MetricPlanResp`             |
-| 已裁剪列表     | GET      | `/trimmed`        | `List<MetricPlanResp>`       |
-| 单条逻辑删除   | POST     | `/delete`         | `null`                       |
-| 批量逻辑删除   | POST     | `/batch-delete`   | `null`                       |
+| 功能           | 请求方式 | 相对路径              | 成功时 `data` 类型           |
+| -------------- | -------- | --------------------- | ---------------------------- |
+| 新增           | POST     | `/add`                | `MetricPlanResp`             |
+| 分页查询       | GET      | `/getPage`            | `PageResult<MetricPlanResp>` |
+| 单条详情       | GET      | `/detail`             | `MetricPlanResp`             |
+| 修改           | POST     | `/update`             | `MetricPlanResp`             |
+| 手动同步       | POST     | `/sync`               | `Integer`                    |
+| 同步实际值     | POST     | `/sync-actual-values` | `Integer`                    |
+| 裁剪           | POST     | `/trim`               | `MetricPlanResp`             |
+| 恢复           | POST     | `/restore`            | `MetricPlanResp`             |
+| 恢复状态默认值 | POST     | `/restore-status`     | `MetricPlanResp`             |
+| 已裁剪列表     | GET      | `/trimmed`            | `List<MetricPlanResp>`       |
+| 单条逻辑删除   | POST     | `/delete`             | `null`                       |
+| 批量逻辑删除   | POST     | `/batch-delete`       | `null`                       |
 
 ## 2. 通用约定
 
@@ -49,36 +50,38 @@
 
 产品质量业务异常与参数校验失败统一返回 `code = 40001`，`messageCn` 为具体场景提示、`messageEn` 为 `params invalid`；参数校验失败时具体原因同时写入 `data`。前端可直接展示 `messageCn`：
 
-| `code`  | `messageCn`                                          | 触发场景                                                               |
-| ------- | ---------------------------------------------------- | ---------------------------------------------------------------------- |
-| `40001` | `度量指标策划数据不存在或已被删除`                   | 查询、修改或删除时记录不存在或已被逻辑删除                             |
-| `40001` | `新增度量指标策划数据失败`                           | 新增数据落库失败                                                       |
-| `40001` | `修改度量指标策划数据失败，记录不存在或已被删除`     | 修改时记录不存在或已被逻辑删除                                         |
-| `40001` | `恢复度量指标状态默认值失败，记录不存在或已被删除`   | 恢复状态默认值时记录不存在或已被逻辑删除（并发下状态已被其他请求恢复） |
-| `40001` | `删除度量指标策划数据失败，记录不存在或已被删除`     | 删除时记录不存在或已被逻辑删除                                         |
-| `40001` | `批量删除失败，部分度量指标策划数据不存在或已被删除` | 批量删除时存在无效 ID                                                  |
-| `40001` | `记录度量指标策划数据操作日志失败`                   | 修改或删除操作日志落库失败                                             |
-| `40001` | `项目 ID 格式不正确，必须为数字`                     | 里程碑关联的项目 ID 不是合法数字                                       |
-| `40001` | 具体校验提示                                         | 请求参数未通过校验，`messageCn` 与 `data` 均为具体校验原因             |
-| `403`   | `没有权限`                                           | token Cookie 缺失、无效，或用户无对应读写权限                          |
-| `500`   | `系统异常`                                           | 未被其他处理器捕获的系统异常                                           |
+| `code`  | `messageCn`                                            | 触发场景                                                               |
+| ------- | ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `40001` | `度量指标策划数据不存在或已被删除`                     | 查询、修改或删除时记录不存在或已被逻辑删除                             |
+| `40001` | `新增度量指标策划数据失败`                             | 新增数据落库失败                                                       |
+| `40001` | `修改度量指标策划数据失败，记录不存在或已被删除`       | 修改时记录不存在或已被逻辑删除                                         |
+| `40001` | `恢复度量指标状态默认值失败，记录不存在或已被删除`     | 恢复状态默认值时记录不存在或已被逻辑删除（并发下状态已被其他请求恢复） |
+| `40001` | `删除度量指标策划数据失败，记录不存在或已被删除`       | 删除时记录不存在或已被逻辑删除                                         |
+| `40001` | `批量删除失败，部分度量指标策划数据不存在或已被删除`   | 批量删除时存在无效 ID                                                  |
+| `40001` | `记录度量指标策划数据操作日志失败`                     | 修改或删除操作日志落库失败                                             |
+| `40001` | `质量策划基础指标同步正在执行中，请等待同步完成后再试` | 同步实际值时，基础指标模块（`BASIC_METRIC`）最近一次同步日志仍为同步中 |
+| `40001` | `项目 ID 格式不正确，必须为数字`                       | 里程碑关联的项目 ID 不是合法数字                                       |
+| `40001` | 具体校验提示                                           | 请求参数未通过校验，`messageCn` 与 `data` 均为具体校验原因             |
+| `403`   | `没有权限`                                             | token Cookie 缺失、无效，或用户无对应读写权限                          |
+| `500`   | `系统异常`                                             | 未被其他处理器捕获的系统异常                                           |
 
 ### 2.4 保存请求对象 `MetricPlanSaveReq`
 
-| 字段                 | 类型   | 必填 | 校验规则        | 说明                                                                   |
-| -------------------- | ------ | ---- | --------------- | ---------------------------------------------------------------------- |
-| `milestoneName`      | String | 否   | 最大 255 字符   | 里程碑名称，由前端传入；修改时允许更新                                 |
-| `metricName`         | String | 否   | 最大 255 字符   | 指标名称                                                               |
-| `evaluationItem`     | String | 否   | 最大 255 字符   | 指标评估项                                                             |
-| `metricDefinition`   | String | 否   | 最大 65535 字符 | 指标定义                                                               |
-| `metricAttribute`    | String | 否   | 最大 128 字符   | 指标属性                                                               |
-| `metricAlgorithm`    | String | 否   | 最大 65535 字符 | 指标算法文本                                                           |
-| `ownerName`          | String | 否   | 最大 128 字符   | 责任人                                                                 |
-| `versionTargetValue` | String | 否   | 最大 255 字符   | 版本级目标值，仅存数值；若携带单位（如 `85.5%`），服务端剥离单位后入库 |
-| `itActualValue`      | String | 否   | 最大 255 字符   | IT实际值                                                               |
-| `actualValue`        | String | 否   | 最大 255 字符   | 实际值，仅存数值；若携带单位（如 `12.5min`），服务端剥离单位后入库     |
-| `unit`               | String | 否   | 最大 32 字符    | 单位，目标值与实际值仅存数值，单位单独存储                             |
-| `status`             | String | 否   | 最大 64 字符    | 状态                                                                   |
+| 字段                 | 类型   | 必填 | 校验规则        | 说明                                                                                                                        |
+| -------------------- | ------ | ---- | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `milestoneName`      | String | 否   | 最大 255 字符   | 里程碑名称，由前端传入；修改时允许更新                                                                                      |
+| `metricName`         | String | 否   | 最大 255 字符   | 指标名称                                                                                                                    |
+| `evaluationItem`     | String | 否   | 最大 255 字符   | 指标评估项                                                                                                                  |
+| `metricDefinition`   | String | 否   | 最大 65535 字符 | 指标定义                                                                                                                    |
+| `metricAttribute`    | String | 否   | 最大 128 字符   | 指标属性                                                                                                                    |
+| `metricAlgorithm`    | String | 否   | 最大 65535 字符 | 指标算法文本                                                                                                                |
+| `ownerName`          | String | 否   | 最大 128 字符   | 责任人                                                                                                                      |
+| `versionTargetValue` | String | 否   | 最大 255 字符   | 版本级目标值，仅存数值；若携带单位（如 `85.5%`），服务端剥离单位后入库                                                      |
+| `itActualValue`      | String | 否   | 最大 255 字符   | IT实际值                                                                                                                    |
+| `actualValue`        | String | 否   | 最大 255 字符   | 实际值，仅存数值；若携带单位（如 `12.5min`），服务端剥离单位后入库                                                          |
+| `unit`               | String | 否   | 最大 32 字符    | 单位，目标值与实际值仅存数值，单位单独存储                                                                                  |
+| `status`             | String | 否   | 最大 64 字符    | 状态                                                                                                                        |
+| `statusModifyReason` | String | 条件 | 不限长度        | 状态修改原因：请求状态与原状态不同（人工修改状态）时**必填**，否则返回 `40001` 参数校验失败；状态未变化时携带无效，保留原值 |
 
 ### 2.5 响应对象 `MetricPlanResp`
 
@@ -99,6 +102,7 @@
 | `versionTargetValue` | String/null | 版本级目标值                                        |
 | `actualValue`        | String/null | 实际值                                              |
 | `status`             | String/null | 状态                                                |
+| `statusModifyReason` | String/null | 状态修改原因：人工修改状态时记录，默认值为 `null`   |
 | `manualTargetFlag`   | Integer     | 是否人工修改目标值：0-否，1-是                      |
 | `manualStatusFlag`   | Integer     | 是否人工修改状态值：0-否，1-是                      |
 | `customFlag`         | Integer     | 是否自定义指标：0-否，1-是                          |
@@ -206,6 +210,7 @@ Content-Type: application/json
 - **单位单独存储**：目标值与实际值仅存数值，请求值若携带单位（如 `85.5%`、`12.5min`），服务端剥离单位后入库；系统指标的单位由基础指标同步维护，仅非系统指标可通过请求体 `unit` 字段维护；系统指标的实际值由基础指标同步维护，不允许人工修改；
 - **状态重算**（系统指标 `customFlag = 0`）：实际值变化，或编辑目标值且状态未被人工修改（原 `manual_status_flag=0` 且本次请求未显式修改状态）时，按点灯算法由当前实际值与版本级目标值重新计算状态；自动重算的状态不属于人工修改，`manual_status_flag` 保留原值；
 - **人工指定状态**：本次请求显式修改状态（请求状态与原状态不同）时，人工状态优先于自动重算，状态取请求值且不触发点灯重算，并标记人工修改（`manual_status_flag=1`）；其余场景状态取请求值，与原值不同时同样标记人工修改；
+- **状态修改原因**（`statusModifyReason`）：人工修改状态（请求状态与原状态不同）时必填，为空时返回 `40001` 参数校验失败；填写后入库保存（自动去除首尾空白）；状态未变化时（含点灯自动重算）请求携带无效，字段保留原值；恢复状态默认值时清空该字段；
 - **目标值人工修改标记**：目标值与原值不同则 `manual_target_flag=1`，否则保留原值。
 
 业务修改与 `pq_metric_plan_log` 日志写入处于同一事务：日志保存修改前和修改后的完整 JSON 快照；任一步骤失败均回滚。
@@ -241,7 +246,26 @@ POST /projects/product-quality/metric-plans/sync?milestoneId=7
 
 项目维度基础指标行由定时任务 `/projects/product-quality/basic-metrics/sync` 每日同步维护，手动同步的目的是补齐历史数据不全的项目数据，因此不再做 basic 定义对齐：直接读取 `pq_basic_metric` 中项目维度指标行参与同步，不查询、不回写 `project_id='basic'` 定义行；项目维度指标行缺失时保持回退 basic 定义行逻辑（basic 定义行的实际值与状态可能为空）。同步按项目从 `pq_basic_metric` 刷新非自定义指标并补齐业务表缺失的基础指标。同步更新语句对目标值（`version_target_value`）、实际值（`actual_value`）与状态（`status`）三个字段无条件更新，状态取值按人工修改标记分三种情况：未人工修改的指标直接写入基础指标行状态；人工修改过目标值（`manual_target_flag=1`）但未人工修改状态的指标，基础指标行状态与记录目标值不匹配，按点灯算法由同步后的实际值与记录目标值重算状态（与服务端编辑目标值时的重算逻辑一致），重算失败（无法判定）时回传记录原值保持不变；人工修改过状态（`manual_status_flag=1`）的指标状态回传记录原值写入保持不变。目标值与实际值始终写入基础指标值（人工修改过的目标值回传记录原值），仅存数值（来源值若携带单位，剥离后入库），单位取自基础指标 `unit` 字段单独存储。被裁剪（`trim_flag=1`）的指标同步时保持隐藏，不因同步自动恢复。成功时 `data` 为实际同步（更新 + 补齐插入）的指标条数。
 
-## 10. 裁剪
+> 2026-12-24 增量：基础指标同步（定时任务 `/projects/product-quality/basic-metrics/sync`）落库 `pq_basic_metric` 之后，服务端会自动对所有未实际结束的里程碑逐个执行与本接口一致的同步逻辑（含 `metric_plan` 同步日志记录），即提前触发手动同步；单个里程碑同步失败仅记录失败日志并继续其余里程碑。用户无需手动点击同步即可在基础指标定时同步完成后看到最新数据，本接口仍可手动触发作为兜底。
+
+## 10. 同步度量指标实际值
+
+```http
+POST /projects/product-quality/metric-plans/sync-actual-values?milestoneId=7
+```
+
+前端"同步实际值"入口，复用质量策划基础指标同步逻辑（与定时任务 `/projects/product-quality/basic-metrics/sync` 一致）：校验里程碑所属项目写权限后，从运营总览主表（工程效率指标）与工程安全运营看板明细（安全指标）取数，按项目写入 `pq_basic_metric` 基础指标实际值与点灯状态。请求不带 JSON 请求体，统计区间由服务端缺省（效率看板默认昨天、安全看板默认当天），页大小默认 100。
+
+与定时任务同步的差异：
+
+- **同步人**：`pq_sync_log.sync_by` 记录当前登录用户名称（解析自 token，查不到回退用户 ID）；定时任务同步记录为系统身份 `SYSTEM`；
+- **同步中限制**：触发前查询基础指标模块（`BASIC_METRIC`）最近一次同步日志，状态为同步中（`sync_status=0`）时拒绝执行，返回 `40001` 业务失败，`messageCn` 为 `质量策划基础指标同步正在执行中，请等待同步完成后再试`，前端可直接展示。
+
+成功时 `data` 为写入行数（项目维度基础指标行）。
+
+> 2026-12-24 增量：本接口触发的基础指标同步**不联动**刷新全部里程碑的度量指标（级联刷新仅由定时任务触发），仅按项目写入 `pq_basic_metric` 基础指标实际值与点灯状态，同步人记录为本次登录用户。
+
+## 11. 裁剪
 
 ```http
 POST /projects/product-quality/metric-plans/trim?milestoneId=7
@@ -254,7 +278,7 @@ Content-Type: application/json
 
 仅可裁剪指标（`trimmableFlag=1`，如 NPU使用(占用)率）允许裁剪；其余指标返回业务失败提示。裁剪成功后将目标记录 `trim_flag` 置为 `1`，分页查询不再返回该指标；记录本身未删除，可通过恢复接口回退。同时写入已裁剪指标记录表 `pq_metric_plan_trim_record`（里程碑 ID、指标编码、指标名称、裁剪原因、操作人、操作时间）。裁剪更新、日志写入与裁剪记录写入处于同一事务。成功时 `data` 为裁剪后的 `MetricPlanResp`（`trimFlag=1`）。
 
-## 11. 恢复
+## 12. 恢复
 
 ```http
 POST /projects/product-quality/metric-plans/restore?milestoneId=7&id=1
@@ -262,7 +286,7 @@ POST /projects/product-quality/metric-plans/restore?milestoneId=7&id=1
 
 将被裁剪（`trim_flag=1`）的指标恢复为正常状态（`trim_flag=0`），恢复后分页查询重新可见；目标不存在、已删除或未被裁剪时返回业务失败提示。恢复成功后按"里程碑 ID + 指标编码"**物理删除** `pq_metric_plan_trim_record` 中对应的裁剪记录。恢复更新、日志写入与记录删除处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`（`trimFlag=0`）。
 
-## 12. 恢复状态默认值
+## 13. 恢复状态默认值
 
 ```http
 POST /projects/product-quality/metric-plans/restore-status?milestoneId=7&id=1
@@ -270,12 +294,13 @@ POST /projects/product-quality/metric-plans/restore-status?milestoneId=7&id=1
 
 人工修改过状态值（`manualStatusFlag=1`）的指标可点击"恢复"按钮，消除人工修改的状态值并恢复为默认状态：
 
-- **非自定义指标**（`custom_flag=0`）：按点灯算法由当前实际值与版本级目标值重新计算默认状态（与服务端修改实际值时的重算逻辑一致）；
+- **工程安全运营看板指标**（`metricCode` 属于 `LICENSE`/`COPYRIGHT`/`BRANCH_PROTECTION`/`CODE_REVIEW`/`BINARY_ARTIFACTS`/`WEBHOOKS`/`TOKEN_PERM`/`DANGEROUS_WF`/`CI_TESTS`/`PACKAGING`/`SECURITY_POLICY`/`VULNS`）：状态直接取基础指标表 `pq_basic_metric` 对应行的状态（项目维度行优先，缺失回退 `project_id='basic'` 定义行），**不按点灯算法重算**；
+- **其余非自定义指标**（`custom_flag=0`）：按点灯算法由当前实际值与版本级目标值重新计算默认状态（与服务端修改实际值时的重算逻辑一致）；
 - **自定义指标**（`custom_flag=1`，无指标编码）：状态清空为默认值（`NULL`）。
 
-恢复成功后 `manual_status_flag` 置回 `0`，后续手动同步可正常刷新状态。目标记录不存在、已删除或状态未被人工修改时，不产生任何变更（状态未人工修改时接口原样返回当前数据）。恢复更新与日志写入处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`。
+恢复成功后 `manual_status_flag` 置回 `0`，状态修改原因（`status_modify_reason`）清空为 `null`，后续手动同步可正常刷新状态。目标记录不存在、已删除或状态未被人工修改时，不产生任何变更（状态未人工修改时接口原样返回当前数据）。恢复更新与日志写入处于同一事务。成功时 `data` 为恢复后的 `MetricPlanResp`。
 
-## 13. 已裁剪指标查询
+## 14. 已裁剪指标查询
 
 ```http
 GET /projects/product-quality/metric-plans/trimmed?milestoneId=7
@@ -283,7 +308,7 @@ GET /projects/product-quality/metric-plans/trimmed?milestoneId=7
 
 返回里程碑内已裁剪（`trim_flag=1`）的指标列表，按 `evaluation_item`（指标评估项）升序、`id` 升序排序，不分页（裁剪指标数量有限）。已逻辑删除的指标不返回。响应联查裁剪记录表，每条数据额外携带 `trimReason`（裁剪原因）、`trimOperator`（裁剪操作人）与 `trimTime`（裁剪操作时间），供前端展示"已裁剪指标"区域并提供恢复入口。成功时 `data` 为 `MetricPlanResp` 数组。
 
-## 14. 独立操作日志
+## 15. 独立操作日志
 
 日志表：`pq_metric_plan_log`。
 

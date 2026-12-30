@@ -61,13 +61,41 @@
 
 - `basic` 行 `target_value` 格式不受控 → 解析失败时该指标 status 置 null，不阻断整体同步。
 - 项目量大时单批插入行数多 → 按项目分批 insert（每批 ≤ 500 行）。
+- > 2026-12-17 增量：单批行数上限调整为 2000（2026-12-17 增量记录，见下）；安全看板接口失败（result 为空/非成功/data 为 null）抛业务异常并由 `finishFailed` 落失败日志，与效率通道一致。
+- > 2026-12-17 检视修复增量：远程取数移出事务（`sync()` 去除 `@Transactional`，取数完成后由 `writeRows()` 经 `TransactionTemplate` 短事务分批落库），避免事务持有时长随社区规模线性增长、空闲占用数据库连接；社区汇总查询关闭 includeMetrics。详见增量记录末条。
 
 ## 跨仓影响
 
-无。
+无（安全看板取数经本项目 `/common/detail` feign 自调用，不涉及外部仓）。
 
 ## 增量记录
 
 > 2026-12-10 增量：`V20261203__quality_basic.sql` 追加 `pq_basic_metric` 两列：`update_by VARCHAR(64) DEFAULT NULL`、`update_time VARCHAR(20) DEFAULT NULL`（记录同步或人工维护该指标行的最后更新人与更新时间）。同步适配：`PqBasicMetric` 实体新增 `updateBy`/`updateTime` 字段，`buildRow` 写入 `system` 与当前时间，`batchInsertOrUpdate` 插入列包含两字段，且 `ON DUPLICATE KEY UPDATE` 追加 `update_by = values(update_by)`、`update_time = values(update_time)`，每次同步刷新最后更新人与更新时间。
 >
 > 请求日期行为补充说明：项目实际 HTTP 栈为 Spring Boot 4.1.3 + Jackson 3（`tools.jackson`，内置 java.time 支持）。JSON 中 `startDate`/`endDate` 传空字符串或纯空白字符串时，按 Jackson 3 默认空字符串 coercion 为 `null` 处理，等同缺省，服务端兜底取昨天；非 ISO-8601 格式（如 `12/01/2026`）会反序列化失败返回 400。
+>
+> 2026-12-17 增量：新增**工程安全运营看板** 12 个安全指标（LICENSE/COPYRIGHT/BRANCH_PROTECTION/CODE_REVIEW/BINARY_ARTIFACTS/WEBHOOKS/TOKEN_PERM/DANGEROUS_WF/CI_TESTS/PACKAGING/SECURITY_POLICY/VULNS，`project_id='basic'` 人工录入）的同步能力，并重构拆分方法。
+>
+> **取数通道**：新增 `infrastructure/client/ops/CommonDetailFeignClient`（`@FeignClient(name="openlibing-ops", contextId="commonDetailSelfClient")`，与效率通道同模式），两个方法均 `POST /common/detail`：① `querySecurityCommunitySummary`（category=security-community-summary）分页取全部社区 ID（includeMetrics=true）；② `querySecurityProjectList`（category=security-project-list，communityId 动态入参）逐社区分页取项目清单。startDate 动态入参、缺省当天（2026-12-18 调整，与效率通道缺省昨天的逻辑不同；仅设 startDate，与效率通道 endDate 逻辑独立）。分页大小固定 100（DetailReq pageSize 上限）。
+>
+> **Service 拆分**：`sync()` 只做编排——按指标编码集合 `EFFICIENCY_METRIC_CODES`（16 个）把 basic 定义拆为 `efficiencyDefs`/`securityDefs` 两类，分别调 `fetchEfficiencyRows()`（原 queryMain 翻页循环）与 `fetchSecurityRows()`（内部再拆 `fetchSecurityCommunityIds()`、`fetchSecurityProjectRows()`）；定义字段复制抽为 `copyDefinitionFields()` 供 `buildRow`/`buildSecurityRow` 复用。
+>
+> **安全指标行规则（buildSecurityRow）**：按项目行 `metrics[].metricCode` 匹配 securityDefs（未知编码记 warn 跳过）；`actual_value` 直接取 `score`（NA/暂缓/未扫描得分为空则不回填，去尾零）；`status` 直接映射 `light` 值（1 绿灯/2 黄灯/3 红灯/其他含 null 灰灯，**不重算**）；项目维度 `project_id=String.valueOf(projectId)`。
+>
+> **落库批次**：`BATCH_SIZE` 500 → 2000（单批 2000 行 × 18 列 ≈ 3.6 万占位符，低于 MySQL 65535 上限；报文约 1~2MB 低于默认 max_allowed_packet；落库往返减少 75%）。
+>
+> **recalculateStatus 安全指标规则**：人工恢复状态时不再返回 null——`>= 目标值 → 绿灯`、`< 目标值 → 红灯`（分支保护目标值 8 同样适用）；实际值缺失或无法解析 → 灰灯；目标值缺失 → 不点灯。新增 `SECURITY_METRIC_CODES` 集合承载 12 个编码。
+>
+> **涉及文件增补**：新增 `infrastructure/client/ops/CommonDetailFeignClient.java`、`src/test/java/.../ProductQualityBasicMetricSecuritySyncTest.java`（light 映射、安全行构建、效率+安全混合同步编排、安全指标重算规则 4 类用例）；`ProductQualityBasicMetricSyncLogTest` 构造器补 `CommonDetailFeignClient` mock。
+>
+> 2026-12-17 检视修复增量（代码评审两条意见落地，本文上文与 proposal.md 中 includeMetrics=true、"其余走 securityDefs 兜底"的描述以此为准）：
+>
+> **指标定义分流改为双集合显式判定**：原实现为 `EFFICIENCY_METRIC_CODES.contains(...) else securityDefs` 反向兜底，`SECURITY_METRIC_CODES` 声明后主代码与测试均无引用；当 basic 定义行出现 28 个既定编码之外的编码（录入拼错、未来新增编码未登记）时会被静默归入安全桶，随后在 `securityDefMap.get(metricCode)` 中永远匹配不到单元格，产生 0 行数据且无日志的漏同步（改造前旧逻辑 default 分支至少输出 warn）。现改为：效率集合命中 → `efficiencyDefs`；安全集合命中 → `securityDefs`；两集合之外 → 记 `Unrecognized basic metric code=..., skip metric sync` warn 并跳过，使失败从"完全静默"恢复为"有告警"。
+>
+> **事务边界收缩**：原 `sync()` 整体 `@Transactional`，安全通道取数为 `1 + 社区汇总分页数 + Σ(逐社区项目分页数)` 次串行 Feign 自调用，随社区数量线性增长，全程空闲持有数据库连接；叠加并发同步（定时任务 + 手动触发）时存在连接池与 Tomcat 工作线程被占满、其他请求超时的风险。现移除 `@Transactional`，全部远程取数在事务外执行；批量落库抽为 `writeRows(rows)`，经注入的 `TransactionTemplate`（与原 `@Transactional` 默认事务管理器一致，回滚语义不变）开启短事务分批执行 `batchInsertOrUpdate`；`finish()` 在落库短事务提交后独立提交，失败路径仍走 `finishFailed`（REQUIRES_NEW）。
+>
+> **社区汇总查询减负**：`fetchSecurityCommunityIds` 的 `includeMetrics` true → false，仅需 communityId 不再拉取未使用的指标单元格，减少无效载荷。
+>
+> **测试增补**：`ProductQualityBasicMetricSyncLogTest` 构造器补 `TransactionTemplate`（测试内以 mock `PlatformTransactionManager` 构建），新增 2 用例——① 未知编码定义被跳过且不触发安全看板取数（写入行仅含效率指标）；② LICENSE 定义正确分流到安全看板，且断言社区汇总请求 includeMetrics 非 true；`ProductQualityBasicMetricSecuritySyncTest` 构造器同步补 `TransactionTemplate`。验证：相关 4 个测试类 47 用例通过，spotless/checkstyle/spotbugs/pmd 全部通过。
+>
+> 2026-12-18 增量：**安全看板 startDate 缺省值调整为当天**。`sync()` 中安全通道不再复用效率通道的 `startDate`（缺省昨天），改为独立计算 `securityStartDate = req.getStartDate() != null ? req.getStartDate() : LocalDate.now()` 并传入 `fetchSecurityRows()`（内部社区汇总/项目清单查询沿用该值）；入参显式传入时两条通道均使用入参值。效率通道（`fetchEfficiencyRows`）缺省取昨天的逻辑保持不变。`fetchSecurityRows` Javadoc 中 startDate 参数说明同步更新为"缺省取当天"。

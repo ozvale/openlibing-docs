@@ -101,6 +101,7 @@ POST /projects/quality-assessment/metrics/sync?reportId=QA20261121000003
 3. 质量策划中已删除或已裁剪（`trim_flag = 1`）的来源：先在 Java 端比对本报告已有记录与本次来源，得到需要删除的记录 ID，再按 `report_id + id in (...)` 批量物理删除（无 `deleted` 软删除字段），不使用 `not in`；没有需要删除的记录时不执行删除 SQL。即质量策划侧裁剪指标后，再次同步会把报告内对应指标记录一并清除。
 4. 同步完成后按固定评估项编码 `metric_target_achieved_status`，取报告内全部有效评估结论重新计算评估项灯色：全部 Reset 时为灰灯；任一无 Reset 结论按 Redirect > Go With Risk > Go 取最高风险。
 5. 性能：每次同步固定 1 条批量查询 + 1 条批量 upsert，仅当存在来源已删除的记录时再执行 1 条按 ID 批量删除 SQL，与来源记录数量无关。
+6. **里程碑结束跳过**：报告关联里程碑已实际结束（`pq_milestone.actual_time` 非空）时不执行同步，手动与定时同步均静默返回 `data = 0`，不写入同步日志，不视为失败。
 
 ### 3.9 定时任务
 
