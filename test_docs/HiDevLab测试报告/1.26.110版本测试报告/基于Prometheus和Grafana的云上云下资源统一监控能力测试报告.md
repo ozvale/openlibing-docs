@@ -21,7 +21,7 @@
 ### 2.1 功能测试专项
 
 **1.基于Prometheus和Grafana的云上云下资源统一监控能力**:
-通过内网灵盾数据湖实现监控数据的汇聚和存储Prometheus NodeExporter 负责节点健康信息采集 Grafana Alloy 负责近端网络区域数据汇聚在华为云上部署统一的 Prometheus 服务，负责所有运维数据的存储和汇聚； 在华为云上部署 Grafana 服务，负责运维可视化能力采集Agent 需要改造，实现完整的自动化部署能力，能支撑外部用户（华为云生态租户、CICD租户）在自己的节点或K8S 上自行部署； 华为云上的Prometheus系统，需要支持向 HiDevLab 系统数据；也需要支持外部系统对接；对接使用普罗原生机制； 现有的容器监控服务需要完成批量改造升级；原有运营和监控体系适配；
+通过内网灵盾数据湖实现监控数据的汇聚和存储Prometheus NodeExporter 负责节点健康信息采集 Grafana Alloy 负责近端网络区域数据汇聚在华为云上部署统一的 Prometheus 服务，负责所有运维数据的存储和汇聚； 在华为云上部署 Grafana 服务，负责运维可视化能力采集Agent 需要改造，实现完整的自动化部署能力，能支撑外部用户（华为云生态租户、CICD租户）在自己的节点或K8S 上自行部署； 华为云上的Prometheus系统，需要支持向HiDevLab系统数据；也需要支持外部系统对接；对接使用普罗原生机制； 现有的容器监控服务需要完成批量改造升级；原有运营和监控体系适配；
 
 - **对应task(issueID)链接:**: https://gitcode.com/openlibing/hidevlab-hid-agent/issues/23
 - **预期结果**: 华为云上实现监控数据的汇聚和存储
